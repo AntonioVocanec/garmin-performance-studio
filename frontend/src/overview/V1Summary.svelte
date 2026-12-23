@@ -4,8 +4,15 @@
   import {jump,openIndicator,indicators} from './presentation';
   import {reference, measureLabel, hhmm} from './signalsV1';
   import {trainingSummary,calendar,planChoices,headerDay} from './trainingV1';
-  import {openOverviewAnalysis,type OverviewTraining} from '../lib/overviewTraining';
+  import {overviewRunHref,openOverviewAnalysis,type OverviewTraining} from '../lib/overviewTraining';
   import Mark from './Mark.svelte';
+  import {guardPress} from '../lib/runEvidence';
+
+  // These actions can be held while WebKit moves focus back to its scrollable
+  // tabpanel. Recover only a stationary press lost to that scroll, never a drag.
+  function protectSummaryPress(button: HTMLButtonElement) {
+    return {destroy: guardPress(button)};
+  }
   import {observe,situation,restoreSnapshot,type Observation} from './day13';
   import {draftDays,scopeOf,persist,saved,forget,vaultReset} from './vault132';
   import RhythmReview from './RhythmReview.svelte';
@@ -17,7 +24,7 @@
   import {trend,coverageLabel} from './personal13';
   import V1Ridge from './V1Ridge.svelte';
 
-  let {s,h,t,time,write,timing}:{timing:import('./presentation').Preference['timing'];s:Snapshot;h:OverviewHealth;t:OverviewTraining;time:string;write:()=>void}=$props();
+  let {s,h,t,time,nowStamp,write,timing}:{nowStamp:number;timing:import('./presentation').Preference['timing'];s:Snapshot;h:OverviewHealth;t:OverviewTraining;time:string;write:()=>void}=$props();
   const day=$derived(s.payload.date);
   const lastRun=$derived(t.latestRun?.date===day && t.latestRun.canAnalyse?t.latestRun:null);
   const future=$derived(day>s.today);
@@ -29,7 +36,7 @@
   const plan=$derived(plans[0]);
   const rest=$derived(!plans.length&&$calendar.date===day&&headerDay($calendar)?.planCoverage==='complete');
   const measures=$derived([['sleep',h.totalSeconds],['hrv',h.hrvLastNight],['rhr',h.restingHeartRate]] as const);
-  const moment=$derived(situation(s,t,plans,time,rest,timing));
+  const moment=$derived(situation(s,t,plans,time,rest,timing,nowStamp));
   const part=$derived(moment.label);
   const tomorrow=$derived(planChoices(t,$calendar).find(p=>p.date===shift(day,1)));
   const loss=$derived(sweatLoss(s.payload));
@@ -133,7 +140,12 @@
     if(moment.key==='rest')return [h.bodyBattery!=null?'Body Battery '+fmt(h.bodyBattery)+'.':'',s.movement?.steps!=null?fmt(s.movement.steps,' koraka.'):'',tomorrow?'Sutra · '+tomorrow.title:''].filter(Boolean).join(' ')||'Provjeri oporavak i kretanje.';
     if (emphasis&&moment.key!=='wake')return [link?.text|| (t.actualKm?fmt(t.actualKm,' km',2)+' ostvareno.':''),emphasis.title+' u '+emphasis.time+'.',conditions?.temp!=null?'Prognoza · '+fmt(conditions.temp,' °C')+'.':'',warning].filter(Boolean).join(' ');
     if(moment.key==='evening'&&tomorrow)return [link?.text,'Sutra · '+tomorrow.title+' '+tomorrow.time,warning].filter(Boolean).join(' ');
-    if(moment.key==='after'&&loss.ml!=null)return [link?.text,duration(moment.training.reduce((total,a)=>total+(a.seconds||0),0))+' treninga · Dnevna procjena znojenja '+loss.label+'.',warning].filter(Boolean).join(' ');
+    if(moment.key==='after'&&loss.ml!=null){
+      const recorded=moment.training.flatMap(a=>a.seconds===null?[]:[a.seconds]);
+      const subtotal=recorded.length?duration(recorded.reduce((sum,n)=>sum+n,0)):null;
+      const timeText=subtotal===null?'':(recorded.length<moment.training.length?'Najmanje ':'')+subtotal+' treninga · ';
+      return [link?.text,timeText+'Dnevna procjena znojenja '+loss.label+'.',warning].filter(Boolean).join(' ');
+    }
     if (link) return [link.text,warning].filter(Boolean).join(' ');
     if (waiting) return warning;
     if (!t.available||t.partial) return [planHint,'Zapisi o aktivnostima su nepotpuni.'].filter(Boolean).join(' ');
@@ -154,7 +166,7 @@
     <div class="summary-buttons">
       {#if lastRun&&!future}
         {@const run=lastRun}
-        <a class={moment.key==='after'&&!link?.needsReview?'v1-primary':'v1-link'} href="#run-analysis" onclick={()=>openOverviewAnalysis(run)}><Mark name="graph"/>{t.activities.filter(a=>a.isRun).length>1?'Analiziraj zadnje trčanje':'Analiziraj ovo trčanje'}</a>
+        <a class={moment.key==='after'&&!link?.needsReview?'v1-primary':'v1-link'} href={overviewRunHref(run)} onclick={()=>openOverviewAnalysis(run)}><Mark name="graph"/>{t.activities.filter(a=>a.isRun).length>1?'Analiziraj zadnje trčanje':'Analiziraj ovo trčanje'}</a>
       {/if}
       {#if future || link?.needsReview}
         <button class="v1-primary" onclick={()=>jump('trening')}><Mark name="run"/>{future?'Otvori plan':'Provjeri trening'}</button>
@@ -171,9 +183,9 @@
         {/if}
       {/if}
       {#if !future}
-        <button class={link?.needsReview||t.available?'v1-link':'v1-primary'} id="v1-write" onclick={write}><Mark name="pen"/>{link?.needsReview?'Dnevnik':hasEntry?'Moj dnevnik':'Kako se osjećaš?'}</button>
+        <button class={link?.needsReview||t.available?'v1-link':'v1-primary'} id="v1-write" use:protectSummaryPress onclick={write}><Mark name="pen"/>{link?.needsReview?'Dnevnik':hasEntry?'Moj dnevnik':'Kako se osjećaš?'}</button>
       {/if}
-      <button class="v1-link" id="v13-about" onclick={()=>info.showModal()}><Mark name="info" size={16}/>O sažetku</button>
+      <button class="v1-link" id="v13-about" use:protectSummaryPress onclick={()=>info.showModal()}><Mark name="info" size={16}/>O sažetku</button>
     </div>
     <span class="source"><i class:partial={!sources.length||complete<sources.length}></i>
       {#if Number.isFinite(updated)}Dohvat izvora · {new Date(updated).toLocaleDateString('hr-HR',{timeZone:'Europe/Zagreb',day:'numeric',month:'numeric'})} u {hhmm(updated)} · {/if}

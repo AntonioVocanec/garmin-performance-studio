@@ -1,4 +1,4 @@
-import {workout} from '../lib/overviewTraining';
+import {isOverviewBike,workout} from '../lib/overviewTraining';
 import {dateText,fmt} from './day';
 import {needsReview,activityList,planDeltaMeters} from './trainingV1';
 import type {WeekDay,WeekPlan} from './weekApi';
@@ -36,7 +36,7 @@ export function describeDay(day:WeekDay) {
     unlinked?(hasLinked?'Nisu svi planovi povezani s trčanjem':'Trčanje nije povezano s planom'):
     done?'Trčanje odrađeno':'Plan nije potpuno odrađen';
   const other=training.find(a=>!a.isRun);
-  const bike=/cycl|bik/i.test(other?.type??'');
+  const bike=isOverviewBike(other?.type??'');
   const walk=/walk|hik/i.test(other?.type??'');
   const extra=training.length>1?' +'+(training.length-1):'';
   const counts=[plans.length?'Planovi · '+plans.length:'',training.length?'Aktivnosti · '+training.length:''].filter(Boolean);

@@ -1,5 +1,5 @@
 import type {LifeEvent} from '../lib/api';
-import type {OverviewWorkout} from '../lib/overviewTraining';
+import {isOverviewBike,type OverviewWorkout} from '../lib/overviewTraining';
 import {fmt,duration,pace,type Snapshot} from './day';
 import {hhmm,minute,nearest,row,sleepTimes,type Clock,type Dot} from './signalsV1';
 import type {OverviewHealth} from '../lib/overviewHealth';
@@ -18,7 +18,7 @@ export type FlowEntry={
 const category:Record<string,string>={sauna:'Sauna',illness:'Bolest',travel:'Putovanje',alcohol:'Alkohol',
   caffeine:'Kofein',stress:'Stres',physical_load:'Fizičko opterećenje',recovery:'Oporavak',other:'Dnevni zapis'};
 const sportIcon=(w:OverviewWorkout)=>w.isRun?'run':w.isSauna?'bolt':
-  /cycl|bik/.test(w.type)?'bike':/walk|hik/.test(w.type)?'walk':'watch';
+  isOverviewBike(w.type)?'bike':/walk|hik/.test(w.type)?'walk':'watch';
 
 function startAt(w:OverviewWorkout,clock:Clock){
   const stamp=String(row(w.activity).date??'');

@@ -7,7 +7,7 @@ from nutrition.service import NutritionService
 from .baseline import reference as personal_reference
 from .health import finite
 from .running import matched_groups
-from .training import daily_loads, quantile, read_activities
+from .training import dated_manual_ratings, daily_loads, quantile, read_activities
 
 WEEK = timedelta(days=7)
 ONE_DAY = timedelta(days=1)
@@ -34,10 +34,7 @@ def nutrition_recovery(core, start, end):
             day['date']: day for day in service.trend_days(db, min(start - ONE_DAY, end - WEEK - ONE_DAY), end, garmin={}, recorded_only=True)
         }
         micros = service.diary(db, end - ONE_DAY, garmin={}, include_plans=False)['micronutrients']
-        rpe = dict(db.execute(
-            'SELECT activity_id, rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',
-            (str(start), str(end)),
-        ))
+        rpe = {key:value for key,value,_ in dated_manual_ratings(db,start,end)}
         health = {
             (day, metric): finite(value) for day, metric, value in db.execute(
                 """SELECT observation_date, metric, value FROM health_observations

@@ -9,6 +9,7 @@ from fastapi import HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .overview_calendar import number
+from .overview_series import order_activity_starts
 from .training import is_sauna_activity
 from .overview_runna import _identity, is_report, report_matches, visible_plan
 
@@ -82,8 +83,11 @@ def _read_activities(db, days, coverage, today):
             trainingLoad=measurement('trainingLoad', load), elevationGain=measurement('elevationGain', ascent),
             averagePower=measurement('averagePower'), calories=measurement('calories'),
             averageSpeedMps=measurement('averageSpeedMps'), averageCadence=measurement('averageCadence')))
+    # Use the same zone (including the host fallback) as the daily summary.
+    from server import LOCAL_TZ
     for day in days.values():
-        day['activities'].sort(key=lambda a: (a['date'], a['id']))
+        # SQL already supplies a stable ID tie-breaker. Keep source fields intact.
+        day['activities'] = order_activity_starts(day['activities'], LOCAL_TZ)
 
 
 def _filled_in_plan(db, key, data):
@@ -113,7 +117,7 @@ def _read_plans(db, days, today):
     rows = db.execute('''SELECT plan_id,revision,payload,day,last_seen,previous_km,changed
         FROM overview_plan_history WHERE current=1 AND removed=0 AND day BETWEEN ? AND ?
         ORDER BY day,plan_id''', (min(days), max(days)))
-    reports, originals = defaultdict(list), defaultdict(list)
+    reports, originals, inline = defaultdict(list), defaultdict(list), {}
     for key, revision, payload, day, stamp, previous, changed in rows:
         if day not in days:
             continue
@@ -129,23 +133,56 @@ def _read_plans(db, days, today):
                     lastSeen=stamp, archived=day < today or stamp[:10] < today)
         days[day]['plans'].append(plan)
         originals[_identity(plan)].append(key)
+        if isinstance(data.get('_sameUidReport'), dict) and data['_sameUidReport'].get('description'):
+            inline[key] = data['_sameUidReport']
     for day in days.values():
-        day['plans'].sort(key=lambda p: (p['start'] or '', p['title'], p['id']))
-    return {keys[0]: reports[identity][0] for identity, keys in originals.items()
-            if len(keys) == 1 and len(reports[identity]) == 1}
+        ordered = day['plans']
+        ordered.sort(key=lambda p: (p['start'] or '', p['title'], p['id']))
+        # During the autumn fold 02:50+02 precedes 02:10+01. Unknown
+        # and all-day starts keep their existing slots, with no guessed offset.
+        timed = []
+        for i, plan in enumerate(ordered):
+            if not plan['allDay'] and plan['start']:
+                try:
+                    start = datetime.fromisoformat(plan['start'])
+                    if start.utcoffset() is not None:
+                        timed.append((i, start.astimezone(timezone.utc), plan))
+                except (ValueError, TypeError, OverflowError):
+                    pass
+        for (i, _, _), (_, _, plan) in zip(timed, sorted(timed, key=lambda x: x[1])):
+            ordered[i] = plan
+    result = {}
+    for identity, keys in originals.items():
+        if len(keys) != 1:
+            continue
+        key, separate = keys[0], reports[identity]
+        if key in inline:
+            result[key] = [inline[key], *separate]
+        elif len(separate) == 1:
+            result[key] = separate
+    return result
 
 
 def _report_links(day, reports):
     # Check ambiguity before excluding reserved activities or manual decisions.
-    candidates = {p['id']: [a['id'] for a in day['activities'] if a['isRun'] and report_matches(reports[p['id']], a)]
-                  for p in day['plans'] if p['id'] in reports}
+    candidates, disagreements = {}, set()
+    for p in day['plans']:
+        key = p['id']
+        if key not in reports:
+            continue
+        matches = [set(a['id'] for a in day['activities'] if a['isRun'] and report_matches(report, a))
+                   for report in reports[key]]
+        candidates[key] = sorted(set.union(*matches))
+        if len(matches) > 2 or any(ids != matches[0] for ids in matches[1:]):
+            disagreements.add(key)
     owners = defaultdict(set)
     for key, ids in candidates.items():
         for ident in ids:
             owners[ident].add(key)
     # Keep conflicts out of the distance heuristic as well.
-    return {key: ids[0] if len(ids) == 1 and len(owners[ids[0]]) == 1 else None
-            for key, ids in candidates.items() if ids}
+    evidence = {key: ids[0] if key not in disagreements and len(ids) == 1 and len(owners[ids[0]]) == 1 else None
+                for key, ids in candidates.items() if ids}
+    return evidence, {key: ids for key, ids in candidates.items() if ids and evidence[key] is None}
 
 
 def _automatic_matches(plans, runs):
@@ -200,11 +237,17 @@ def _link_days(db, days, visible, today, reports):
         auto, exact = {}, {}
         if day['activityCoverage'] == day['planCoverage'] == 'complete':
             eligible = [p for p in day['plans'] if p['revision'] not in decisions and not p['changed']]
-            evidence = _report_links(day, reports)
+            evidence, disputes = _report_links(day, reports)
             available = {a['id'] for a in free}
             exact = {p['id']: evidence[p['id']] for p in eligible if evidence.get(p['id']) in available}
+            # A run involved in an unresolved exact-report conflict is not free
+            # evidence for another plan's weaker distance heuristic. Explicit
+            # decisions and the candidate list below remain unchanged.
+            claimed = set(exact.values())
+            for p in eligible:
+                claimed.update(disputes.get(p['id'], ()))
             auto = _automatic_matches([p for p in eligible if p['id'] not in evidence],
-                                      [a for a in free if a['id'] not in exact.values()])
+                                      [a for a in free if a['id'] not in claimed])
             auto.update(exact)
         for plan in day['plans']:
             ident, version, action = decisions.get(plan['revision'], (None, 0, None))

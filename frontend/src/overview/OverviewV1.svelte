@@ -5,7 +5,7 @@
   import {overviewTraining} from '../lib/overviewTraining';
   import {cards,catalog,readProfiles,saveProfiles,normalize,layoutQuery,toggle,jump,type Card,type Device,type Profiles} from './presentation';
   import {canBalance,observeBalance,type Span} from './desktopLayout';
-  import {hhmm} from './signalsV1';
+  import {hhmm,minute} from './signalsV1';
   import {connectTraining,calendar,planChoices,pickedPlan,headerDay,durationRange} from './trainingV1';
   import {situation,arrange} from './day13';
   import {scopeOf} from './vault132';
@@ -34,7 +34,9 @@
   const media=window.matchMedia(layoutQuery);
   const initial=readProfiles();
   let priorLayout=normalize(initial.profiles);
-  let time=$state(hhmm(Date.now()));
+  const currentMinute=()=>Math.floor(Date.now()/minute)*minute;
+  let nowStamp=$state(currentMinute());
+  const time=$derived(hhmm(nowStamp));
   let profiles=$state<Profiles>(initial.profiles);
   let persisted=$state(initial.available);
   let device=$state<Device>(media.matches?'mobile':'desktop');
@@ -55,7 +57,7 @@
     return true;
   };
   const titleOf=(key:Card)=>future&&key==='tijek'?'Raspored dana':catalog[key][0];
-  const initialMode=untrack(()=>situation(s,t,agenda,time,!agenda.length&&s.payload.sources?.runna?.ok===true,profile.timing).key);
+  const initialMode=untrack(()=>situation(s,t,agenda,time,!agenda.length&&s.payload.sources?.runna?.ok===true,profile.timing,nowStamp).key);
   const order=$derived(profile.auto?arrange(profile.order,initialMode):profile.order);
   let goals=$state<V1Goals>();
   const visible=$derived(order.filter(k=>eligible(k)&&(!profile.hidden.includes(k)||revealed.includes(k))));
@@ -180,7 +182,7 @@
     window.addEventListener('overview:jump',reveal);
     window.addEventListener('overview:more',more);
     window.addEventListener('overview:fold',foldBar);
-    const updateTime=()=>time=hhmm(Date.now());
+    const updateTime=()=>nowStamp=currentMinute();
     document.addEventListener('visibilitychange',updateTime);
     window.addEventListener('pageshow',updateTime);
     const timer=window.setInterval(updateTime,15000);
@@ -235,10 +237,10 @@
         </button>
         <section class="v1-body" id={id+'-panel'} aria-label={title} hidden={closed}>
           {#if key==='sazetak'}
-            <V1Summary {s} {h} {t} {time} timing={profile.timing} write={()=>journal?.open()}/>
+            <V1Summary {s} {h} {t} {time} {nowStamp} timing={profile.timing} write={()=>journal?.open()}/>
             {#if !future}<V1Signals {s} detail={profile.detail} openLoss={async()=>{if(!visible.includes('ciljevi')||collapsed.includes('ciljevi')){window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'ciljevi',nav:true}}));await tick()}goals?.showLoss()}} metrics={profile.metrics} days={profile.days}/>{/if}
           {:else if key==='trening'}<V1Plan {s}/>
-          {:else if key==='tjedan'}<V1Week bind:this={week} {s} {time}/>
+          {:else if key==='tjedan'}<V1Week bind:this={week} {s} {nowStamp}/>
           {:else if key==='vrijeme'}<V1Weather {s}/>
           {:else if future&&key==='tijek'}
             <h2 class="v1-heading">Raspored dana</h2>

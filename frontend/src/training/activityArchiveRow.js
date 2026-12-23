@@ -16,6 +16,11 @@ const glyphs = {
   hike:['mountain','Planinarenje'], swim:['swim','Plivanje'], row:['row','Veslanje'], ski:['ski','Skijanje'],
 }
 
+// Use the precision of the recorded individual activity, not the rounded daily chart.
+export function activityLoadLabel(load){
+  return !nonnegative(load)?null:load>0&&load<.001?'<0,001':loadNumber.format(load)
+}
+
 export function archiveActivityKind(item){
   // isSauna alone may be an older label substring, not actual Garmin provenance.
   const sport = activitySport(item)
@@ -49,10 +54,9 @@ export function archiveActivityRow(item,current=false){
   const [glyph,label]=glyphs[sport]??['activity','Aktivnost']
   const start=archiveActivityStart(item)
   const duration=nonnegative(item.durationSeconds)?time(item.durationSeconds):null
-  const load=nonnegative(item.trainingLoad)?item.trainingLoad:null
+  const loadText=activityLoadLabel(item.trainingLoad)
   const distance=nonnegative(item.distanceMeters)&&item.distanceMeters>0?kmNumber(item.distanceMeters/1000,2):null
   const title=String(item.name??'').trim()||label
-  const loadText=load==null?'':load>0&&load<.001?'<0,001':loadNumber.format(load)
   const action=item.id!=null&&item.id!==''
   const tag=action?'a':'div'
   const open=action?'href="#activity-details" data-ps-activity="'+esc(item.id)+'"':''
@@ -63,9 +67,9 @@ export function archiveActivityRow(item,current=false){
     '<span class="ps-archive-symbol" role="img" aria-label="'+label+'">'+icon(glyph,21)+'</span>'+
     '<span class="ps-archive-title"><strong>'+esc(title)+'</strong><span class="ps-archive-meta">'+date+
       (duration!==null?'<span class="ps-archive-duration" data-archive-duration>Trajanje '+esc(duration)+'</span>':'')+'</span></span>'+
-    (load!=null||distance!=null?'<span class="ps-archive-values">'+
+    (loadText!=null||distance!=null?'<span class="ps-archive-values">'+
        (distance!=null?'<b data-archive-distance>'+esc(distance)+' km</b>':'')+
-       (load!=null?'<small data-archive-load>Load '+esc(loadText)+'</small>':'')+'</span>':'')+
+       (loadText!=null?'<small data-archive-load>Load '+esc(loadText)+'</small>':'')+'</span>':'')+
     (action?'<span class="ps-archive-open">'+icon('right',16)+'</span>':'')+'</'+tag+'>'
 }
 

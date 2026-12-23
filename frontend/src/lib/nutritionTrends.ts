@@ -118,7 +118,7 @@ export function recordedIntake(day:TrendDay){
     'recordedKcal' in day?day.recordedKcal:day.nutrients.kcal);
 }
 
-export function dailyEnergy(days:TrendDay[],history:NonNullable<Energy['history']>,selected:Energy|null,options?:{today:string;recordedOnly:boolean}){
+export function dailyEnergy(days:TrendDay[],history:NonNullable<Energy['history']>,selected:Energy|null,options?:{today?:string;recordedOnly:boolean}){
   const today=options?.today;
   const expenditure=new Map(history.map(row=>[row.date,row]));
   if(selected&&!expenditure.has(selected.date)){

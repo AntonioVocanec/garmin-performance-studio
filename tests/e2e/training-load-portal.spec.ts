@@ -436,3 +436,71 @@ for(const width of [1366,390])test('same-day continuation keeps the open table o
   await expect(region).toBeFocused();
   if(width===390)await expect(region).toHaveJSProperty('scrollLeft',80);
 });
+
+for(const width of [390,1366])test('R62 pending first archive preserves pressed Daily data disclosure '+width,async({page},info)=>{
+  await page.setViewportSize({width,height:900});await stubPortal(page);
+  let asked=false, release!:()=>void; const gate=new Promise<void>(r=>release=r);
+  await page.route('**/api/analytics/training-log?*',async r=>{
+    asked=true;await gate;const d=new URL(r.request().url()).searchParams.get('day')||day;
+    await r.fulfill({json:archiveData(d)}).catch(()=>{});
+  });
+  await page.addInitScript(()=>{(window as any).r62p=[];for(const k of ['pointerdown','pointerup','click','toggle'])document.addEventListener(k,(e:any)=>{
+    if(e.type==='toggle'&&e.target.id!=='daily-training-data')return;
+    (window as any).r62p.push([e.type,e.isTrusted,e.target.tagName,e.target.id,e.target.closest('summary')?.closest('details')?.id,document.querySelector('#daily-training-data')?.hasAttribute('open'),performance.now(),document.getElementById('daily-training-data')?.getBoundingClientRect().top]);
+  },true)});
+  try{
+    await page.goto('/#training-trends'); const e=page.locator('#daily-training-data'),b=e.locator(':scope > summary');
+    await expect.poll(()=>asked).toBe(true);
+    await expect(page.locator('#training-trends .ps-verify')).toBeVisible();
+    await expect(page.locator('#performance-timeline')).toBeHidden();
+    await expect(e).toBeVisible();await expect(e).not.toHaveAttribute('open','');
+    // Scroll as a reader, then press and release the same point across the first archive reply.
+    await b.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+    const box=await b.boundingBox();expect(box).toBeTruthy(); const x=box!.x+box!.width/2,y=box!.y+box!.height/2;
+    await page.mouse.move(x,y);await page.mouse.down();
+    expect(await page.evaluate(()=>(window as any).r62p.some((a:any[])=>a[0]==='pointerdown'&&a[1]&&a[4]==='daily-training-data'))).toBe(true);
+    const received=page.waitForResponse(r=>r.url().includes('/api/analytics/training-log?')&&r.status()===200);
+    release();await (await received).finished();
+    await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+    await page.mouse.up();
+    await expect(page.locator('#training-trends .ps-verify')).toHaveCount(0);await expect(e.locator('.ps-measures')).toBeAttached();
+    await expect(e).toHaveAttribute('open','',{timeout:2500});
+    await expect(e.getByText('Tablica mjerenja',{exact:true})).toBeVisible();
+    expect(await page.evaluate(()=>(window as any).r62p.some((a:any[])=>a[0]==='click'&&a[1]&&a[4]==='daily-training-data'))).toBe(true);
+    await b.focus();await page.keyboard.press('Enter');await expect(e).not.toHaveAttribute('open','');
+    await b.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));const end=await b.boundingBox();
+    await page.mouse.move(end!.x+end!.width/2,end!.y+end!.height/2);await page.mouse.down();await page.mouse.move(end!.x+end!.width/2,end!.y-24,{steps:5});await page.mouse.up();
+    await expect(e).not.toHaveAttribute('open','');
+  } finally {release();await info.attach('trusted-events',{body:JSON.stringify(await page.evaluate(()=>(window as any).r62p).catch(()=>null)),contentType:'application/json'})}
+});
+
+for(const width of [390,1366])for(const action of ['commit','drag','cancel'])test('R63 late archive failure honors stationary disclosure '+action+' '+width,async({page},info)=>{
+ await page.setViewportSize({width,height:900});await stubPortal(page);
+ let unlock!:()=>void, asked=false;const gated=new Promise<void>(r=>unlock=r);
+ await page.route('**/api/analytics/training-log?*',async r=>{asked=true;await gated;await r.fulfill({status:503,json:{ok:false}}).catch(()=>{})});
+ await page.addInitScript(()=>{(window as any).r63=[];for(const name of ['pointerdown','pointerup','pointercancel','click','toggle'])document.addEventListener(name,(e:any)=>{if(e.type==='toggle'&&e.target.id!=='daily-training-data')return;(window as any).r63.push([e.type,e.isTrusted,e.pointerId,e.clientX,e.clientY,e.target.closest('summary')?.closest('details')?.id,e.target.id,e.target.tagName,document.getElementById('daily-training-data')?.hasAttribute('open'),performance.now()])},true)});
+ try{
+ await page.goto('/#training-trends',{waitUntil:'domcontentloaded'});await expect.poll(()=>asked).toBe(true);
+ const d=page.locator('#daily-training-data'),b=d.locator(':scope > summary');await expect(b).toBeVisible();await expect(d).not.toHaveAttribute('open','');
+ await b.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));const box=await b.boundingBox();expect(box).toBeTruthy();const x=box!.x+box!.width/2,y=box!.y+3;
+ await page.mouse.move(x,y);await page.mouse.down();expect(await page.evaluate(()=>(window as any).r63.some((e:any[])=>e[0]==='pointerdown'&&e[1]&&e[5]==='daily-training-data'))).toBe(true);
+ if(action==='drag')await page.mouse.move(x+18,y-30,{steps:2});
+ if(action==='cancel')await page.evaluate(()=>{const id=(window as any).r63.find((e:any[])=>e[0]==='pointerdown')[2];document.querySelector('#daily-training-data > summary')?.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:id,isPrimary:true}))});
+ const req=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/analytics/training-log'&&r.status()===503);unlock();await(await req).finished();
+ await expect(page.locator('#training-trends .ps-verify button')).toBeVisible({timeout:1500});
+ await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+ const hit=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest('summary')?.closest('details')?.id,[x,y]);
+ await info.attach('actual-hit',{body:JSON.stringify({x,y,hit,box,after:await b.boundingBox()}),contentType:'application/json'});
+ if(action==='commit')expect(hit).not.toBe('daily-training-data');
+ await page.mouse.up();await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+ if(action==='commit'){
+   await expect(d).toHaveAttribute('open','',{timeout:2500});
+   await expect(page.locator('#training-trends .ps-verify button')).toBeVisible(); // Do not invent the missing measurements.
+ }
+ else{
+   await expect(d).not.toHaveAttribute('open','',{timeout:1500});
+   await b.focus();await page.keyboard.press('Space');await expect(d).toHaveAttribute('open','');
+   await page.keyboard.press('Space');await expect(d).not.toHaveAttribute('open','');
+ }
+ }finally{unlock();await info.attach('trusted-events',{body:JSON.stringify(await page.evaluate(()=>(window as any).r63).catch(()=>null)),contentType:'application/json'})}
+});

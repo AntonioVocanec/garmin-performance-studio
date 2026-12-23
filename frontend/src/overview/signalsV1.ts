@@ -110,8 +110,11 @@ export function nearest<T extends {t:number}>(points:T[],t:number) {
 
 export function near(data:Series,t:number|null,from=-Infinity,to=Infinity) {
   if(t==null||!data.points.length)return null;
-  const dot=data.points[nearest(data.points,t)];
-  return dot.v!=null&&dot.t>=from&&dot.t<=to&&Math.abs(dot.t-t)<=data.tolerance ? dot as Measured : null;
+  // Search inside this event phase. A closer sample just across its boundary
+  // must not hide an eligible neighbour, nor be borrowed by the wrong phase.
+  const i=nearest(data.points,Math.min(to,Math.max(from,t))),first=data.points[i];
+  const dot=first.t<from?data.points[i+1]:first.t>to?data.points[i-1]:first;
+  return dot?.v!=null&&dot.t>=from&&dot.t<=to&&Math.abs(dot.t-t)<=data.tolerance ? dot as Measured : null;
 }
 
 // Each contiguous segment has its own area fill. Isolated observations remain visible.

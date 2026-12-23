@@ -4,6 +4,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import json
 import os
+import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import shutil
 
 
@@ -14,23 +16,69 @@ def files(root):
             yield Path(directory)/n
 
 
+# Rolling names record the Studio clock at creation. A later authorised Lab
+# scrub changes SQLite mtime, but not the date of the restore point.
+_ROLLING_NAME = re.compile(
+    r"garmin-dashboard-(\d{8}-\d{6})(?:-(\d{6})(?:-[a-f0-9]{32})?)?\.sqlite3"
+)
+
+
+def _clock():
+    try:
+        return ZoneInfo("Europe/Zagreb")  # same calendar as server.backup_archive
+    except ZoneInfoNotFoundError:
+        return None  # host local wall time; do not claim a historical Zagreb offset
+
+
+def _snapshot_time(p, tz):
+    stat = p.stat()
+    match = _ROLLING_NAME.fullmatch(p.name)
+    if match:
+        try:
+            local = datetime.strptime(match[1], "%Y%m%d-%H%M%S").replace(microsecond=int(match[2] or 0))
+            # Round-trip both sides of a fall-back; never invent an offset for
+            # an impossible spring-forward time or an indeterminate repeated hour.
+            options = set()
+            for fold in (0, 1):
+                stamp = local.replace(tzinfo=tz, fold=fold).timestamp()
+                if datetime.fromtimestamp(stamp, tz).replace(tzinfo=None) == local:
+                    options.add(stamp)
+        except (OverflowError, OSError, ValueError):
+            options = set()
+        if options:
+            if len(options) == 1:
+                stamp, = options
+                if tz is None:
+                    return local, stamp, stamp, "backup-name-local-offset-unverified"
+                return local.replace(tzinfo=tz), stamp, stamp, "backup-name"
+            return local, min(options), max(options), "backup-name-ambiguous-hour"
+    # Preserve the old fallback for custom or malformed legacy names, explicitly
+    # labelling the estimate rather than presenting it as verified creation time.
+    fallback = datetime.fromtimestamp(stat.st_mtime, tz)
+    if tz is None:
+        fallback = fallback.astimezone()
+    return fallback, stat.st_mtime, stat.st_mtime, "mtime-fallback"
+
+
 def review(repo, qa):
     now = datetime.now().astimezone()
     root = repo/'backups'
     entries = []
     used = set()
-    for p in sorted(root.glob('garmin-dashboard-*.sqlite3'), key=lambda p:p.stat().st_mtime, reverse=True):
-        t = datetime.fromtimestamp(p.stat().st_mtime, now.tzinfo)
-        age = now-t
+    tz = _clock()
+    dated = [(p, *_snapshot_time(p, tz)) for p in root.glob('garmin-dashboard-*.sqlite3')]
+    latest_start = max((lo for _, _, lo, _, _ in dated), default=None)
+    for p, t, lo, hi, time_source in sorted(dated, key=lambda a: (a[3], a[2], a[0].name), reverse=True):
+        age = timedelta(seconds=now.timestamp()-hi)
         reasons = []
         for kind, window, period in [('daily',14,t.date()),('weekly',84,t.isocalendar()[:2]),('monthly',365,t.strftime('%Y-%m'))]:
             key = kind,period
             if age < timedelta(days=window) and key not in used:
                 reasons.append(kind)
                 used.add(key)
-        if not entries: reasons.append('latest')
+        if hi >= latest_start: reasons.append('latest')  # keep every possible latest point on a clock overlap
         size = sum(q.stat().st_size for q in [p,Path(str(p)+'-wal'),Path(str(p)+'-shm')] if q.exists())
-        entries.append(dict(file=p.name, bytes=size, created=t.isoformat(), retain=reasons))
+        entries.append(dict(file=p.name, bytes=size, created=t.isoformat(), createdSource=time_source, retain=reasons))
     release = {}
     for p in files(root):
         rel=p.relative_to(root)

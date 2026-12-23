@@ -32,16 +32,84 @@ function oneEditApart(term:string, word:string){
   return shorter.slice(index+(shorter.length===longer.length?1:0))===longer.slice(index+1);
 }
 
+// Percentages in a saved name/declaration identify a product. Keep exact values and
+// closed ranges separate; splitting the digits made 0.1% interchangeable with 1.0%.
+function splitFoodPercentages(value:string) {
+  const values=new Set<string>();
+  const numberKey=(number:string)=>{
+    const [whole,fraction='']=number.replace(',','.').split('.');
+    const trimmed=fraction.replace(/0+$/,'');
+    return (whole.replace(/^0+(?=\d)/,'')||'0')+(trimmed?'.'+trimmed:'');
+  };
+  const rest=value.replace(/(?<![\d.,])(?:(<=|>=|[<>≤≥]|\bless\s+than|\bmore\s+than|\bat\s+least|\bat\s+most)\s*)?(\d+(?:[.,]\d+)?)(?:\s*[-\u2013\u2014]\s*(\d+(?:[.,]\d+)?))?\s*(?:vol\s*-\s*)?%/gi,(_,op:string|undefined,lo:string,hi?:string)=>{
+    const symbols:Record<string,string>={'≤':'<=','≥':'>=','less than':'<','more than':'>','at least':'>=','at most':'<='};
+    const qualifier=(op??'').toLowerCase().replace(/\s+/g,' ');
+    values.add((symbols[qualifier]??qualifier)+numberKey(lo)+(hi===undefined?'':'..'+numberKey(hi)));
+    return ' ';
+  });
+  return {rest,values};
+}
+
+// In a saved label, the words following "without" are not evidence of "with".
+// Compare explicit object phrases only, stopping at punctuation, a new clause or
+// a conjunction. "Without milk powder" does not mean "without milk"; an
+// unqualified name or a missing measurement says nothing about ingredients.
+function explicitIngredients(text:string){
+  const found:{want:boolean; key:string}[]=[];
+  for(const clause of text.split(/[,;:.!?()]/u)){
+    const parts=normalizeSearchText(clause.replace(/['\u2019]s\b/giu,'')).split(/\b(without|with|bez|sa|s)\b/u);
+    for(let i=1;i<parts.length;i+=2){
+      if(/\b(?:not|never|nije|may|might|could|possibly)\b/u.test(parts[i-1]) || /\b(?:or|ili)\s*$/u.test(parts[i-1]))continue;
+      for(const object of parts[i+1].trim().split(/\s+(?:and|i)\s+/u)){
+        if(!object || /\b(?:or|ili)\b/u.test(object))continue;
+        // The instrumental and genitive differ in the two common food labels.
+        const key=({'mlijekom':'milk','mlijeka':'milk','solju':'salt','soli':'salt'} as Record<string,string>)[object]??object;
+        found.push({want:!['without','bez'].includes(parts[i]),key});
+      }
+    }
+  }
+  return found;
+}
+
+// A full, explicitly typed publisher brand qualifies the product label; its
+// words are never evidence of ingredients, percentages, or nutritional claims.
+function unbrand(query:string, brand:string|undefined){
+  if(!brand)return null;
+  const tokens=query.trim().split(/\s+/u),parts=brand.trim().split(/\s+/u);
+  const fold=(x:string)=>x.normalize('NFC').toLocaleLowerCase('hr');
+  if(!/\p{L}/u.test(brand) || parts.length>tokens.length)return null;
+  const matches=(start:number)=>parts.every((word,i)=>fold(word)===fold(tokens[start+i]));
+  if(matches(0))return tokens.slice(parts.length).join(' ');
+  if(matches(tokens.length-parts.length))return tokens.slice(0,-parts.length).join(' ');
+  return null;
+}
+
+function savedSearchTerms(query:string){
+  const requested=splitFoodPercentages(query);
+  return {direct:normalizeSearchText(query),requested,ingredients:explicitIngredients(query),
+    terms:withAliases(requested.rest).split(' ').filter(Boolean)};
+}
+
 export function matchingFoods(foods:Food[], query:string, stock:Map<string,number>|null=null){
-  const direct=normalizeSearchText(query);
-  const terms=withAliases(query).split(' ').filter(Boolean);
-  if(!terms.length)return foods;
+  const original=savedSearchTerms(query);
+  if(!original.terms.length&&!original.requested.values.size)return foods;
   return foods.flatMap(food=>{
-    const names=[food.name,food.nutritionData?.usda?.description??''];
-    const words=names.flatMap(name=>withAliases(name).split(' '));
+    const remainder=unbrand(query,food.nutritionData?.usda?.brand);
+    const {direct,requested,ingredients,terms}=remainder===null?original:savedSearchTerms(remainder);
+    // A locally renamed imported food is still searchable by its publisher's original name.
+    const names=[food.name,food.nutritionData?.usda?.description??food.nutritionData?.matvaretabellen?.description??''];
+    if(ingredients.length){
+      const declarations=names.flatMap(explicitIngredients);
+      if(ingredients.some(q=>declarations.some(d=>d.key===q.key && d.want!==q.want)
+          && !declarations.some(d=>d.key===q.key && d.want===q.want)))return [];
+    }
+    const labels=requested.values.size ? names.map(splitFoodPercentages) : null;
+    if(labels&&!labels.some(label=>[...requested.values].every(value=>label.values.has(value))))return [];
+    const words=(labels ? labels.map(label=>label.rest) : names).flatMap(name=>withAliases(name).split(' '));
     let score=0;
     for(const term of terms){
       if(words.includes(term))score+=3;
+      else if(ingredients.length && ['with','without','bez','sa','s'].includes(term))return [];
       else if(words.some(word=>word.startsWith(term)))score+=2;
       else if(words.some(word=>oneEditApart(term,word)))score+=1;
       else return [];

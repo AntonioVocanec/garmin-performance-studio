@@ -1,5 +1,6 @@
 """Read the searchable training year without Garmin requests or writes."""
-from datetime import timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .acute_snapshot import read_older_acute
 from .health import finite
@@ -26,11 +27,26 @@ def _measured_load(snapshot, day):
                 yield {"date": row["date"], "acuteLoad": finite(last["load"])}
 
 
+def _log_order(row):
+    # Sort known instants, not offset text: the autumn repeated hour can otherwise reverse.
+    at = float('-inf')
+    raw = row['startedAt']
+    if isinstance(raw, str) and len(raw) >= 16:
+        try:
+            stamp = datetime.fromisoformat(raw)
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=ZoneInfo('Europe/Zagreb'))
+            at = stamp.timestamp()
+        except (ValueError, OverflowError, OSError, ZoneInfoNotFoundError):
+            pass
+    return row['date'], at, str(row['id'])
+
+
 def training_log(db, day, snapshot=None, *, calendar_goal_start=False):
     start = day - timedelta(days=364)
     activities = [{key: item.get(key) for key in _FIELDS}
                   for item in read_activities(db, start, day)]
-    activities.sort(key=lambda a: (a["date"], a["startedAt"] or "", str(a["id"])), reverse=True)
+    activities.sort(key=_log_order, reverse=True)
     coverage = {key: bool(complete) for key, complete in db.execute(
         """SELECT activity_date, complete FROM analytics_activity_coverage
            WHERE activity_date BETWEEN ? AND ?""", (str(start), str(day)))}
@@ -45,8 +61,7 @@ def training_log(db, day, snapshot=None, *, calendar_goal_start=False):
     if oldest and oldest < str(start):
         older = [{key: item.get(key) for key in _FIELDS}
                  for item in read_activities(db, oldest, start - timedelta(days=1))]
-        result["olderActivities"] = sorted(older, key=lambda a: (a["date"], a["startedAt"] or "", str(a["id"])),
-                                           reverse=True)
+        result["olderActivities"] = sorted(older, key=_log_order, reverse=True)
     # Keep every rolling-series field on its original 365-day window. Only annual
     # goals need one extra calendar day, only on day 366 of a leap year.
     jan1 = day.replace(month=1, day=1)

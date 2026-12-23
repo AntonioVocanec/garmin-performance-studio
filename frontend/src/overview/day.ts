@@ -46,6 +46,8 @@ function numberFormat(places:number) {
   return formatter;
 }
 export const fmt = (n: number | null | undefined, unit = '', places = 0) =>
+  // At two decimal places, a measured distance below five metres is not zero.
+  n != null && n > 0 && n < 0.005 && places === 2 && unit === ' km' ? '<'+numberFormat(2).format(0.01)+unit :
   n != null && Number.isFinite(n) ? numberFormat(places).format(n) + unit : '—';
 export function duration(seconds: number | null) {
   if (seconds == null) return '—';

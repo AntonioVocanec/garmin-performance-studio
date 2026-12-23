@@ -1,18 +1,22 @@
 <script lang="ts">
+  import {guardPress} from '../lib/runEvidence';
+  function protectPress(button: HTMLButtonElement) {
+    return {destroy: guardPress(button)};
+  }
   import {tick} from 'svelte';
   import {overviewHealth} from '../lib/overviewHealth';
   import {healthHistory} from '../lib/analyticsApi';
-  import {openOverviewAnalysis,openOverviewActivity} from '../lib/overviewTraining';
+  import {overviewRunHref,openOverviewAnalysis,openOverviewActivity} from '../lib/overviewTraining';
   import {type Snapshot,forecast,skin,fmt,dateText,duration,changeDate,shift} from './day';
   import type {WeekDay} from './weekApi';
   import {calendar,pickedPlan,refreshCalendar,setCalendarRange,weekChoice,needsReview,
     jumpTraining,rangeStart,planDeltaMeters,formatPlanDelta,formatPlanRemainingKm,exactDuration,durationRange,type CalendarRange} from './trainingV1';
   import {describeDay,weekday,caption,linkedRun} from './trainingV1Week';
-  import {forecastDay,hourAt,forecastText} from './trainingV1Weather';
+  import {forecastDay,hourAt,forecastText,minutesToRun} from './trainingV1Weather';
   import Sheet from './trainingV1Sheet.svelte';
   import Mark from './Mark.svelte';
 
-  let {s,time}:{s:Snapshot;time:string}=$props();
+  let {s,nowStamp}:{s:Snapshot;nowStamp:number}=$props();
   const date=$derived(s.payload.date);
   const ranges=$derived(date===s.today?['Ovaj tjedan','Zadnjih 7 dana','Sljedećih 7 dana']:
     ['Odabrani tjedan','7 dana do datuma','7 dana poslije']);
@@ -35,13 +39,17 @@
     const known=totals?.actualKm!=null&&days.every(d=>['complete','future'].includes(d.activityCoverage)&&d.planCoverage==='complete')&&runs.every(a=>a.distanceMeters!=null);
     const sum=(matched:boolean)=>known?runs.filter(a=>(a.linkedToAdjacentPlan===true || ids.has(a.id))===matched).reduce((n,a)=>n+a.distanceMeters!,0)/1000:null;
     const upcoming=days.filter(d=>d.date>=s.today);
-    const pending=upcoming.flatMap(d=>d.plans.filter(p=>{
-      if(p.date>s.today)return true;
-      const at=weekChoice(p,d).time;
-      return !at||at>=time;
-    })).filter(p=>!['confirmed','matched'].includes(p.link.state));
-    const future=upcoming.every(d=>d.planCoverage==='complete')&&pending.every(p=>!needsReview(p)&&p.distanceKm!=null)
-      ?pending.reduce((n,p)=>n+p.distanceKm!,0):null;
+    // A wall-clock comparison reverses future/past between the two autumn 02:00 hours.
+    // Unknown unscheduled times remain included; an ambiguous scheduled time is not evidence of zero.
+    const pending=upcoming.flatMap(d=>d.plans.flatMap(p=>{
+      if(['confirmed','matched'].includes(p.link.state))return [];
+      const slot=weekChoice(p,d);
+      if(d.date>s.today||!slot.time)return [{plan:p,uncertain:false}];
+      const left=minutesToRun(d.date,slot.time,nowStamp,slot.startStamp);
+      return left===null?[{plan:p,uncertain:true}]:left>=0?[{plan:p,uncertain:false}]:[];
+    }));
+    const future=upcoming.every(d=>d.planCoverage==='complete')&&pending.every(({plan,uncertain})=>!uncertain&&!needsReview(plan)&&plan.distanceKm!=null)
+      ?pending.reduce((n,{plan})=>n+plan.distanceKm!,0):null;
     return {linked:sum(true),extra:sum(false),future};
   });
   const stats=$derived([
@@ -134,7 +142,7 @@
   <div class="wk-head">
     <div class="wk-label">
       <Mark name="calendar" size={20}/><h2>Kalendar treninga</h2>
-      <button type="button" class="wk-info" aria-label="Kako se računaju tjedni zbrojevi?" aria-haspopup="dialog" data-wk-info onclick={()=>info=true}><Mark name="info" size={16}/></button>
+      <button type="button" class="wk-info" aria-label="Kako se računaju tjedni zbrojevi?" aria-haspopup="dialog" data-wk-info use:protectPress onclick={()=>info=true}><Mark name="info" size={16}/></button>
       <span>{span}</span>
     </div>
     <div class="wk-options" role="group" aria-label="Razdoblje kalendara">
@@ -147,7 +155,7 @@
     {#each days as d,i}
       {@const card=cards[i]}
       {@const aria=week?card.aria:dateText(d.date,true)+(failed?' · Bez zapisa':' · Učitavanje')}
-      <button type="button" class="wk-day wk-{card.tone}" class:chosen={d.date===date} data-wk-day={i} data-date={d.date}
+      <button type="button" class="wk-day wk-{card.tone}" class:chosen={d.date===date} data-wk-day={i} use:protectPress data-date={d.date}
         aria-current={d.date===s.today?'date':undefined} aria-describedby={'wk-info-'+i} title={aria} aria-haspopup="dialog" onclick={()=>index=i}>
         <span class="wk-date">
           <span>{weekday(d.date)}</span><b>{Number(d.date.slice(8))}.</b>
@@ -237,7 +245,7 @@
           <p>{[activity.km!=null?fmt(activity.km,' km',2):'',exactDuration(activity.seconds),activity.heartRate?fmt(activity.heartRate,' bpm'):''].filter(Boolean).join(' · ')}</p>
           <div class="wk-actions">
             {#if activity.canAnalyse}
-              <a href="#run-analysis" data-wk-analysis onclick={()=>openOverviewAnalysis(activity)}><Mark name="graph"/>Analiza trčanja</a>
+              <a href={overviewRunHref(activity)} data-wk-analysis onclick={()=>openOverviewAnalysis(activity)}><Mark name="graph"/>Analiza trčanja</a>
             {:else if activity.id}
               <a href="#activity-details" onclick={()=>openOverviewActivity(activity)}>Detalji aktivnosti <Mark name="arrow" size={16}/></a>
             {/if}

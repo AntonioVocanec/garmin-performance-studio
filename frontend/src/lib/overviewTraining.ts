@@ -1,7 +1,9 @@
 import {type DashboardPayload, zagrebToday} from './api';
 import {shift} from './analyticsApi';
+import {dayClock} from '../overview/signalsV1';
 import {instructionLines, overviewDistance, overviewWindow} from './overviewRunna';
 import {analyseRun} from './selectedRun';
+export {overviewRunHref} from './overviewRunRoute';
 import {workoutTitle} from './workoutTitle';
 
 type Row = Record<string, unknown>;
@@ -17,6 +19,8 @@ function dayOf(input: unknown) {
 }
 const timeOf = (v: unknown) => /[T ]([01]\d:[0-5]\d|2[0-3]:[0-5]\d)/.exec(text(v))?.[1] ?? '';
 const matches = (r:Row, date:string) => !r.date || dayOf(r.date) === date;
+// Garmin's virtual_ride has no cycling token, while electric bikes use e_bike_*.
+export const isOverviewBike = (type:string) => /cycl|bik/i.test(type) || type === 'virtual_ride';
 const running = new Set(['running', 'trail_running', 'track_running', 'treadmill_running']);
 const sport:Record<string,string> = {
   running:'Trčanje', trail_running:'Trail trčanje', track_running:'Atletska staza', treadmill_running:'Traka',
@@ -26,9 +30,11 @@ const sport:Record<string,string> = {
 export function workout(a: Row) {
   const type = text(a.type).toLowerCase();
   const name = text(a.name).toLowerCase();
-  // Older activity snapshots marked any title containing "sauna".
-  const runTitle = a.isRun === true && running.has(type) && name.includes('sauna') && name !== 'sauna';
-  const isSauna = !runTitle && (a.isSauna === true || name.includes('sauna') || type.includes('sauna'));
+  // Match the source classification: known movement sports can mention a sauna
+  // in the route name. The exact sauna name/type and custom sessions still count.
+  const movement = /(?:^|[_-])(?:running|run|cycling|biking|ride|walking|hiking|swimming|rowing|skiing)(?:$|[_-])/.test(type);
+  const routeTitle = movement && name.includes('sauna') && name !== 'sauna';
+  const isSauna = !routeTitle && (a.isSauna === true || name.includes('sauna') || type.includes('sauna'));
   const isRun = !isSauna && a.isRun !== false && running.has(type);
   // The detail and conditions endpoints accept only these IDs. Never round a long numeric ID.
   const id = Number.isSafeInteger(a.id) ? String(a.id) : text(a.id);
@@ -40,7 +46,7 @@ export function workout(a: Row) {
   const km = distance === null ? null : distance / 1000;
   const mps = value(a.averageSpeedMps) ?? (duration && distance ? distance / duration : null);
   return {
-    id:validId, date, time:timeOf(a.date), type, isRun, isSauna,
+    id:validId, date, time:timeOf(a.date), startStamp:text(a.date), type, isRun, isSauna,
     name:text(a.name) || (isSauna ? 'Sauna' : sport[type] ?? 'Aktivnost'),
     canAnalyse:!!(isRun && date && validId),
     km, seconds:positive(a.elapsedSeconds) ?? duration,
@@ -111,7 +117,7 @@ export function plan(raw: Row, archiveDay?: string) {
   // All-day calendar events often span 24h even for a short training session.
   const seconds = raw.allDay ? null : positive(raw.durationSeconds);
   return {
-    date, title:workoutTitle(title), time:planTime(raw),
+    date, title:workoutTitle(title), time:planTime(raw), startStamp:text(raw.start),
     km:positive(overviewDistance(run)), intervalKm:positive(raw.intervalDistanceKm), distanceStatus,
     seconds:validRange ? min === max ? min : null : seconds,
     minSeconds:min ?? seconds, maxSeconds:validRange ? max : min ?? seconds,
@@ -215,13 +221,45 @@ export function overviewTraining(payload: DashboardPayload, today = zagrebToday(
   // The archive need not be sorted and can include activities after the selected day.
   function latest(items:OverviewWorkout[]) {
     let result:OverviewWorkout|null=null;
-    for(const item of items) {
-      if(item.canAnalyse && (!result || item.date>result.date || (item.date===result.date && item.time>result.time))) result=item;
+    const clocks=new Map<string,ReturnType<typeof dayClock>>();
+    function instant(item:OverviewWorkout) {
+      if(!item.time)return null;
+      const raw=item.startStamp.replace(' ','T');
+      if(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+        const at=Date.parse(raw);
+        return Number.isFinite(at)?at:null;
+      }
+      let clock=clocks.get(item.date);
+      if(!clock){clock=dayClock(item.date);clocks.set(item.date,clock)}
+      // Local repeated/skipped hours have no unique instant.
+      return clock.at(raw.slice(11));
     }
-    return result;
+    let latestKnown:OverviewWorkout|null=null, latestAt=-Infinity;
+    for(const item of items) {
+      if(!item.canAnalyse || (result && item.date<result.date))continue;
+      if(!result || item.date>result.date){
+        result=item;latestKnown=null;latestAt=-Infinity;
+      }
+      // Keep the legacy wall-clock slot when the leading row is ambiguous.
+      // Otherwise all known starts can be compared without guessing its fold.
+      if(item.time>result.time)result=item;
+      const at=instant(item);
+      if(at!==null && at>latestAt){latestKnown=item;latestAt=at}
+    }
+    return result && instant(result)!==null ? latestKnown : result;
   }
-  const latestRun = available && source?.count !== 0 ? latest(runs)
-    ?? latest(recent.filter(r => dayOf(r.date) < date).map(workout)) : null;
+  // The registered dashboard projects the same newest-first list into its head,
+  // recent slice and selected day. Prefer that order: an offsetless local time
+  // is the server's wall clock, not necessarily Zagreb time on a fallback host.
+  function sameStart(a:Row|undefined,b:Row|undefined) {
+    return !!a && !!b && a.id!=null && String(a.id)===String(b.id) && a.date===b.date;
+  }
+  const inDate=recent.filter(a=>dayOf(a.date)===date);
+  const projected=Array.isArray(n.activities) && Array.isArray(n.activitiesOnDate)
+    && sameStart(row(n.activity),recent[0]) && inDate.every((a,i)=>sameStart(a,daily[i]));
+  const choose=(items:OverviewWorkout[]) => projected ? items.find(a=>a.canAnalyse)??null : latest(items);
+  const latestRun = available && source?.count !== 0 ? choose(runs)
+    ?? choose(recent.filter(r => dayOf(r.date) < date).map(workout)) : null;
   const actualKm = !available || partial ? null : runs.length ? sumKm(runs) : 0;
   const training = row(n.training);
   const count = source?.count === 0 ? 0 : value(training.runCount7d);

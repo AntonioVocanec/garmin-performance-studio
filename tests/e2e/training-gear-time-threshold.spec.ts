@@ -1,0 +1,26 @@
+import {test,expect} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+for(const width of [390,1366])test('R63 durable time-based gear '+width,async({page},info)=>{
+ const day='2026-12-19';
+ await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date(day+'T11:00Z'));await mockDashboardApi(page);
+ const real={"ok":true,"partial":false,"message":null,"data":{"date":"2026-12-19","gear":{"items":[{"name":"Clock over","type":"OTHER","status":"active","usedDurationSeconds":3620.0,"maximumDurationSeconds":3600.0,"remainingDurationSeconds":0.0,"usagePercent":100.55555555555556},{"name":"Clock exact","type":"OTHER","status":"active","usedDurationSeconds":3600.0,"maximumDurationSeconds":3600.0,"remainingDurationSeconds":0.0,"usagePercent":100.0},{"name":"Clock just under","type":"OTHER","status":"active","usedDurationSeconds":3590.0,"maximumDurationSeconds":3600.0,"remainingDurationSeconds":10.0,"usagePercent":99.72222222222223},{"name":"Distance priority","type":"OTHER","status":"active","totalDistanceKm":500.0,"maximumDistanceKm":1000.0,"remainingDistanceKm":500.0,"usedDurationSeconds":3620.0,"maximumDurationSeconds":3600.0,"remainingDurationSeconds":0.0,"usagePercent":50.0},{"name":"Clock fraction","type":"OTHER","status":"active","usedDurationSeconds":0.1,"maximumDurationSeconds":0.3,"remainingDurationSeconds":0.19999999999999998,"usagePercent":33.333333333333336},{"name":"Usual gear","type":"OTHER","status":"active","usedDurationSeconds":1200.0,"maximumDurationSeconds":3600.0,"remainingDurationSeconds":2400.0,"usagePercent":33.33333333333333},{"name":"Clock short","type":"OTHER","status":"active","usedDurationSeconds":5.0,"maximumDurationSeconds":20.0,"remainingDurationSeconds":15.0,"usagePercent":25.0},{"name":"Clock zero","type":"OTHER","status":"active","usedDurationSeconds":0.0,"maximumDurationSeconds":20.0,"remainingDurationSeconds":20.0,"usagePercent":0.0},{"name":"Clock unknown","type":"OTHER","status":"active","maximumDurationSeconds":20.0},{"name":"Clock only","type":"OTHER","status":"active","usedDurationSeconds":12.0}],"count":10,"activeCount":10,"retiredCount":0,"available":true,"source":"Garmin Connect"}},"_cacheHit":false,"_cacheAgeSeconds":0,"freshness":"fresh","_fetchedAt":"2026-12-23T02:13:07.089197+00:00"};
+ expect(real.ok).toBe(true);expect(real.data.gear.available).toBe(true);
+ const by=(name:string)=>real.data.gear.items.find((i:any)=>i.name===name)!;
+ expect(by('Clock just under').remainingDurationSeconds).toBe(10);expect(by('Clock over').usedDurationSeconds).toBe(3620);expect(by('Clock over').remainingDurationSeconds).toBe(0);
+ await page.route('**/api/garmin-profile**',r=>r.fulfill({json:real}));await page.goto('/#gear-overview');
+ const cards=page.locator('#gear-active-list .gear-card');await expect(cards).toHaveCount(10);
+ const card=(n:string)=>cards.filter({has:page.getByRole('heading',{name:n,exact:true})});
+ const note=(n:string)=>card(n).locator('.gear-card-note');const use=(n:string)=>card(n).locator('.gear-wear-meta b');const badge=(n:string)=>card(n).locator('.gear-card-top > .badge');
+ await info.attach('rendered-cards',{body:await cards.allInnerTexts().then(t=>JSON.stringify(t)),contentType:'application/json'});
+ await expect(badge('Clock exact')).toHaveText('100%');await expect(badge('Clock just under')).toHaveText('<100%');await expect(badge('Clock over')).toHaveText('101%');
+ await expect(note('Clock unknown')).toContainText('00:00:20');await expect(use('Clock unknown')).not.toContainText('0 min');
+ await expect(use('Clock only')).toContainText('00:00:12');await expect(note('Clock only')).toContainText('Prag nije zadan');
+ await expect(use('Usual gear')).toContainText('20 min / 1 h 00 min');await expect(note('Usual gear')).toContainText('40 min');
+ await expect(use('Distance priority')).toContainText(/500.*1000|500.*1[.\s]000/);await expect(note('Distance priority')).toContainText('500');await expect(badge('Distance priority')).toHaveText('50%');
+ expect(await use('Clock short').innerText()).toContain('00:00:05 / 00:00:20');expect(await note('Clock short').innerText()).toContain('00:00:15');
+ expect(await use('Clock over').innerText()).toContain('01:00:20');expect(await note('Clock over').innerText()).toMatch(/prema[sš]en za 00:00:20/i);
+ expect(await note('Clock exact').innerText()).toContain('Prag je dosegnut');expect(await use('Clock just under').innerText()).toContain('00:59:50');expect(await note('Clock just under').innerText()).toContain('00:00:10');
+ expect(await note('Clock zero').innerText()).toContain('00:00:20');expect(await use('Clock zero').innerText()).toMatch(/^0 min/);
+ expect(await note('Clock fraction').innerText()).toContain('<1 s');
+});

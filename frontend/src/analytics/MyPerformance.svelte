@@ -11,6 +11,7 @@
  import RunProfile from './RunProfile.svelte';
  import RunOutlook from './RunOutlook.svelte';
  let saving=$state(false);
+ let localRead:AbortController|undefined;
  async function archive(run:PerformanceData['runs'][number]){
   if(saving)return;
   saving=true;issue='';
@@ -20,6 +21,7 @@
    run.stored=updated.km.length;
    run.repeats=updated.work.length;
    if(current===run){
+    localRead?.abort();
     local=updated;
     issue=updated.km.length?'Mjerenja su spremljena.':'Nema dovoljno pouzdanih mjerenja za cijeli kilometar.';
    }
@@ -74,11 +76,11 @@
    const r=current;
    local=null;issue='';
    if(!r)return;
-   const c=new AbortController();
+   const c=localRead=new AbortController();
    void analytics<Local>('/run-local?day='+r.date+'&activityId='+r.id,c.signal)
     .then(d=>{if(!c.signal.aborted&&d.activityId===r.id&&d.day===r.date)local=d})
     .catch(()=>{if(!c.signal.aborted)issue='Mjerenja nisu dostupna.'});
-   return ()=>c.abort();
+   return ()=>{c.abort();if(localRead===c)localRead=undefined};
  });
 </script>
 <div class="history">

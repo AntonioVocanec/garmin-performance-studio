@@ -7,7 +7,7 @@ from nutrition.service import NutritionService
 from .baseline import UNITS
 from .recovery_context import recovery_history
 from .running import matched_groups
-from .training import quantile, read_activities
+from .training import dated_manual_ratings, quantile, read_activities
 from .training_nutrition import usable_diary
 
 DAY = timedelta(days=1)
@@ -76,7 +76,7 @@ def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False, en
     if enhanced:
         from .training_nutrition import annotate_runs, select_window
         annotate_runs(db, [row for group in by_day.values() for row in group], start-7*DAY, end)
-    ratings = {} if enhanced else dict(db.execute('SELECT activity_id,rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',(str(start),str(end))))
+    ratings = {} if enhanced else {key:value for key,value,_ in dated_manual_ratings(db,start,end)}
     rows = []
     coverage = Counter()
     pairs = {k:{m:0 for m in UNITS} for k in EXPOSURES}

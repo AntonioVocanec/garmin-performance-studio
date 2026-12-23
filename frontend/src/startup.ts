@@ -1,12 +1,16 @@
+import {isOverviewRunFragment,readOverviewRun} from './lib/overviewRunRoute';
 import { getDashboard, zagrebToday } from "./lib/api";
 import "./styles.css";
 import "./nutrition/nutrition.css";
 
-const date = zagrebToday();
+const today = zagrebToday();
+const linkedRun = readOverviewRun(location.hash,today);
+if (isOverviewRunFragment(location.hash)) history.replaceState(history.state,'','#run-analysis');
+const date = linkedRun?.date ?? today;
 const clock = document.querySelector<HTMLTimeElement>("#startup-date")!;
 if (clock.dateTime !== date) {
   clock.dateTime = date;
-  clock.textContent = new Intl.DateTimeFormat('hr-HR', {dateStyle:'full', timeZone:'Europe/Zagreb'}).format(new Date());
+  clock.textContent = new Intl.DateTimeFormat('hr-HR', {dateStyle:'full', timeZone:'Europe/Zagreb'}).format(new Date(date+'T12:00:00Z'));
 }
 const daily = document.documentElement.hasAttribute("data-daily-entry");
 const status = document.getElementById("startup-status")!;
@@ -15,8 +19,8 @@ const response = daily ? null : getDashboard(date, false, controller.signal);
 if (!daily) status.dataset.waiting = "Čekamo odgovor poslužitelja za dnevni pregled.";
 // The response may reject before the renderer is mounted.
 void response?.catch(() => {});
-const initial = { date, controller, response };
-export type InitialDashboard = typeof initial;
+const initial = { date, controller, response, linkedRun };
+export type InitialDashboard = Omit<typeof initial, 'linkedRun'> & {linkedRun?: typeof linkedRun};
 
 // Fetch only the selected renderer in parallel with navigation. Mounting still belongs to main.
 const main = import("./main");

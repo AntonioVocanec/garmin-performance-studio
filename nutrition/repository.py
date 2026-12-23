@@ -61,8 +61,17 @@ class Repository:
                 raise DomainError('Ključ je već korišten za drugi zahtjev.')
             return json.loads(previous[0]['result_json'])
         operation_id = uid()
-        db.execute('INSERT INTO nutrition_operations VALUES (?,?,?,?,?,?,NULL)', (operation_id, kind, key, fingerprint, '{}', now()))
+        first = db.execute('INSERT INTO nutrition_operations VALUES (?,?,?,?,?,?,NULL)', (operation_id, kind, key, fingerprint, '{}', now())).lastrowid
         result = action(db, operation_id)
+        if kind in ('log', 'reverse', 'repeat_meal', 'photo_log', 'meal_text_log', 'clear-meal', 'consume-plan'):
+            # The write transaction is serialized. A composite mutation may reopen a
+            # closed day through a nested food write or reversal; advertise only
+            # actual dose reversals on this transaction's existing operation result.
+            stock_changed = db.execute('''SELECT 1 FROM nutrition_operations
+                WHERE rowid>? AND operation_type='supplement_reopen'
+                AND json_extract(result_json,'$.stockChanged')=1 LIMIT 1''',(first,)).fetchone()
+            if stock_changed:
+                result['supplementStockChanged'] = True
         result['operationId'] = operation_id
         db.execute('UPDATE nutrition_operations SET result_json=? WHERE id=?', (dumps(result), operation_id))
         return json.loads(dumps(result))

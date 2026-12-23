@@ -1,6 +1,7 @@
 import { icon, fmt, weekday, num, kmNumber, signed, esc, time, download } from './ui.js'
 import { plot, initPlots, choosePlotIndex } from './plots.js'
 import { createChartDateSteps } from './chartDateSteps.js'
+import { activityLoadLabel } from './activityArchiveRow.js'
 import { renderProgress } from './progress.js'
 import { HISTORY_PERIODS, daysThrough, exerciseDays, validDay } from './loadFocusModel.js'
 import { addChronicBands } from './acuteChronicBand.js'
@@ -20,8 +21,10 @@ function measurements({ payload, activities = [], history = [], coverage = {}, c
   const day = payload.date
   const activitiesByDay = new Map()
   const recent = activities.filter(a => valid(dateOf(a)) && dateOf(a) <= day && !a.isSauna)
-    .sort((a,b) => String(b.startedAt || b.date).localeCompare(String(a.startedAt || a.date))
-      || String(b.id).localeCompare(String(a.id), 'en', {numeric:true}))
+    // The local training-log orders equal-day activities by their actual start,
+    // including the two occurrences of 02:xx when the clocks move back.
+    // Stable sort preserves that order instead of sorting printed offsets as text.
+    .sort((a,b) => dateOf(b).localeCompare(dateOf(a)))
   for (const a of recent) {
     const date = dateOf(a)
     if (!activitiesByDay.has(date)) activitiesByDay.set(date, [])
@@ -70,10 +73,11 @@ function weeklySpark(rows) {
   const points=values.map((n,i)=>n==null?null:[5+i*28.3,36-30*n/max])
   const path=[]
   for(const [i,p] of points.entries())if(p)path.push((points[i-1]?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1))
-  const last=points.at(-1)
+  // A move without a line does not paint a measured, isolated day.
+  const markers=points.filter((p,i)=>p&&(i===points.length-1||(!points[i-1]&&!points[i+1])))
   return '<svg class="load-summary-spark" viewBox="0 0 180 42" role="img" aria-label="Dnevni kilometri trčanja za zadnjih sedam dana">'+
     '<path d="M4 37H176" class="week-baseline"/><path d="'+path.join(' ')+'" class="week-line"/>'+
-    (last?'<circle cx="'+last[0].toFixed(1)+'" cy="'+last[1].toFixed(1)+'" r="3.3"/>':'')+'</svg>'
+    markers.map(p=>'<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3.3"/>').join('')+'</svg>'
 }
 
 function indicators(rows=[],phase='ready') {
@@ -89,7 +93,9 @@ function indicators(rows=[],phase='ready') {
     (link&&phase==='ready'?'<a class="load-summary-sr-only" href="'+link+'">Detalji: '+label+'</a>':'')+'</div>'
   const note=phase==='loading'?'Ucitavam tjedne pokazatelje.':phase==='error'?'Tjedni pokazatelji nisu dostupni bez provjerene arhive.':
     (change?'<b>'+change+' kilometara</b> prema prethodnih sedam dana. ':km==null?
-      'Nema potpune potvrde kilometraze za svih sedam dana. ':'Nema potpune usporedbe kilometraze s prethodnih sedam dana. ')+
+      'Nema potpune potvrde kilometraze za svih sedam dana. ':priorKm===0?
+      (km===0?'U oba razdoblja zabilježeno je 0 km. ':'Prethodnih sedam dana: 0 km. Postotnu promjenu nije moguće izračunati. '):
+      'Nema potpune usporedbe kilometraze s prethodnih sedam dana. ')+
     (load==null?'Zbroj opterecenja nije potpun. ':priorLoad!=null?'Prethodnih 7 dana: '+num(priorLoad)+' bod. ':'')+
     'Opterecenje obuhvaca sve sportove bez saune.'
   // Use the same grid stack in all phases. The invisible typography sample's
@@ -217,6 +223,7 @@ function schedule(day, {plans,notice}) {
 }
 
 function recentActivity(item) {
+  const loadText = activityLoadLabel(item.trainingLoad)
   const date = dateOf(item)
   const clock = String(item.startedAt || item.date).slice(11,16)
   const sub = [dayTitle(date), /^\d\d:\d\d$/.test(clock) ? clock : '', item.durationSeconds != null ? time(item.durationSeconds) : '']
@@ -228,7 +235,7 @@ function recentActivity(item) {
     <span class="ps-grow"><b>${esc(item.name || item.type || 'Aktivnost')}</b>
       <small>${sub.filter(Boolean).join(' · ')}</small></span>
     <span class="ps-values">${value(item.distanceMeters) != null ? `<b>${esc(kmNumber(item.distanceMeters/1000,2))} km</b>` : ''}
-      ${value(item.trainingLoad) != null ? `<small>Load ${num(item.trainingLoad)}</small>` : ''}</span>
+      ${loadText != null ? `<small>Load ${esc(loadText)}</small>` : ''}</span>
     ${action ? icon('right',16) : ''}
   </${action ? 'a' : 'div'}>`
 }

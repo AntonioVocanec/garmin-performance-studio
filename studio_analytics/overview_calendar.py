@@ -1,11 +1,11 @@
 """Revision history for the Overview calendar. Existing plan/archive rows stay untouched."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
 import re
 import sqlite3
 
-from .overview_runna import enrich, from_instructions, is_report, reconcile
+from .overview_runna import _identity, enrich, from_instructions, is_report, measured_report, reconcile
 
 
 def number(value, *, positive=False):
@@ -67,6 +67,8 @@ def _same_definition(old, new):
 def _observe(db, event, stamp, *, removed=False):
     plan_id = _key(event)
     data = _plan_data(event)
+    if event.get('_calendarEndUtc'):
+        data['_calendarEndUtc'] = event['_calendarEndUtc']
     if removed:
         data['_withdrawn'] = True
     cur = db.execute(
@@ -78,15 +80,38 @@ def _observe(db, event, stamp, *, removed=False):
         if data['_sequence'] < prior.get('_sequence', 0):
             # A delayed feed cannot resurrect an earlier version of this UID.
             return None
-        if not removed and not cur[2] and is_report(data) and not is_report(prior):
+        if not removed and is_report(data) and not is_report(prior) and (not cur[2] or event.get('uid') and prior.get('_withdrawn')):
+            # An old completion replay cannot reinstate an explicitly withdrawn plan.
+            if cur[2]:
+                return plan_id
             # Some calendars reuse the scheduled UID for a result. Never
             # replace the plan's target or start time with recorded values.
-            if prior['date'] == data['date']:
+            if _identity(prior) == _identity(data):
+                previous_report = prior.get('_sameUidReport') or {}
+                if event.get('uid') and data['_sequence'] < previous_report.get('_sequence', 0):
+                    return plan_id
                 enrich(prior, data)
+                if event.get('uid'):
+                    # Retain the report order even if its measurements aren't
+                    # precise enough for matching. Its instructions can be valid.
+                    prior['_sameUidReport'] = measured_report(data) or {'_sequence': data['_sequence']}
                 db.execute('UPDATE overview_plan_history SET payload=? WHERE revision=?',
                            (json.dumps(prior, ensure_ascii=False), cur[0]))
             return plan_id
-        if _same_definition(prior, data) and cur[2] == removed:
+        # Before explicit DTEND instants were retained, older rows stored
+        # only their positive civil-time duration. Compare once by that same
+        # representation on the same calendar revision; never carry a decision
+        # across a newly observed endpoint change or changed prescription.
+        comparison = data
+        if (event.get('uid') and not prior.get('_calendarEndUtc') and prior.get('durationSeconds')
+                and event.get('_priorCivilSeconds') == prior['durationSeconds']
+                and prior.get('_sequence', 0) == data['_sequence']):
+            comparison = {**data, 'durationSeconds': prior['durationSeconds']}
+        same_endpoint = (not prior.get('_calendarEndUtc') or not data.get('_calendarEndUtc')
+                         or prior['_calendarEndUtc'] == data['_calendarEndUtc'])
+        if same_endpoint and _same_definition(prior, comparison) and cur[2] == removed:
+            if '_sameUidReport' in prior and prior.get('_sequence', 0) == data['_sequence']:
+                data['_sameUidReport'] = prior['_sameUidReport']
             for name in ('_hiddenReport', '_instructions', '_workoutUrl'):
                 if name in prior:
                     data[name] = prior[name]
@@ -139,6 +164,18 @@ def install(db: sqlite3.Connection):
     reconcile(db)
 
 
+def _not_started(start, stamp):
+    # A missing timed event is withdrawable only when its start is known not
+    # to precede the snapshot. ISO strings sort by wall time, not by instant
+    # during the repeated hour. An old offset-less value cannot settle this.
+    try:
+        planned = datetime.fromisoformat(start)
+        seen = datetime.fromisoformat(stamp)
+        return planned.utcoffset() is not None and seen.utcoffset() is not None and planned >= seen
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def observe_plans(db, events, stamp, *, snapshot=False, complete=True):
     """Capture a validated calendar as a whole. A failed/partial read cannot discard unseen plans."""
     today = date.fromisoformat(stamp[:10])
@@ -174,7 +211,7 @@ def observe_plans(db, events, stamp, *, snapshot=False, complete=True):
             if plan_id in seen:
                 continue
             plan = json.loads(encoded)
-            if plan['date'] == str(today) and not plan['allDay'] and (plan['start'] or '') < stamp:
+            if plan['date'] == str(today) and not plan['allDay'] and not _not_started(plan.get('start'), stamp):
                 continue
             db.execute('UPDATE overview_plan_history SET removed=1 WHERE current=1 AND plan_id=?', (plan_id,))
             db.execute('UPDATE overview_link_history SET current=0 WHERE current=1 AND plan_id=?', (plan_id,))

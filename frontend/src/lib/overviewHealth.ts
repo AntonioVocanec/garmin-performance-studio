@@ -105,8 +105,16 @@ export function overviewHealth(day: string, payload: DashboardPayload | null | u
   const vo2Date = isoDay(vo2.date) && vo2.date <= day ? vo2.date : null;
   const vo2Max = from('vo2Max', vo2Date ? positive(vo2.watchValue) ?? positive(vo2.value) : null, sources.garminTraining);
   const summary=row(n.overviewZones);
-  const zoneCount=(field:string)=>summary.date===day && quality(sources.activities)==='available'
-    && sources.activities?.ok===true ? measured(summary[field]) : null;
+  // An empty, successfully completed activity list proves there were no runs.
+  // It still cannot supply durations, and a partial or stale empty list proves nothing.
+  const activitySource=sources.activities;
+  const zoneCount=(field:string)=>{
+    const count=measured(summary[field]);
+    if(summary.date!==day||activitySource?.ok!==true||activitySource.pending)return null;
+    if(count===0&&activitySource.count===0&&!activitySource.partial&&
+        (activitySource.freshness==null||activitySource.freshness==='fresh'))return 0;
+    return quality(activitySource)==='available'?count:null;
+  };
   return {
     zoneDayRuns:zoneCount('dayRuns'),zoneWeekRuns:zoneCount('runs'),
     totalSeconds: historyTime('totalSeconds'),

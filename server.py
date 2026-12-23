@@ -22,7 +22,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from functools import lru_cache, partial
 from garmin_reads import dashboard_reads
 from studio_analytics.training import is_sauna_activity
-from studio_analytics.overview_series import intraday, sleep_interval
+from studio_analytics.overview_series import intraday, sleep_interval, order_activity_starts
 from studio_analytics.pulse_ox import analysis_payload, daily_profile, offline_profiles
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
@@ -1237,21 +1237,44 @@ def _normalize_ecg_waveform(detail_raw: object, row_date: str | None) -> dict[st
     samples_raw = reading.get("samples")
     if not isinstance(samples_raw, list):
         return None
-    samples = [value for value in (as_number(sample) for sample in samples_raw) if value is not None]
-    if not samples:
+    # Keep time slots: deleting a missing sample shifts every later measurement.
+    values = [as_number(sample) for sample in samples_raw]
+    valid_count = sum(value is not None for value in values)
+    if not valid_count:
         return None
-    stride = max(1, math.ceil(len(samples) / 1200))
-    reduced = samples[::stride]
-    if reduced[-1] != samples[-1]:
-        reduced.append(samples[-1])
+    first = next(i for i, value in enumerate(values) if value is not None)
+    last = next(i for i in range(len(values) - 1, -1, -1) if values[i] is not None)
+
+    def decimate(step):
+        indices = sorted({*range(0, len(values), step), len(values) - 1, first, last})
+        kept = []
+        for index in indices:
+            if kept and values[kept[-1]] is not None and values[index] is not None:
+                # A gap between retained samples must break this segment.
+                gap = next((i for i in range(kept[-1] + 1, index) if values[i] is None), None)
+                if gap is not None:
+                    kept.append(gap)
+            kept.append(index)
+        return kept
+
+    stride = max(1, math.ceil(len(values) / 1200))
+    selected = decimate(stride)
+    if len(selected) > 1201:
+        # Keep the existing 1,200 + final endpoint payload limit even when many
+        # gaps require separators. At most 598 grid slots + 3 edges + 600 gaps.
+        stride = max(stride + 1, math.ceil(len(values) / 598))
+        selected = decimate(stride)
     return {
         "date": row_date,
-        "samples": reduced,
+        "samples": [values[i] for i in selected],
         "sampleRate": as_number(reading.get("sampleRate")),
         "sampleStride": stride,
-        "sampleCount": len(samples),
+        # Regularly spaced plots retain the previous compact wire shape.
+        **({"sampleIndices": selected} if any(i != n * stride for n, i in enumerate(selected)) else {}),
+        "sampleCount": valid_count,
         "durationSeconds": as_number(reading.get("durationInSeconds")),
     }
+
 
 
 def _normalize_ecg_readings(rows_raw: object, detail_raw: object, target: date) -> dict[str, object]:
@@ -1259,6 +1282,18 @@ def _normalize_ecg_readings(rows_raw: object, detail_raw: object, target: date) 
     entries = [_normalize_ecg_summary(row) for row in source_rows if isinstance(row, dict)] if isinstance(source_rows, list) else []
     entries = [row for row in entries if row and row.get("date") and str(row["date"]) <= target.isoformat()]
     entries.sort(key=lambda row: str(row["localTime"]), reverse=True)
+    # Only explicitly offset-bearing times prove chronological order. Retain the
+    # existing wall-time order/positions for readings with unknown offsets.
+    aware = []
+    for index, row in enumerate(entries):
+        try:
+            when = datetime.fromisoformat(str(row["localTime"]))
+            if when.utcoffset() is not None:
+                aware.append((index, when.astimezone(timezone.utc), row))
+        except (ValueError, OverflowError):
+            continue
+    for (index, _, _), (_, _, row) in zip(aware, sorted(aware, key=lambda item: item[1], reverse=True)):
+        entries[index] = row
     detail_id = (_normalize_ecg_summary(detail_raw) or {}).get("id")
     matched = entries and (not detail_id or detail_id == entries[0]["id"])
     waveform = _normalize_ecg_waveform(detail_raw, str(entries[0]["date"])) if matched else None
@@ -1537,6 +1572,7 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
                     "runningEconomyUnavailable": "economy" in errors,
                     "ecg": _normalize_ecg_readings(ecg_rows, ecg_detail, target),
                     "personalRecords": _normalize_personal_records(raw.get("records")),
+                    "personalRecordsUnavailable": "records" in errors,
                     "bodyComposition": _normalize_body_composition(raw.get("body"), target),
                 }
                 available = sum((
@@ -2165,6 +2201,20 @@ def run_distance_details(title: str, description: str) -> dict[str, object]:
     return {"distanceKm": distinct[0], "intervalDistanceKm": None, "distanceStatus": "single_distance"}
 
 
+def _ical_zoned_endpoint(line: str) -> bool:
+    if line.endswith("Z"):
+        return True
+    for part in line.partition(":")[0].split(";")[1:]:
+        key, _, name = part.partition("=")
+        if key.upper() == "TZID":
+            try:
+                ZoneInfo(name)
+                return True
+            except (KeyError, ValueError):
+                return False
+    return False
+
+
 def parse_runna_ical(text: str, now: datetime | None = None, *, for_archive: bool = False) -> dict[str, object]:
     from studio_analytics.overview_runna import is_report
     now = now or datetime.now(LOCAL_TZ)
@@ -2204,9 +2254,32 @@ def parse_runna_ical(text: str, now: datetime | None = None, *, for_archive: boo
             is_run = bool(run_match) and not bool(non_run)
             duration_seconds = None
             end_line = current.get("DTEND")
-            end, _ = parse_ical_datetime(end_line or "")
-            if end and end > start:
-                duration_seconds = (end - start).total_seconds()
+            end, end_all_day = parse_ical_datetime(end_line or "")
+            span = None
+            timing = {}
+            if end:
+                # A floating/date-only endpoint describes a civil time, not an
+                # independently specified instant. Keep its calendar semantics.
+                if not all_day and not end_all_day and _ical_zoned_endpoint(start_line) and _ical_zoned_endpoint(end_line):
+                    # Both values share LOCAL_TZ after parsing: Python subtraction
+                    # otherwise ignores the offset change (and even the fold).
+                    utc_end = end.astimezone(timezone.utc)
+                    span = utc_end - start.astimezone(timezone.utc)
+                    if for_archive and span > timedelta():
+                        # Keep the canonical endpoint private to the archive. A first
+                        # observation of old civil arithmetic may preserve the same
+                        # prescription; future changes use the actual endpoint.
+                        timing['_calendarEndUtc'] = utc_end.isoformat()
+                        civil = (end - start).total_seconds()
+                        # A legacy local end in the repeated hour cannot prove
+                        # which of the two instants the old event used.
+                        unique_end = end.replace(fold=0).utcoffset() == end.replace(fold=1).utcoffset()
+                        if unique_end and civil > 0 and civil != span.total_seconds():
+                            timing['_priorCivilSeconds'] = civil
+                else:
+                    span = end - start
+            if span is not None and span > timedelta():
+                duration_seconds = span.total_seconds()
             elif current.get("DURATION"):
                 duration_seconds = parse_ical_duration(current["DURATION"])
             duration_estimate = run_duration_range(f"{summary} {description}")
@@ -2232,7 +2305,7 @@ def parse_runna_ical(text: str, now: datetime | None = None, *, for_archive: boo
             if identity not in occurrences or occurrences[identity][0] <= version:
                 cancelled = current.get("STATUS", "").upper() == "CANCELLED"
                 upcoming = (all_day and start.date() >= now.date()) or start >= now
-                occurrences[identity] = (version, event, recurrence, cancelled, upcoming)
+                occurrences[identity] = (version, event, recurrence, cancelled, upcoming, timing)
             current = None
             continue
         if current is None or ":" not in line:
@@ -2240,7 +2313,7 @@ def parse_runna_ical(text: str, now: datetime | None = None, *, for_archive: boo
         key, value = line.split(":", 1)
         property_name = key.split(";", 1)[0].upper()
         current[property_name] = line if property_name in {"DTSTART", "DTEND"} else value
-    events = [event for _, event, _, cancelled, upcoming in occurrences.values()
+    events = [event for _, event, _, cancelled, upcoming, _ in occurrences.values()
               if upcoming and not cancelled and not is_report(event)]
     events.sort(key=lambda event: str(event["start"]))
     runs = [event for event in events if event["isRun"]]
@@ -2262,8 +2335,8 @@ def parse_runna_ical(text: str, now: datetime | None = None, *, for_archive: boo
         "plan14d": plan_summary(14),
         "allUpcomingRuns": runs,
         **({"_overviewEvents": [
-            {**event, "recurrenceId": recurrence, "cancelled": cancelled, "sequence": version}
-            for version, event, recurrence, cancelled, _ in occurrences.values()
+            {**event, **timing, "recurrenceId": recurrence, "cancelled": cancelled, "sequence": version}
+            for version, event, recurrence, cancelled, _, timing in occurrences.values()
         ], "_overviewComplete": not incomplete and current is None} if for_archive else {}),
     }
 
@@ -2406,15 +2479,37 @@ def _backup_run_settings(destination: Path) -> None:
         pending.unlink(missing_ok=True)
 
 
+_ROLLING_BACKUP_LOCK_SECONDS = 5.0
+
+
+@contextmanager
+def _rolling_backup_guard():
+    """Order rolling backup publication against report erasure across Studio/CLI processes.
+
+    A lock on a separate empty file covers only these two operations. Ordinary
+    database writers remain independent, including during an online backup.
+    SQLite releases the OS lock on close or process exit; never unlink an active
+    coordination file (a second process could already be waiting on it).
+    """
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    marker = BACKUP_DIR / ".gps-rolling-backups.lock"
+    if marker.is_symlink() or marker.is_junction():
+        raise sqlite3.OperationalError("Putanja za koordinaciju sigurnosne kopije nije valjana.")
+    with closing(sqlite3.connect(marker, timeout=_ROLLING_BACKUP_LOCK_SECONDS)) as gate:
+        gate.execute("BEGIN IMMEDIATE")
+        yield
+
+
 def backup_archive() -> Path:
     started = time.monotonic()
     if not ARCHIVE_PATH.is_file():
         initialize_archive()
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(LOCAL_TZ).strftime("%Y%m%d-%H%M%S-%f")
-    destination = BACKUP_DIR / f"garmin-dashboard-{timestamp}.sqlite3"
+    # A local wall-clock timestamp is not a unique restore point (clock changes or simultaneous launches).
+    destination = BACKUP_DIR / f"garmin-dashboard-{timestamp}-{uuid.uuid4().hex}.sqlite3"
     temporary = destination.with_suffix(".sqlite3.tmp")
-    with _archive_lock:
+    with _archive_lock, _rolling_backup_guard():
         source = sqlite3.connect(ARCHIVE_PATH, timeout=15)
         target = sqlite3.connect(temporary, timeout=15)
         try:
@@ -2431,7 +2526,16 @@ def backup_archive() -> Path:
         else:
             target.close()
             source.close()
-        os.replace(temporary, destination)
+        try:
+            os.replace(temporary, destination)
+        except OSError as error:
+            # SQLite has closed the staged recovery point, but Windows can
+            # still refuse its final rename. Remove only this attempt's file.
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError as cleanup:
+                error.add_note(f"Privremena datoteka sigurnosne kopije nije uklonjena ({type(cleanup).__name__}).")
+            raise
     # A damaged optional sidecar must not prevent a pre-migration SQLite backup.
     try:
         _backup_run_settings(destination)
@@ -2702,8 +2806,9 @@ def read_blood_lab_reports() -> list[dict[str, object]]:
     for report_id, analysis_json, created_at in rows:
         try:
             analysis = json.loads(analysis_json)
-        except json.JSONDecodeError:
-            continue
+        except (TypeError, ValueError) as exc:
+            # A partial archive is not an authoritative list of the saved reports.
+            raise sqlite3.DatabaseError("Unreadable stored laboratory report.") from exc
         reports.append(_blood_lab_view(report_id, analysis, created_at))
     return reports
 
@@ -2835,7 +2940,7 @@ def delete_blood_lab_report(report_id: str) -> bool:
     # Otherwise a report removed from the active database could reappear after
     # restoring one of the dashboard's automatic backups.
     # Commit the live deletion last. A failed backup must leave a row to retry.
-    with archive_connection() as db:
+    with _archive_lock, _rolling_backup_guard(), archive_connection() as db:
         cursor = db.execute("DELETE FROM blood_lab_reports WHERE report_id=?", (report_id,))
         if cursor.rowcount == 0:
             return False
@@ -3742,15 +3847,41 @@ def overview_sweat(results, target):
     return day
 
 
-def normalize_activities(value: object, target: date) -> list[dict[str, object]]:
-    items = records(value)
-    normalized = [normalize_activity_item(item) for item in items if isinstance(item, dict)]
-    normalized = [
-        item for item in normalized
-        if item.get("date") and str(item["date"])[:10] <= target.isoformat()
-    ]
-    normalized.sort(key=lambda item: str(item.get("date") or ""), reverse=True)
-    return normalized
+def normalize_activities(value: object, target: date, *, dashboard_rows=None) -> list[dict[str, object]]:
+    # Keep the existing archive inputs, filtering and ordering. The browser-only
+    # representation is produced alongside them, not written to SQLite/sync.
+    pairs = [(normalize_activity_item(raw), raw) for raw in records(value) if isinstance(raw, dict)]
+    day = target.isoformat()
+    pairs.sort(key=lambda pair: str(pair[0].get("date") or ""), reverse=True)
+    if dashboard_rows is not None:
+        for item, raw in pairs:
+            wire = item
+            # JSON key order can mask the local start with a null or date-only alias.
+            # Do not move an activity to a different known day or manufacture a time.
+            stamp = item.get("date")
+            local = raw.get("startTimeLocal")
+            if (isinstance(local, str) and (not stamp or stamp == local[:10])
+                    and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}"
+                                     r"(?::[0-9]{2}(?:\.[0-9]+)?)?", local)):
+                try:
+                    datetime.fromisoformat(local)
+                except ValueError:
+                    pass
+                else:
+                    wire = {**wire, "date": local}
+            if not wire.get("date") or str(wire["date"])[:10] > day:
+                continue
+            # A large JSON integer would lose the activity identity on receipt by JavaScript.
+            key = item.get("id")
+            if type(key) is int and key > 2**53 - 1:
+                wire = {**wire, "id": str(key)}
+            # Recover a recorded zero for running, not a missing value, a negative, or a sauna.
+            if item.get("isRun") and not item.get("isSauna") and item.get("distanceMeters") is None:
+                if as_number(find_value(raw, {"distanceinmeters", "distance"})) == 0:
+                    wire = {**wire, "distanceMeters": 0}
+            dashboard_rows.append(wire)
+        dashboard_rows[:] = order_activity_starts(dashboard_rows, LOCAL_TZ, newest=True)
+    return [item for item, _ in pairs if item.get("date") and str(item["date"])[:10] <= day]
 
 
 def overview_battery_history(results, target):
@@ -3803,7 +3934,7 @@ def overview_running_zones(value: object, target: date) -> dict[str, object]:
     runs = day_runs = 0
     zones = [{"zone": i, "seconds": None, "covered": 0, "daySeconds": None, "dayCovered": 0}
              for i in range(1, 6)]
-    seen = set()
+    seen = {}
     for item in records(value):
         if not isinstance(item, dict):
             continue
@@ -3814,16 +3945,26 @@ def overview_running_zones(value: object, target: date) -> dict[str, object]:
         if is_sauna_activity(find_value(item, {"activityname"}), None, True):
             continue
         activity_id = find_value(item, {"activityid"})
-        if activity_id not in (None, ""):
-            if str(activity_id) in seen:
+        key = str(activity_id) if activity_id not in (None, "") else None
+        # Page overlap may repeat an activity with complementary zone readings.
+        # Keep its first valid value per zone and never attribute it to another day.
+        if key is not None and key in seen:
+            first_day, measured = seen[key]
+            if day != first_day:
                 continue
-            seen.add(str(activity_id))
-        runs += 1
-        day_runs += day == target
+        else:
+            measured = set()
+            if key is not None:
+                seen[key] = (day, measured)
+            runs += 1
+            day_runs += day == target
         for zone in zones:
+            if zone["zone"] in measured:
+                continue
             seconds = as_number(find_value(item, {f"hrtimeinzone{zone['zone']}"}))
             if seconds is None or not 0 <= seconds <= 86400:
                 continue
+            measured.add(zone["zone"])
             zone["seconds"] = (zone["seconds"] or 0) + seconds
             zone["covered"] += 1
             if day == target:
@@ -4143,13 +4284,13 @@ def training_sport_group(item: dict[str, object]) -> tuple[str, str]:
         "virtual_run": ("running", "Trčanje"), "cycling": ("cycling", "Biciklizam"),
         "indoor_cycling": ("cycling", "Biciklizam"), "road_biking": ("cycling", "Biciklizam"),
         "mountain_biking": ("cycling", "Biciklizam"), "gravel_cycling": ("cycling", "Biciklizam"),
-        "strength_training": ("strength", "Snaga"), "cardio": ("strength", "Kondicija"),
-        "fitness_equipment": ("strength", "Kondicija"), "hiit": ("strength", "Kondicija"),
+        "strength_training": ("strength", "Snaga i kondicija"), "cardio": ("strength", "Snaga i kondicija"),
+        "fitness_equipment": ("strength", "Snaga i kondicija"), "hiit": ("strength", "Snaga i kondicija"),
         "lap_swimming": ("swimming", "Plivanje"), "open_water_swimming": ("swimming", "Plivanje"),
         "swimming": ("swimming", "Plivanje"), "walking": ("walking", "Hodanje"),
         "hiking": ("hiking", "Planinarenje"), "yoga": ("yoga", "Yoga"),
         "rowing": ("rowing", "Veslanje"), "indoor_rowing": ("rowing", "Veslanje"),
-        "cross_country_skiing": ("skiing", "Skijaško trčanje"), "alpine_skiing": ("skiing", "Skijanje"),
+        "cross_country_skiing": ("skiing", "Skijanje"), "alpine_skiing": ("skiing", "Skijanje"),
     }
     if kind in groups:
         return groups[kind]
@@ -4275,6 +4416,15 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
     def sum_field(items: list[dict[str, object]], field: str) -> float:
         return sum(as_number(item.get(field)) or 0 for item in items)
 
+    def recorded_pace(items: list[dict[str, object]]) -> tuple[float | None, int]:
+        # Only a single activity can supply both sides of a pace observation.
+        measured = [(seconds, metres) for item in items
+                    if (seconds := as_number(item.get("durationSeconds"))) is not None and seconds > 0
+                    and (metres := as_number(item.get("distanceMeters"))) is not None and metres > 0]
+        if not measured:
+            return None, 0
+        return sum(s for s, _ in measured) / (sum(m for _, m in measured) / 1000), len(measured)
+
     def weighted_average(items: list[dict[str, object]], field: str) -> float | None:
         pairs = [
             (as_number(item.get(field)), as_number(item.get("durationSeconds")) or 0)
@@ -4309,7 +4459,7 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
         }
         performance_trends.append({
             **volume_row,
-            "avgPaceSecondsPerKm": sum_field(sessions, "durationSeconds") / (volume_row["distanceKm"] or 1) if volume_row["distanceKm"] else None,
+            "avgPaceSecondsPerKm": recorded_pace(sessions)[0],
             "avgHeartRate": weighted_average(sessions, "avgHeartRate"),
             "avgCadence": weighted_average(sessions, "averageCadence"),
             "avgPower": weighted_average(sessions, "averagePower"),
@@ -4352,7 +4502,7 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
             "distanceKm": distance_km,
             "kmPerWeek": distance_km / weeks,
             "sessionsPerWeek": len(sessions) / weeks,
-            "avgPaceSecondsPerKm": sum_field(sessions, "durationSeconds") / distance_km if distance_km else None,
+            "avgPaceSecondsPerKm": recorded_pace(sessions)[0],
         }
 
     running_trends = {
@@ -4371,17 +4521,11 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
             )
 
         distance_meters = sum_field(items, "distanceMeters")
-        pace_sessions = [
-            item for item in items
-            if (as_number(item.get("distanceMeters")) or 0) > 0
-            and (as_number(item.get("durationSeconds")) or 0) > 0
-        ]
-        pace_distance_meters = sum_field(pace_sessions, "distanceMeters")
-        pace_duration_seconds = sum_field(pace_sessions, "durationSeconds")
+        pace, pace_count = recorded_pace(items)
         return {
             "runCount": len(items),
             "distanceKm": distance_meters / 1000,
-            "avgPaceSecondsPerKm": pace_duration_seconds / (pace_distance_meters / 1000) if pace_distance_meters else None,
+            "avgPaceSecondsPerKm": pace,
             "avgHeartRate": weighted_average(items, "avgHeartRate"),
             "avgCadence": weighted_average(items, "averageCadence"),
             "avgPower": weighted_average(items, "averagePower"),
@@ -4390,7 +4534,7 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
             "avgVerticalOscillation": weighted_average(items, "verticalOscillation"),
             "avgVerticalRatio": weighted_average(items, "verticalRatio"),
             "sampleCounts": {
-                "avgPaceSecondsPerKm": len(pace_sessions),
+                "avgPaceSecondsPerKm": pace_count,
                 "avgHeartRate": recorded_count("avgHeartRate"),
                 "avgCadence": recorded_count("averageCadence"),
                 "avgPower": recorded_count("averagePower"),
@@ -4437,7 +4581,7 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
         "runDistancePrevious7dKm": distancePrev7,
         "runDistanceChangePct": (distance7 / distancePrev7 - 1) * 100 if distancePrev7 else None,
         "runDuration7dSeconds": run_seconds,
-        "runAveragePaceSecondsPerKm": run_seconds / distance7 if distance7 else None,
+        "runAveragePaceSecondsPerKm": recorded_pace(last7)[0],
         "trainingLoad7d": load7,
         "trainingLoadPrevious21dWeeklyAverage": weekly_baseline,
         "acuteChronicRatio": ratio,
@@ -4620,14 +4764,15 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         results.get("sleepHistory", {}).get("data", {}),
         target=target,
     )
-    activities = normalize_activities(results.get("activities", {}).get("data", {}), target)
+    dashboard_activities = []
+    activities = normalize_activities(results.get("activities", {}).get("data", {}), target, dashboard_rows=dashboard_activities)
     if archive_ready:
         try:
             persist_activities(activities)
         except sqlite3.Error:
             archive_write_ok = False
             archive_message = "Garmin aktivnosti nisu spremljene u lokalnu arhivu."
-    training = summarize_training(activities, target)
+    training = summarize_training(dashboard_activities, target)
     garmin_training = results.get("garminTraining", {}).get("data")
     if not isinstance(garmin_training, dict):
         garmin_training = {
@@ -4646,7 +4791,9 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
     sleep_debt = daily_sleep_debt(
         results.get("sleepHistory", {}).get("data", {}), target_minutes, target, days=14
     )
-    last_activity_id = activities[0].get("id") if activities else None
+    # Pair existing detail jobs with the actual displayed workout, preserving the
+    # previous no-job gate when the archive supplied no eligible row.
+    last_activity_id = dashboard_activities[0].get("id") if activities and dashboard_activities else None
     activity_detail: dict[str, object] = {}
     if last_activity_id and not collected[("activities", None)].get("_pending"):
         # The activity details panel can retry independently when the summary's budget expires.
@@ -4801,13 +4948,13 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         "normalized": {
             "sleep": sleep,
             "sleepDebt": sleep_debt,
-            "activity": activities[0] if activities else {},
-            "activities": activities[:12],
+            "activity": dashboard_activities[0] if dashboard_activities else {},
+            "activities": dashboard_activities[:12],
             "overviewScope": profile_scope(results.get("profile", {}), ARCHIVE_PATH),
             "vo2RatingProfile": rating_profile(results.get("profile"), results.get("fitnessAge"), target),
             "overviewSweat": overview_sweat(results, target),
             "overviewBatteryHistory": overview_battery_history(results, target),
-            "activitiesOnDate": [item for item in activities if str(item["date"])[:10] == target.isoformat()],
+            "activitiesOnDate": [item for item in dashboard_activities if str(item["date"])[:10] == target.isoformat()],
             "activityDetail": activity_detail,
             "training": training,
             "garminTraining": garmin_training,

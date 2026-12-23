@@ -52,7 +52,7 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
   const sessions = page.locator('.fl-list .fl-item');
   const second = sessions.filter({hasText:'Jutarnje trčanje'});
   const first = sessions.filter({hasText:'Popodnevno trčanje'});
-  const analysis = 'a[href="#run-analysis"]';
+  const analysis = 'a[href^="#run-analysis"]';
   const details = 'a[href="#activity-details"]';
   await expect(sessions.locator(analysis)).toHaveCount(2);
   await expect(sessions.filter({hasText:'Sauna'}).locator(details)).toHaveCount(1);

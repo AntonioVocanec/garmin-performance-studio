@@ -250,6 +250,9 @@ class RecipeNutritionPreview(Input):
 RECIPE_DETAIL_FIELDS = ('author', 'website', 'iconId', 'stepIngredients', 'stepMinutes', 'aiReviewNotes')
 
 
+RECIPE_NAME_MAX = 150
+
+
 class Recipe(Input):
     aiReviewNotes: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)] | None = None
     author: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)] | None = None
@@ -285,7 +288,7 @@ class Recipe(Input):
         omitted_details = set(RECIPE_DETAIL_FIELDS) - self.model_fields_set
         return self.model_dump(exclude=omitted_details)
 
-    name: str = Field(min_length=1, max_length=150)
+    name: str = Field(min_length=1, max_length=RECIPE_NAME_MAX)
     portions: Positive
     minutes: int | None = Field(default=None, ge=0, le=2880)
     method: Literal['instant_pot', 'one_pot', 'oven', 'air_fryer', 'other'] = 'other'

@@ -42,10 +42,10 @@
       trace?trace.latest?'Zadnje mjerenje · '+model.clock.label(trace.latest.t):'Dnevni sažetak':
       ref?'Medijan '+measureLabel(k,ref.median):'Bez osobne baze';
     if(k==='bb'&&trace?.latest){
-      const wake=times?.end;
+      const wake=s.payload.sources?.sleep?.freshness==='stale'?undefined:times?.end;
       const start=wake?trace.observed.filter(p=>Math.abs(p.t-wake)<=600000).sort((a,b)=>Math.abs(a.t-wake)-Math.abs(b.t-wake))[0]:null;
       const b=trace.stale||model.clock.at(hhmm(trace.latest.t))==null?null:batteryAt(s,hhmm(trace.latest.t)),delta=b?trace.latest.v-b.median:null;
-      caption=[start?fmt(trace.latest.v-start.v)+' od buđenja':'Nema uzorka buđenja',delta==null?'Nema usporedbe':fmt(delta,'',1)+' prema medijanu',caption,
+      caption=[wake!=null&&trace.latest.t<wake?'Zadnji uzorak prethodi buđenju':start?fmt(trace.latest.v-start.v)+' od buđenja':'Nema uzorka buđenja',delta==null?'Nema usporedbe':fmt(delta,'',1)+' prema medijanu',caption,
         fmt(Math.min(...trace.observed.map(p=>p.v)))+' – '+fmt(high)+' · min / maks'][detail.bb];
     }
     if(k==='hrv'){

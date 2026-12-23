@@ -286,9 +286,9 @@ def create_router(core,detail_loader=None,detail_paths=None,*,local_comparison_d
         if end<start or (end-start).days>=365:raise HTTPException(422,'Odaberi do 365 dana.')
         from .training import read_activities
         if windowDays not in (7,28):raise HTTPException(422,'Odaberi 7 ili 28 dana.')
-        from .running import explain, suggestions
+        from .running import comparison_activity, explain, suggestions
         with core.archive_connection() as db:
-            items = [i for i in read_activities(db,start,end) if i.get('isRun') and not i.get('isSauna')]
+            items = [comparison_activity(i) for i in read_activities(db,start,end) if i.get('isRun') and not i.get('isSauna')]
             ref = next((i for i in items if str(i['id']) == reference), None)
             if reference and ref is None:
                 saved = db.execute('SELECT activity_date FROM activities WHERE activity_id=? AND activity_date<=?', (reference,str(end))).fetchone()

@@ -8,7 +8,7 @@
  import ComparisonSplits from './ComparisonSplits.svelte';
  import RunOverlay from './RunOverlay.svelte';
  interface Run {id:string;date:string;name:string;type:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;elevationGain:number|null;averageCadence?:number;strideLength?:number;groundContactTime?:number;averagePower?:number;verticalOscillation?:number;verticalRatio?:number;reason?:string;trace?:Record<string,unknown>[];differences?:Record<string,number|null>}
- let open=$state(false),end=$state(''),query=$state(''),offset=$state(0),total=$state(0),runs=$state<Run[]>([]),suggested=$state<Run[]>([]),selected=$state<string[]>([]),same=$state(false),result=$state<{runs:Run[];routeStatus:string;warnings:string[]}|null>(null),error=$state(''),busy=$state(false);
+ let open=$state(false),end=$state(''),query=$state(''),submittedQuery='',offset=$state(0),shownOffset=$state(0),shownQuery='',shownEnd='',total=$state(0),runs=$state<Run[]>([]),suggested=$state<Run[]>([]),selected=$state<string[]>([]),same=$state(false),result=$state<{runs:Run[];routeStatus:string;warnings:string[]}|null>(null),error=$state(''),busy=$state(false);
  let report=$state<RunReference|null>(null);
  type Source=Pick<Run,'id'|'date'|'type'>;
  let back=$state<Source|null>(null);
@@ -25,7 +25,14 @@
  function enableTreadmill(){treadmillAnchor=selected[0];report=null;void search()}
  let controller:AbortController|undefined;
  const pace=(v:number|null)=>{if(v==null)return '—';const n=Math.round(v);return `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}/km`};
- async function search(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';try{const r=await analytics<{items:Run[];total:number;suggestions:Run[];comparison?:RunReference}>(`/activities?${new URLSearchParams({start:shift(end,-364),end,q:query,offset:String(offset),reference:selected[0]??'',windowDays:String(windowDays),...(treadmill?{treadmill:"true"}:{})})}`,c.signal);if(!c.signal.aborted){runs=r.items;total=r.total;suggested=r.suggestions;report=r.comparison && r.comparison.activityId===selected[0] && r.comparison.criteria.days===windowDays?r.comparison:null}}catch(e){if(!c.signal.aborted)error=e instanceof Error?e.message:'Pretraga nije dostupna.'}finally{if(controller===c)busy=false}}
+ async function search(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';
+   const requested={offset,query:submittedQuery,end};
+   if(shownQuery!==requested.query||shownEnd!==requested.end){runs=[];suggested=[];total=0;report=null;shownOffset=0;}
+   try{const r=await analytics<{items:Run[];total:number;suggestions:Run[];comparison?:RunReference}>(`/activities?${new URLSearchParams({start:shift(end,-364),end,q:requested.query,offset:String(requested.offset),reference:selected[0]??'',windowDays:String(windowDays),...(treadmill?{treadmill:"true"}:{})})}`,c.signal);if(!c.signal.aborted){
+     // The catalogue can shrink between two local reads (e.g. renamed or re-dated runs).
+     const lastOffset=r.total>0?Math.floor((r.total-1)/50)*50:0;
+     if(r.total>0 && !r.items.length && requested.offset>lastOffset){offset=lastOffset;void search();return}
+     shownOffset=r.total>0?requested.offset:0;offset=shownOffset;shownQuery=requested.query;shownEnd=requested.end;runs=r.items;total=r.total;suggested=r.suggestions;report=r.comparison && r.comparison.activityId===selected[0] && r.comparison.criteria.days===windowDays?r.comparison:null}}catch(e){if(!c.signal.aborted){offset=shownOffset;error=e instanceof Error?e.message:'Pretraga nije dostupna.'}}finally{if(controller===c)busy=false}}
  let output=$state<HTMLElement>();
  async function compare(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';result=null;try{const r=await analytics<{runs:Run[];routeStatus:string;warnings:string[]}>('/running-comparison',c.signal,{activityIds:selected,sameRouteConfirmed:same});if(!c.signal.aborted){
      if(r.runs.length!==selected.length || r.runs.some((row,i)=>String(row.id)!==selected[i]))throw Error('Odabir se promijenio. Ponovi usporedbu.');
@@ -46,7 +53,7 @@
      delete disclosure.dataset.analysisPair;
      if(raw){
        controller?.abort();
-       selected=[];same=false;query='';offset=0;result=null;report=null;runs=[];suggested=[];total=0;treadmillAnchor='';back=null;peer=null;
+       selected=[];same=false;query='';submittedQuery='';offset=0;result=null;report=null;runs=[];suggested=[];total=0;treadmillAnchor='';back=null;peer=null;
        delete disclosure.dataset.referenceRun;
        delete disclosure.dataset.referenceOffset;
        try{
@@ -67,7 +74,7 @@
      delete disclosure.dataset.referenceRun;
      delete disclosure.dataset.referenceOffset;
      if(!id||!/^\d{1,20}$/.test(id))return;
-     back=null;peer=null;end=selectedDate();selected=[id];same=false;query='';result=null;report=null;runs=[];suggested=[];total=0;treadmillAnchor='';
+     back=null;peer=null;end=selectedDate();selected=[id];same=false;query='';submittedQuery='';result=null;report=null;runs=[];suggested=[];total=0;treadmillAnchor='';
      const page=Number(referenceOffset);
      offset=Number.isSafeInteger(page)&&page>=0&&page%50===0?page:0;
    };
@@ -103,12 +110,12 @@
    {#if selected.length===1 && selected[0]===source.id}<p>Trčanje A · {source.date} iz Analize. Odaberi drugo trčanje.</p>{/if}
  {/if}
  <p class="quiet">Odaberi 2–5 trčanja iz zadnjih 365 dana. Prvo je A. Usporedi dionice, kilometre, tempo i puls s drugim trčanjem B.</p>
- <form class="analytics-controls" onsubmit={e=>{e.preventDefault();offset=0;void search()}}><label>Naziv trčanja<input bind:value={query} maxlength="100"/></label><button class="btn">Pretraži</button></form>
+ <form class="analytics-controls" onsubmit={e=>{e.preventDefault();submittedQuery=query;offset=0;void search()}}><label>Naziv trčanja<input bind:value={query} maxlength="100"/></label><button class="btn">Pretraži</button></form>
  {#if suggested.length}<details><summary>Prijedlozi sličnih aktivnosti</summary>{#each suggested as run}<p>{run.date} · {run.name} · {run.reason} <button class="btn" disabled={selected.includes(run.id)||selected.length>=5} onclick={()=>choose(run.id,true)}>Dodaj u usporedbu</button></p>{/each}</details>{/if}
  {#each runs as run}<div class="analytics-row"><input type="checkbox" id={`compare-run-${run.id}`} checked={selected.includes(run.id)} disabled={!/^\d{1,20}$/.test(run.id)||(!selected.includes(run.id)&&selected.length>=5)} onchange={e=>choose(run.id,e.currentTarget.checked)}/><label for={`compare-run-${run.id}`}>{run.date} · {run.name}<br/><span class="quiet">{fmt(run.distanceMeters==null?null:run.distanceMeters/1000)} km · {pace(run.paceSecondsPerKm)} · {fmt(run.avgHeartRate,0)} bpm</span></label><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}))}>Detalji</a></div>
  {#if selected.length>=2 && run.id===selected.at(-1)}{@render actions()}{/if}
- {:else}{#if !back||busy||query}<p>{busy?'Učitavam aktivnosti…':'Nema dostupnih trčanja u odabranom rasponu ili pretrazi.'}</p>{/if}{/each}
- {#if total>0}<div class="analytics-controls"><button class="btn" disabled={offset===0} onclick={()=>{offset=Math.max(0,offset-50);void search()}}>Prethodno</button><span>{offset+Math.min(1,total)}–{Math.min(offset+50,total)} od {total}</span><button class="btn" disabled={offset+50>=total} onclick={()=>{offset+=50;void search()}}>Sljedeće</button></div>{/if}
+ {:else}{#if !error&&(!back||busy||query)}<p>{busy?'Učitavam aktivnosti…':'Nema dostupnih trčanja u odabranom rasponu ili pretrazi.'}</p>{/if}{/each}
+ {#if total>0}<div class="analytics-controls"><button class="btn" disabled={busy||shownOffset===0} onclick={()=>{offset=Math.max(0,shownOffset-50);void search()}}>Prethodno</button><span>{shownOffset+Math.min(1,total)}–{Math.min(shownOffset+50,total)} od {total}</span><button class="btn" disabled={busy||shownOffset+50>=total} onclick={()=>{offset=shownOffset+50;void search()}}>Sljedeće</button></div>{/if}
  {#if selected.length>=2 && !runs.some(r=>r.id===selected.at(-1))}{@render actions()}{/if}
  {#if error}<p class="analytics-error" role="status">{error}</p>{/if}
  {#if result}

@@ -127,3 +127,20 @@ class SimilarSessionTest(TestCase):
         self.assertIsNone(similar_session(left,[right],self))
         self.data[9]=self.data[8]=dict(actualBlocks=blocks(900,400,400))
         self.assertEqual(similar_session(left,[right],self)['basis'],'blocks')
+
+    def test_explicit_interval_sequence_survives_venue_suffix_and_plan_conflicts(self):
+        for planned, recorded, prior, expected in [
+            ('4 x 1.5 km','4 x 1.2 km','4 x 1.5 km',False),
+            ('4 x 1.5 km','4 x 1,5 km','4 x 1.5 km',True),
+            ('6 x 400 m - Track','6 x 400 m - Track','10 x 800 m - Track',False),
+            ('6 x 400 m - Track','10x800m - Track','6 x 400 m - Track',False),
+            ('W4 Thu Intervals - 6x400m - Track','6 x 400 m - Track','W2 Thu Intervals - 6 x 400 m - Track',True),
+            ('2 x 5 min + 4 x 15 s','2 x 5 min + 8 x 30 s','2 x 5 min + 4 x 15 s',False),
+            ('2 x 5 min + 4 x 15 s','2 x 5 min + 4 x 15 s','2 x 5 min + 4 x 15 s',True)
+        ]:
+            with self.subTest(planned=planned,recorded=recorded,prior=prior):
+                target=dict(session(24,planned),name=recorded)
+                other=dict(session(12,prior),name=prior)
+                compared=similar_session(target,[other],self)
+                self.assertEqual(compared is not None,expected)
+                if expected:self.assertNotEqual(compared['label'],'Track')

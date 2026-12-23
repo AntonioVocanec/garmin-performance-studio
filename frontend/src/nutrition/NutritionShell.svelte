@@ -51,6 +51,7 @@
  let nutrientTouch: {id:number;x:number;y:number}|null = null;
 
  function nutrientKey(event:KeyboardEvent){
+   if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
    event.preventDefault();
    nutrientTab = event.key==='Home'?'energy':event.key==='End'?'micros':nutrientTab==='energy'?'micros':'energy';
@@ -329,6 +330,7 @@
    void loadMealSource();
  }
  function mealTabKey(event:KeyboardEvent,index:number){
+   if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
    const count=mealTabs.length;
    const next=event.key==='Home'?0:event.key==='End'?count-1:
      event.key==='ArrowRight'?(index+1)%count:event.key==='ArrowLeft'?(index+count-1)%count:-1;
@@ -1324,7 +1326,7 @@
     return result;
   },{
     isCurrent:()=>fingerprint===JSON.stringify(prepBody),
-    apply:()=>{prepPreview=null;scheduleId=null;preparedDate=body.asOf},
+    apply:()=>{prepPreview=null;scheduleId=null;prepMass='';preparedDate=body.asOf},
     onError:e=>{if(e instanceof DashboardApiError&&(e.status===409||e.status===422))prepPreview=null},
    });
  }
@@ -1372,6 +1374,7 @@
    prepRecipeVersion=null;
    prepRecipe=recipe.versionId;
    prepQuantity=recipe.portions;
+    prepMass='';
    prepOptionalPositions=[];
    prepPreview=null;
    preparedDate='';
@@ -1398,7 +1401,11 @@
    e.preventDefault();
    const body={plannedDate:plannedPrepDate,recipeVersionId:scheduledRecipe,portions:scheduledQuantity};
    await action(()=>api('/prep/schedule','POST',body),{
-     apply:()=>{scheduledRecipe='';scheduledQuantity='1'},
+     apply:()=>{
+       if(scheduledRecipe===body.recipeVersionId&&scheduledQuantity===body.portions&&plannedPrepDate===body.plannedDate){
+         scheduledRecipe='';scheduledQuantity='1';
+       }
+     },
    });
  }
  function sourceName(id:string){return foods.find(f=>f.id===id)?.name??'Namirnica'}
@@ -1775,7 +1782,7 @@
      <fieldset class="nutrition-prep-fields" disabled={busy&&Boolean(prepPreview)}>
        <div class="nutrition-fields">
          <label>Recept<select required bind:value={prepRecipe} disabled={Boolean(scheduleId)}
-           onchange={()=>{scheduleSelection++;prepRecipeVersion=null;prepOptionalPositions=[];prepPreview=null;preparedDate=''}}>
+           onchange={()=>{scheduleSelection++;prepRecipeVersion=null;prepMass='';prepOptionalPositions=[];prepPreview=null;preparedDate=''}}>
            <option value="">Odaberi</option>
            {#each prepChoices as recipe (recipe.id)}<option value={recipe.id}>{recipe.name}</option>{/each}
          </select></label>
@@ -1871,8 +1878,12 @@
        <p>{locationLabels[portion.location]}</p>
        <p class="quiet">Fizički na stanju sada {fmt(portion.quantity,3)} · priprema {portion.receivedOn??'datum nije dostupan'}</p>
        {#if Number(available)>0}
-         <a class="btn nutrition-link" href="#nutrition-diary" onclick={()=>openLinkedMeal({portionId:portion.id})}>Zabilježi konzumaciju</a>
-       {:else if available!=null}
+          {#if date<=calendarDay}
+           <a class="btn nutrition-link" href="#nutrition-diary" onclick={()=>openLinkedMeal({portionId:portion.id})}>Zabilježi konzumaciju</a>
+          {:else}
+            <p class="quiet">Konzumaciju možeš zabilježiti od dana obroka.</p>
+          {/if}
+        {:else if available!=null}
          <p class="quiet">{portion.receivedOn&&portion.receivedOn>date?'Porcija nije bila pripremljena na odabrani dan.':'Porcija nije raspoloživa za odabrani datum.'}</p>
        {/if}
      </article>

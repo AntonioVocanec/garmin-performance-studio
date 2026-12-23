@@ -88,3 +88,15 @@ class CheckedHistory(TestCase):
             self.assertEqual(len(perf['samples']), 4)
             saved, = perf['saved']
             self.assertEqual((saved['status'], saved['pace'], saved['pulse']), ('missing', None, None))
+
+    def test_previous_week_distinguishes_recorded_zero_missing_and_rest(self):
+        from datetime import date
+        from studio_analytics.run_week import week
+        with sqlite3.connect(':memory:') as db:
+            db.execute('create table health_observations(observation_date text, metric text, value real)')
+            d='2026-03-19'
+            for distances,covered,count,expected in [([5000,0],True,2,5),([0],True,1,0),([None,5000],True,2,None),([-1,5000],True,2,None),([5000],False,1,None),([],True,0,0)]:
+                with self.subTest(distances=distances,covered=covered,count=count):
+                    entry=week(db,date(2026,3,20),{},{d:{'activityCount':count,'activityCoverage':covered}},[{'date':d,'distanceMeters':n} for n in distances])[-1]
+                    self.assertEqual(entry['km'],expected)
+                    self.assertEqual(entry['rest'],count==0 if covered else None)

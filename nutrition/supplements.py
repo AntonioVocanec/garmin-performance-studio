@@ -334,10 +334,12 @@ class SupplementService:
             shortages += int(result['stockShortage'])
         return {'supplementsTaken': len(doses), 'supplementShortages': shortages}
 
-    def _mark_day_change(self, db, kind, day, dose_id, revision):
+    def _mark_day_change(self, db, kind, day, dose_id, revision, *, stock_changed=False):
         # The same scheduled row is reused on subsequent confirmations. Record
         # provenance for this exact revision, in the diary's write transaction.
         record = dict(day=str(day), doseId=dose_id, revision=revision)
+        if stock_changed:
+            record['stockChanged'] = True
         self.repo.record_operation(db, kind, f'{dose_id}:{revision}', record, lambda *_: dict(record))
 
     def reopen_day(self, db, day):
@@ -349,7 +351,8 @@ class SupplementService:
             ''', (str(day),))
         for dose in doses:
             self._void_dose(db, dose)
-            self._mark_day_change(db, 'supplement_reopen', day, dose['id'], dose['revision'] + 1)
+            self._mark_day_change(db, 'supplement_reopen', day, dose['id'], dose['revision'] + 1,
+                                  stock_changed=bool(dose['deducted']))
         return len(doses)
 
     @staticmethod
@@ -419,17 +422,37 @@ class SupplementService:
                     self._mark_day_change(db, 'supplement_reopen', item['entry_date'], dose_id, item['revision'] + 1)
                 return {'doseId': dose_id}
             old_deduction = item['deducted']
+            # A count can supersede an earlier debit. New deductions then apply
+            # to the tail of the dose, not to the already-counted first units.
+            ranges = [[0, old_deduction]] if old_deduction else []
+            if old_deduction and old_deduction < item['quantity']:
+                marker = db.execute(
+                    'SELECT result_json FROM nutrition_operations WHERE operation_type=? AND idempotency_key=?',
+                    ('supplement_debit_ranges', f"{dose_id}:{item['revision']}")).fetchone()
+                if marker:
+                    ranges = json.loads(marker[0])['ranges']
             bottle = _bottle(db, item['bottle_id'])
             shortage = False
             if quantity > item['quantity']:
                 increase = quantity - item['quantity']
                 extra = self._consume(db, bottle, increase)
+                if extra:
+                    if ranges and ranges[-1][1] == item['quantity']:
+                        ranges[-1][1] += extra
+                    else:
+                        ranges.append([item['quantity'], item['quantity'] + extra])
                 deduction = old_deduction + extra
                 shortage = bool(bottle['tracking'] and extra < increase)
             else:
-                deduction = min(old_deduction, quantity)
+                ranges = [[start, min(end, quantity)] for start, end in ranges if start < quantity]
+                deduction = sum(end - start for start, end in ranges)
                 db.execute('UPDATE supplement_bottles SET quantity=quantity+? WHERE id=?',
                            (old_deduction-deduction, item['bottle_id']))
+            if ranges and ranges != [[0, deduction]]:
+                # A later physical count zeroes deducted; a newly confirmed dose
+                # gets a different revision. Normal contiguous debits need no marker.
+                self.repo.record_operation(db, 'supplement_debit_ranges', f"{dose_id}:{item['revision'] + 1}",
+                                           {'ranges': ranges}, lambda *_: {'ranges': ranges})
             db.execute('''UPDATE supplement_doses SET quantity=?, deducted=?, revision=revision+1
                 WHERE id=?''', (quantity, deduction, dose_id))
             return self._result(db, one(db, 'SELECT * FROM supplement_doses WHERE id=?', (dose_id,)), shortage)

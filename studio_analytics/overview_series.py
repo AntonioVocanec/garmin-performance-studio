@@ -3,6 +3,36 @@ from datetime import datetime, timezone
 from math import isfinite
 
 
+def order_activity_starts(rows, zone, *, newest=False):
+    """Sort known starts as instants within the archive day. Do not assign a
+    guessed fold, a start time to date-only records, or another calendar day."""
+    def wall(row):
+        return str(row.get('date') or '').replace(' ', 'T', 1)
+    ordered = sorted(rows, key=wall, reverse=newest)
+    groups = {}
+    for i, row in enumerate(ordered):
+        raw = wall(row)
+        if len(raw) < 16 or raw[10] != 'T':
+            continue
+        try:
+            start = datetime.fromisoformat(raw)
+            if start.utcoffset() is None:
+                start = start.replace(tzinfo=zone)
+                if start.utcoffset() != start.replace(fold=1).utcoffset():
+                    continue
+            at = start.astimezone(timezone.utc)
+        except (ValueError, TypeError, OverflowError):
+            continue
+        groups.setdefault(raw[:10], []).append((i, at, row))
+    # Replace only the slots with a known instant. Unknown starts retain the
+    # existing wall-clock/place ordering; equal instants keep the stable input tie.
+    for group in groups.values():
+        dated = sorted(group, key=lambda x: x[1], reverse=newest)
+        for (i, _, _), (_, _, row) in zip(group, dated):
+            ordered[i] = row
+    return ordered
+
+
 def _stamp(value):
     """Garmin supplies milliseconds. Older reports may contain seconds."""
     try:

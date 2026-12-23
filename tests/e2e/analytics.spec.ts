@@ -446,3 +446,241 @@ test('fuel context keeps newest window, a single source without misleading goal 
  expect(calls).toEqual(['auto','7','56','84']);
  await page.unrouteAll({behavior:'wait'});
 });
+
+for (const width of [390,1366]) test('R52 sport selection stays named when its last activity is outside shorter period '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date('2026-04-17T10:00:00Z'));await mockDashboardApi(page);
+ await page.route('**/api/analytics/training-response?**', r=>{
+   const args=new URL(r.request().url()).searchParams;
+   const wide=args.get('start')==='2026-01-18';
+   const template={type:'running',sportGroup:'running',durationSeconds:600,trainingLoad:10,rpe:null,nextDate:'2026-04-04',sameDayFatigue:null,nextDayFatigue:null,activitiesOnDay:1,dayCoverage:true};
+   const listed=[{...template,id:'904',name:'Correction witness',date:'2026-04-03'},...(wide?[{...template,id:'921',type:'lap_swimming',sportGroup:'swimming',name:'R52 swimming February',date:'2026-02-13'}]:[])];
+   const filter=args.get('sport');const rows=listed.filter(row=>!filter||row.sportGroup===filter);
+   return r.fulfill({json:{ok:true, rows, groups:[],sports:wide?{running:'Trcanje',swimming:'Plivanje'}:{running:'Trcanje'},rated:0,total:rows.length,note:'',expectedDays:wide?90:28,coveredDays:wide?90:28}});
+ });
+ await page.goto('/#training-trends');await page.locator('#training-trends [data-part=weekly]').click();
+ const panel=page.locator('#training-response');await panel.locator('summary').click();
+ const span=panel.getByRole('combobox',{name:'Razdoblje',exact:true});const sport=panel.getByRole('combobox',{name:'Sport',exact:true});
+ await span.selectOption('90');await expect(sport.locator('option[value=swimming]')).toBeAttached();await sport.selectOption('swimming');await expect(panel.getByRole('row').filter({hasText:'R52 swimming February'})).toBeVisible();
+ const waits=page.waitForResponse(r=>r.url().includes('/api/analytics/training-response?')&&r.url().includes('start=2026-03-21')&&r.url().includes('sport=swimming')&&r.status()===200);
+ await span.selectOption('28');const reply=await(await waits).json();expect(reply.total).toBe(0);expect(Object.keys(reply.sports)).toContain('running');expect(Object.keys(reply.sports)).not.toContain('swimming');
+ await expect(panel.getByText(/0\/0 aktivnosti u dostupnoj arhivi\./)).toBeVisible();
+ const shown=await sport.evaluate((el:HTMLSelectElement)=>({value:el.value,index:el.selectedIndex,displayed:el.selectedOptions[0]?.textContent??null,options:[...el.options].map(x=>[x.value,x.text])}));
+ expect(shown.value).toBe('swimming');expect(shown.displayed).toBe('Plivanje');
+ await span.selectOption('90');await expect(panel.getByRole('row').filter({hasText:'R52 swimming February'})).toBeVisible();await expect(sport.locator('option[value=swimming]')).toHaveCount(1);await expect(sport).toHaveValue('swimming');
+ await span.selectOption('28');await expect(panel.getByText(/0\/0 aktivnosti u dostupnoj arhivi\./)).toBeVisible();await expect(sport).toHaveValue('swimming');
+ await sport.selectOption('running');await expect(panel.getByRole('row').filter({hasText:'Correction witness'})).toBeVisible();await expect(sport).toHaveValue('running');await expect(sport.locator('option[value=swimming]')).toHaveCount(0);
+ await sport.selectOption('');await expect(panel.getByRole('row').filter({hasText:'Correction witness'})).toBeVisible();await expect(sport).toHaveValue('');
+})
+
+for (const width of [390,1366]) test('R53 verified zero is not missing prior mileage, weekly summary '+width,async({page})=>{
+  const day='2026-09-10';
+  await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date(day+'T12:00Z'));await mockDashboardApi(page);
+  await page.route('**/api/analytics/training-log?*',route=>{
+    const current=new URL(route.request().url()).searchParams.get('day')!;
+    const coverage=Object.fromEntries(Array.from({length:14},(_,i)=>[new Date(Date.parse(current)-86400000*i).toISOString().slice(0,10),true]));
+    const row={id:'9901',date:current,type:'running',name:'R53 testna aktivnost',isRun:true,isSauna:false,distanceMeters:5010,durationSeconds:1700,trainingLoad:44};
+    return route.fulfill({json:{ok:true,date:current,coverage,activities:[row],history:[]}});
+  });
+  await page.goto('/#training-load');const host=page.locator('#ps-summary');
+  await expect(host.locator('.ps-latest')).toContainText('R53 testna aktivnost');
+  await expect(host.locator('.load-summary-week-note')).toContainText(/0 km.+postot/i);
+  await expect(host.locator('.load-summary-week-note')).not.toContainText(/Nema potpune usporedbe/i);
+});
+for (const width of [390,1366]) test('R53 two effort observations from one date count activities for both axes '+width,async({page})=>{
+  const date='2026-09-10';await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date(date+'T12:00Z'));await mockDashboardApi(page);
+  const items=[
+    {id:'9901',name:'Jutarnje trčanje',type:'running',sportGroup:'running',durationSeconds:1700,trainingLoad:44,rpe:0,rpeSource:'manual'},
+    {id:'9902',name:'Večernja vožnja',type:'road_biking',sportGroup:'cycling',durationSeconds:900,trainingLoad:17,rpe:6,rpeSource:'Garmin'}];
+  await page.route('**/api/analytics/training-response?**',r=>r.fulfill({json:{ok:true,rows:items.map(x=>({...x,date,nextDate:'2026-09-11',sameDayFatigue:null,nextDayFatigue:null,activitiesOnDay:2,dayCoverage:true})),groups:[],sports:{running:'Trčanje',cycling:'Biciklizam'},total:2,rated:2,note:'',expectedDays:28,coveredDays:28}}));
+  await page.goto('/#training-trends');await page.locator('#training-trends [data-part=weekly]').click();const panel=page.locator('#training-response');await panel.locator('summary').click();
+  const cap=panel.locator('[data-chart-context-for="training-response-chart"]'),chart=panel.locator('#training-response-chart');
+  await expect(cap).toContainText(/Aktivnosti s oba mjerenja:\s*2/i);await expect(cap).not.toContainText(/lokalni RPE/i);
+  await expect(chart).toHaveAttribute('aria-description',/jednu aktivnost/i);
+  const table=panel.locator('[data-chart-inspector-for="training-response-chart"]');await table.locator('summary').click();
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  await panel.getByRole('combobox',{name:'Os usporedbe RPE'}).selectOption('durationSeconds');
+  await expect(cap).toContainText(/Aktivnosti s oba mjerenja:\s*2/i);await expect(cap).toContainText('Trajanje');await expect(table.locator('tbody tr')).toHaveCount(2);
+});
+
+test('R53 confirmed zero weeks stay distinct from gaps and an ordinary percentage',async({page})=>{
+  const date='2026-09-10', shift=(i:number)=>new Date(Date.parse(date)-86400000*i).toISOString().slice(0,10);
+  let mode:'zero'|'missing'|'positive'='zero';
+  await page.clock.setFixedTime(new Date(date+'T12:00Z'));await mockDashboardApi(page);
+  await page.route('**/api/analytics/training-log?*',route=>{
+    const row=(id:string,d:string,meters:number)=>({id,date:d,name:'R53 '+id,type:'running',isRun:true,isSauna:false,distanceMeters:meters,durationSeconds:1200,elevationGain:0,trainingLoad:18});
+    const coverage=Object.fromEntries(Array.from({length:14},(_,i)=>[shift(i),mode!=='missing'||i!==8]));
+    return route.fulfill({json:{ok:true,date,coverage,activities:mode==='positive'?[row('9911',date,6000),row('9912',shift(8),5000)]:[],history:[]}});
+  });
+  await page.goto('/#training-load');const note=page.locator('#ps-summary .load-summary-week-note');
+  await expect(note).toContainText(/oba.{0,30}0 km/i);await expect(note).not.toContainText('%');
+  mode='missing';await page.reload();await expect(note).toContainText(/Nema potpune usporedbe/i);
+  mode='positive';await page.reload();await expect(note).toContainText(/\+20(?:,0)?\s*%/);
+});
+
+const R54MockRows=Array.from({length:52},(_,i)=>({id:String(541001+i),date:'2026-12-09',name:'R54Page '+String(i+1).padStart(2,'0'),type:'running',distanceMeters:5000,durationSeconds:1800,paceSecondsPerKm:360,avgHeartRate:140,elevationGain:0}));
+function r54Page(url:string){const q=new URL(url).searchParams;const rows=R54MockRows.filter(x=>x.name.toLowerCase().includes((q.get('q')||'').toLowerCase()));const off=Number(q.get('offset')||0);return {ok:true,items:rows.slice(off,off+50),total:rows.length,suggestions:[]}}
+for (const width of [390,1366]) test('R54 durable running picker keeps the confirmed page on a failed next request '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date('2026-12-10T12:00Z'));await mockDashboardApi(page);
+ let refuse=true;await page.route('**/api/analytics/activities?**',r=>{
+  const q=new URL(r.request().url()).searchParams;
+  if(refuse && q.get('q')==='R54Page' && q.get('offset')==='50')return r.fulfill({status:503,json:{detail:'R54 temporary local response'}});
+  return r.fulfill({json:r54Page(r.request().url())});
+ });
+ await page.goto('/#running-comparison');const host=page.locator('#running-comparison'),search=host.locator('form input'),submit=host.locator('form button');
+ await search.fill('R54Page');await submit.click();
+ const rows=host.locator('.analytics-row label'),next=host.getByRole('button',{name:/Sljede[cć]e/}),pager=next.locator('..');
+ await expect(rows).toHaveCount(50);await expect(pager).toContainText('1–50 od 52');
+ const ids=await rows.allTextContents();
+ const fault=page.waitForResponse(r=>r.url().includes('/api/analytics/activities?')&&r.status()===503);
+ await next.click();await fault;await expect(host.locator('.analytics-error')).toBeVisible();
+ const label=await pager.innerText();console.log('PAGER ERROR',width,JSON.stringify({label,rows:await rows.count(),same:JSON.stringify(await rows.allTextContents())===JSON.stringify(ids)}));
+ expect(label).toContain('1–50 od 52');await expect(next).toBeEnabled();await expect(pager.getByRole('button',{name:'Prethodno'})).toBeDisabled();
+ refuse=false;await next.click();await expect(rows).toHaveCount(2);await expect(pager).toContainText('51–52 od 52');expect((await rows.allTextContents()).some(v=>ids.includes(v))).toBe(false);await expect(next).toBeDisabled();
+ await pager.getByRole('button',{name:'Prethodno'}).click();await expect(rows).toHaveCount(50);await expect(pager).toContainText('1–50 od 52');expect(await rows.allTextContents()).toEqual(ids);
+});
+for (const width of [390,1366]) test('R54 durable failed changed running search does not show unrelated selectable runs '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date('2026-12-10T12:00Z'));await mockDashboardApi(page);
+ let refuse=true;await page.route('**/api/analytics/activities?**',r=>refuse&&new URL(r.request().url()).searchParams.get('q')==='R54Else'?r.fulfill({status:503,json:{detail:'R54 local search failed'}}):r.fulfill({json:r54Page(r.request().url())}));
+ await page.goto('/#running-comparison');const host=page.locator('#running-comparison'),search=host.locator('form input'),submit=host.locator('form button'),rows=host.locator('.analytics-row label');
+ await search.fill('R54Page');await submit.click();await expect(rows).toHaveCount(50);await expect(host).toContainText('1–50 od 52');await search.fill('R54Else');const fault=page.waitForResponse(r=>r.url().includes('/api/analytics/activities?')&&r.status()===503);await submit.click();await fault;await expect(host.locator('.analytics-error')).toBeVisible();
+ console.log('SEARCH ERROR',width,JSON.stringify({failure:await host.locator('.analytics-error').innerText(),query:await search.inputValue(),rows:await rows.count()}));expect(await rows.count()).toBe(0);
+ await expect(host.getByText(/Nema dostupnih tr[cč]anja u odabranom/i)).toHaveCount(0);
+ refuse=false;await submit.click();await expect(host.getByText(/Nema dostupnih tr[cč]anja u odabranom/i)).toBeVisible();await expect(host.locator('.analytics-error')).toHaveCount(0);
+});
+
+for(const width of [390,1366]) test('R54 source date/item scoped duplicate running names have independent overlay legend keys '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date('2026-12-10T12:00Z'));await mockDashboardApi(page);
+ await page.addInitScript(()=>{
+   const original=CanvasRenderingContext2D.prototype.fillText,log:{t:string,x:number,y:number}[]=[];
+   (window as any).__r54Legend=log;
+   CanvasRenderingContext2D.prototype.fillText=function(t:string,x:number,y:number,...rest:any[]){
+    if(this.canvas.closest('#running-comparison-chart') && t.includes('R54 Luna run')){
+     const pos=new DOMPoint(x,y).matrixTransform(this.getTransform());log.push({t,x:Math.round(pos.x),y:Math.round(pos.y)});
+    }
+    return (original as any).call(this,t,x,y,...rest);
+   }
+ });
+ const runs=[0,1].map((v)=>({id:String(543201+v),date:'2026-12-0'+(8+v),name:'R54 Luna run',type:'running',distanceMeters:5000,durationSeconds:1800-v*60,paceSecondsPerKm:360-v*12,avgHeartRate:140-v,elevationGain:30,trace:[0,1,2].map(n=>({elapsedSeconds:n*60,heartRate:120+4*n+v*15,paceSecondsPerKm:360-n*5-v*20}))}));
+ await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:runs,total:2,suggestions:[]}}));
+ await page.route('**/api/analytics/running-comparison',r=>r.fulfill({json:{ok:true,runs,routeStatus:'Ruta nije provjerena',warnings:[]}}));
+ await page.goto('/#running-comparison');await page.locator('#compare-run-543201').check();await page.locator('#compare-run-543202').check();
+ const host=page.locator('#running-comparison');await host.getByRole('button',{name:/^Usporedi tr[c\u010d]anja$/}).click();
+ await expect(host.locator('.summary-table thead')).toContainText('2026-12-08');await expect(host.locator('.summary-table thead')).toContainText('2026-12-09');
+ const chart=host.locator('#running-comparison-chart');await chart.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+ await expect.poll(()=>page.evaluate(()=>((window as any).__r54Legend??[]).length)).toBeGreaterThan(0);
+ async function text(){return page.evaluate(()=>[...new Set<string>((window as any).__r54Legend.map((p:any)=>p.t))]);}
+ const drawn=await text();console.log('OVERLAY LEGEND',width,JSON.stringify(drawn));
+ expect(drawn.some(t=>/^A\b/.test(t)&&t.endsWith('R54 Luna run'))).toBe(true);
+ expect(drawn.some(t=>/^B\b/.test(t)&&t.endsWith('R54 Luna run'))).toBe(true);
+ const plotted=()=>chart.locator('canvas').first().evaluate((el:HTMLCanvasElement)=>{
+   const ctx=el.getContext('2d')!,sx=el.width/el.getBoundingClientRect().width,sy=el.height/el.getBoundingClientRect().height;
+   const scan=ctx.getImageData(Math.round(53*sx),Math.round(30*sy),Math.round(el.width-78*sx),Math.round(el.height-104*sy)).data;
+   let a=0,b=0;for(let i=0;i<scan.length;i+=4){if(scan[i+3]<150)continue;
+     if(Math.abs(scan[i]-105)<14&&Math.abs(scan[i+1]-215)<14&&Math.abs(scan[i+2]-239)<14)a++;
+     if(Math.abs(scan[i]-185)<14&&Math.abs(scan[i+1]-162)<14&&Math.abs(scan[i+2]-250)<14)b++;
+   }return [a,b];
+ });
+ await expect.poll(async()=>{const [a,b]=await plotted();return a>8&&b>8}).toBe(true);
+ const clickFirst=async()=>{
+   const details=host.locator('details').filter({has:page.getByText('Uzorci vremenskih nizova',{exact:true})}).last();
+   if(!await details.getAttribute('open') && !(await details.evaluate(el=>(el as HTMLDetailsElement).open)))await details.locator('summary').first().click();
+   await expect(details.locator('tbody tr')).toHaveCount(6);
+   let pos={x:0,y:0};
+   await expect.poll(async()=>{await chart.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+   pos=await chart.locator('canvas').first().evaluate((el:HTMLCanvasElement)=>{
+   const log=(window as any).__r54Legend as {t:string,x:number,y:number}[];
+   const point=log.filter(z=>/^A\b/.test(z.t)&&z.t.includes('R54 Luna run')).at(-1)!;
+   const rect=el.getBoundingClientRect();return {x:rect.left+(point.x+4)*rect.width/el.width,y:rect.top+point.y*rect.height/el.height};
+ });return page.evaluate(p=>!!document.elementFromPoint(p.x,p.y)?.closest('#running-comparison-chart'),pos)}).toBe(true);
+   await page.mouse.click(pos.x,pos.y);await page.mouse.move(1,1)};
+ await clickFirst();await expect.poll(async()=>{const [a,b]=await plotted();return a<3&&b>8}).toBe(true);
+ await clickFirst();await expect.poll(async()=>{const [a,b]=await plotted();return a>8&&b>8}).toBe(true);
+ await host.locator('[aria-label="Metrika usporedbe trčanja"]').selectOption('paceSecondsPerKm');await expect(chart.locator('canvas')).toBeVisible();
+});
+
+for(const width of [390,1366]) test('R55 ECG waveform does not promise date keyboard actions '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await mockDashboardApi(page);await page.goto('/#ecg-exams');
+ const panel=page.locator('#ecg-exams'),wave=panel.locator('#ecg-waveform-chart'),choices=panel.locator('.ecg-reading-row');
+ await expect(wave.locator('canvas')).toBeVisible();await expect(choices).toHaveCount(2);
+ const day=await page.locator('#date').inputValue(),reading=await panel.locator('#ecg-date').innerText(),info=await wave.getAttribute('aria-description'),keys=await wave.getAttribute('aria-keyshortcuts');
+ await wave.focus();await wave.press('ArrowRight');await wave.press('Enter');expect(await page.locator('#date').inputValue()).toBe(day);expect(await panel.locator('#ecg-date').innerText()).toBe(reading);
+ console.log('ECG SHORTCUTS',width,JSON.stringify({info,keys,dayUnchanged:true}));
+ expect(keys??'').not.toContain('Enter');expect(info??'').not.toMatch(/otvara odabrani datum/i);
+ await choices.last().press('Enter');await expect(choices.last()).toHaveAttribute('aria-pressed','true');await expect(panel.locator('#ecg-heart-rate')).toHaveText('60 bpm');
+});
+for(const duplicate of [true,false]) for(const width of [390,1366]) test('R55 overlay samples distinguish true duplicate titles by original pair and retain source measurements '+String(duplicate)+' '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date('2026-12-10T12:00Z'));await mockDashboardApi(page);
+ const runs=[0,1].map((v)=>({id:String(553201+v),date:'2026-12-0'+(8+v),name:duplicate?'R55 Krug':'R55 Krug '+(v?'jug':'sjever'),type:'running',distanceMeters:5000,durationSeconds:1800-v*60,paceSecondsPerKm:360-v*12,avgHeartRate:140-v,elevationGain:30,trace:[0,1,2].map(n=>({elapsedSeconds:n*60,heartRate:120+4*n+v*15,paceSecondsPerKm:360-n*5-v*20}))}));
+ await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:runs,total:2,suggestions:[]}}));
+ await page.route('**/api/analytics/running-comparison',r=>r.fulfill({json:{ok:true,runs,routeStatus:'Ruta nije provjerena',warnings:[]}}));
+ await page.goto('/#running-comparison');await page.locator('#compare-run-553201').check();await page.locator('#compare-run-553202').check();
+ const host=page.locator('#running-comparison');await host.getByRole('button',{name:/^Usporedi tr[c\u010d]anja$/}).click();const chart=host.locator('#running-comparison-chart');await expect(chart.locator('canvas')).toBeVisible();await chart.focus();await chart.press("ArrowRight");await chart.press("Enter");await expect(page.locator("#date")).toHaveValue("2026-12-10");const info=await chart.getAttribute('aria-description'),keys=await chart.getAttribute('aria-keyshortcuts');
+ const list=host.locator('details').filter({has:page.getByText('Uzorci vremenskih nizova',{exact:true})}).last();await list.locator('summary').first().click();const rows=list.locator('tbody tr');await expect(rows).toHaveCount(6);
+ const labels=await rows.locator('td:first-child').allTextContents();console.log('OVERLAY SAMPLE LABELS',width,JSON.stringify({labels,info,keys}));
+ if(duplicate){expect(labels.slice(0,3).every(t=>/^A\b/.test(t)&&t.endsWith('R55 Krug'))).toBe(true);expect(labels.slice(3).every(t=>/^B\b/.test(t)&&t.endsWith('R55 Krug'))).toBe(true);}else{expect(labels).toEqual(['R55 Krug sjever','R55 Krug sjever','R55 Krug sjever','R55 Krug jug','R55 Krug jug','R55 Krug jug']);}
+ await expect(host.locator('.summary-table thead')).toContainText('2026-12-08');await expect(host.locator('.summary-table thead')).toContainText('2026-12-09');
+ expect(await rows.locator('td:nth-child(4)').allTextContents()).toEqual(['360','355','350','340','335','330']);
+ expect(await rows.locator('td:nth-child(2)').allTextContents()).toEqual(['0','60','120','0','60','120']);expect(await rows.locator('td:nth-child(3)').allTextContents()).toEqual(['120','124','128','135','139','143']);
+ expect(keys??'').not.toContain('Enter');expect(info??'').not.toMatch(/otvara odabrani datum/i);
+});
+
+for(const width of [390,1366])for(const what of ['points','ticks','long'])test('R56 run overlay '+what+' conveys recorded short-run measurements at '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date('2026-12-10T12:00Z'));await mockDashboardApi(page);
+ await page.addInitScript(()=>{const logs:any[]=[];(window as any).__r56Ticks=logs;const old=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(t:string,x:number,y:number,...rest:any[]){if(this.canvas.closest('#running-comparison-chart')){const p=new DOMPoint(x,y).matrixTransform(this.getTransform());logs.push([t,p.x,p.y]);}return (old as any).call(this,t,x,y,...rest)};});
+ const runs=[0,1].map((v)=>({id:String(563201+v),date:'2026-12-0'+(8+v),name:'R56 '+(v?'South':'North'),type:'running',distanceMeters:what==='long'?12000:400,durationSeconds:what==='long'?3600:120,paceSecondsPerKm:300,avgHeartRate:145,elevationGain:0,trace:[0,1,2,3,4].map(n=>({elapsedSeconds:n*(what==='long'?900:30),heartRate:n===2?140+v*5:null,paceSecondsPerKm:300+n*2+v*5}))}));
+ await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:runs,total:2,suggestions:[]}}));
+ await page.route('**/api/analytics/running-comparison',r=>r.fulfill({json:{ok:true,runs,routeStatus:'Ruta nije provjerena',warnings:[]}}));
+ await page.goto('/#running-comparison');await page.locator('#compare-run-563201').check();await page.locator('#compare-run-563202').check();
+ const host=page.locator('#running-comparison');await host.getByRole('button',{name:/^Usporedi tr[c\u010d]anja$/}).click();const chart=host.locator('#running-comparison-chart');
+ await expect(chart.locator('canvas')).toBeVisible(); await expect.poll(()=>page.evaluate(()=>(window as any).__r56Ticks.length)).toBeGreaterThan(6);
+ const {readdirSync,readFileSync}=await import('node:fs');
+const asset=readdirSync('dist/assets').find(x=>/^echarts-[A-Za-z0-9_-]+\.js$/.test(x))!
+const vendor=readFileSync('dist/assets/'+asset,'utf8')
+const lookup=/(\w+)=\x60_echarts_instance_\x60/.exec(vendor)![1]
+const getter=new RegExp('function (\\w+)\\(\\w+\\)\\{return \\w+\\[\\w+\\(\\w+,'+lookup+'\\)\\]\\}').exec(vendor)![1]
+const member=new RegExp('\\b'+getter+' as (\\w+)').exec(vendor.slice(vendor.lastIndexOf('export{')))![1]
+ const measure=()=>chart.locator('canvas').first().evaluate(async(el:HTMLCanvasElement,{asset,member})=>{
+  const api=await import('/assets/'+asset),instance=api[member](el.closest('#running-comparison-chart'));
+  const rect=el.getBoundingClientRect(),sx=el.width/rect.width,sy=el.height/rect.height,ctx=el.getContext('2d')!,im=ctx.getImageData(0,0,el.width,el.height).data;
+  function painted(x0:number,x1:number){const counts=[0,0];for(let y=Math.round(28*sy);y<el.height-68*sy;y++){for(let x=Math.round(x0*sx);x<x1*sx;x++){const k=(y*el.width+x)*4;if(im[k+3]<120)continue;for(const [i,c] of [[105,215,239],[185,162,250]].entries())if(c.every((v,n)=>Math.abs(im[k+n]-v)<15))counts[i]++}}return counts;}
+  const labels=(window as any).__r56Ticks.map(([v,x,y]:[string,number,number])=>({v,x:x/sx,y:y/sy})).filter((p:any)=>p.x>=49 && p.x<=rect.width-18 && p.y>rect.height-70 && p.y<rect.height-42 && /^[0-9][0-9:,.]*$/.test(p.v));
+  // Read the plotted x coordinates, not CSS grid estimates: ECharts adjusts the inner plot to its axis extents.
+  const positions=[...new Map(labels.map((p:any)=>[Math.round(p.x),p.x])).values()] as number[];
+  const xStart=Math.min(...positions),xEnd=Math.max(...positions),center=instance.convertToPixel({seriesIndex:0},[60,140])[0];
+  const precise=[140,145].map((val,i)=>{const [cx,cy]=instance.convertToPixel({seriesIndex:i},[60,val]);const color=[ [105,215,239],[185,162,250] ][i];let count=0;for(let yy=Math.max(0,Math.floor((cy-5)*sy));yy<Math.min(el.height,(cy+5)*sy);yy++)for(let xx=Math.max(0,Math.floor((cx-5)*sx));xx<Math.min(el.width,(cx+5)*sx);xx++){const k=(yy*el.width+xx)*4;if(im[k+3]>120 && color.every((v,n)=>Math.abs(im[k+n]-v)<15))count++;}return {cx,cy,count}});
+
+  return {center:precise.map(p=>p.count),precise,geometry:[xStart,center,xEnd],sides:[painted(center-33,center-21),painted(center+21,center+33)],labels:[...new Map(labels.map((p:any)=>[Math.round(p.x),p.v])).values()] as string[],size:[rect.width,rect.height]};
+ },{asset,member});
+ const results=await measure();console.log('R56 raw plotted short runs',what,width,results);
+ if(what==='points'){
+  const table=host.locator('details').filter({has:page.getByText('Uzorci vremenskih nizova',{exact:true})}).last();await table.locator('summary').first().click();const values=await table.locator('tbody tr td:nth-child(3)').allTextContents();expect(values).toEqual(['\u2014','\u2014','140','\u2014','\u2014','\u2014','\u2014','145','\u2014','\u2014']);
+  expect(results.center[0]).toBeGreaterThan(3);expect(results.center[1]).toBeGreaterThan(3);expect(results.sides).toEqual([[0,0],[0,0]]);
+  await host.getByRole('combobox',{name:/Metrika usporedbe tr[c\u010d]anja/i}).selectOption('paceSecondsPerKm');
+  await expect.poll(async()=>{const p=await measure();return p.sides.every(band=>band.every(value=>value>3));}).toBe(true);
+ }else{
+  expect(results.labels.length).toBeGreaterThan(2);expect(new Set(results.labels).size).toBe(results.labels.length);
+  expect(results.labels[0]).toBe('0:00');expect(results.labels.at(-1)).toBe(what==='long'?'66:40':'2:00');
+  const times=results.labels.map(l=>{expect(l).toMatch(/^\d+:\d\d$/);const [m,q]=l.split(':').map(Number);expect(q).toBeLessThan(60);return m*60+q;});
+  expect(times).toEqual(what==='long'?[0,1000,2000,3000,4000]:[0,20,40,60,80,100,120]);
+ }
+});
+for(const width of [390,1366])test('R56 changed draft cannot render impossible previous offset for a new one-row query '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date('2026-12-10T12:00Z'));await mockDashboardApi(page);
+ const fake=(i:number)=>({id:String(560000+i),date:'2026-12-08',name:'R56 Long '+String(i).padStart(3,'0'),type:'running',distanceMeters:5000,durationSeconds:1800,paceSecondsPerKm:360,avgHeartRate:140,elevationGain:0});
+ await page.route('**/api/analytics/activities?**',r=>{const p=new URL(r.request().url()).searchParams,off=Number(p.get('offset'))||0,q=p.get('q')||'';const rows=Array.from({length:52},(_,i)=>fake(i)).filter(x=>x.name.includes(q));return r.fulfill({json:{ok:true,items:rows.slice(off,off+50),total:rows.length,suggestions:[]}})});
+ await page.goto('/#running-comparison');const host=page.locator('#running-comparison'),search=host.locator('form input'),prev=host.getByRole('button',{name:'Prethodno'}),next=host.getByRole('button',{name:/Sljede[c\u0107]e/}),pager=next.locator('..'),rows=host.locator('.analytics-row');
+ await expect(rows).toHaveCount(50);await search.fill('R56 Long 012');const request=page.waitForRequest(r=>r.url().includes('/api/analytics/activities?') && new URL(r.url()).searchParams.get('offset')==='50');await next.focus();await next.press('Enter');await request;await expect(host.getByRole('button',{name:/^Usporedi tr[c\u010d]anja$/})).toBeAttached();await expect(next).toBeDisabled();
+ const label=await pager.innerText();console.log('R56 draft pagination',width,label,'visible rows',await rows.count());expect(label).not.toContain('51\u20131 od 1');expect(label).toContain('51\u201352 od 52');await expect(rows).toHaveCount(2);
+ await host.locator('form button').focus();await host.locator('form button').press('Enter');await expect(rows).toHaveCount(1);await expect(rows.first()).toContainText('R56 Long 012');await expect(pager).toContainText('1\u20131 od 1');await expect(prev).toBeDisabled();
+});
+test('R56 run list gracefully recovers if the last page disappears after the first page was loaded',async({page})=>{
+ await page.setViewportSize({width:390,height:900});await page.clock.setFixedTime(new Date('2026-12-10T12:00Z'));await mockDashboardApi(page);
+ const fake=(i:number)=>({id:String(569000+i),date:'2026-12-08',name:'R56 Catalog '+i,type:'running',distanceMeters:5000,durationSeconds:1800,paceSecondsPerKm:360,avgHeartRate:140,elevationGain:0});
+ let total=52;const seen:number[]=[];
+ await page.route('**/api/analytics/activities?**',r=>{const off=Number(new URL(r.request().url()).searchParams.get('offset'))||0;seen.push(off);const records=Array.from({length:total},(_,i)=>fake(i));return r.fulfill({json:{ok:true,items:records.slice(off,off+50),total,suggestions:[]}})});
+ await page.goto('/#running-comparison');const host=page.locator('#running-comparison'),next=host.getByRole('button',{name:/Sljede[c\u0107]e/}),pager=next.locator('..'),rows=host.locator('.analytics-row');
+ await expect(rows).toHaveCount(50);total=49;const request=page.waitForRequest(r=>r.url().includes('/api/analytics/activities?') && new URL(r.url()).searchParams.get('offset')==='50');await next.focus();await next.press('Enter');await request;await expect(host.getByRole('button',{name:/^Usporedi tr[c\u010d]anja$/})).toBeAttached();await expect(next).toBeDisabled();
+ console.log('R56 shrunken catalog',await pager.innerText(),await rows.count(),seen);
+ await expect(pager).toContainText('1\u201349 od 49');await expect(rows).toHaveCount(49);await expect(pager.getByRole('button',{name:'Prethodno'})).toBeDisabled();
+ expect(seen).toContain(50);expect(seen.filter(n=>n===0)).toHaveLength(2);
+});

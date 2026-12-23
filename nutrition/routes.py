@@ -261,7 +261,8 @@ def create_router(core):
         def copy_recipe(db, _operation=None):
             recipe = service.recipe(db, recipe_id)
             data = {k: v for k, v in recipe.items() if k in m.Recipe.model_fields}
-            data['name'] += ' · kopija'
+            suffix = ' · kopija'
+            data['name'] = data['name'][:m.RECIPE_NAME_MAX - len(suffix)].rstrip() + suffix
             return service.save_recipe(m.Recipe.model_validate(data).model_dump(), connection_db=db)
 
         def work():
@@ -295,7 +296,10 @@ def create_router(core):
         return read(work)
 
     @router.get('/prep/schedule', response_model=Response)
-    def prep_schedule():return read(lambda db:rows(db,'SELECT s.*,r.name FROM nutrition_prep_schedule s JOIN nutrition_recipe_versions v ON v.id=s.recipe_version_id JOIN nutrition_recipes r ON r.id=v.recipe_id WHERE s.status=? ORDER BY planned_date LIMIT 100',('planned',)))
+    def prep_schedule():
+        return read(lambda db: rows(db, """SELECT s.*, json_extract(v.data_json, '$.name') AS name
+            FROM nutrition_prep_schedule s JOIN nutrition_recipe_versions v ON v.id=s.recipe_version_id
+            WHERE s.status=? ORDER BY planned_date LIMIT 100""", ('planned',)))
 
     @router.post('/prep/schedule', response_model=Response)
     def schedule_prep(body:m.PrepSchedule,idempotency_key:Key):
@@ -310,7 +314,14 @@ def create_router(core):
     @router.delete('/prep/schedule/{schedule_id}', response_model=Response)
     def cancel_prep(schedule_id:str):
         def action(db):
-            db.execute('UPDATE nutrition_prep_schedule SET status=? WHERE id=? AND status=?',('cancelled',schedule_id,'planned'));return {'id':schedule_id}
+            result = db.execute("UPDATE nutrition_prep_schedule SET status='cancelled' WHERE id=? AND status='planned'", (schedule_id,))
+            if not result.rowcount:
+                saved = db.execute('SELECT status FROM nutrition_prep_schedule WHERE id=?', (schedule_id,)).fetchone()
+                if saved is None:
+                    raise DomainError('Zakazana priprema nije pronađena.', 404)
+                if saved[0] != 'cancelled':
+                    raise DomainError('Priprema je već izvršena. Osvježi raspored; zaliha nije promijenjena.', 409)
+            return {'id': schedule_id}
         return read(action)
 
     @router.get('/diary', response_model=Response)
@@ -457,7 +468,7 @@ def create_router(core):
             db.execute('UPDATE nutrition_foods SET archived=0,version=version+1 WHERE id=? AND archived=1',
                        (item['food_id'],))
             db.execute('UPDATE nutrition_shopping_items SET received=1,checked=1,version=version+1 WHERE id=?',(body.itemId,))
-            result['itemId']=body.itemId
+            result.update(itemId=body.itemId, previouslyChecked=bool(item['checked']))
             return result
         return run(lambda:service.repo.operation('purchase',idempotency_key,body.model_dump(),action))
 

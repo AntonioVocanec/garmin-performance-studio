@@ -18,7 +18,7 @@
    oncalendarpreference({mode:calendarMode,budget});
    calendarStatus='Postavke kalendara su spremljene.';
  }
- let form=$state<Record<string,string>>({});let error=$state('');let busy=$state(false);
+ let form=$state<Record<string,string>>({});let error=$state('');let busy=$state(false),savingProfile=$state(false);
  let open=$state(false),calorieGoalMode=$state<CalorieGoalMode>('manual');
  let automatic=$state<GarminCalorieGoal|null>(null),automaticFailed=$state(false),refreshGoal=$state(0);
  const macros=['carbs','protein','fat'] as const;
@@ -32,18 +32,25 @@
  let optional=$state<Record<string,boolean>>({});
  let microGoals=$state<Record<string,string>>({});
  let newMicro=$state('');
- let adjustPreview=$state<Record<MacroKey,string>|null>(null);
+ let adjustPreview=$state<{budget:number; values:Record<MacroKey,string>}|null>(null);
  const budget=$derived(calorieGoalMode==='garmin'?automatic?.targetCalories??0:valueOf(form.calories));
  const shareTotal=$derived(macros.reduce((sum,key)=>sum+valueOf(shares[key]),0));
  const macroEnergy=$derived(macros.reduce((sum,key)=>sum+valueOf(form[key])*macroFactors[key],0));
  const excess=$derived(budget>0&&macroEnergy-budget>.00001);
  const availableMicros=$derived(Object.entries(micronutrientReferences).filter(([key])=>!(key in microGoals)));
+ const currentAdjustment=$derived(adjustPreview?.budget===budget?adjustPreview.values:null);
+ $effect(()=>{if(adjustPreview&&adjustPreview.budget!==budget)adjustPreview=null});
  function proposeAdjustment(){
    if(!excess)return;
-   adjustPreview={carbs:'',protein:'',fat:''};
+   const values={carbs:'',protein:'',fat:''};
    for(const key of macros){
-     adjustPreview[key]=String(Math.floor(valueOf(form[key])*budget/macroEnergy*1000)/1000);
+     values[key]=String(Math.floor(valueOf(form[key])*budget/macroEnergy*1000)/1000);
    }
+   adjustPreview={budget,values};
+ }
+ function applyAdjustment(){
+   if(!currentAdjustment)return;
+   Object.assign(form,currentAdjustment);adjustPreview=null;
  }
  let lastRefresh=0;
  $effect(()=>{
@@ -177,9 +184,10 @@
      throw new Error('Uskladi makronutrijente s kalorijskim ciljem prije spremanja.');
    }
    body.micronutrientGoals=Object.fromEntries(Object.entries(microGoals).map(([key,value])=>[key,value.trim().replace(',','.')]));
+   savingProfile=true;
    await nutritionApi('/profile','PUT',body);await onchange();closeSettings()
   }catch(e){error=e instanceof Error?e.message:String(e)}
-  finally{busy=false}
+  finally{savingProfile=false;busy=false}
  }
 
 </script>
@@ -196,6 +204,7 @@
    <h3 id="nutrition-profile-title" bind:this={heading} tabindex="-1">Profil i ciljevi prehrane</h3>
    <button type="button" class="btn" disabled={busy} onclick={closeSettings}>Zatvori</button>
  </header>
+ <fieldset class="profile-save-lock" disabled={savingProfile} aria-busy={savingProfile}>
  <fieldset class="calorie-goal">
    <legend>Dnevnik prehrane</legend>
    <button type="button" class="btn automatic-goal-switch" role="switch" aria-checked={profile.ignoreDiaryStockShortages??false}
@@ -275,9 +284,9 @@
      {#if excess}
        <p role="status">Prekoračenje · {fmt(macroEnergy-budget)} kcal. Za ove količine potrebno je najmanje {fmt(Math.ceil(macroEnergy),0)} kcal.</p>
        <button class="btn" type="button" onclick={proposeAdjustment}>Uskladi makronutrijente</button>
-       {#if adjustPreview}
-         <p>{macros.map(key=>macroNames[key]+' '+fmt(adjustPreview?.[key])+' g').join(' · ')}</p>
-         <button class="btn" type="button" onclick={()=>{Object.assign(form,adjustPreview);adjustPreview=null}}>Primijeni raspodjelu</button>
+       {#if currentAdjustment}
+         <p>{macros.map(key=>macroNames[key]+' '+fmt(currentAdjustment?.[key])+' g').join(' · ')}</p>
+         <button class="btn" type="button" onclick={applyAdjustment}>Primijeni raspodjelu</button>
        {/if}
      {:else}
        <p role="status">Preostalo za raspodjelu · {fmt(budget-macroEnergy)} kcal</p>
@@ -332,10 +341,12 @@
    {#if calendarStatus}<p role="status">{calendarStatus}</p>{/if}
    <button class="btn" type="submit">Spremi postavke kalendara</button>
  </form>
+ </fieldset>
  {/if}
 </dialog>
 
 <style>
+ .profile-save-lock {display:contents}
  .btn.compact {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.35rem}
  .nutrition-profile {width:min(42rem,calc(100% - 1.5rem));max-height:calc(100dvh - 2rem);overflow:auto;background:var(--surface);color:var(--text);overscroll-behavior:contain}
  .profile-header {position:sticky;top:0;z-index:1;background:var(--surface);padding-bottom:.55rem;border-bottom:1px solid var(--line);margin-bottom:.75rem}

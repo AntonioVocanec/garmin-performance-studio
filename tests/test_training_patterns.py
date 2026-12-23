@@ -69,6 +69,59 @@ class TrainingPatternTests(unittest.TestCase):
         self.assertEqual(result["loadPattern"]["running"]["last7"]["totalLoad"], 0)
         self.assertEqual(result["loadPattern"]["allActivities"]["last7"]["totalLoad"], 40)
 
+    def test_week_and_long_trends_only_use_paired_running_pace_measurements(self):
+        day = self.target.isoformat()
+        sessions = [
+            {"date": day, "isRun": True, "distanceMeters": 5000, "durationSeconds": 1500},
+            {"date": day, "isRun": True, "distanceMeters": None, "durationSeconds": 7200},
+            {"date": day, "isRun": True, "distanceMeters": 1000, "durationSeconds": None},
+            {"date": "2025-11-30", "isRun": True, "distanceMeters": 4000, "durationSeconds": 1600},
+            {"date": day, "isRun": False, "distanceMeters": 30000, "durationSeconds": 3600},
+        ]
+        training = core.summarize_training(sessions, self.target)
+        weekly = training["performanceTrends52w"][-1]
+        trend = training["runningTrends90v365"]
+        self.assertEqual(training["performanceComparison28d"]["recent"]["avgPaceSecondsPerKm"], 300)
+        self.assertEqual((weekly["count"], weekly["distanceKm"]), (3, 6))
+        self.assertEqual((trend["recent90d"]["sessionCount"], trend["year365d"]["distanceKm"]), (3, 10))
+        self.assertEqual(training["runAveragePaceSecondsPerKm"], 300)
+        self.assertEqual(training["runDuration7dSeconds"], 8700)
+        self.assertEqual(weekly["avgPaceSecondsPerKm"], 300)
+        self.assertEqual(trend["recent90d"]["avgPaceSecondsPerKm"], 300)
+        self.assertAlmostEqual(trend["year365d"]["avgPaceSecondsPerKm"], 3100 / 9)
+
+    def test_missing_pairs_cannot_create_a_running_pace(self):
+        day = self.target.isoformat()
+        rows = [{"date": day, "isRun": True, "distanceMeters": m, "durationSeconds": s}
+                for m, s in [(1000,None), (None,600), (2000,0), (0,450)]]
+        report = core.summarize_training(rows, self.target)
+        self.assertIsNone(report["performanceComparison28d"]["recent"]["avgPaceSecondsPerKm"])
+        self.assertIsNone(report["runAveragePaceSecondsPerKm"])
+        self.assertIsNone(report["performanceTrends52w"][-1]["avgPaceSecondsPerKm"])
+        for period in ("recent90d","year365d"):
+            self.assertIsNone(report["runningTrends90v365"][period]["avgPaceSecondsPerKm"])
+
+    def test_two_skiing_disciplines_share_the_same_neutral_group_label(self):
+        names = ('cross_country_skiing', 'alpine_skiing')
+        for kinds in (names, tuple(reversed(names))):
+            activities = [dict(date=self.target.isoformat(), type=kind, durationSeconds=600) for kind in kinds]
+            grouped = core.summarize_training_balance(activities, self.target)['current']['sports']
+            self.assertEqual(len(grouped), 1)
+            self.assertEqual((grouped[0]['key'], grouped[0]['activityCount'], grouped[0]['durationSeconds']), ('skiing', 2, 1200))
+            self.assertEqual(grouped[0]['label'], 'Skijanje')
+
+    def test_strength_and_conditioning_keep_one_truthful_label_in_both_date_orders(self):
+        day = self.target.isoformat()
+        def activity(kind, seconds):
+            return {"date": day,"type":kind,"name":kind,"isRun":False,"durationSeconds":seconds}
+        lifting, cycling, cardio = [activity(kind,s) for kind,s in
+                                    [("strength_training",600),("cycling",1234),("cardio",900)]]
+        for rows in ([lifting,cardio,cycling],[cardio,cycling,lifting]):
+            sports = {g["key"]:g for g in core.summarize_training_balance(rows,self.target)["current"]["sports"]}
+            self.assertEqual((sports["strength"]["activityCount"],sports["strength"]["durationSeconds"]), (2,1500))
+            self.assertEqual(sports["cycling"]["activityCount"],1)
+            self.assertEqual(sports["strength"]["label"], "Snaga i kondicija")
+
     def test_running_trends_compare_ninety_days_with_full_year(self) -> None:
         activities = [
             {"date": "2025-11-01", "isRun": True, "distanceMeters": 8_000, "durationSeconds": 4_000},

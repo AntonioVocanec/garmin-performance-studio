@@ -31,6 +31,15 @@ _RESULT = re.compile(
     r'Time\s*:\s*(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)\s+(?:Avg\.?|Average)\s+Pace\s*:', re.I)
 
 
+def measured_report(event):
+    """Only keep the measured header, never a second plan, laps or source links."""
+    match = _RESULT.match(event.get('description') or '')
+    start = event.get('start')
+    if not match or event.get('allDay') or not isinstance(start, str):
+        return None
+    return dict(date=event['date'], start=start, description=match[0], _sequence=event.get('_sequence', 0))
+
+
 def report_matches(report, run):
     """Compare recorded values only. A result never supplies a planned distance."""
     result = _RESULT.match(report.get('description') or '')

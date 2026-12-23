@@ -175,6 +175,61 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(result['rows'][0]['nextDayFatigue']['fatigue'],7)
         self.assertIsNone(result['groups'][0]['medianRpe'])
 
+    def test_weekly_response_uses_the_effort_already_recorded_for_the_activity(self):
+        from studio_analytics.training import training_response
+        from studio_analytics.activity_review import native_summary, persist_native
+        # The same public storage path as archival hydration: no network or new manual entry.
+        past = self.end - timedelta(days=31)
+        for id, score in (('410', 80), ('411', 60), ('412', 0), ('413', None)):
+            self.seed_activity(self.end, id, 23)
+            if score is not None:
+                day = str(self.end)
+                with core.archive_connection() as db:
+                    native = native_summary({'activityId': id, 'startTimeLocal': day+'T08:00:00',
+                                            'summaryDTO': {'directWorkoutRpe': score}}, id, day)
+                    self.assertIsNotNone(native)
+                    persist_native(db, id, day, native, 188000)
+                    db.commit()
+        core.save_activity_rpe('411', {'rpe': 0})
+        self.seed_activity(past, '414', 32)
+        with core.archive_connection() as db:
+            persist_native(db, '414', str(past), (9, None), 190000)
+            db.commit()
+        result = training_response(core, self.end, self.end)
+        rows = {r['id']: r for r in result['rows']}
+        self.assertEqual({key: row['rpe'] for key,row in rows.items()}, {'410': 8, '411': 0, '412': 0, '413': None})
+        self.assertEqual((result['rated'], result['total']), (3, 4))
+        self.assertEqual({key: row['rpeSource'] for key,row in rows.items()}, {'410': 'Garmin', '411': 'manual', '412': 'Garmin', '413': None})
+        self.assertIsNone(rows['410']['rpeUpdatedAt'])  # Not a manual-entry timestamp.
+        self.assertEqual(rows['411']['rpeUpdatedAt'], core.read_activity_rpe('411')['entry']['updatedAt'])
+
+    def test_corrected_activity_date_keeps_manual_rpe_in_current_response_window(self):
+        from studio_analytics.training import training_response
+        past = self.end - timedelta(days=28)
+        start = past + timedelta(days=1)
+        self.seed_activity(past, '401')
+        core.save_activity_rpe('401', {'rpe': 0, 'note': 'existing'})
+        self.seed_activity(start, '401')
+        self.seed_activity(start, '402')
+        self.seed_activity(past, '403')
+        core.save_activity_rpe('403', {'rpe': 8})
+        self.assertEqual(core.read_activity_rpe('401')['entry']['rpe'], 0)
+        self.assertEqual(training_response(core, past, past)['rated'], 1)
+        result = training_response(core, start, self.end)
+        self.assertEqual((result['rated'], result['total']), (1, 2))
+        self.assertEqual({r['id']: r['rpe'] for r in result['rows']}, {'401': 0, '402': None})
+        self.assertEqual(result['rows'][0]['rpeUpdatedAt'], core.read_activity_rpe('401')['entry']['updatedAt'])
+
+    def test_recovery_keeps_effort_on_actual_training_day_after_correction(self):
+        from studio_analytics.recovery_context import previous_training
+        self.seed_activity(self.end - timedelta(days=1), '407')
+        core.save_activity_rpe('407', {'rpe': 6})
+        self.seed_activity(self.end, '407')
+        with core.archive_connection() as db:
+            db.execute('PRAGMA query_only=ON')
+            rows = previous_training(db, self.end, self.end)[str(self.end)]['activities']
+        self.assertEqual([(r['id'], r['rpe']) for r in rows], [('407', 6)])
+
     def test_response_excludes_sauna_and_requires_five_rated_activities(self):
         from studio_analytics.training import training_response
         for i in range(5):

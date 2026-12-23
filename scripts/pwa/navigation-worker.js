@@ -45,6 +45,8 @@ async function readLegacyMap(cache) {
   return map.assets;
 }
 let newestNavigation = 0;
+let newestSavedNavigation = -1;
+let shellCommit = Promise.resolve();
 async function saveShell(cache, response, sequence) {
   if (!response.ok || response.redirected || !response.headers.get("content-type")?.startsWith("text/html")) return false;
   const html = await response.clone().text();
@@ -68,9 +70,17 @@ async function saveShell(cache, response, sequence) {
       throw new Error("Old navigation asset content mismatch.");
     await cache.put(path, asset);
   }));
-  if (sequence !== newestNavigation) return false;
-  await cache.put("/", response);
-  return true;
+  // Only fully prepared navigations compete. A later offline/failed tab must
+  // not veto a previous success; an older success must not overwrite a newer one.
+  const commit = shellCommit.then(async () => {
+    if (sequence < newestSavedNavigation) return false;
+    await cache.put("/", response);
+    newestSavedNavigation = sequence;
+    return true;
+  });
+  // A transient cache write failure must not poison future navigations.
+  shellCommit = commit.catch(() => undefined);
+  return commit;
 }
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

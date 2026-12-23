@@ -29,6 +29,62 @@ class LocalOnlyComparison(TestCase):
    conn.execute('PRAGMA query_only=ON'); yield conn
  def post(self,ids=None):
   return self.app.post('/api/analytics/running-comparison',json={'activityIds':ids or ['141','142']})
+ def test_historical_anchor_normalizes_only_unmeasured_average_hr_and_pace(self):
+  with closing(sqlite3.connect(self.db)) as db:
+   db.execute('CREATE TABLE analytics_activity_coverage(activity_date TEXT PRIMARY KEY, complete INTEGER, fetched_at TEXT)')
+   db.execute("UPDATE activities SET pace_seconds_per_km=0,average_heart_rate=0,elevation_gain=0 WHERE activity_id='142'")
+   db.commit()
+  never=AssertionError('Use the local archive only')
+  with (patch.object(app.core,'archive_connection',self.archive),
+        patch.object(app.core,'cached_activity_sources',return_value=None),
+        patch.object(app.core,'safe_call',side_effect=never),
+        patch.object(app.core,'_get_garmin_connect_client',side_effect=never)):
+   for identifier,hr,pace in [('142',None,None),('141',142,300)]:
+    result=self.app.get('/api/analytics/running-history/'+identifier)
+    self.assertEqual(result.status_code,200);history=result.json();anchor=history['anchor']
+    self.assertEqual((anchor['avgHeartRate'],anchor['paceSecondsPerKm'],anchor['elevationGain']),(hr,pace,0))
+    self.assertEqual(history['missingAnchorFields'], ['avgHeartRate','paceSecondsPerKm'] if hr is None else [])
+ def test_nonpositive_pulse_and_pace_do_not_create_impossible_differences(self):
+  with closing(sqlite3.connect(self.db)) as db:
+   db.execute("UPDATE activities SET pace_seconds_per_km=0,average_heart_rate=0,distance_meters=0,duration_seconds=0,elevation_gain=0 WHERE activity_id='142'")
+   db.execute("UPDATE analytics_activity_snapshots SET data_json=? WHERE activity_id='141'",(json.dumps({'averagePower':0}),))
+   db.commit()
+  never=AssertionError('Use the local archive only')
+  with (patch.object(app.core,'archive_connection',self.archive),
+        patch.object(app.core,'cached_activity_sources',return_value=None),
+        patch.object(app.core,'safe_call',side_effect=never),
+        patch.object(app.core,'_get_garmin_connect_client',side_effect=never)):
+   listed=self.app.get('/api/analytics/activities',params={'start':'2026-07-01','end':'2026-12-19'})
+   self.assertEqual(listed.status_code,200)
+   rows={r['id']:r for r in listed.json()['items']}
+   self.assertIsNone(rows['142']['avgHeartRate'])
+   self.assertIsNone(rows['142']['paceSecondsPerKm'])
+   for ids in (['141','142'],['142','141']):
+    response=self.post(ids);self.assertEqual(response.status_code,200)
+    by_id={r['id']:r for r in response.json()['runs']}
+    self.assertEqual([by_id['142'][k] for k in ('distanceMeters','durationSeconds','elevationGain')],[0,0,0])
+    self.assertEqual(by_id['141']['averagePower'],0)
+    for k in ('avgHeartRate','paceSecondsPerKm'):
+     self.assertIsNone(by_id['142'][k]);self.assertIsNone(by_id['142']['differences'][k])
+     self.assertIsNone(by_id[ids[1]]['differences'][k])
+    self.assertEqual([by_id['141']['avgHeartRate'],by_id['141']['paceSecondsPerKm']],[142,300])
+ def test_older_reference_with_no_measured_pulse_never_produces_a_suggested_pulse_difference(self):
+  with closing(sqlite3.connect(self.db)) as db:
+   db.execute('CREATE TABLE analytics_activity_coverage(activity_date TEXT PRIMARY KEY, complete INTEGER, fetched_at TEXT)')
+   db.execute("UPDATE activities SET average_heart_rate=0,pace_seconds_per_km=0 WHERE activity_id='142'")
+   db.commit()
+  never=AssertionError('Use the local archive only')
+  before=self.db.read_bytes()
+  with (patch.object(app.core,'archive_connection',self.archive),
+        patch.object(app.core,'cached_activity_sources',return_value=None),
+        patch.object(app.core,'safe_call',side_effect=never),
+        patch.object(app.core,'_get_garmin_connect_client',side_effect=never)):
+   listed=self.app.get('/api/analytics/activities',params={'start':'2026-12-01','end':'2026-12-19','reference':'142'})
+   self.assertEqual(listed.status_code,200)
+   rows=listed.json()['suggestions'];self.assertEqual([x['id'] for x in rows],['141'])
+   self.assertIsNone(rows[0]['heartRateDifference'])
+   self.assertAlmostEqual(rows[0]['distanceDifferencePercent'],(6000/6050-1)*100)
+  self.assertEqual(before,self.db.read_bytes())
  def test_actual_registered_default_uses_local_archive_without_fetch_or_write(self):
   before=self.db.read_bytes()
   never=AssertionError('Normal comparison must not make any calls to the provider or paid AI')

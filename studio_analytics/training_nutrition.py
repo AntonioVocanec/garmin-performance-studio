@@ -8,7 +8,7 @@ from nutrition.service import NutritionService
 
 from .recovery_context import recovery_history
 from .running import explain
-from .training import read_activities
+from .training import dated_manual_ratings, read_activities
 
 DAY = timedelta(days=1)
 WINDOW = 7
@@ -281,8 +281,9 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
     if enhanced:
         annotate_runs(db, records, first, end)
     by_id = {str(row['id']):row for row in records}
-    anchors = sorted((r for r in records if r['date']==str(end)),
-                     key=lambda r:(r.get('startedAt') or '',str(r['id'])),reverse=True)
+    # The Analysis picker initially opens the newest recorded run, as in the archive.
+    from .training_log import _log_order
+    anchors = sorted((r for r in records if r['date']==str(end)), key=_log_order, reverse=True)
     diary_dates = _diary_dates_for_runs(db, first, end) if window == 'auto' and anchors else set()
     results = [select_window(anchor,records,window or WINDOW,treadmill,diary_dates,confirmed) for anchor in anchors]
     # Only read nutrition and recovery for the windows actually used.
@@ -298,8 +299,7 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
     foods = {f['date']:f for f in NutritionService(None,lambda:today).trend_days(
         db,food_start,food_end,garmin={},recorded_only=True,contribution_day=str(end-DAY))}
     recovery = {row['date']:row for row in recovery_history(db,end,span+1,today)['rows']}
-    ratings = {} if enhanced else dict(db.execute('SELECT activity_id,rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',
-                              (str(first),str(end))))
+    ratings = {} if enhanced else {key:value for key,value,_ in dated_manual_ratings(db,first,end)}
     coverage = dict(db.execute('SELECT activity_date,complete FROM analytics_activity_coverage WHERE activity_date BETWEEN ? AND ?',
                                 (str(first),str(end))))
     food = foods[str(end-DAY)]

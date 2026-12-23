@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from .baseline import UNITS, WINDOW, reference
 from .health import METRICS, archived_rows, days, instant
-from .training import daily_loads, read_activities
+from .training import dated_manual_ratings, daily_loads, read_activities
 
 DAY = timedelta(days=1)
 
@@ -40,8 +40,7 @@ def previous_training(db, start, end):
     activities = read_activities(db,start,end)
     loads = daily_loads(db,start,end,items=activities)
     bounds = (str(start),str(end))
-    ratings = {str(r[0]):r[1:] for r in db.execute(
-        'SELECT activity_id,rpe,updated_at FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',bounds)}
+    ratings = {str(r[0]):r[1:] for r in dated_manual_ratings(db,start,end)}
     fatigue = {r[0]:r[1:] for r in db.execute(
         'SELECT entry_date,fatigue,updated_at FROM daily_journal WHERE entry_date BETWEEN ? AND ?',bounds)}
     groups = defaultdict(list)

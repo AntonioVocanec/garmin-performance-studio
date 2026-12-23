@@ -1,11 +1,11 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {overviewTraining, openOverviewAnalysis, type OverviewWorkout} from '../lib/overviewTraining';
+  import {overviewTraining, overviewRunHref,openOverviewAnalysis, type OverviewWorkout} from '../lib/overviewTraining';
   import {type Snapshot, archived, forecast, fmt, dateText, changeDate, pace} from './day';
   import {calendar, pickedPlan, linkMessage, linking, planChoices, dayLabel, durationRange, needsReview,
     activityList, headerDay, planDeltaMeters, formatPlanDelta, exactDuration, refreshCalendar, writeDecision, type PlanChoice} from './trainingV1';
   import {distancePhases,section} from './trainingV1Phases';
-  import {asMinutes,forecastDay,forecastStages,forecastText,hourAt,trialTimes,zagrebClock} from './trainingV1Weather';
+  import {minutesToRun,forecastDay,forecastStages,forecastText,hourAt,trialTimes,zagrebClock} from './trainingV1Weather';
   import {forecastRequest} from './trainingV1Forecast';
   import Mark from './Mark.svelte';
   import Sheet from './trainingV1Sheet.svelte';
@@ -46,13 +46,14 @@
   let phase=$state<{key:string;index:number}|null>(null);
   let trials=$state<Record<string,string>>({});
   let trial=$state('');
-  let now=$state(zagrebClock());
+  let nowStamp=$state(Date.now());
+  const now=$derived(zagrebClock(nowStamp));
   const weather=$derived(selected?forecastDay($forecast,selected.date):null);
   const time=$derived(selected?trials[selected.key]??selected.time:'');
   const atRun=$derived(hourAt(weather,time));
   const starts=$derived(selected?trialTimes(selected.time,selected.maxSeconds,selected.date===s.today?now:''):[]);
-  const stages=$derived(selected && mode==='weather'?forecastStages($forecast,selected.date,trial,selected.maxSeconds):[]);
-  const countdown=$derived(selected?.time && selected.date===s.today ? (asMinutes(selected.time)??0)-(asMinutes(now)??0) : null);
+  const stages=$derived(selected && mode==='weather'?forecastStages($forecast,selected.date,trial,selected.maxSeconds,selected.startStamp):[]);
+  const countdown=$derived(selected?.time && selected.date===s.today ? minutesToRun(selected.date,selected.time,nowStamp,selected.startStamp) : null);
   const label=(run:OverviewWorkout)=>[dayLabel(run.date,s.today),run.time,run.name,fmt(run.km,' km',2)].filter(Boolean).join(' · ');
   function when(p:PlanChoice) {
     return dayLabel(p.date,s.today)+' · '+(p.time||'Bez satnice');
@@ -75,7 +76,7 @@
     changeDate(day);
   }
   onMount(()=>{
-    const timer=window.setInterval(()=>{now=zagrebClock()},30000);
+    const timer=window.setInterval(()=>{nowStamp=Date.now()},30000);
     return ()=>window.clearInterval(timer);
   });
 </script>
@@ -258,7 +259,7 @@
 
   {#if !dayRuns.length && t.latestRun && t.latestRun.date<date && t.latestRun.id!==result?.id}
     {@const previous=t.latestRun}
-    <div class="row"><a href="#run-analysis" onclick={()=>openOverviewAnalysis(previous)}>Analiza zadnjeg trčanja · {dateText(previous.date)} ↗</a></div>
+    <div class="row"><a href={overviewRunHref(previous)} onclick={()=>openOverviewAnalysis(previous)}>Analiza zadnjeg trčanja · {dateText(previous.date)} ↗</a></div>
   {/if}
 
   <div class="foot row">

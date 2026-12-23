@@ -90,12 +90,19 @@
    analyzing=false;
    preparing=false;
    error='';
+   // An explicit replacement supersedes the old attachment even if decoding fails.
+   // Cancelling the native picker never calls selectPhoto.
+   clearPhoto();
+   analysisKey='';
+   const previousDraft=readPhotoDraft();
+   if(previousDraft?.date===date&&previousDraft.meal===meal&&previousDraft.image){
+     savePhotoDraft({...previousDraft,image:undefined,analysisKey:undefined});
+   }
    if(file.size>20*1024*1024){error='Odaberi sliku manju od 20 MB.';return;}
    preparing=true;
    try{
      const blob=await prepareMealImage(file);
      if(destroyed||current!==selection)return;
-     clearPhoto();
      reviewed=false;
      items=[];
      question=null;

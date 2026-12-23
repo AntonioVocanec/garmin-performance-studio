@@ -692,7 +692,7 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
     if (route.request().method() === "POST") {
       const analysis = route.request().postDataJSON() as Record<string, unknown>;
       bloodLabWrites.push(analysis);
-      const report = { id: "11111111111111111111111111111111", analysis, createdAt: "2026-11-13T09:00:00+01:00" };
+      const report = { id: route.request().headers()["x-studio-save-operation"] || "11111111111111111111111111111111", analysis, createdAt: "2026-11-13T09:00:00+01:00" };
       bloodLabReports.push(report);
       await route.fulfill({ json: { ok: true, report } });
       return;

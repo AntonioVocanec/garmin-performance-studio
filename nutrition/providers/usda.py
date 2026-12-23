@@ -8,12 +8,11 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 from fastapi import HTTPException, Path, Query
 from .. import models as m
-from ..normalization import normalized_value
 from ..engine import decimal, fixed
 from ..repository import DomainError
 from ..micronutrients import LABELS, USDA_FORMS
 from ..usda_quality import preview_food
-from .usda_search import search_terms, ranked_results
+from .usda_search import search_terms, ranked_results, serving_declares_zero_fiber, exact_core_amount, editable_core_amount
 from . import matvaretabellen
 
 
@@ -26,7 +25,7 @@ def food_from_usda(data, source_id, state):
     if (data.get('fdcId') != source_id or not isinstance(data.get('description'), str)
             or not data['description'].strip() or not isinstance(data.get('foodNutrients'), list)):
         raise ValueError('Invalid USDA detail')
-    micro_candidates = {}
+    micro_candidates, micro_names = {}, {}
     observations = []
     candidates = {}
     ids = {1008:'kcal', 2047:'kcal', 2048:'kcal', 1003:'protein',
@@ -41,29 +40,27 @@ def food_from_usda(data, source_id, state):
         target = ids.get(nutrient_id)
         micro_name = USDA_FORMS.get(nutrient_id, observation.name)
         if nutrient_id in MICRO_IDS and observation.value is not None and 0 < len(micro_name) <= 80:
-            unit = observation.unit.lower().replace('µ', 'u').replace('μ', 'u')
+            unit = observation.unit.strip().lower().replace('\u00b5', 'u').replace('\u03bc', 'u')
+            if unit == 'mcg':
+                unit = 'ug'
             if unit in ('mg', 'ug', 'g', 'iu') and (unit == 'iu') == (nutrient_id == 1104):
-                micro_candidates.setdefault(micro_name, set()).add(
-                    (observation.value, 'IU' if unit == 'iu' else unit))
+                names, readings = micro_candidates.setdefault(nutrient_id, ({}, set()))
+                names[micro_name] = None
+                micro_names.setdefault(micro_name, set()).add(nutrient_id)
+                readings.add((observation.value, 'IU' if unit == 'iu' else unit))
         if target:
-            value = normalized_value(observation.value, observation.unit, target)
+            value = exact_core_amount(observation.value, observation.unit, target == 'kcal')
             if value is not None:
                 candidates.setdefault(nutrient_id, []).append(value)
     # Conflicting duplicate observations cannot silently overwrite one another.
-    values = {key:items[0] for key, items in candidates.items() if len(set(items)) == 1}
+    values = {key:stored for key, items in candidates.items() if len(set(items)) == 1
+              and (stored := editable_core_amount(items[0])) is not None}
     nutrients = {target:values[key] for key, target in ids.items() if key in values and target != 'kcal'}
     # Some branded products explicitly report zero only on the serving label.
     # Require a known serving mass and never override a 1079 observation.
-    label = data.get('labelNutrients') or {}
-    serving = data.get('servingSize')
-    if (data.get('dataType') == 'Branded' and isinstance(label, dict)
-            and not any(o.nutrientId == '1079' and o.value is not None for o in observations)
-            and type(serving) in (float, int) and serving > 0
-            and str(data.get('servingSizeUnit')).lower() in ('g', 'grm')):
-        fiber = label.get('fiber')
-        value = fiber.get('value') if isinstance(fiber, dict) else None
-        if type(value) in (float, int) and value == 0:
-            nutrients['fiber'] = '0'
+    if (serving_declares_zero_fiber(data)
+            and not any(o.nutrientId == '1079' and o.value is not None for o in observations)):
+        nutrients['fiber'] = '0'
     # The legacy and current total-sugar IDs describe the same quantity.
     reported_sugars = {value for key in (1063, 2000) for value in candidates.get(key, [])}
     if len(reported_sugars) > 1:
@@ -79,12 +76,26 @@ def food_from_usda(data, source_id, state):
     metadata = m.NutritionData(carbDefinition='total_including_fiber' if confirmed_total else 'unknown',
                               energyMethod=methods.get(selected, 'unknown'), originalValues=observations)
     micros = {}
-    for name, readings in micro_candidates.items():
+    for names, readings in micro_candidates.values():
+        # A source ID identifies the measurement even if two rows spell the name differently.
+        # Conversely, identical label text cannot merge different nutrient IDs.
+        if any(len(micro_names[name]) != 1 for name in names):
+            continue
+        name = next(iter(names))
         if len(readings) == 1:
             amount, unit = next(iter(readings))
-            stored = decimal(fixed(amount))
-            if stored or amount == 0:
-                micros[name] = m.Micronutrient(value=stored, unit=unit)
+        else:
+            # Compare mass observations for the same source ID without rounding.
+            # IU is not a mass unit. Never select one of two disagreeing readings.
+            mass = {'ug': 1, 'mg': 1000, 'g': 1000000}
+            if (not all(u in mass for _, u in readings) or
+                    len({a * mass[u] for a, u in readings}) != 1):
+                continue
+            # Keep an original unit and amount; do not manufacture a new observation.
+            amount, unit = min(readings, key=lambda x: mass[x[1]])
+        stored = decimal(fixed(amount))
+        if stored or amount == 0:
+            micros[name] = m.Micronutrient(value=stored, unit=unit)
     metadata.usda = m.UsdaSource(description=data['description'], dataType=data.get('dataType') or 'Unknown',
         nutrients=nutrients, carbDefinition=metadata.carbDefinition, energyMethod=metadata.energyMethod)
     return m.Food(name=data['description'][:150], state=state, unit='g',

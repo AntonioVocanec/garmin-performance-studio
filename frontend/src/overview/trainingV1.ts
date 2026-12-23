@@ -191,7 +191,20 @@ export function planChoices(t:OverviewTraining,c:CalendarState) {
     if(day?.plans.length || day?.planCoverage==='complete')return;
     entries.push({...entry,day:null,source:null,key:[entry.date,entry.title,entry.time,index].join(':')});
   });
-  return entries.sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
+  // A registered day is already chronological, including the repeated hour.
+  // For a fallback calendar only reorder explicitly timed entries on that day.
+  entries.sort((a,b)=>a.date.localeCompare(b.date)||(a.source && b.source?0:a.time.localeCompare(b.time)));
+  const byDate=new Map<string,{index:number;at:number;entry:PlanChoice}[]>();
+  entries.forEach((entry,index)=>{
+    if(entry.source || !entry.time || !/(?:Z|[+-]\d\d:?\d\d)$/i.test(entry.startStamp))return;
+    const at=Date.parse(entry.startStamp.replace(' ','T'));if(!Number.isFinite(at))return;
+    const known=byDate.get(entry.date)??[];known.push({index,at,entry});byDate.set(entry.date,known);
+  });
+  for(const known of byDate.values()){
+    const sorted=[...known].sort((a,b)=>a.at-b.at);
+    known.forEach(({index},i)=>{entries[index]=sorted[i].entry;});
+  }
+  return entries;
 }
 
 export function jumpTraining(key:'trening'|'tijek',activityId?:string){

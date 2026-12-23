@@ -8,6 +8,8 @@
    run:Run;food:Food;tempo:string;pulse:string;sources:SourceStatus|null;action:Snippet;
  }=$props();
  const stamp=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+ // Keep the existing km precision without turning a measured short distance into a true zero.
+ const distance=(meters:number|null|undefined)=>meters==null?'—':(meters>0&&meters<5?'<0,01':fmt(meters/1000,2))+' km';
  const rpe=$derived(run.review?.rpe??run.rpe);
  const points=$derived(sources?.values.filter(v=>v.hr!=null&&Number.isFinite(v.hr))??[]);
  const low=$derived(Math.min(...points.map(p=>p.hr!)));
@@ -28,7 +30,7 @@
  </div>
  <div class="numbers">
   <dl aria-label="Mjerenja treninga">
-   <div><dt>Udaljenost</dt><dd>{run.distanceMeters==null?'—':fmt(run.distanceMeters/1000,2)+' km'}</dd></div>
+   <div><dt>Udaljenost</dt><dd>{distance(run.distanceMeters)}</dd></div>
    <div><dt>Tempo</dt><dd>{tempo}</dd></div>
    <div><dt>Prosječni puls</dt><dd>{pulse}</dd></div>
    {#if rpe!=null}<div><dt>Napor · RPE</dt><dd>{fmt(rpe)}/10

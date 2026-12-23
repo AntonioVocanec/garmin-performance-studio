@@ -212,8 +212,9 @@ export function getGarminProfile(date: string, force = false, signal?: AbortSign
     racePredictions: { date: string | null; predictions: Array<{ label: string; timeSeconds: number }> } | null;
     runningEconomy: (EconomyPoint & { history: EconomyPoint[] }) | null;
     runningEconomyUnavailable?: boolean;
-    ecg: { readings: Array<Record<string, unknown>>; latest: Record<string, unknown> | null; waveform: { samples: number[]; sampleRate: number | null; sampleStride: number; sampleCount: number; durationSeconds: number | null } | null };
+    ecg: { readings: Array<Record<string, unknown>>; latest: Record<string, unknown> | null; waveform: { samples: Array<number | null>; sampleIndices?: number[]; sampleRate: number | null; sampleStride: number; sampleCount: number; durationSeconds: number | null } | null };
     personalRecords: Array<Record<string, unknown>>;
+    personalRecordsUnavailable?: boolean;
     bodyComposition: { latest: Record<string, unknown> | null; previous: Record<string, unknown> | null; changeKg: number | null; sampleCount: number; history: Array<{ date: string; weightKg: number | null }> };
   };
 }> {
@@ -226,7 +227,7 @@ export function getEcgDetail(ecgId: string, force = false, signal?: AbortSignal)
   ok: true;
   data: {
     reading: Record<string, unknown>;
-    waveform: { date: string | null; samples: number[]; sampleRate: number | null; sampleStride: number; sampleCount: number; durationSeconds: number | null } | null;
+    waveform: { date: string | null; samples: Array<number | null>; sampleIndices?: number[]; sampleRate: number | null; sampleStride: number; sampleCount: number; durationSeconds: number | null } | null;
   };
 }> {
   const query = new URLSearchParams();
@@ -306,26 +307,38 @@ export async function analyzeBloodLabPdfs(files: readonly File[], signal?: Abort
   });
 }
 
-export function saveBloodLabReport(analysis: BloodLabAnalysis, operationId: string): Promise<{
+// A generic successful envelope does not acknowledge the user's own report.
+function validLabReceipt(report: unknown, id: string): report is SavedBloodLabReport {
+  return isRecord(report) && report.id === id && isRecord(report.analysis)
+    && Array.isArray(report.analysis.results) && report.analysis.results.every(row =>
+      isRecord(row) && typeof row.testName === "string" && typeof row.valueText === "string");
+}
+export async function saveBloodLabReport(analysis: BloodLabAnalysis, operationId: string): Promise<{
   ok: true;
   report: SavedBloodLabReport;
 }> {
-  return requestJson("/api/lab-reports", {
+  const receipt = await requestJson<{ ok: true; report: SavedBloodLabReport }>("/api/lab-reports", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Studio-Save-Operation": operationId },
     body: JSON.stringify(analysis),
   });
+  if (!validLabReceipt(receipt.report, operationId) || receipt.report.analysis.results.length !== analysis.results.length)
+    throw new DashboardApiError("Odgovor nije potvrdio spremanje ovog nalaza. Provjerena polja su sačuvana za ponovni pokušaj.");
+  return receipt;
 }
 
-export function correctBloodLabResult(reportId: string, resultIndex: number, changes: Record<string, unknown>): Promise<{
+export async function correctBloodLabResult(reportId: string, resultIndex: number, changes: Record<string, unknown>): Promise<{
   ok: true;
   report: SavedBloodLabReport;
 }> {
-  return requestJson(`/api/lab-reports/${encodeURIComponent(reportId)}/results/${resultIndex}`, {
+  const receipt = await requestJson<{ ok: true; report: SavedBloodLabReport }>(`/api/lab-reports/${encodeURIComponent(reportId)}/results/${resultIndex}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(changes),
   });
+  if (!validLabReceipt(receipt.report, reportId) || !receipt.report.analysis.results[resultIndex])
+    throw new DashboardApiError("Odgovor nije potvrdio spremanje ove stavke nalaza. Provjeri stanje u arhivi.");
+  return receipt;
 }
 
 export function deleteBloodLabReport(id: string): Promise<{ ok: true }> {

@@ -389,6 +389,8 @@ def save_blood_lab_report(
     payload: BloodLabAnalysis,
     operation_id: Annotated[str | None, Header(alias="X-Studio-Save-Operation")] = None,
 ) -> dict[str, object]:
+    if not payload.results:
+        raise HTTPException(status_code=422, detail="Nema laboratorijskih stavki za spremanje.")
     try:
         report = core.save_blood_lab_report(payload.model_dump(mode="json", by_alias=True), operation_id)
         return {"ok": True, "report": report}

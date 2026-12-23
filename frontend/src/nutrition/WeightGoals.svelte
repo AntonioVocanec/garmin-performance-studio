@@ -2,10 +2,11 @@
  import {fmt,nutritionApi,type WeightGoal} from '../lib/nutritionApi';
 
  let {goals=$bindable([]),refresh}:{goals?:WeightGoal[];refresh:number}=$props();
- let editing=$state(false),loading=$state(true),saving=$state(false),confirmCancel=$state(false);
+ let editing=$state(false),loading=$state(true),saving=$state(false),cancelGoalId=$state<string|null>(null);
  let target=$state(''),error=$state(''),syncNotice=$state('');
  let generation=0;
  const active=$derived(goals.find(goal=>!goal.completedOn&&!goal.cancelledOn));
+ $effect(()=>{if(cancelGoalId!==null&&cancelGoalId!==active?.id)cancelGoalId=null;});
  const closed=$derived(goals.filter(goal=>goal.completedOn||goal.cancelledOn));
  const dates=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'UTC'});
  const displayDate=(date:string)=>dates.format(new Date(date+'T12:00:00Z'));
@@ -55,7 +56,7 @@
      generation++;
      goals=[updated,...goals.filter(goal=>goal.id!==updated.id)];
      editing=false;
-     confirmCancel=false;
+     cancelGoalId=null;
      target='';
      syncNotice='';
    }catch(cause){error=cause instanceof Error?cause.message:'Cilj nije spremljen.'}
@@ -68,14 +69,14 @@
  {#if active}
    <p><strong>{fmt(active.targetKg,2)} kg</strong> · {Number(active.targetKg)<Number(active.startKg)?'Smanjenje mase':'Povećanje mase'}</p>
    <p class="quiet">Početak {displayDate(active.startedOn)} · početna masa {fmt(active.startKg,2)} kg · vaganje {displayDate(active.startMeasurementOn)}</p>
-   {#if confirmCancel}
+   {#if cancelGoalId===active.id}
      <p>Prekinuti aktivni cilj?</p>
      <div class="nutrition-actions">
-       <button type="button" class="btn" disabled={saving} onclick={()=>save('/trends/weight-goals/'+encodeURIComponent(active.id)+'/cancel',{})}>Potvrdi prekid cilja</button>
-       <button type="button" class="btn" disabled={saving} onclick={()=>confirmCancel=false}>Zadrži cilj</button>
+       <button type="button" class="btn" disabled={saving} onclick={()=>{if(cancelGoalId&&cancelGoalId===active?.id)void save('/trends/weight-goals/'+encodeURIComponent(cancelGoalId)+'/cancel',{})}}>Potvrdi prekid cilja</button>
+       <button type="button" class="btn" disabled={saving} onclick={()=>cancelGoalId=null}>Zadrži cilj</button>
      </div>
    {:else}
-     <button type="button" class="btn" onclick={()=>confirmCancel=true}>Prekini cilj</button>
+     <button type="button" class="btn" onclick={()=>cancelGoalId=active.id}>Prekini cilj</button>
    {/if}
  {:else if editing}
    <form class="nutrition-form" onsubmit={startGoal}>

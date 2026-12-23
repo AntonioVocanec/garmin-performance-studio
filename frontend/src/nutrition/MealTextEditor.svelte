@@ -90,9 +90,13 @@
  const unitLabel=(unit:string)=>unit==='piece'?'kom':unit;
  function selectLocal(row:Row,food:Food){
    requests.get(row.id)?.abort();
-   const currentUnit=row.local?.unit??'g';
-   if(food.unit!==currentUnit){
-     const conversion=food.unit==='g'?1:Number(food.gramsPerUnit);
+   const previous=row.local;
+   const currentUnit=previous?.unit??'g';
+   const conversion=food.unit==='g'?1:Number(food.gramsPerUnit);
+   // Pieces (and grams per millilitre) belong to the declaration, not just its unit label.
+   const basisChanged=previous && food.unit!=='g' &&
+     (conversion!==Number(previous.gramsPerUnit) || (food.unit==='piece' && previous.id!==food.id && !conversion));
+   if(food.unit!==currentUnit||basisChanged){
      row.amount=row.grams!=null&&conversion>0?String(Number((row.grams/conversion).toFixed(3))):'';
    }
    row.local=food;

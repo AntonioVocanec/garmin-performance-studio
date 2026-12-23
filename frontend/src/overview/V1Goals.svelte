@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {guardPress} from '../lib/runEvidence';
+  function protectPress(button: HTMLButtonElement) {
+    return {destroy: guardPress(button)};
+  }
   import LossHistory from './LossHistory.svelte';
   import {sweatLoss} from './sweat';
   import {type Snapshot,progress,fmt} from './day';
@@ -47,7 +51,7 @@
   </div>
   <div class="goals-list">
     {#each goals as g,i}
-      <button style:--tone={g.color} data-goal={i} onclick={()=>{current=i;dlg.showModal()}}>
+      <button style:--tone={g.color} data-goal={i} use:protectPress onclick={()=>{current=i;dlg.showModal()}}>
         <span><Mark name={g.icon} size={16}/>{g.name}</span>
         {#if i===1}
           <b>{sweat.label}</b>
@@ -80,7 +84,12 @@
     <strong>{fmt(selected.value,selected.unit)} / {fmt(selected.target,selected.unit)}</strong>
     <p>{selected.note}</p>
     {#if selected.target && selected.value!=null}
-      <p>{fmt(selected.value/selected.target*100,' %',1)} cilja · {selected.value>=selected.target?'Cilj je ostvaren.':'Preostaje '+fmt(selected.target-selected.value,selected.unit)+'.'}</p>
+      {#if current===2 && s.movement?.partial}
+        <p>Prema dostupnim zapisima: {fmt(selected.value/selected.target*100,' %',1)} cilja.
+          {selected.value>=selected.target?'Cilj je ostvaren.':'Točan broj preostalih minuta nije poznat.'}</p>
+      {:else}
+        <p>{fmt(selected.value/selected.target*100,' %',1)} cilja · {selected.value>=selected.target?'Cilj je ostvaren.':'Preostaje '+fmt(selected.target-selected.value,selected.unit)+'.'}</p>
+      {/if}
     {:else}<p>Za izračun napretka potrebni su mjerenje i cilj.</p>{/if}
     {#if current===0}
       <button class="v1-link" onclick={()=>{dlg.close();openIndicator('steps')}}>Detalji koraka <Mark name="right"/></button>

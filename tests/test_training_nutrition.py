@@ -417,3 +417,16 @@ class TrainingNutritionTests(unittest.TestCase):
         limited=observed_nutrition_patterns(records,days,'running')[0]
         self.assertEqual(limited['pairs'],4)
         self.assertIsNone(limited['direction'])
+
+    def test_analysis_uses_archive_order_across_autumn_fold_and_keeps_unknown_and_tied_starts(self):
+        day = self.day = date(2026, 10, 25)
+        for key in (650, 651, 652, 653, 654):
+            self.run_row(key, 0, 330, 132)
+        # 02:05 CET is later than 02:50 CEST. A date alone isn't a time.
+        for key, stamp in [(651,'2026-10-25T02:50:00+02:00'),(652,'2026-10-25T02:05:00+01:00'),
+                           (654,'2026-10-25T02:05:00+01:00')]:
+            self.db.execute('INSERT INTO analytics_activity_snapshots(activity_id,data_json,fetched_at) VALUES (?,?,?)',
+                            (str(key),'{"date":"'+stamp+'"}',stamp))
+        result = training_nutrition_day(self.db,day,day)
+        self.assertEqual([x['run']['id'] for x in result['workouts']],['654','652','651','653','650'])
+        self.assertEqual(result['workouts'][1]['run']['startedAt'],'2026-10-25T02:05:00+01:00')

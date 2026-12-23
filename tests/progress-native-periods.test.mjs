@@ -92,3 +92,17 @@ test('sport/metric-specific total only counts measured native sport, including v
  assert.match(progressInsight(sauna.totals,'time').value,/Vrijeme: 15 min/)
 })
 
+
+test('a cumulative distance, time or ascent of zero is not confirmed when other records or days are unmeasured',()=>{
+ for(const [key,field] of [['distance','distanceMeters'],['time','durationSeconds'],['elevation','elevationGain']]){
+   const run=(i,value)=>({...activity(i,0),[field]:value})
+   const check=(values,full=true)=>progressData({...fixture,span:7,coverage:full?fixture.coverage:{},
+     activities:values.map((v,i)=>run(i+1,v))}).ranges.at(-1).values[key].total
+   assert.equal(check([0,null]),null)
+   assert.equal(check([0],false),null)
+   assert.equal(check([0,0]),0)
+   assert.equal(check([]),0)
+   assert.equal(check([null,null]),null)
+   assert.equal(check([1000,null]),key==='distance'?1:1000)
+ }
+})

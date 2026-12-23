@@ -99,7 +99,10 @@ function sum(days){
   // Keep the original metric units for subtraction; convert to display units only once.
   for(const k of seriesNames){
     const value=values[k]
-    value.total=!value.recorded&&(!full||count>0)?null:value.raw/metrics[k].divider
+    // A zero measured for only part of the window is not a known total.
+    // Positive partial subtotals still carry the existing coverage note.
+    const incomplete=!full||value.recorded<count
+    value.total=value.raw===0&&incomplete?null:value.raw/metrics[k].divider
   }
   values.count={total:full||count>0?count:null,raw:count,recorded:count}
   return {start:days[0].date,end:days.at(-1).date,values,verified,days:days.length,count,full,

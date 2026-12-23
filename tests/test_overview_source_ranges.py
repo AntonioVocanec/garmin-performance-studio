@@ -33,7 +33,7 @@ class DashboardSourceRanges(unittest.TestCase):
         ))
 
     def dashboard(self, samples):
-        def source(path, params, force_refresh=False):
+        def source(path, params=None, force_refresh=False):
             end = (params or {}).get("endDate") or path.split("/")[-1]
             for (endpoint, last), result in samples.items():
                 if endpoint in path and end == last:
@@ -44,6 +44,51 @@ class DashboardSourceRanges(unittest.TestCase):
             payload = core.build_dashboard(DAY)
         self.assertIsNone(payload["continuation"])
         return payload["normalized"]
+
+    def test_activity_wire_projection_preserves_identity_and_zero_without_changing_archive(self):
+        key = 2**53 + 1
+        raw = dict(activityId=key, activityType={"typeKey": "running"}, activityName="QA",
+                   startTimeLocal=TODAY + "T10:00:00", duration=90, distance=0)
+        absent = {**raw, "activityId": 801, "startTimeLocal": TODAY + "T08:00:00"}
+        del absent["distance"]
+        with patch.object(core, "fetch_activity_history", return_value={"ok": True, "data": [absent, raw]}):
+            day = self.dashboard({})
+        self.assertEqual((day["activity"]["id"], day["activity"]["distanceMeters"]), (str(key), 0))
+        for name in ("activities", "activitiesOnDate"):
+            self.assertEqual([(v["id"], v["distanceMeters"]) for v in day[name]],
+                             [(str(key), 0), (801, None)])
+        # Only the response changed: preserve existing SQLite values, archive identities and behavior.
+        with self.db:
+            archived = dict(self.db.execute("SELECT activity_id, distance_meters FROM activities"))
+        self.assertEqual(archived, {str(key): None, "801": None})
+
+    def test_timeline_preserves_explicit_same_day_start_when_calendar_key_comes_first(self):
+        day_only = dict(activityId=103, activityDate=TODAY, activityName="Day only")
+        explicit = dict(activityId=101, activityDate=TODAY, startTimeLocal=TODAY + "T15:22:18",
+                        activityName="Actual later run")
+        other_order = dict(activityId=107, startTimeLocal=TODAY + " 12:15:03", activityDate=TODAY)
+        invalid = dict(activityId=104, activityDate=TODAY, startTimeLocal=TODAY + "T88:88:00")
+        conflict = dict(activityId=105, activityDate=TODAY, startTimeLocal=YESTERDAY + "T23:59:00")
+        null_alias = dict(activityId=109, activityDate=None, startTimeLocal=TODAY + "T13:40:00")
+        future_clock = dict(activityId=111, activityDate=None, startTimeLocal="2026-03-31T12:15:00")
+        inputs = [dict(x, activityType={"typeKey": "running"}, distance=5000, duration=1200)
+                  for x in (explicit, other_order, day_only, invalid, conflict, null_alias, future_clock)]
+        with patch.object(core, "fetch_activity_history", return_value={"ok": True, "data": inputs}):
+            day = self.dashboard({
+                ("activity-service/activity/101", "101"): {"data": {"activityId": 101, "summaryDTO": {"averageHR": 149}}},
+                ("activity-service/activity/107", "107"): {"data": {"activityId": 107, "summaryDTO": {"averageHR": 112}}},
+            })
+        self.assertEqual((day["activity"]["id"], day["activity"]["date"]), (101, TODAY + "T15:22:18"))
+        expected = {101: TODAY + "T15:22:18", 107: TODAY + " 12:15:03", 103: TODAY, 104: TODAY,
+                    105: TODAY, 109: TODAY + "T13:40:00"}
+        for name in ("activities", "activitiesOnDate"):
+            self.assertEqual({a["id"]: a["date"] for a in day[name]}, expected)
+        self.assertEqual(day["activityDetail"]["averageHeartRate"], 149)
+        self.assertEqual(day["training"]["runCount7d"], len(expected))
+        # No change to the separately supplied rows for archive/sync.
+        legacy = {a["id"]: a["date"] for a in core.normalize_activities(inputs, DAY)}
+        self.assertEqual(legacy[101], TODAY)
+        self.assertNotIn(109, legacy)
 
     def test_stray_rows_cannot_borrow_the_next_ranges_fresh_timestamp(self):
         earlier = TODAY + "T05:30:00+02:00"

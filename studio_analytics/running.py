@@ -14,15 +14,22 @@ def suggestions(reference,items):
         d=finite(item.get('distanceMeters'))
         if str(item['id'])==str(reference['id']) or not item.get('isRun') or item.get('type')!=reference.get('type') or d is None:continue
         if abs(d-distance)/distance<=DISTANCE_FRACTION+1e-12:
-            r=finite(reference.get('avgHeartRate'));h=finite(item.get('avgHeartRate'))
+            r=measured(reference,'avgHeartRate');h=measured(item,'avgHeartRate')
             result.append({**item,'distanceDifferencePercent':(d/distance-1)*100,'heartRateDifference':h-r if h is not None and r is not None else None,
                 'reason':'Isti podtip i udaljenost unutar ±10 %. Ruta nije provjerena.'})
     return sorted(result,key=lambda x:(abs(x['distanceDifferencePercent']),abs(x['heartRateDifference']) if x['heartRateDifference'] is not None else float('inf'),str(x['id'])))
 
 
+def comparison_activity(row):
+    # A recorded zero is valid for distance, duration and ascent, not for average
+    # heart rate or seconds/km. Use the reference-panel measurement contract.
+    return {**row, **{key: measured(row, key) for key in ('avgHeartRate', 'paceSecondsPerKm')}}
+
+
 def comparison(items,same_route=False):
     if not 2<=len(items)<=5 or len({str(i['id']) for i in items})!=len(items) or any(not i.get('isRun') for i in items):
         raise ValueError('Odaberi 2 do 5 različitih trčanja.')
+    items=[comparison_activity(row) for row in items]
     reference=items[0]
     warnings=['Vremenski uvjeti i podloga nisu poznati.','Usporedba nije laboratorijska mjera ekonomičnosti.']
     if len({i.get('type') for i in items})>1:warnings.append('Podtipovi trčanja razlikuju se, primjerice traka i vanjsko trčanje.')
@@ -238,7 +245,9 @@ def archived_history(db, activity_id, treadmill=False):
     for group in report['groups']:
         groups.append({k:group[k] for k in ('metric','accepted','acceptedIds','count','reasons','status','current','considered')} |
                       {'distinctDates':len({r['date'] for r in group['accepted']})})
-    history = dict(**({'treadmillContext':report['treadmillContext']} if on_belt else {}),method='anchored84-treadmill-recorded-v1' if on_belt else 'anchored-run-history-v1',anchor={k:anchor.get(k) for k in ('id','date','startedAt','type','name','isRun',*REQUIRED)},
+    # Match the direct comparison preview without changing the historical sample or thresholds.
+    view_anchor = comparison_activity(anchor)
+    history = dict(**({'treadmillContext':report['treadmillContext']} if on_belt else {}),method='anchored84-treadmill-recorded-v1' if on_belt else 'anchored-run-history-v1',anchor={k:view_anchor.get(k) for k in ('id','date','startedAt','type','name','isRun',*REQUIRED)},
                 start=str(start),end=str(day),sameDayRule='known_earlier_start',criteria=report['criteria'],groups=groups,
                 recordsRead=len(records),missingAnchorFields=[k for k in report["measurementCoverage"] if measured(anchor,k) is None],
                 coverage=dict(completeDays=complete,expectedDays=84,endDateArchivedComplete=any(r[0]==str(day) and r[1] for r in dates),

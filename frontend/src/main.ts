@@ -1,3 +1,4 @@
+import {analyseRun} from './lib/selectedRun';
 import type { FirstView, InitialDashboard } from './startup';
 import { mount } from 'svelte';
 import App from './App.svelte';
@@ -17,6 +18,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   if (!root) throw new Error('Svelte dashboard root is missing.');
   date.value = initial.date;
   watchDashboardDay(date);
+  if (initial.linkedRun) analyseRun(initial.linkedRun);
   mount(App, {target: root});
   initializeDashboardViews();
 

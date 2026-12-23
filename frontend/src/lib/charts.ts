@@ -166,7 +166,17 @@ export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],
 export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string):void {
  const points=runs.flatMap(r=>r.trace??[]);const target=prepareTarget(id,points,'Usporedba trčanja po proteklom vremenu',260,points.filter(p=>p[metric]!=null).length);if(!target)return;
  const colors=['#69d7ef','#b9a2fa','#d9a6c8','#78bce8','#c6b4e8'];const chart=echarts.getInstanceByDom(target);
- chart?.setOption({animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:'Minute',axisLabel:{color:'#acbdc4',formatter:(s:number)=>(s/60).toFixed(0)}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>({name:r.name,type:'line',showSymbol:false,connectNulls:false,lineStyle:{color:colors[i],width:2.5},itemStyle:{color:colors[i]},emphasis:{focus:'series',lineStyle:{width:4}},data:(r.trace??[]).map(p=>[p.elapsedSeconds,p[metric]??null])}))},{notMerge:true});
+ chart?.setOption({animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:'min:s',minInterval:1,axisLabel:{color:'#acbdc4',hideOverlap:true,formatter:(s:number)=>{const whole=Math.round(s);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0')}}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>{
+  const trace=r.trace??[];let isolated=false;
+  const data=trace.map((p,j)=>{
+   const value=[p.elapsedSeconds,p[metric]??null];
+   if(p[metric]!=null && trace[j-1]?.[metric]==null && trace[j+1]?.[metric]==null){
+    isolated=true;return {value,symbol:'circle',symbolSize:6};
+   }
+   return value;
+  });
+  return {name:r.name,type:'line',showSymbol:isolated,symbolSize:0,connectNulls:false,lineStyle:{color:colors[i],width:2.5},itemStyle:{color:colors[i]},emphasis:{focus:'series',lineStyle:{width:4}},data};
+ })},{notMerge:true});
 }
 
 type Point = Record<string, unknown>;
@@ -256,6 +266,7 @@ interface CorrelationPoint extends Point {
 }
 
 interface CorrelationChartOptions {
+  observationUnit?: "activity";
   xLabel: string;
   yLabel: string;
   xUnit: string;
@@ -633,6 +644,8 @@ function bindTimeSeriesInteractions(
   const isMeasured=(point:Point|undefined)=>Boolean(point&&picker?.keys.some(key=>valueOf(point,key)!=null));
   let selectedIndex = -1;
   const initialLabel = target.getAttribute("aria-label") ?? "Graf vremenske serije";
+  target.setAttribute("aria-description", "Fokusiraj graf. Strelice lijevo i desno mijenjaju datum, Home i End vode na prvi ili zadnji zapis, Enter otvara odabrani datum, a Escape zatvara pregled.");
+  target.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Home End Enter Escape");
   if(picker)target.setAttribute("aria-description",
     "Strelicama pregledaj datume. Enter prikazuje dostupna trčanja za odabrano mjerenje. Escape zatvara pregled.");
   const pickAt=(clientX:number,clientY:number)=>{
@@ -918,8 +931,6 @@ function prepareTarget(id: string, points: Point[], ariaLabel: string, height: n
   target.classList.add("echarts-host");
   target.setAttribute("role", "img");
   target.setAttribute("aria-label", ariaLabel);
-  target.setAttribute("aria-description", "Fokusiraj graf. Strelice lijevo i desno mijenjaju datum, Home i End vode na prvi ili zadnji zapis, Enter otvara odabrani datum, a Escape zatvara pregled.");
-  target.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Home End Enter Escape");
   target.setAttribute("aria-live", "polite");
   target.tabIndex = 0;
   if (focused && document.activeElement !== target) target.focus({preventScroll:true});
@@ -1106,24 +1117,30 @@ export function renderLineChart(
 
 export function renderEcgWaveform(
   id: string,
-  samples: number[],
+  samples: Array<number | null>,
   sampleRate: number,
   sampleStride: number,
   durationSeconds: number | null,
   ariaLabel: string,
+  sampleIndices?: number[],
 ): void {
-  const points = samples.map((value, index) => ({ value, index }));
+  const points = samples.map((value, index) => {
+    const sourceIndex = sampleIndices?.[index] ?? index * sampleStride;
+    return { value, seconds: sampleRate > 0 ? sourceIndex / sampleRate : sourceIndex };
+  });
+  const measured = points.filter(point => point.value != null).length;
+  const timeDigits = Math.max(1, Math.min(6, Math.ceil(Math.log10(Math.max(1, sampleRate)))));
+  const secondsLabel = (time: number) => time.toLocaleString("hr-HR", { maximumFractionDigits: timeDigits });
   const target = targetFor(id);
   if (!target) return;
   setChartContext(target, [
     durationSeconds == null ? "ECG signal" : `Trajanje ${durationSeconds.toLocaleString("hr-HR", { maximumFractionDigits: 1 })} s`,
-    `${samples.length.toLocaleString("hr-HR")} uzoraka`,
+    `${measured.toLocaleString("hr-HR")} prikazanih uzoraka`,
     "Garmin Connect",
   ]);
-  const chartTarget = prepareTarget(id, points, ariaLabel, 175);
+  const chartTarget = prepareTarget(id, points, ariaLabel, 175, measured);
   if (!chartTarget) return;
   const chart = echarts.getInstanceByDom(chartTarget);
-  const interval = Math.max(0, Math.ceil(points.length / 6) - 1);
   chart?.setOption({
     animation: false,
     aria: { enabled: true, label: { description: ariaLabel } },
@@ -1136,18 +1153,20 @@ export function renderEcgWaveform(
         const params = Array.isArray(raw) ? raw[0] : raw;
         if (typeof params !== "object" || params === null) return "";
         const index = Number((params as { dataIndex?: unknown }).dataIndex);
-        const value = samples[index];
-        const seconds = sampleRate > 0 ? index * sampleStride / sampleRate : index;
-        return `${seconds.toLocaleString("hr-HR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s · uzorak <b>${Number(value).toLocaleString("hr-HR", { maximumFractionDigits: 2 })}</b>`;
+        const point = points[index];
+        if (!point) return "";
+        const stamp = secondsLabel(point.seconds);
+        return point.value == null ? `${stamp} s · nema uzorka` : `${stamp} s · uzorak <b>${point.value.toLocaleString("hr-HR", { maximumFractionDigits: 2 })}</b>`;
       },
     },
     xAxis: {
-      type: "category",
-      data: points.map((point) => sampleRate > 0 ? (point.index * sampleStride / sampleRate).toFixed(1) : String(point.index)),
-      boundaryGap: false,
+      type: "value",
+      min: points[0]?.seconds,
+      max: points[points.length - 1]?.seconds,
+      splitNumber: 5,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: gridColor } },
-      axisLabel: { color: textColor, fontSize: axisFont, interval, formatter: (value: string) => `${value} s` },
+      axisLabel: { color: textColor, fontSize: axisFont, formatter: (value: number) => `${secondsLabel(value)} s` },
     },
     yAxis: {
       type: "value",
@@ -1161,10 +1180,15 @@ export function renderEcgWaveform(
     series: [{
       name: "Garmin ECG uzorci",
       type: "line",
-      data: samples,
-      showSymbol: false,
+      data: points.map(point => [point.seconds, point.value]),
+      connectNulls: false,
+      showSymbol: true,
+      showAllSymbol: true,
+      symbolSize: (_value: unknown, params: { dataIndex: number }) => {
+        const i = params.dataIndex;
+        return samples[i] != null && samples[i - 1] == null && samples[i + 1] == null ? 3 : 0;
+      },
       smooth: false,
-      sampling: "lttb",
       lineStyle: { color: "#69d7ef", width: 1.35 },
       emphasis: { disabled: true },
     }],
@@ -1460,6 +1484,7 @@ export function renderTimelineSeriesChart(
     formatValue: primary.formatValue,
   }, primary.label);
   // On the load chart a four-item legend wraps on phones; keep it above the plot, away from dates and zoom.
+  let selectedSeries=new Set(series.filter(item=>item.initiallySelected!==false).map(item=>item.label));
   const areaLegend=series.length>1 && series.some(item=>item.areaOpacity);
   chart?.setOption({
     animation: false,
@@ -1490,7 +1515,7 @@ export function renderTimelineSeriesChart(
         const start = String(point[dateKey] ?? "").slice(0, 10);
         const end = String((options.endDateKey && point[options.endDateKey]) ?? point[dateKey] ?? "").slice(0, 10);
         const dateLabel = end && end !== start ? `${fullDate(start)} – ${fullDate(end)}` : fullDate(start);
-        const values = series.map((item) => `<br/><span style="color:${item.color}">●</span> ${escapeTooltip(item.label)}: <b>${escapeTooltip(formatValue(item, valueOf(point, item.key)))}</b>`).join("");
+        const values = series.filter(item=>selectedSeries.has(item.label)).map((item) => `<br/><span style="color:${item.color}">●</span> ${escapeTooltip(item.label)}: <b>${escapeTooltip(formatValue(item, valueOf(point, item.key)))}</b>`).join("");
         return `${dateLabel}${values}${annotationTooltip(point, dateKey, options.endDateKey)}`;
       },
     },
@@ -1511,6 +1536,10 @@ export function renderTimelineSeriesChart(
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
   if (!chart) return;
   if (!options.dateNavigation) {
+    chart.on("legendselectchanged",event=>{
+      if(typeof event==="object" && event!==null && "selected" in event && event.selected && typeof event.selected==="object")
+        selectedSeries=new Set(Object.entries(event.selected).filter(([,selected])=>selected===true).map(([name])=>name));
+    });
     bindTimeSeriesInteractions(
       chart,chartTarget,displayPoints,dateKey,options.endDateKey,
       (point)=>series.map((item)=>`${item.label}: ${formatValue(item,valueOf(point,item.key))}`).join("; "),
@@ -1530,7 +1559,6 @@ export function renderTimelineSeriesChart(
   const oldDay=host.dataset.anchor===anchor?host.dataset.endDay:null;
   const saved=oldDay?displayPoints.findIndex(point=>startOf(point)<=oldDay&&endOf(point)>=oldDay):-1;
   let index=saved>=0?saved:displayPoints.length-1;
-  let selectedSeries=new Set(series.filter(item=>item.initiallySelected!==false).map(item=>item.label));
   const controls=new AbortController();
   const update=(position:number,tip=false)=>{
     if(controls.signal.aborted||position<0||position>=displayPoints.length)return;
@@ -1552,9 +1580,9 @@ export function renderTimelineSeriesChart(
     next.setAttribute("aria-disabled",String(index===displayPoints.length-1));
     host.hidden=false;
     // Keep the graph's keyboard description exact even if the chosen bucket has no measurements.
-    const allValues=series.map(item=>`${item.label}: ${formatValue(item,valueOf(point,item.key))}`).join("; ");
+    const activeValues=visible.map(item=>`${item.label}: ${formatValue(item,valueOf(point,item.key))}`).join("; ");
     const longDate=end&&end!==start?`${fullDate(start)} – ${fullDate(end)}`:fullDate(start);
-    chartTarget.setAttribute("aria-label",`${options.ariaLabel}. Odabrano: ${longDate}. ${allValues}`);
+    chartTarget.setAttribute("aria-label",`${options.ariaLabel}. Odabrano: ${longDate}. ${activeValues || preview}`);
     if(tip){
       const seriesIndex=series.findIndex(item=>selectedSeries.has(item.label)&&valueOf(point,item.key)!=null);
       if(seriesIndex>=0) chart.dispatchAction({type:"showTip",seriesIndex,dataIndex:index});
@@ -1619,7 +1647,7 @@ export function renderCorrelationScatter(
   const target = targetFor(id);
   if (!target) return;
   setChartContext(target, [
-    `${points.length.toLocaleString("hr-HR")} zajedničkih dana`,
+    options.observationUnit === "activity" ? `Aktivnosti s oba mjerenja: ${points.length.toLocaleString("hr-HR")}` : `${points.length.toLocaleString("hr-HR")} zajedničkih dana`,
     `X · ${options.xLabel}${options.xUnit ? ` (${options.xUnit})` : ""}`,
     `Y · ${options.yLabel}${options.yUnit ? ` (${options.yUnit})` : ""}`,
     options.sourceLabel ?? "",
@@ -1630,7 +1658,7 @@ export function renderCorrelationScatter(
   ]);
   const chartTarget = prepareTarget(id, points, `${options.yLabel} prema ${options.xLabel}`, 300, points.length);
   if (!chartTarget) return;
-  chartTarget.setAttribute("aria-description", "Svaka točka označava jedan datum sa zapisom za obje metrike. Zumiraj graf ili otvori tablicu za datume i CSV izvoz.");
+  chartTarget.setAttribute("aria-description", options.observationUnit === "activity" ? "Svaka točka označava jednu aktivnost s obje zabilježene mjere. Za pojedinačne zapise i CSV otvori tablicu." : "Svaka točka označava jedan datum sa zapisom za obje metrike. Zumiraj graf ili otvori tablicu za datume i CSV izvoz.");
   chartTarget.removeAttribute("aria-keyshortcuts");
   const chart = echarts.getInstanceByDom(chartTarget);
   const xs = points.map((point) => point.x);
@@ -1640,7 +1668,7 @@ export function renderCorrelationScatter(
     : [];
   chart?.setOption({
     animation: false,
-    aria: { enabled: true, label: { description: `${options.yLabel} u odnosu na ${options.xLabel}, po zajedničkim datumima` } },
+    aria: { enabled: true, label: { description: `${options.yLabel} u odnosu na ${options.xLabel}, ${options.observationUnit === "activity" ? "po aktivnostima" : "po zajedničkim datumima"}` } },
     grid: { top: 18, right: 12, bottom: 48, left: 52, containLabel: true },
     tooltip: {
       ...tooltipBase,
@@ -1679,7 +1707,7 @@ export function renderCorrelationScatter(
     dataZoom: [{ type: "inside", xAxisIndex: 0, yAxisIndex: 0, zoomOnMouseWheel: false, moveOnMouseWheel: false }],
     series: [
       {
-        name: "Zajednički datumi",
+        name: options.observationUnit === "activity" ? "Aktivnosti" : "Zajednički datumi",
         type: "scatter",
         data: points.map((point) => ({ value: [point.x, point.y], date: point.date })),
         symbolSize: window.matchMedia("(pointer: coarse)").matches ? 12 : 9,

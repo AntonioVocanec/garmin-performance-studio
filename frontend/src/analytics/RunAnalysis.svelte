@@ -75,14 +75,23 @@
    overviewTraining($daily.payload,$daily.today).activities.some(w=>w.canAnalyse && w.id===String(runId)));
  const recent=$derived.by(()=>{
    if(snapshotData?.date!==date)return [];
-   const normalized=snapshotData.normalized as {activities?:unknown}|undefined;
+   const normalized=snapshotData.normalized as {activities?:unknown;activity?:unknown;activitiesOnDate?:unknown}|undefined;
    if(!Array.isArray(normalized?.activities))return [];
-   const seen=new Set<string>();
-   return normalized.activities.map(workout).filter(item=>{
+   const all=normalized.activities.map(workout),seen=new Set<string>();
+   const choices=all.filter(item=>{
      if(!item.canAnalyse||item.date===date||seen.has(item.id))return false;
      seen.add(item.id);
      return true;
-   }).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+   });
+   // The current dashboard sends newest-first instants, including both offsets of a repeated hour.
+   // Preserve it only for its matching head and daily slice; older/unprojected snapshots retain their local sort.
+   const sameStart=(a:typeof all[number]|undefined,b:unknown)=>{
+     const raw=b as {id?:unknown;date?:unknown}|null;
+     return !!a?.id && raw?.id!=null && a.id===String(raw.id) && a.startStamp===raw.date;
+   };
+   const daily=normalized.activitiesOnDate,inDay=all.filter(item=>item.date===date);
+   if(Array.isArray(daily)&&sameStart(all[0],normalized.activity)&&inDay.length===daily.length&&inDay.every((item,i)=>sameStart(item,daily[i])))return choices;
+   return choices.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
  });
  function pickRecent(select:HTMLSelectElement){
    const run=recent.find(r=>r.id===select.value);

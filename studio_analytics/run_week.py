@@ -20,7 +20,7 @@ def week(db, day, food, loads, runs):
         count = load.get('activityCount') if load.get('activityCoverage') else None
         distances = [finite(r.get('distanceMeters')) for r in runs if r['date']==d]
         km = None
-        if count is not None and all(m is not None and m>0 for m in distances):
+        if count is not None and all(m is not None and m>=0 for m in distances):
             km = sum(distances)/1000
         sleep = observations.get((d,'sleepSeconds'))
         result.append(dict(day=d, carbs=record.get('carbs') if confirmed else None,

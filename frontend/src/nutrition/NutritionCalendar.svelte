@@ -24,6 +24,7 @@
  const budget=$derived(preference.budget);
  let days=$state<TrendDay[]|null>(null), history=$state<NonNullable<Energy['history']>|null>(null);
  let diaryError=$state(false), garminError=$state(false);
+ const unknownDiary=$derived(days===null?(diaryError?'Unosi za ovaj dan trenutačno nisu dostupni.':'Učitavam unose za ovaj dan.') : null);
  const monthStart=$derived(month?month+'-01':'');
  const maxDay='9999-12-31';
  const previousDay=$derived(shift(date,-1));
@@ -32,7 +33,7 @@
  const monthEnd=$derived(next?shift(next+'-01',-1):month==='9999-12'?maxDay:'');
  const firstOffset=$derived(monthStart?(new Date(monthStart+'T12:00:00Z').getUTCDay()+6)%7:0);
  const calendarDays=$derived(monthEnd?Array.from({length:Number(monthEnd.slice(-2))},(_,index)=>shift(monthStart,index)):[]);
- const energyPoints=$derived(new Map(dailyEnergy(days??[],history??[],null).map(point=>[point.date,point])));
+ const energyPoints=$derived(new Map(dailyEnergy(days??[],history??[],null,{recordedOnly:true}).map(point=>[point.date,point])));
  const diaries=$derived(new Map((days??[]).map(day=>[day.date,day])));
  const weeks=$derived.by(()=>{
    const cells=[...Array<null>(firstOffset).fill(null),...calendarDays];
@@ -158,8 +159,8 @@
           {@const info=values(day)}
           <button type="button" class="day" class:under={info.status==='under'} class:above={info.status==='above'} class:equal={info.status==='equal'}
             aria-current={day===date?'date':undefined} class:future={day>todayDate} onclick={()=>choose(day)}
-            aria-label={dayLabel(day)+(day>todayDate?', plan obroka':', '+(info.intake===null?'nema unosa':fmt(info.intake,0)+' kcal')+', '+info.label+(info.percent?', '+info.percent:'')+(info.excess===null?'':', '+(info.excess<.5?'< 1':fmt(info.excess))+' % iznad cilja'))}
-            title={day<=todayDate?info.label:undefined}>
+            aria-label={dayLabel(day)+(day>todayDate?', plan obroka':unknownDiary?', '+unknownDiary:', '+(info.intake===null?'nema unosa':fmt(info.intake,0)+' kcal')+', '+info.label+(info.percent?', '+info.percent:'')+(info.excess===null?'':', '+(info.excess<.5?'< 1':fmt(info.excess))+' % iznad cilja'))}
+            title={day<=todayDate?(unknownDiary??info.label):undefined}>
             <span class="day-number">{Number(day.slice(-2))}</span>
             {#if day<=todayDate}
               <span class="gauge" style:--goal-progress={info.segments.goal*180+'deg'}

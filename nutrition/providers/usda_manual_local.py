@@ -15,7 +15,7 @@ from .usda_search import fold, search_terms, ranked_results
 _GENERIC = ('Foundation','SR Legacy')
 _RAW = {'raw','uncooked','dry','unprepared'}
 _COOKED = {'cooked','boiled','simmered','steamed','baked','roasted','grilled','fried'}
-_PERCENT = re.compile(r'^pct\d+(?:d\d+)?(?:to\d+(?:d\d+)?)?z$')
+_PERCENT = re.compile(r'^pct(?:lt|le|gt|ge)?\d+(?:d\d+)?(?:to\d+(?:d\d+)?)?z$')
 _INTERRUPTED = (OSError, sqlite3.Error, ValueError, zlib.error, refresh.CatalogUnavailable)
 
 
@@ -141,6 +141,10 @@ def _label_without_mark(record):
 
 def _words(q):
     claims,rem=no._sugar_claims(_claims_text(q))
+    if claims and not claims <= no.publisher_sugar_claims(q,_claims_text):
+        # A complete source name may itself deny that claim. Keep the
+        # original tokens for literal search; never turn that into a request for it.
+        claims,rem=set(),no.normalize(q)
     words=no.query_words(rem)
     requested={_equiv(w) for w in words}
     return claims,words,requested
@@ -155,7 +159,7 @@ def _match(record,claims,requested,excluded=frozenset()):
         if requested and not requested & {_equiv(w) for w in no.normalize(label).split()}:return False
     name=no.normalize(record['description'])
     present={_equiv(w) for w in name.split()}
-    if claims and not claims<=no._sugar_claims(_claims_text(record['description']))[0]:return False
+    if claims and not claims<=no.publisher_sugar_claims(record['description'],_claims_text):return False
     if requested & no._negative_name_words(record['description']):return False
     if requested & {'cooked','boiled'} and (not present & _COOKED or present & _RAW):return False
     if requested & {'raw','uncooked'} and (not present & _RAW or present & _COOKED):return False
@@ -500,10 +504,9 @@ def _potato_key(name, state):
                 'boiled' not in words if state == 'cooked' else False)
     return (priority, 'salted' in words, len(normalized), normalized)
 
-def _ordinary_potatoes(core, state, micro_ids):
+def _ordinary_potatoes(active, state, micro_ids):
     try:
-        active = refresh.read_active(_root(core))
-        with closing(store.open_readonly(active.db_path)) as db:
+        with closing(_generation_db(active)) as db:
             rows = {}
             # The English singular alone can fill a ranked, capped page with
             # derived foods. Also search the published plural and state, then
@@ -564,14 +567,13 @@ def _rice_label(name, state, kind):
     if state=='dry':return dry and not cooked
     return 'cooked' in words and not dry
 
-def _state_rice(core, intent, micro_ids):
+def _state_rice(active, intent, micro_ids):
     state,kind=intent
     if state=='incompatible':return []
     labels=('raw','uncooked','dry','unprepared') if state in ('raw','dry') else ('cooked',)
     base=' '.join(s for s in ('rice',kind) if s)
     try:
-        active=refresh.read_active(_root(core))
-        with closing(store.open_readonly(active.db_path)) as db:
+        with closing(_generation_db(active)) as db:
             rows={}
             for suffix in labels:
                 for r in store.search(db,base+' '+suffix,60,data_types=_GENERIC):
@@ -669,11 +671,21 @@ def _exact_public_rows(query):
 
 # Only translate complete food names, optionally with one explicit state.
 # Unknown brands, percentages, exclusions and composite dishes keep the normal path.
+# Case endings only apply to a complete known food phrase, never arbitrary labels.
+# Only enumerate endings of established preparation adjectives. Do not stem
+# user input or drop any extra word in the complete food expression.
+_CASE_ENDINGS = ('u', 'og', 'oga', 'ih', 'im', 'ima', 'om', 'ome', 'omu', 'oj')
+_FROZEN_CASE_FORMS = frozenset(base + ending for base in ('smrznut', 'zamrznut') for ending in _CASE_ENDINGS)
+_PREPARATION_CASES = {base + ending: meaning for base, meaning in (
+    ('kuhan', 'cooked'), ('sirov', 'raw'), ('nekuhan', 'uncooked'))
+    for ending in _CASE_ENDINGS}
 _HR_STATES = {
     **dict.fromkeys('kuhan kuhana kuhano kuhani kuhane kuhanog kuhanih kuhanu'.split(), 'cooked'),
     **dict.fromkeys('sirov sirova sirovo sirovi sirove sirovog sirovih sirovu'.split(), 'raw'),
     **dict.fromkeys('nekuhan nekuhana nekuhano nekuhani nekuhane'.split(), 'uncooked'),
     **dict.fromkeys('smrznut smrznuta smrznuto smrznuti smrznute zamrznut zamrznuta zamrznuto zamrznuti zamrznute'.split(), 'frozen'),
+    **dict.fromkeys(_FROZEN_CASE_FORMS, 'frozen'),
+    **_PREPARATION_CASES,
 }
 
 
@@ -746,12 +758,23 @@ def _food_subject(term, label):
     return True
 
 
-def _croatian_results(core, term, micro_ids):
+def _greek_yogurt_food(label):
+    # A Greek-yogurt dressing or frozen dessert is not the dairy staple.
+    words = no.normalize(label).replace('yoghurt', 'yogurt').split()
+    if not {'yogurt', 'greek'} <= set(words):
+        return False
+    if not words or (words[0] != 'yogurt' and words[:2] != ['greek', 'yogurt']):
+        return False
+    return not set(words) & {'dressing', 'sauce', 'dessert', 'ice', 'cookie', 'cookies',
+                              'cake', 'candy', 'powder', 'bar', 'bars'}
+
+
+def _croatian_results(active, term, micro_ids):
     hits = []
     for variant in (_HR_VARIANTS.get(term), term):
         if not variant:
             continue
-        for hit in _search_ranked(core, variant, micro_ids, subject=variant):
+        for hit in _ranked_generation(active, variant, micro_ids, subject=variant):
             if hit not in hits and _food_subject(variant, hit['name']):
                 hits.append(hit)
     hits.sort(key=lambda hit: hit['provider'] != 'usda')
@@ -767,19 +790,224 @@ def _croatian_name(q):
     parts = key.split()
     if len(parts) >= 2:
         for state, noun in ((parts[0], parts[1:]), (parts[-1], parts[:-1])):
-            term = HR_FOODS.get(' '.join(noun))
+            noun_key = ' '.join(noun)
+            term = HR_FOODS.get(noun_key)
+            if term is None and state in _FROZEN_CASE_FORMS:
+                # A genitive plural may coincide with the old dictionary's
+                # nominative singular (jagoda) rather than an HR_FOODS key.
+                alias = no.ALIASES.get(noun_key)
+                if alias in _FROZEN_CROPS or alias == 'peas':
+                    term = alias
             if term and state in _HR_STATES and not set(term.split()) & (_RAW | _COOKED | {'frozen'}):
                 return term + ' ' + _HR_STATES[state]
     return None
 
 
+# Restrict only complete names of already supported pantry foods. A product
+# containing the requested ingredient is not a match for the ingredient itself.
+# An explicitly qualified product search keeps all its own words and old route.
+def _named_form(q):
+    # The publisher uses this complete inverted label for plain cider vinegar.
+    # Route it through the same eligibility check as the ordinary HR/EN names;
+    # explicitly branded products or gummies keep their normal search.
+    if _complete_publisher_label(q) == 'vinegar,apple cider':
+        return 'apple cider vinegar', ('apple cider vinegar',)
+    key = no.normalize(q)
+    term = HR_FOODS.get(key, key)
+    # Complete food names only. A drink or cake which contains the ingredient
+    # is not an equivalent, but an explicitly requested drink or cake remains searchable.
+    # A complete request for a raw egg names the whole food, not its separated
+    # white or yolk. Leave explicit parts, brands and dishes on their own path.
+    if key in {'raw egg','egg raw','raw eggs','eggs raw','whole raw egg','raw whole egg',
+               'sirovo jaje','jaje sirovo','sirova jaja','jaja sirova','cijelo sirovo jaje'}:
+        return 'raw whole egg', ('egg raw','eggs raw','egg uncooked')
+    if term == 'white chocolate' or _complete_publisher_label(q) == 'chocolate,white':
+        return 'white chocolate', ('white chocolate',)
+    if term in {'pear juice', 'sok od kruske'}:
+        return 'pear juice', ('pear juice',)
+    if term == 'whey':
+        return 'whey', ('whey',)
+    if term in {'pistachio', 'pistachios', 'pistachio nut', 'pistachio nuts'}:
+        return 'pistachios', ('pistachio',)
+    if term == 'cocoa powder':
+        return 'cocoa', ('cocoa powder',)
+    if term in {'apple cider vinegar','balsamic vinegar','red wine vinegar','wine vinegar'}:
+        return term, (term,)
+    if term in {'rice milk','rice drink','rice beverage','rice based beverage'}:
+        return 'rice milk', ('rice milk','rice drink','rice beverage','rice based beverage')
+    if term in {'oat milk','oat drink','oat beverage','oat based beverage'}:
+        return 'oat milk', ('oat milk','oat drink','oat beverage')
+    if term in {'apple juice', 'orange juice', 'lemon juice', 'pineapple juice'}:
+        return term, (term,)
+    if term in {'skim milk', 'skimmed milk', 'nonfat milk', 'non fat milk'}:
+        return 'skim milk', ('skim milk', 'nonfat milk', 'non fat milk')
+    if term in {'semi skimmed milk', 'semiskimmed milk'}:
+        return 'semi skimmed milk', ('semi skim milk', 'semiskimmed milk')
+    if term in {'wholemeal pasta', 'wholewheat pasta', 'whole wheat pasta', 'whole grain pasta', 'wholegrain pasta'}:
+        return 'wholemeal pasta', ('pasta whole','spaghetti whole','macaroni whole','penne whole','fusilli whole')
+    return None
+
+def _named_form_label(kind, label):
+    words = no.normalize(label).split()
+    if not words:
+        return False
+    tokens = set(words)
+    if kind == 'raw whole egg':
+        return (bool(tokens & {'egg','eggs'}) and bool(tokens & {'raw','uncooked'}) and
+                tokens <= {'egg','eggs','whole','raw','uncooked','fresh','organic',
+                           'chicken','hen','shell','large','medium','small','pasteurized','pasteurised',
+                           'grade','a','aa','usda','commodity'})
+    if kind == 'white chocolate':
+        # Complete ordinary white-chocolate labels (including FDC's inverted
+        # commodity format); don't match beverages, flavoured bars or toppings.
+        head = words[1:] if words[0] in {'candies', 'candy'} else words
+        return (head[:2] in (['chocolate','white'], ['white','chocolate']) and
+                set(head) <= {'white','chocolate','plain','bar','bars','baking'})
+    if kind == 'whey':
+        return (words[0] == 'whey' and tokens <= {'whey','acid','sweet','fluid','liquid','plain','dry','dried','powder','organic'})
+    if kind == 'pistachios':
+        return (bool(tokens & {'pistachio','pistachios'}) and
+                tokens <= {'nut','nuts','pistachio','pistachios','kernels','shelled','unshelled','raw','roasted','dry','salted','unsalted','with','without','salt','added','organic','plain'})
+    if kind == 'cocoa':
+        allowed = {'cocoa','cacao','powder','powders','dry','plain','unsweetened','natural','organic',
+                   'processed','unprocessed','with','without','not','alkali','dutch','dutched',
+                   'alkalized','alkalised','nonalkalized','nonalkalised','baking','fat','reduced','low'}
+        return (words[0] in {'cocoa','cacao','natural','unsweetened','baking','organic','dutch'}
+                and bool(tokens & {'cocoa','cacao'}) and bool(tokens & {'powder','powders'}) and tokens <= allowed)
+    if kind.endswith(' juice'):
+        fruit = kind.split()[0]
+        if not (words[0] == fruit or words[0] == 'juice' or words[:2] == ['fruit','juice']):
+            return False
+        # A fruit drink, mixed juice or fruit canned in its juice is not pure
+        # juice from this fruit. Allow ordinary source preparation descriptors.
+        allowed = {fruit,'juice','fruit','raw','fresh','freshly','squeezed','pressed','cold','pasteurized','pasteurised',
+                   'bottled','canned','chilled','frozen','reconstituted','concentrate','concentrated','from','not',
+                   'unenriched','unsweetened','undiluted','strained','unfiltered','unspecified','pulp','with','without',
+                   'no','added','calcium','vitamin','c','d','fortified','ascorbic','acid','and','organic'}
+        return {fruit,'juice'} <= tokens and tokens <= allowed
+    if kind.endswith(' vinegar'):
+        head = no.normalize(label.split(',',1)[0])
+        if head!='vinegar' and not head.endswith(' vinegar'):
+            return False
+        style = set(kind.split()) - {'vinegar'}
+        if not style <= tokens or 'vinegar' not in tokens:
+            return False
+        return tokens <= style | {'vinegar','red','white','raw','organic','filtered','unfiltered','pasteurized','unpasteurized','aged','distilled'}
+    if kind == 'rice milk':
+        # The source calls this a rice beverage. Rice cooked in dairy milk is a
+        # different food even though both words appear in its description.
+        head = no.normalize(label.split(',', 1)[0])
+        main = re.match(r'^rice (?:milk|(?:based )?(?:drink|beverage))\b', ' '.join(words))
+        inverted = (head in {'milk','beverages','beverage','drink'}
+                    and re.match(r'^(?:beverages?|milk|drink) rice\b', ' '.join(words)))
+        return bool((main or inverted) and tokens <= {
+            'milk','rice','based','drink','beverage','beverages','plain','unsweetened','original',
+            'shelf','stable','organic','chilled','refrigerated','fortified','enriched','with',
+            'added','calcium','vitamin','vitamins','a','d','b2','b12','and'})
+    if kind == 'oat milk':
+        head = no.normalize(label.split(',',1)[0])
+        if not (head=='milk' or head.startswith(('oat ', 'beverage ', 'drink ')) or head=='beverages'):
+            return False
+        return ('oat' in tokens and bool(tokens & {'milk','beverage','drink','beverages'})
+                and tokens <= {'milk','beverage','beverages','drink','oat','based','plain','unsweetened','original','shelf','stable','organic','chilled','refrigerated','fortified','enriched','with','added','calcium','vitamin','vitamins','a','d','b2','b12','and'})
+    if kind == 'wholemeal pasta':
+        # The whole-grain staple, not a jar of baby food, stuffed pasta or a ready meal.
+        folded = ' '.join(words)
+        whole = any(x in {'wholemeal','wholegrain','wholewheat'} for x in words) or bool(re.search(r'\bwhole (?:grain|wheat)\b', folded))
+        shapes = {'pasta','spaghetti','macaroni','penne','fusilli'}
+        allowed = shapes | {'whole','grain','wheat','wholemeal','wholegrain','wholewheat','dry','dried','raw','uncooked',
+                   'unprepared','plain','fresh','cooked','boiled','with','without','salt','added','unsalted','organic'}
+        return whole and bool(shapes & tokens) and tokens <= allowed
+    # Milk fat classes are declarations, not deductions from nutrition numbers.
+    # Semi-skimmed is not skimmed, nor necessarily equivalent to US "reduced fat".
+    head = set(no.normalize(label.split(',',1)[0]).split())
+    if ('milk' not in head or not head <= {'milk','fluid','skim','skimmed','semi','semiskimmed','non','fat','nonfat','fresh','organic','pasteurized','pasteurised'}):
+        return False
+    if tokens & {'powder','powdered','dry','evaporated','condensed','chocolate','cocoa','drink','formula','mix',
+                 'cultured','buttermilk','almond','soy','soya','oat','goat','sheep','rice','coconut','cheese',
+                 'yogurt','yoghurt','cream','dessert','coffee','ice','biscuit','cookie','bar','bars','flour','pudding','strawberry','raspberry','blueberry','flavoured','flavored'}:
+        return False
+    semi = 'semiskimmed' in tokens or (bool({'semi'} & tokens) and bool(tokens & {'skim','skimmed'}))
+    return semi if kind == 'semi skimmed milk' else (not semi and (bool(tokens & {'skim','skimmed','nonfat'}) or 'non fat' in ' '.join(words)))
+
+def _named_form_results(active, search, micro_ids):
+    kind, queries = search
+    try:
+        rows = {}
+        with closing(_generation_db(active)) as db:
+            for term in queries:
+                for types in (_GENERIC, None):
+                    for row in store.search(db, term, 100, data_types=types,
+                            accept_label=lambda label: _named_form_label(kind, label),
+                            accept_record=lambda record: _basis_ok(record) and not record.get('discontinuedDate')):
+                        rows.setdefault(row['fdcId'], row)
+        if rows:
+            hits = ranked_results(queries[0], [_hit(r) for r in rows.values()], [], None, micro_ids)
+            return [{**h, 'provider':'usda', 'release':active.version,
+                     'marketCountry':rows[int(h['sourceId'])].get('marketCountry')} for h in hits]
+    except _INTERRUPTED:
+        pass
+    # Filter before the result limit so incidental mentions cannot hide the
+    # actual food. Prefer short and unqualified descriptions, and keep source IDs.
+    choices = [(len(name.split()), len(name), i, row['foodName'])
+               for i, name, _, _, row in no.catalogue()[2] if _named_form_label(kind, row['foodName'])]
+    return [{'provider':no.PROVIDER,'release':no.RELEASE,'sourceId':i,'name':label}
+            for _, _, i, label in sorted(choices)[:15]]
+
+def _generation_for_search(core):
+    # Literal and Croatian synonym/state passes belong to one response. A
+    # scheduled publisher switch must not mix two releases of the same FDC id.
+    try:
+        return refresh.read_active(_root(core))
+    except _INTERRUPTED:
+        return None
+
+
+def _generation_db(active):
+    if active is None:
+        raise refresh.CatalogUnavailable('No local generation for this search')
+    return store.open_readonly(active.db_path)
+
+
+_RESOLVE_SEARCH_GENERATION = object()
+
+
+def _search_ranked(core, q, micro_ids, *, subject=None, active=_RESOLVE_SEARCH_GENERATION):
+    if active is _RESOLVE_SEARCH_GENERATION:
+        active = _generation_for_search(core)
+    return _ranked_generation(active, q, micro_ids, subject=subject)
+
+
 def search(core, q, micro_ids):
-    translated = _croatian_name(q)
-    if translated:
+    # Translate only these entire qualified dish names. The existing English
+    # search then verifies the actual publisher label, including its exclusion.
+    # Do not strip brands, additional ingredients, or unsupported qualifiers.
+    q = {
+        'cimet u prahu': 'ground cinnamon', 'bademov napitak': 'almond milk',
+        'kakao s mlijekom': 'cocoa with milk', 'kakao bez mlijeka': 'cocoa without milk',
+        'zobena kasa s mlijekom': 'oat porridge with milk',
+        'zobena kasa bez soli': 'oat porridge without salt',
+    }.get(no.normalize(q), q)
+    active = _generation_for_search(core)
+    named = _named_form(q)
+    if named:
+        return _named_form_results(active, named, micro_ids)
+    translated = {
+        'pileca prsa': 'chicken breast', 'pileci file': 'chicken breast',
+        'chicken breast': 'chicken breast', 'chicken fillet': 'chicken breast',
+        'sirova pileca prsa': 'raw chicken breast', 'sirovi pileci file': 'raw chicken breast',
+        'raw chicken breast': 'raw chicken breast', 'raw chicken fillet': 'raw chicken breast',
+    }.get(no.normalize(q)) or _croatian_name(q)
+    # All unqualified spellings of this supported staple must use the same
+    # USDA-first path and the same Norwegian fallback. Never discard an added
+    # brand, fat percentage, flavour or exclusion to obtain a generic result.
+    greek = no.normalize(q) in {'grcki jogurt', 'greek yogurt', 'greek yoghurt', 'yogurt greek', 'yoghurt greek'} or translated in {'grcki jogurt', 'yoghurt greek'}
+    if translated or greek:
         literal = _complete_publisher_label(q)
-        exact = [hit for hit in _search_ranked(core, q, micro_ids)
+        exact = [hit for hit in _ranked_generation(active, q, micro_ids)
                  if _complete_publisher_label(hit['name']) == literal]
-        related = _croatian_results(core, translated, micro_ids)
+        related = (_ranked_generation(active, 'grcki jogurt', micro_ids) if greek
+                   else _croatian_results(active, translated, micro_ids))
         return (exact + [hit for hit in related if hit not in exact])[:15]
 
     # The normal disconnected USDA-first path and all existing non-empty
@@ -788,7 +1016,7 @@ def search(core, q, micro_ids):
     # deliberately rejects those combinations. Only a *complete* verified
     # publisher label may recover an otherwise empty search, never an alias,
     # brand, approximate exclusion or a partial name.
-    hits = _search_ranked(core, q, micro_ids)
+    hits = _search_ranked(core, q, micro_ids, active=active)
     if hits:
         return hits
     try:
@@ -884,11 +1112,10 @@ def _plain_frozen_name(name, crop):
     return (any(_FROZEN_CROPS.get(w) == crop for w in words)
             and all(_FROZEN_CROPS.get(w) == crop or w in _FROZEN_DESCRIPTORS for w in words))
 
-def _whole_frozen(core, q, crop, micro_ids):
+def _whole_frozen(active, q, crop, micro_ids):
     try:
-        active = refresh.read_active(_root(core))
         rows = {}
-        with closing(store.open_readonly(active.db_path)) as db:
+        with closing(_generation_db(active)) as db:
             for spelling, noun in _FROZEN_CROPS.items():
                 if noun != crop:
                     continue
@@ -918,18 +1145,18 @@ def _whole_frozen(core, q, crop, micro_ids):
             for i,label,_ in options[:15]]
 
 
-def _search_ranked(core,q,micro_ids, *, subject=None):
+def _ranked_generation(active,q,micro_ids, *, subject=None):
     crop = _frozen_crop(no.query_words(q))
-    if crop:return _whole_frozen(core, q, crop, micro_ids)
+    if crop:return _whole_frozen(active, q, crop, micro_ids)
     egg_part = _egg_part_intent(q)
     produce = no.produce_intent(no.query_words(q))
     potato = _potato_intent(q)
     if potato is not None:
-        return _ordinary_potatoes(core, potato, micro_ids)
+        return _ordinary_potatoes(active, potato, micro_ids)
     original_label = _complete_publisher_label(q)
     legume=_legume_intent(q)
     rice=_rice_intent(q)
-    if rice:return _state_rice(core,rice,micro_ids)
+    if rice:return _state_rice(active,rice,micro_ids)
     q,lean=_fat_intent(q)
     form=bool(_ROLLED_PHRASE.search(q))
     rolled=_rolled_intent(q)
@@ -969,8 +1196,7 @@ def _search_ranked(core,q,micro_ids, *, subject=None):
         queries.extend([english.replace('cooked','boiled'),english.replace('cooked','fried')])
     if 'raw' in words and english:queries.append(english.replace('raw','uncooked'))
     try:
-        active=refresh.read_active(_root(core))
-        with closing(store.open_readonly(active.db_path)) as db:
+        with closing(_generation_db(active)) as db:
             if plain:
                 primary=_plain_usda(db,plain,lean,grain_state)
                 if produce:
@@ -1010,7 +1236,7 @@ def _search_ranked(core,q,micro_ids, *, subject=None):
                         # name. A marketing name is not a declaration that the
                         # product has no sugar, no added sugar or no allergens.
                         product_label = _label_without_mark(food)
-                        if (not claims <= no._sugar_claims(_claims_text(product_label))[0] or
+                        if (not claims <= no.publisher_sugar_claims(product_label,_claims_text) or
                             not excluded <= _label_exclusions(product_label)[0]):
                             continue
                     if oil and not no.whole_oil_label(food["description"],oil,(food.get("brandName"),food.get("brandOwner"))):continue
@@ -1061,6 +1287,8 @@ def _search_ranked(core,q,micro_ids, *, subject=None):
                         head=next((x for x in (_equiv(w) for w in reversed(no.normalize(term).split())) if x not in _COOKED|_RAW|{'whole','white','black','granulated'}),_equiv(no.normalize(term).split()[0]))
                         rows={i:r for i,r in rows.items() if _equiv(no.normalize(r['description'].split(',')[0]).split()[0])==head
                               and not {'substitute','substitutes','candies','candy','powder'} & set(no.normalize(r['description']).split())}
+            if staple and term == 'greek yogurt':
+                rows={i:r for i,r in rows.items() if _greek_yogurt_food(r['description'])}
             if produce:
                 # A descriptive match ('Carrot juice, raw') is not a raw carrot.
                 # If only derivatives exist in USDA, use the local public fallback.
@@ -1114,6 +1342,7 @@ def _search_ranked(core,q,micro_ids, *, subject=None):
     if excluded:
         # Do not let a preferred staple or a brand silently supply a missing qualifier.
         return [h for h in hits if _match({'dataType':'Foundation','description':h['name']},claims,requested,excluded)]
+    if staple and term == 'greek yogurt':return [h for h in hits if _greek_yogurt_food(h['name'])]
     if staple or ' '.join(sorted(words)) in no.PREFERRED:return hits
     return [h for h in hits if _match({'dataType':'Foundation','description':h['name']},claims,requested)]
 

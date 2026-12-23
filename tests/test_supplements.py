@@ -693,6 +693,37 @@ class SupplementTests(unittest.TestCase):
         self.s.change_dose('undo-after', after['id'], dict(expectedRevision=1))
         self.assertEqual(self.stock(bottle), '6')
 
+    def test_roundtrip_dose_edit_after_physical_count(self):
+        bottle = self.package('Roundtrip count', stock=10)
+        dose = self.one('before-count', bottle, 2)['dose']
+        self.s.stock('physical-seven', bottle['id'], dict(mode='set', expectedStock=8, quantity=7))
+        def edit(key, amount, version):
+            return self.s.change_dose(key, dose['id'], dict(quantity=amount, expectedRevision=version))
+        self.assertEqual(edit('increase', 3, 1)['dose']['revision'], 2)
+        self.assertEqual(self.stock(bottle), '6')
+        self.assertEqual(edit('restore', 2, 2)['dose']['revision'], 3)
+        self.assertEqual(self.stock(bottle), '7')
+        self.assertEqual(edit('restore', 2, 2)['dose']['revision'], 3)
+        self.s.change_dose('undo-old', dose['id'], dict(expectedRevision=3))
+        self.assertEqual(self.stock(bottle), '7')
+
+    def test_partial_dose_debit_ranges_survive_restock_and_second_count(self):
+        bottle = self.package('Sparse corrections', stock=1)
+        dose = self.one('initial-shortage', bottle, 3)['dose']
+        def edit(key, amount, version, remaining):
+            self.s.change_dose(key, dose['id'], dict(quantity=amount, expectedRevision=version))
+            self.assertEqual(self.stock(bottle), remaining)
+        self.s.stock('plus-two', bottle['id'], dict(mode='add', quantity=2))
+        edit('four', 4, 1, '1')
+        edit('three', 3, 2, '2')
+        edit('two', 2, 3, '2')
+        edit('four-again', 4, 4, '0')
+        self.s.stock('recount', bottle['id'], dict(mode='set', quantity=4))
+        edit('five', 5, 5, '3')
+        edit('back-to-one', 1, 6, '4')
+        self.s.change_dose('remove-counted', dose['id'], dict(expectedRevision=7))
+        self.assertEqual(self.stock(bottle), '4')
+
     def test_taken_slot_replay_must_match_the_actual_dose(self):
         bottle = self.package('One', stock=3)
         slot = self.slot('morning', bottle)

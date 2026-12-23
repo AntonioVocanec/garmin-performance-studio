@@ -16,8 +16,25 @@
   let failed=$state(false);
   let retry=$state(0);
 
+  type ItemDraft={quantity:string;packageSize:string;checked:boolean};
+  let drafts=$state<Record<string,Partial<ItemDraft>>>({});
+  let shownId='';
+  const acknowledged=new Map<string,{version:number;sent:ItemDraft}>();
+  function editFields(data:FormData):ItemDraft{
+    return {quantity:String(data.get('quantity')??''),packageSize:String(data.get('packageSize')??''),checked:data.has('checked')};
+  }
+  function rememberDraft(event:Event,id:string){
+    const field=event.target;
+    if(!(field instanceof HTMLInputElement))return;
+    drafts[id]??={};
+    const draft=drafts[id];
+    if(field.name==='quantity'||field.name==='packageSize')draft[field.name]=field.value;
+    else if(field.name==='checked')draft.checked=field.checked;
+  }
+
   $effect(()=>{
     const {id,focus}=update;
+    if(id!==shownId){shownId=id;drafts={};acknowledged.clear();}
     const controller=new AbortController();
     const {signal}=controller;
     // A retry only reads the result and never repeats list creation.
@@ -31,6 +48,18 @@
         !item?.id||!item.name?.trim()||!item.unit?.trim()||
         typeof item.quantity!=='string'||!/^\d+(?:\.\d+)?$/.test(item.quantity)||!Number.isFinite(Number(item.quantity))
       ))throw new Error('Popis nije dostupan.');
+      for(const row of match.items){
+        const ack=acknowledged.get(row.id);
+        if(!ack||row.version<=ack.version)continue;
+        const draft=drafts[row.id];
+        if(draft){
+          for(const k of ['quantity','packageSize','checked'] as const){
+            if(draft[k]===ack.sent[k])delete draft[k];
+          }
+          if(!Object.keys(draft).length)delete drafts[row.id];
+        }
+        acknowledged.delete(row.id);
+      }
       list=match;
       loading=false;
       await tick();
@@ -51,10 +80,14 @@
   }
   function edit(event:SubmitEvent,item:ShoppingItem){
     const data=formData(event);
-    return onwrite(()=>api(`/shopping/items/${item.id}`,'PATCH',{
-      quantity:data.get('quantity'),packageSize:data.get('packageSize')||null,
-      checked:data.get('checked')==='on',expectedVersion:item.version,
-    }));
+    const sent=editFields(data),listId=shownId;
+    return onwrite(async()=>{
+      const result=await api(`/shopping/items/${item.id}`,'PATCH',{
+        ...sent,packageSize:sent.packageSize||null,expectedVersion:item.version,
+      });
+      if(shownId===listId)acknowledged.set(item.id,{version:item.version,sent});
+      return result;
+    });
   }
   function receive(event:SubmitEvent,item:ShoppingItem){
     const data=formData(event);
@@ -77,11 +110,11 @@
       <details class="nutrition-notice">
         <summary>{item.name} · {fmt(item.quantity,3)} {item.unit} · {item.received?'zaprimljeno':item.checked?'kupljeno':'za kupnju'}</summary>
         {#if !item.received}
-          <form class="nutrition-form" onsubmit={event=>edit(event,item)}>
-            <label>Potrebna količina<input name="quantity" value={item.quantity} required inputmode="decimal"/></label>
-            <label>Veličina pakiranja<input name="packageSize" value={item.packageSize??''} inputmode="decimal"/></label>
-            {#if item.packageSize}<p>Pakiranja: {fmt(Math.ceil(Number(item.quantity)/Number(item.packageSize)),0)}</p>{/if}
-            <label class="nutrition-check"><input type="checkbox" name="checked" checked={item.checked}/>Kupljeno (još ne mijenja inventar)</label>
+          <form class="nutrition-form" oninput={event=>rememberDraft(event,item.id)} onsubmit={event=>edit(event,item)}>
+            <label>Potrebna količina<input name="quantity" value={drafts[item.id]?.quantity??item.quantity} required inputmode="decimal"/></label>
+            <label>Veličina pakiranja<input name="packageSize" value={drafts[item.id]?.packageSize??item.packageSize??''} inputmode="decimal"/></label>
+            {#if item.packageSize}<p>Pakiranja: {fmt(Math.ceil(Math.round(Number(item.quantity)*1000)/Math.round(Number(item.packageSize)*1000)),0)}</p>{/if}
+            <label class="nutrition-check"><input type="checkbox" name="checked" checked={drafts[item.id]?.checked??item.checked}/>Kupljeno (još ne mijenja inventar)</label>
             <button class="btn" disabled={busy||loading}>Spremi stavku</button>
           </form>
           <details>

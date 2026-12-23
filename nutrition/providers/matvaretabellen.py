@@ -68,15 +68,17 @@ PREFERRED = {'salt':('12.022','12.025'), 'salt table':('12.022','12.025'),
 # Preserve explicit label percentages as whole values, not unordered search words.
 # Otherwise "mlijeko 0,1 %" and "milk 1.0%" both become {"milk","0","1"}.
 # Range labels remain distinct from exact declarations.
-_PERCENT = re.compile(r'(?<![\w.,])(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*(?:vol\s*-\s*)?%')
+_PERCENT = re.compile(r'(?<![\w.,])(?:(<=|>=|[<>≤≥]|\bless\s+than|\bmore\s+than|\bat\s+least|\bat\s+most)\s*)?(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*(?:vol\s*-\s*)?%')
 
 def _percent_word(match):
     def canonical(number):
         whole, _, frac = number.replace(',', '.').partition('.')
         frac = frac.rstrip('0')
         return (whole.lstrip('0') or '0') + ('d' + frac if frac else '')
-    first, second = match.groups()
-    return ' pct' + canonical(first) + ('to' + canonical(second) if second else '') + 'z '
+    op, first, second = match.groups()
+    operator = {'<':'lt','less than':'lt','>':'gt','more than':'gt','<=':'le','≤':'le','at most':'le',
+                '>=':'ge','≥':'ge','at least':'ge'}.get(' '.join((op or '').split()), '')
+    return ' pct' + operator + canonical(first) + ('to' + canonical(second) if second else '') + 'z '
 
 def normalize(value):
     value = _PERCENT.sub(_percent_word, value.casefold())
@@ -204,6 +206,29 @@ _SUGAR_CLAIMS = (
 )
 
 
+# A publisher can *deny* a claim in a product description, or make it
+# only about a named added ingredient ("with sugar-free syrup"). Matching
+# the lexical phrase alone then gives the opposite of the requested food.
+# Evaluate clauses before normalization erases punctuation; retain the
+# existing distinction between "sugar free" and "no added sugar".
+def publisher_sugar_claims(label, normalizer=normalize):
+    yes, denied = set(), set()
+    for clause in re.split(r"[,;:!?()|.]|\b(?:but|however)\b",label,flags=re.I):
+        text = normalizer(clause)
+        for claim,pattern in _SUGAR_CLAIMS:
+            def consume(m):
+                before,after = m.string[:m.start()],m.string[m.end():]
+                ingredient = (re.search(r'\b(?:with|including|includes|contains|containing|using)\s+(?:(?:a|an|the|only|our|some)\s+)?$',before)
+                              and re.match(r'\s+(?!(?:and|or|but|labels?|labelling|labeling|claims?|certification)\b)\w+',after))
+                if not ingredient:
+                    if re.search(r'\b(?:not|never|isn t|isnt|nije|nisu)\b(?:\s+(?:a|an|the|made|labeled|labelled|considered|necessarily|completely|entirely|actually|product|be)){0,4}\s*$',before):
+                        denied.add(claim)
+                    elif not re.search(r'\b(?:may|might|could|can)\s+be\s*$',before):
+                        yes.add(claim)
+                return ' '
+            text=pattern.sub(consume,text)
+    return yes-denied
+
 def _sugar_claims(text):
     claims=set()
     for claim, pattern in _SUGAR_CLAIMS:
@@ -264,7 +289,7 @@ def search(term):
     lookup = [_PRODUCE_FORMS.get(w, w) for w in words]
     for id_,name,terms,neg_name,row in index:
         if oil and not whole_oil_label(row["foodName"],oil):continue
-        if sugar_claims and not sugar_claims.issubset(_sugar_claims(name)[0]):
+        if sugar_claims and not sugar_claims.issubset(publisher_sugar_claims(row['foodName'])):
             continue
         if neg_query-neg_name or (requested-neg_query) & neg_name:
             continue

@@ -64,6 +64,51 @@ class BloodLabReportTests(unittest.TestCase):
         core._archive_schema_ready = self.original_ready
         self.temp_dir.cleanup()
 
+    def _assert_unreadable_archive_is_not_success(self, mixed):
+        from app import get_blood_lab_reports
+        from fastapi import HTTPException
+        self.assertEqual(get_blood_lab_reports()["reports"], [])
+        broken = "ab" * 16
+        fragment = '{"synthetic_private_marker":'
+        rows = lambda db: db.execute("SELECT report_id,analysis_json,created_at FROM blood_lab_reports ORDER BY report_id").fetchall()
+        good = core.save_blood_lab_report(SAMPLE_ANALYSIS) if mixed else None
+        with closing(sqlite3.connect(core.ARCHIVE_PATH)) as db:
+            db.execute("INSERT INTO blood_lab_reports(report_id,analysis_json,created_at) VALUES(?,?,?)",
+                       (broken, fragment, "2026-03-16T00:00:00Z"))
+            db.commit()
+            before = rows(db)
+            with self.assertRaises(HTTPException) as caught:
+                get_blood_lab_reports()
+            self.assertEqual(caught.exception.status_code, 500)
+            self.assertNotIn("synthetic_private_marker", caught.exception.detail)
+            self.assertEqual(rows(db), before)
+            db.execute("DELETE FROM blood_lab_reports WHERE report_id=?", (broken,))
+            db.commit()
+        self.assertEqual(get_blood_lab_reports()["reports"], [good] if good else [])
+        if good:
+            self.assertTrue(core.delete_blood_lab_report(good["id"]))
+
+    def test_unreadable_only_report_is_not_reported_as_empty(self):
+        self._assert_unreadable_archive_is_not_success(False)
+
+    def test_readable_and_unreadable_reports_are_not_reported_as_complete(self):
+        self._assert_unreadable_archive_is_not_success(True)
+
+    def test_analysis_may_return_no_readings_but_save_rejects_it(self):
+        from app import save_blood_lab_report as store
+        from fastapi import HTTPException
+        doc = copy.deepcopy(SAMPLE_ANALYSIS)
+        doc["results"] = []
+        self.assertEqual(BloodLabAnalysis.model_validate(doc).results, [])
+        good = core.save_blood_lab_report(SAMPLE_ANALYSIS)
+        for documents in (doc["documents"], []):
+            value = BloodLabAnalysis.model_validate({**doc, "documents": documents})
+            with self.subTest(documents=len(documents)):
+                with self.assertRaises(HTTPException) as caught:
+                    store(value)
+                self.assertEqual(caught.exception.status_code, 422)
+                self.assertEqual(core.read_blood_lab_reports(), [good])
+
     def test_saves_and_deletes_only_the_structured_report(self) -> None:
         saved = core.save_blood_lab_report(SAMPLE_ANALYSIS)
         self.assertEqual(saved["analysis"], SAMPLE_ANALYSIS)

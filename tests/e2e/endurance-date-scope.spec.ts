@@ -375,3 +375,15 @@ for (const tool of ['endurance-score','running-tolerance']) for (const [width,ed
   await expect(section.locator('[data-native-performance-period="365"]')).toBeHidden()
  })
 })
+
+for(const width of [390,1366])test('R55 real Endurance chart retains its six working keyboard actions '+width,async({page})=>{
+ await page.setViewportSize({width,height:900});await fixture(page,true);await page.goto('/#endurance-score');
+ const panel=page.locator('#endurance-score'),chart=panel.locator('#endurance-score-chart'),picker=panel.locator('.native-tolerance-run-picker');
+ await expect(chart.locator('canvas')).toBeVisible();await expect(chart).toHaveAttribute('aria-keyshortcuts','ArrowLeft ArrowRight Home End Enter Escape');
+ await expect(chart).toHaveAttribute('aria-description',/Enter.*mjerenje/);
+ await chart.focus();await chart.press('Home');const first=await chart.getAttribute('aria-label');
+ await chart.press('End');const last=await chart.getAttribute('aria-label');expect(first).not.toEqual(last);
+ await chart.press('ArrowLeft');expect(await chart.getAttribute('aria-label')).not.toBe(last);await chart.press('ArrowRight');await expect(chart).toHaveAttribute('aria-label',last!);
+ await chart.press('Enter');await expect(picker.getByRole('button',{name:/Evening running intervals/})).toBeVisible();
+ await chart.press('Escape');await expect(picker).toBeHidden();await expect(page.locator('#date')).toHaveValue(today);
+});

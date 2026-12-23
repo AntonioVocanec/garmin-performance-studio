@@ -1,3 +1,5 @@
+import {isOverviewRunFragment,readOverviewRun} from './overviewRunRoute';
+import {zagrebToday} from './api';
 import {get} from 'svelte/store';
 import {analyseRun,selectedRun} from './selectedRun';
 import {captureOnBackground, takeCheckpoint} from './tabResume';
@@ -1102,7 +1104,7 @@ export function initializeDashboardViews(): void {
         (node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement && node.getAttribute("href") === "#nutrition-diary"
       ) : undefined);
     if (!anchor) return;
-    const rawId = decodeURIComponent(anchor.hash.slice(1));
+    const rawId = isOverviewRunFragment(anchor.hash) ? "run-analysis" : decodeURIComponent(anchor.hash.slice(1));
     const targetId = rawId === "nutrition-training-context" ? "run-analysis" : currentTarget(rawId);
     const nextView = sectionViews[targetId];
     if (!nextView) return;
@@ -1134,6 +1136,13 @@ export function initializeDashboardViews(): void {
   });
 
   const restoreLocation = () => {
+    // Following a copied run link inside an open tab need not load a new
+    // document. Use the same validated identity as the cold startup route.
+    const hasRunLink = isOverviewRunFragment(location.hash);
+    const linkedRun = hasRunLink ? readOverviewRun(location.hash, zagrebToday()) : null;
+    if (hasRunLink) {
+      history.replaceState({...history.state, returnToRun: linkedRun}, '', '#run-analysis');
+    }
     let targetId = "";
     try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
     const redirect = currentTarget(targetId);
@@ -1155,6 +1164,7 @@ export function initializeDashboardViews(): void {
     if (targetView) {
       lastSection.set(targetView, location.hash);
       activateView(targetView);
+      if (linkedRun) analyseRun(linkedRun);
       setCurrentSection(targetId);
       revealCollapsedTarget(targetId);
       requestAnimationFrame(() => { if (!userScrollIntent && location.hash.slice(1) === targetId) scrollToDashboardTarget(document.getElementById(targetId) ?? panels.get(targetView) ?? null); });

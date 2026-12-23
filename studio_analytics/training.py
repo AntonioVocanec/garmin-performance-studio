@@ -1,16 +1,22 @@
 """Calendar joins and descriptive comparisons, without causal claims."""
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from statistics import median
 from .health import days,finite
 
 
 def is_sauna_activity(name, sport, is_run, legacy=False):
-    """Old snapshots flagged a recorded run if its title contained 'sauna'."""
+    """A route name can mention a sauna without making the recording a sauna."""
     title = str(name or '').strip().casefold()
-    if str(sport or '').strip().casefold() == 'sauna' or title == 'sauna':
+    kind = str(sport or '').strip().casefold()
+    if kind == 'sauna' or title == 'sauna':
         return True
-    if is_run and 'sauna' in title:
+    # Keep the older fallback for ambiguous cardio/custom sessions. For a known
+    # movement sport, a substring in the name (also used by old flags) is not evidence.
+    movement = {'running', 'run', 'cycling', 'biking', 'ride', 'walking', 'hiking',
+                'swimming', 'rowing', 'skiing'}
+    if 'sauna' in title and (is_run or movement.intersection(kind.replace('-', '_').split('_'))):
         return False
     return bool(legacy or 'sauna' in title)
 
@@ -23,9 +29,19 @@ def read_activities(db,start,end):
         row=dict(record)
         item=json.loads(row['data_json']) if row.get('data_json') else {}
         # A corrected activity date can precede a fresh detail snapshot.
-        if item.get('date') and str(item['date'])[:10] != row['activity_date']:
-            item = {}
-        item['startedAt'] = item.get('date')
+        stamp = item.get('date')
+        if isinstance(stamp, str) and len(stamp) > 10:
+            try:
+                instant = datetime.fromisoformat(stamp)
+                if instant.tzinfo is not None:
+                    # An absolute instant belongs to its Zagreb calendar day, which
+                    # need not be the first ten characters of the recorded string.
+                    stamp = instant.astimezone(ZoneInfo('Europe/Zagreb')).isoformat()
+            except (ValueError, OverflowError, ZoneInfoNotFoundError):
+                stamp = None
+        if item.get('date') and (not stamp or str(stamp)[:10] != row['activity_date']):
+            item, stamp = {}, None
+        item['startedAt'] = stamp
         item['archivedAt'] = row.get('snapshot_fetched_at') if item.get('startedAt') else None
         item.update({'id':row['activity_id'],'date':row['activity_date'],'name':row['name'],'type':row['sport'],
             'isRun':bool(row['is_run']),'distanceMeters':row['distance_meters'],'durationSeconds':row['duration_seconds'],
@@ -34,6 +50,13 @@ def read_activities(db,start,end):
         item['isSauna']=is_sauna_activity(item['name'],item['type'],item['isRun'],item.get('isSauna'))
         result.append(item)
     return result
+
+
+def dated_manual_ratings(db, start, end):
+    """Manual effort follows the activity ID even if Garmin corrects its calendar day."""
+    return db.execute("""SELECT r.activity_id,r.rpe,r.updated_at
+        FROM activities a JOIN activity_rpe r ON r.activity_id=a.activity_id
+        WHERE a.activity_date BETWEEN ? AND ?""", (str(start), str(end)))
 
 
 def daily_loads(db,start,end,*,items=None):
@@ -102,7 +125,17 @@ def nutrition_context(core,start,end):
 def training_response(core,start,end,sport=None):
     with core.archive_connection() as db:
         activities=[a for a in read_activities(db,start,end) if not a['isSauna']]
-        rated={r[0]:{'value':r[1],'updatedAt':r[2]} for r in db.execute('SELECT activity_id,rpe,updated_at FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',(str(start),str(end)))}
+        # The weekly response describes recorded perceived effort, not just Studio entries.
+        # Use the same activity identity and manual-before-Garmin priority as activity detail.
+        rated = {key: {'value': manual if manual is not None else watch,
+                       'source': 'manual' if manual is not None else 'Garmin',
+                       'updatedAt': stamp if manual is not None else None}
+                 for key, manual, watch, stamp in db.execute(
+                     '''SELECT a.activity_id,coalesce(v.manual_rpe,r.rpe),v.watch_rpe,r.updated_at
+                        FROM activities a LEFT JOIN activity_reviews v USING(activity_id)
+                        LEFT JOIN activity_rpe r USING(activity_id)
+                        WHERE a.activity_date BETWEEN ? AND ?''', (str(start), str(end)))
+                 if manual is not None or watch is not None}
         journal={r[0]:{'fatigue':r[1],'updatedAt':r[2]} for r in db.execute('SELECT entry_date,fatigue,updated_at FROM daily_journal WHERE entry_date BETWEEN ? AND ?',(str(start),str(end+timedelta(days=1))))}
         coverage={r[0]:bool(r[1]) for r in db.execute('SELECT * FROM analytics_activity_coverage WHERE activity_date BETWEEN ? AND ?',(str(start),str(end)))}
     sports={}
@@ -114,6 +147,7 @@ def training_response(core,start,end,sport=None):
     for a in activities:
         day=a['date'];next_day=str(date.fromisoformat(day)+timedelta(days=1));record=rated.get(a['id'])
         rows.append({**a,'rpe':record['value'] if record else None,'rpeUpdatedAt':record['updatedAt'] if record else None,
+            'rpeSource':record['source'] if record else None,
             'workoutType':None,'sameDayFatigue':journal.get(day),'nextDayFatigue':journal.get(next_day),'nextDate':next_day,
             'activitiesOnDay':counts[day],'dayCoverage':coverage.get(day,False)})
     groups=[]
@@ -123,4 +157,4 @@ def training_response(core,start,end,sport=None):
     return {'ok':True,'start':str(start),'end':str(end),'rows':rows,'groups':groups,'sports':sports,
         'rated':sum(r['rpe'] is not None for r in rows),'total':len(rows),
         'coveredDays':sum(coverage.values()),'expectedDays':(end-start).days+1,
-        'note':'RPE je vezan uz aktivnost. Umor je dnevni zapis bez poznatog vremena mjerenja; ne pripisuje se pojedinom treningu. Podvrsta treninga nije potvrđena.'}
+        'note':'RPE je vezan uz aktivnost. Prednost ima ručna ocjena iz Studija, zatim ocjena sa sata. Umor je dnevni zapis bez poznatog vremena mjerenja; ne pripisuje se pojedinom treningu. Podvrsta treninga nije potvrđena.'}

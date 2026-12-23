@@ -401,7 +401,8 @@ function coverageStatus(state,payload){
 const mondayOf=(date,offset)=>shift(date,offset*7-(new Date(date).getUTCDay()+6)%7)
 function schedule(data, log){
   if(!data)return {plans:[],notice:'Runna raspored nije dostupan. Osvježi podatke za novi pokušaj.'}
-  const index=new Map(log.activities.map(a=>[String(a.id),a]))
+  // Only resolve identities the week API has already matched in this local archive.
+  const index=new Map([...(log.olderActivities||[]), ...log.activities].map(a=>[String(a.id),a]))
   const plans=data.days.flatMap(day=>day.plans.map(p=>{
     const link=p.link
     const linked=['matched','confirmed'].includes(link.state) && day.date<=log.date
@@ -454,6 +455,41 @@ function resetLog(failed=false){
   for(const id of ['ps-agenda','ps-items'])$(id).replaceChildren()
 }
 
+// The first archive reply can move the native summary between pointerdown and
+// pointerup. Let that one short gesture finish before painting the result.
+let dailySummaryPress
+window.addEventListener('pointerdown',event=>{
+  if(current!=='training-trends'||event.button!==0||!event.isPrimary
+    ||!event.target.closest?.('#daily-training-data > summary'))return
+  dailySummaryPress?.finish()
+  let done
+  const promise=new Promise(resolve=>{done=resolve}),id=event.pointerId
+  const listeners=new AbortController(),summary=event.target.closest('#daily-training-data > summary')
+  const details=summary.parentElement,initialOpen=details.open,day=$('date').value
+  const finish=release=>{
+    if(listeners.signal.aborted)return
+    listeners.abort();clearTimeout(fallback)
+    if(dailySummaryPress?.id===id)dailySummaryPress=null
+    // The dashboard itself can also reflow while the primary pointer is held.
+    // Only recover a stationary release displaced off the original summary.
+    // A native click that toggled it already, a cancelled gesture, or a new
+    // date/page must not toggle the original control.
+    const displaced=release?.type==='pointerup' && release.isPrimary && release.button===0
+      && !summary.contains(release.target) && Math.hypot(release.clientX-event.clientX,release.clientY-event.clientY)<=5
+    setTimeout(()=>{
+      if(displaced && current==='training-trends' && $('date').value===day
+        && details.isConnected && $('daily-training-data')===details && details.open===initialOpen)details.open=!initialOpen
+      done()
+    },0)
+  }
+  const opts={capture:true,passive:true,signal:listeners.signal}
+  for(const name of ['pointerup','pointercancel'])window.addEventListener(name,e=>{if(e.pointerId===id)finish(e)},opts)
+  window.addEventListener('pointermove',e=>{if(e.pointerId===id&&Math.hypot(e.clientX-event.clientX,e.clientY-event.clientY)>5)finish()},opts)
+  for(const name of ['wheel','blur','pagehide','hashchange'])window.addEventListener(name,finish,opts)
+  const fallback=setTimeout(finish,5000)
+  dailySummaryPress={id,promise,finish}
+},{capture:true,passive:true})
+
 let pending
 async function update(payload){
   if(!usesLog() || !payload?.date || payload.date!==$('date').value)return
@@ -476,6 +512,7 @@ async function update(payload){
       readChartArchive(payload.date,{refresh:true}),
       getOverviewWeek(mondayOf(payload.date,0),signal).catch(()=>null)
     ])
+    if(dailySummaryPress && current==='training-trends')await dailySummaryPress.promise
     if(!matches())return
     if(log.date!==payload.date||!Array.isArray(log.activities)||!log.coverage)throw Error('Arhiva')
     const days=Object.keys(log.coverage).filter(d=>log.coverage[d]===true&&d<=log.date)

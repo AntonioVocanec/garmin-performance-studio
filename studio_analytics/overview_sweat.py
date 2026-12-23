@@ -33,6 +33,11 @@ def day_sweat(day, rows, detail=None, *, details=None):
         if row.get("parentId") or row.get("parentActivityId"):
             parents[key] = str(row.get("parentId") or row.get("parentActivityId"))
         amount = estimate(row)
+        # A duplicate may cross a pagination boundary. A primary list estimate
+        # (including zero) supersedes a detail fallback, never the reverse.
+        if key in from_detail and amount is not None:
+            items[key]["ml"] = amount
+            from_detail.discard(key)
         extra = (details or {}).get(identity, detail)
         if amount is None and identity and isinstance(extra, dict) and str(extra.get("activityId")) == identity:
             amount = estimate(extra)

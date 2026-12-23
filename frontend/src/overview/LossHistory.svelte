@@ -1,5 +1,6 @@
 <script lang="ts">
   import {type Entry,sweatLoss} from './sweat';
+  import {isOverviewBike} from '../lib/overviewTraining';
   import {fmt,shift,dateText} from './day';
   import {jumpTraining} from './trainingV1';
   import {exactDuration} from './trainingV1';
@@ -14,7 +15,7 @@
   const filters=['Sve aktivnosti','Trčanje','Bicikl','Snaga','Sauna','Meditacija i disanje'];
   function group(e:Entry){
     const key=e.sport||'';
-    return e.sauna?4:/^(meditation|breathwork)$/.test(key)?5:/running/.test(key)?1:/cycling|biking|virtual_ride/.test(key)?2:/strength/.test(key)?3:0
+    return e.sauna?4:/^(meditation|breathwork)$/.test(key)?5:/running/.test(key)?1:isOverviewBike(key)?2:/strength/.test(key)?3:0
   }
   const list=$derived([...sweat.history,{date,entries:sweat.entries}].filter(d=>d.date>=shift(date,1-span)&&d.date<=date)
     .map(d=>({...d,entries:d.entries.filter(e=>!kind||group(e)===kind)})).filter(d=>d.entries.length).reverse());

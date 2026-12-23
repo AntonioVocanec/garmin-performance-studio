@@ -37,7 +37,8 @@
   });
  }
  async function file(selection:File,kind:'front'|'label'){
-  error='';busy=true;result=null;checked=false;
+  if(busy)return;
+  error='';busy=true;
   try{
    if(selection.size>5*1024*1024)throw new Error('Fotografija premašuje 5 MB.');
    let upload:Blob=selection;
@@ -58,7 +59,10 @@
     }finally{bitmap.close()}
    }
    if(upload.size>5*1024*1024)throw new Error('Fotografija premašuje 5 MB.');
-   if(kind==='front')front=await asDataURL(upload);else label=await asDataURL(upload);
+   const next=await asDataURL(upload);
+   if(next===(kind==='front'?front:label))return;
+   consent=false;result=null;checked=false;
+   if(kind==='front')front=next;else label=next;
   }catch(cause){error=cause instanceof Error?cause.message:'Fotografiju nije moguće otvoriti.'}
   finally{busy=false}
  }
@@ -114,7 +118,7 @@
     {:else if initial?.hasLabel}<img src={bottlePhoto(initial,'label',false)} alt="Spremljena deklaracija"/>{/if}
    </div>
   </div>
-  <label class="inline"><input type="checkbox" bind:checked={consent}/> Pošalji obje fotografije OpenAI-ju radi provjere prijepisa.</label>
+  <label class="inline"><input type="checkbox" bind:checked={consent} disabled={busy||!front||!label}/> Pošalji obje fotografije OpenAI-ju radi provjere prijepisa.</label>
   <button class="btn" type="button" disabled={busy||!front||!label||!consent} onclick={review}>Provjeri deklaraciju AI-jem</button>
   {#if reviewing}<RecipeProgress status="AI provjerava deklaraciju…"/>{/if}
   {#if result}

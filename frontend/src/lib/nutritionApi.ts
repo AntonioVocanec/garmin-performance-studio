@@ -228,14 +228,15 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
     throw error;
   });
   if (method !== 'GET') {
-    if (/^\/(?:foods|recipes|inventory)(?:\/|$)/.test(path) && !path.endsWith('-preview')) {
+    if ((/^\/(?:foods|recipes|inventory)(?:\/|$)/.test(path) || path === '/shopping/receive') && !path.endsWith('-preview')) {
       // Only a revision signal crosses tabs. Keep the diary cache and open drafts intact.
       try { localStorage.setItem('gps:planner-catalogue', crypto.randomUUID()); } catch { /* manual refresh remains available */ }
     }
-    const saved = result.data as Partial<Diary> | null;
+    const saved = result.data as (Partial<Diary> & {supplementStockChanged?:boolean}) | null;
     const day = saved?.date ?? (body as {date?:string}|undefined)?.date;
     if (path === '/profile' || path === '/profile/meal-settings' || path === '/profile/diary-stock' || path === '/profile/supplement-stock-preference' || path === '/adaptive/apply') changedNutrition('profile');
     else if (supplements && !path.includes('/ai/')) changedNutrition('diary:*');
+    else if (saved?.supplementStockChanged) changedNutrition('diary:*');
     else if (/^\/diary\/(entries|ai-meal-entries|photo-entries|repeat-meal|days)(\/|$)/.test(path) || path.startsWith('/operations/')) {
       const full = revision === dailyRevision() && path.startsWith('/diary/days/') && Array.isArray(saved?.entries) && saved?.targets && saved?.nutrients;
       // A dose changes the available bottle stock on every cached day.

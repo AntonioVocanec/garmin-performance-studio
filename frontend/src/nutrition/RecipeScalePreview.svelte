@@ -86,7 +86,7 @@
          {/each}
        </ul>
      {/if}
-     {#if checkStock&&result.stock&&!loading}
+     {#if checkStock&&result.stock&&!loading&&!error}
        <div class="stock-preview">
          <h4>Prema stanju zaliha</h4>
          {#if result.stock.maxPortions===null}

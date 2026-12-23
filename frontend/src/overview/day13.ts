@@ -1,6 +1,7 @@
 import type {OverviewTraining} from '../lib/overviewTraining';
 import {type Snapshot,fmt} from './day';
-import {dayClock,sleepTimes,hhmm} from './signalsV1';
+import {dayClock,sleepTimes,hhmm,minute} from './signalsV1';
+import {minutesToRun} from './trainingV1Weather';
 import type {PlanChoice} from './trainingV1';
 import {sweatLoss} from './sweat';
 import type {Card} from './presentation';
@@ -13,17 +14,28 @@ export const options13={
 };
 export const windows={wake:100,before:75,after:120,evening:1200};
 export const minutes=(v:string)=>/^([01]\d|2[0-3]):[0-5]\d/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3,5)):null;
-export function situation(s:Snapshot,t:OverviewTraining,plans:PlanChoice[],time:string,rest:boolean,limits=windows){
+export function situation(s:Snapshot,t:OverviewTraining,plans:PlanChoice[],time:string,rest:boolean,limits=windows,observedAt?:number){
   const day=s.payload.date,clock=dayClock(day),now=minutes(time)??0;
-  const upcoming=plans.filter(p=>!['matched','confirmed','needsReview','revoked'].includes(p.source?.link.state||'')&&
-    p.time&&minutes(p.time)!=null&&minutes(p.time)!>=now).sort((a,b)=>a.time.localeCompare(b.time))[0];
-  const next=upcoming?minutes(upcoming.time):null;
+  // A repeated local time cannot identify which side of a clock change this is.
+  // The live header knows the actual instant; other callers can use an unambiguous local time.
+  const instant=observedAt!==undefined && observedAt>=clock.start && observedAt<clock.end && hhmm(observedAt)===time?observedAt:clock.at(time);
+  const due=plans.flatMap(p=>{
+    if(instant===null || !p.time || ['matched','confirmed','needsReview','revoked'].includes(p.source?.link.state||''))return [];
+    const left=minutesToRun(day,p.time,instant,p.startStamp);
+    return left!==null && left>=0?[{plan:p,left}]:[];
+  }).sort((a,b)=>a.left-b.left)[0];
+  const upcoming=due?.plan, next=due?now+due.left:null;
   const wake=s.payload.sources?.sleep?.freshness==='stale'?undefined:sleepTimes(s,clock)?.end;
-  const since=wake?now-(minutes(hhmm(wake))??-1440):Infinity;
+  const since=wake && instant!==null?Math.floor(instant/minute)-Math.floor(wake/minute):Infinity;
   const training=t.activities.filter(a=>!a.isSauna&&!['meditation','breathwork'].includes(a.type));
-  const ends=training.filter(a=>a.seconds&&minutes(a.time)!=null)
-    .map(a=>minutes(a.time)!+a.seconds!/60).filter(m=>m<=now);
-  const recent=now-Math.max(...ends)<=limits.after;
+  const ends=training.flatMap(a=>{
+    if(instant===null || !a.seconds || !a.time)return [];
+    const delta=minutesToRun(day,a.time,instant,a.startStamp);
+    if(delta===null)return [];
+    const ended=delta+a.seconds/60;
+    return ended<=0?[ended]:[];
+  });
+  const recent=-Math.max(...ends)<=limits.after;
   const key=day>s.today?'future':day<s.today?'past':
     next!=null&&next-now<=limits.before?'before':ends.length&&upcoming?'between':
     recent?'after':now>=limits.evening&&!upcoming?'evening':

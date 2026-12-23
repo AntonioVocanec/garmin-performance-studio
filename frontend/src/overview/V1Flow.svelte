@@ -4,7 +4,7 @@
   import {batteryComparison,batteryBand,coverageLabel} from './personal13';
   import {hhmm,sleepTimes} from './signalsV1';
   import {onMount,tick} from 'svelte';
-  import {overviewTraining,openOverviewAnalysis,openOverviewActivity,type OverviewWorkout} from '../lib/overviewTraining';
+  import {overviewTraining,overviewRunHref,openOverviewAnalysis,openOverviewActivity,type OverviewWorkout} from '../lib/overviewTraining';
   import {overviewHealth} from '../lib/overviewHealth';
   import {checkIn,fmt,type Snapshot} from './day';
   import Mark from './Mark.svelte';
@@ -142,7 +142,7 @@
 
 {#snippet destination(w:OverviewWorkout)}
   {#if w.canAnalyse}
-    <a class="fl-analysis" href="#run-analysis" data-ana={w.id} onclick={()=>openOverviewAnalysis(w)}>Analiza trčanja <Mark name="arrow" size={15}/></a>
+    <a class="fl-analysis" href={overviewRunHref(w)} data-ana={w.id} onclick={()=>openOverviewAnalysis(w)}>Analiza trčanja <Mark name="arrow" size={15}/></a>
   {/if}
   {#if w.id}
     <a class="fl-analysis" href="#activity-details" data-activity={w.id} onclick={()=>openOverviewActivity(w)}>Detalji aktivnosti <Mark name="arrow" size={15}/></a>
@@ -250,7 +250,7 @@
           {:else if point&&origin!=null&&point.t<origin}Odabrani uzorak prethodi buđenju.
           {:else if comparison}Nedovoljno mjerenja za usporedbu · {comparison.count}/28 dana, potrebno 7.
           {:else}Nema potvrđenog uzorka za usporedbu.{/if}
-          {#if point&&morning&&point.t>=morning.t}Od buđenja ({hhmm(morning.t)}) · {point.v>morning.v?'+':''}{fmt(point.v-morning.v)}.{/if}
+          {#if point&&morning&&wake!=null&&point.t>=wake&&point.t>=morning.t}Od buđenja ({hhmm(morning.t)}) · {point.v>morning.v?'+':''}{fmt(point.v-morning.v)}.{/if}
         </p>
       {/if}
       <div class="moments" role="group" aria-label="Vrijeme događaja">

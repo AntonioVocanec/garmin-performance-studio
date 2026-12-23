@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {openOverviewAnalysis,type OverviewWorkout} from '../lib/overviewTraining';
+  import {overviewRunHref,openOverviewAnalysis,type OverviewWorkout} from '../lib/overviewTraining';
   import {jumpTraining} from './trainingV1';
   import Mark from './Mark.svelte';
 
@@ -11,7 +11,7 @@
 
 {#if run.canAnalyse}
   <div class="v1-run-actions">
-    <a href="#run-analysis" data-rp="analysis" onclick={()=>openOverviewAnalysis(run)}>
+    <a href={overviewRunHref(run)} data-rp="analysis" onclick={()=>openOverviewAnalysis(run)}>
       <Mark name="graph" size={17}/> Analiza trčanja <Mark name="arrow" size={16}/>
     </a>
     <div>

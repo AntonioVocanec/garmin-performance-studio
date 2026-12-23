@@ -24,9 +24,14 @@ def _label(text):
     text = re.sub(r'^[^\w]+', '', text).strip()
     # Garmin often includes the location, week and workout category before the actual task.
     text = re.sub(r'(?<=\d)\s*-\s*(?=\d)', '-', text)
-    text = re.split(r'\s+-\s+', text)[-1].strip()
+
     text = re.sub(r'(?<=\d)\s*[x×]\s*(?=\d)', ' × ', text, flags=re.I)
     text = re.sub(r'(?<=\d)\s*(km|m|min|mi)\b', r' \1', text, flags=re.I)
+    parts = re.split(r'\s+-\s+', text)
+    # Location/category prefixes may be dropped, but never discard an explicit
+    # workout just because a surface or venue follows the last separator.
+    first_task = next((i for i, part in enumerate(parts) if _prescription(part)), len(parts)-1)
+    text = ' - '.join(parts[first_task:]).strip()
     if re.search(r'\b(easy|long|recovery|lagano|oporavak|dužina)\b', text, re.I):
         text = re.sub('^'+_TOTAL+r'\s+|\s+'+_TOTAL+'$', '', text, flags=re.I)
     text = ' '.join(text.split())
@@ -59,8 +64,8 @@ def _task(run):
 
 
 def _prescription(text):
-    match = re.search(r'\d+(?:-\d+|\s*×\s*\d+)+(?:\s*(?:km|min|m|s)\b)?', text, re.I)
-    return match[0].casefold() if match else ''
+    matches = re.findall(r'\d+(?:[.,]\d+)?(?:-\d+(?:[.,]\d+)?|\s*×\s*\d+(?:[.,]\d+)?)+(?:\s*(?:km|min|m|s)\b)?', text, re.I)
+    return '|'.join(part.casefold().replace(',', '.') for part in matches)
 
 
 def _metrics(row, data):

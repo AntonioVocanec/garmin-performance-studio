@@ -107,7 +107,7 @@ def get_food(conn, fdc_id):
     return _decode(conn.execute('SELECT fdc_id,release,detail FROM foods WHERE fdc_id=?',(fdc_id,)).fetchone())
 
 
-def search(conn, term, limit=60, *, data_types=None):
+def search(conn, term, limit=60, *, data_types=None, accept_label=None, accept_record=None):
     if not isinstance(term, str) or len(term)>150 or type(limit) is not int or limit<1:
         return []
     tokens=re.findall(r'[^\W_]+',term,flags=re.UNICODE)
@@ -120,7 +120,25 @@ def search(conn, term, limit=60, *, data_types=None):
         if not kinds:
             return []
         expr+=' AND kind : ('+' OR '.join(kinds)+')'
-    ids=conn.execute('SELECT rowid FROM foods_fts WHERE foods_fts MATCH ? ORDER BY rank LIMIT ?',
-                     (expr,min(100,limit))).fetchall()
-    return [get_food(conn,row[0]) for row in ids]
-
+    if accept_label is None and accept_record is None:
+        ids=conn.execute('SELECT rowid FROM foods_fts WHERE foods_fts MATCH ? ORDER BY rank LIMIT ?',
+                         (expr,min(100,limit))).fetchall()
+        return [get_food(conn,row[0]) for row in ids]
+    # The limit is a result limit, not a limit on mostly unrelated text hits.
+    # Stream ranked identities/labels; inflate a declaration only for a candidate
+    # passing the subject check. Never load a full Branded result set into memory.
+    cur=conn.execute("""SELECT f.fdc_id, f.description FROM foods_fts JOIN foods AS f
+        ON foods_fts.rowid=f.fdc_id WHERE foods_fts MATCH ? ORDER BY rank""",(expr,))
+    rows=[]
+    try:
+        for ident, label in cur:
+            if accept_label is not None and not accept_label(label):
+                continue
+            record=get_food(conn,ident)
+            if accept_record is None or accept_record(record):
+                rows.append(record)
+                if len(rows)>=min(100,limit):
+                    break
+    finally:
+        cur.close()
+    return rows

@@ -26,7 +26,8 @@ export function syncDashboardDay(forceRefresh = false, resumed = false): boolean
 
 export function watchDashboardDay(date: HTMLInputElement) {
   input = date;
-  calendarDay = date.value;
+  // The viewed day may be a historical run link, not today's civil date.
+  calendarDay = zagrebToday();
   date.addEventListener('change', () => {
     if (!date.value) date.value = zagrebToday();
   });
