@@ -1,4 +1,5 @@
 import {isOverviewRunFragment,readOverviewRun} from './lib/overviewRunRoute';
+import { prepareDiary } from "./lib/nutritionApi";
 import { getBloodLabReports, getDashboard, zagrebToday } from "./lib/api";
 import "./styles.css";
 import "./nutrition/nutrition.css";
@@ -31,7 +32,7 @@ const main = import("./main");
 const firstView = {
   dashboard: daily ? null : import("./legacy/dashboard"),
   diary: daily && ["#nutrition-overview", "#nutrition-diary", "#view-nutrition"].includes(location.hash)
-    ? import("./lib/nutritionApi").then(({prepareDiary}) => prepareDiary(date, controller))
+    ? Promise.resolve().then(() => prepareDiary(date, controller))
     : null,
   nutrition: daily ? import("./nutrition/NutritionShell.svelte") : null,
 };
