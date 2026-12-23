@@ -71,11 +71,11 @@ Aktivirano GPS-20261223-perf-nutrition-02. Detalji u privatnom Wikiju gps-prehra
 
 ### 2026-12-23 | Dugotrajnost Prehrane i zajedničkog HTTP klijenta
 
-Testirano. U frontend/src/lib/api.ts prekini mjerač od 45 s čim GET završi ili zakaže, uključujući čitanje tijela. Ne pokreći ga za upise. tests/dashboard-network.test.mjs prošao je 23/23, a u tri preglednika 27/27 provjera. Na 1000 ciklusa obrasca i navigacije broj AbortSignal objekata u snimci pao je sa 708 na 15. To je uklanjanje privremeno zadržanih signala. Ukupna JS memorija nakon čišćenja varira, bez dokazanog ukupnog smanjenja. Kontrola s 2000 otvaranja i 100 namirnica te simulacija tri sata prošle bez JS i mrežnih pogrešaka. Detalji u gps-prehrana-brzina-20261223.
+Aktivirano GPS-20261223-daily-load-02. U frontend/src/lib/api.ts prekini mjerač od 45 s čim GET završi ili zakaže, uključujući čitanje tijela. Ne pokreći ga za upise. tests/dashboard-network.test.mjs prošao je 23/23, a u tri preglednika 27/27 provjera. Na 1000 ciklusa obrasca i navigacije broj AbortSignal objekata u snimci pao je sa 708 na 15. To je uklanjanje privremeno zadržanih signala. Ukupna JS memorija nakon čišćenja varira, bez dokazanog ukupnog smanjenja. Kontrola s 2000 otvaranja i 100 namirnica te simulacija tri sata prošle bez JS i mrežnih pogrešaka. Detalji u gps-prehrana-brzina-20261223.
 
 ### 2026-12-23 | Training Load | Dnevni Load Ratio i Chronic Load
 
-Testirano. app.py i studio_analytics/load_ratio_history.py pokreću provjeru današnjeg datuma minutu nakon starta i svakih 15 min. Novo očitanje nakon sata, uz postojeća ograničenja. scripts/studio_release/build_daily_load_companion.py gradi privatni dodatak iz provjerene verzije. Isti Garminov odgovor mora potvrditi datum i primarni uređaj. Chronic se sprema odvojeno od nepromijenjene povijesne snimke. loadFocus.js čita lokalno, bez zaključivanja iz omjera. Testovi test_load_ratio_history.py i load-ratio-history.spec.ts provjeravaju promjenu dana, pogrešan uređaj i osvježavanje raspona. Detalji u gps-dnevno-opterecenje-20261223.
+Aktivirano GPS-20261223-daily-load-02. app.py i studio_analytics/load_ratio_history.py pokreću provjeru današnjeg datuma minutu nakon starta i svakih 15 min. Novo očitanje nakon sata, uz postojeća ograničenja. scripts/studio_release/build_daily_load_companion.py gradi privatni dodatak iz provjerene verzije. Isti Garminov odgovor mora potvrditi datum i primarni uređaj. Chronic se sprema odvojeno od nepromijenjene povijesne snimke. loadFocus.js čita lokalno, bez zaključivanja iz omjera. Testovi test_load_ratio_history.py i load-ratio-history.spec.ts provjeravaju promjenu dana, pogrešan uređaj i osvježavanje raspona. Automatski odgovor potvrđen na obje adrese. Detalji u gps-dnevno-opterecenje-20261223.
 
 ## Provjere
 
