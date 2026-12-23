@@ -137,7 +137,7 @@
    {#if current.enabled}<button class="btn" disabled={busy} onclick={()=>sync('pause')}>Pauziraj</button>{/if}
    {#if current.enabled&&(current.deferred||current.windDeferred)}<button class="btn" disabled={busy||current.limited} onclick={()=>sync('retry')}>Ponovi odgođene</button>{/if}
   </div>
-  <small>Poslužitelj čita jedan trening odjednom, čak i kad zatvoriš stranicu. Potpuni zapisi imaju sve pune kilometre, puls i uspon te dionice za intervale. Nedostupne provjerava ponovno nakon 24 sata. Osvježi izvedbu za novi izračun.</small>
+  <small>Dohvat se nastavlja i kad zatvoriš stranicu. Novi pokušaj za nedostupne zapise slijedi za 24 sata. Za novi izračun osvježi izvedbu.</small>
  {/if}
  {#if current?.wind!=null}
   {@const missing=current.windTotal!=null&&current.bothDone!=null?Math.max(0,current.windTotal-current.bothDone):null}
@@ -193,7 +193,7 @@
  {/if}
  {#if current?.automatic!=null}
   <div><button class="btn" aria-pressed={current.automatic} disabled={busy} onclick={()=>sync('auto')}>Automatsko spremanje procjena · {current.automatic?'uključeno':'isključeno'}</button></div>
-  <small>Provjera svakih 15 minuta dok poslužitelj radi, neovisno o popunjavanju arhive. Sprema se prva procjena za sljedeći prepoznati budući dan s barem tri usporediva datuma. Isključivanje čuva postojeće procjene.</small>
+  <small>Procjene se provjeravaju svakih 15 minuta. Isključivanjem zadržavaš postojeće procjene.</small>
  {/if}
  <button class="btn" disabled={busy} onclick={()=>sync()}>Provjeri stanje arhive</button>
 </details>

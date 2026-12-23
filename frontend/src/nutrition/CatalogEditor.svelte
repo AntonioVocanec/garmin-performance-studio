@@ -833,7 +833,7 @@
      <textarea rows="3" maxlength="1500" bind:value={aiReviewNotes} readonly={saving}
        placeholder="Npr. 70 ml ulja je procjena koliko upije svih 14 krafni. Za prženje koristi dovoljno ulja."></textarea>
    </label>
-   <p class="quiet">Opiši čemu služi sastojak ili što predstavlja unesena količina. Naputak se sprema uz recept.</p>
+   <p class="quiet">Opiši namjenu sastojka ili količinu.</p>
    <p class="quiet">Pri spremanju AI provjerava redoslijed koraka i dopunjava upute za pripremu.</p>
 
  {/if}

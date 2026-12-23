@@ -68,6 +68,11 @@ def _write_diagnostics():
         ages = [max(0,core.time.monotonic()-item[0]) for item in core._data_cache.values()]
         report['sourceCache'] = {'entries':len(ages),'oldestSeconds':int(max(ages,default=0))}
     report['capturedAt'] = core.datetime.now(core.LOCAL_TZ).isoformat(timespec='seconds')
+    try:
+        report['freshness'] = core.diag.freshness(core, app.state)
+    except Exception:
+        # Optional probes must never prevent the regular diagnostics heartbeat.
+        report['freshness'] = {'state': 'unavailable'}
     path = core.ARCHIVE_PATH.with_suffix('.diagnostics.json')
     temporary = path.with_suffix('.tmp')
     temporary.write_text(json.dumps(report), encoding='utf-8')
@@ -694,9 +699,12 @@ def get_dashboard(
     try:
         target = core.parse_requested_date({"date": [date_query or ""]})
         core.diag.observe("dashboard continuation" if continuation else "dashboard forced" if force else "dashboard normal")
+        started = core.time.monotonic()
         result = core.build_dashboard(target, continuation=continuation) if continuation else core.build_dashboard(target, force_refresh=force)
         sources = result.get("sources") or {}
         primary = ('dailySummaries', 'sleep', 'hrv', 'heartRate', 'sleepHistory', 'bodyBattery')
+        if target == core.iso_today():
+            core.diag.observe_sources(sources, started, result.get('normalized'), target)
         complete = all(sources.get(k, {}).get('ok') and not sources[k].get('partial') for k in primary)
         core.diag.observe("dashboard six sources complete" if complete else "dashboard incomplete")
         return result

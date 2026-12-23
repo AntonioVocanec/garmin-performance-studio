@@ -33,10 +33,7 @@ function paint(host,m) {
     band:{name:'Optimalni raspon',color:'#66d888',opacity:.38,curved:true,format:v=>score.format(v),
       values:rows.map(r=>r.band?{...r.band,note:r.bandState?position[r.bandState]:'Nema potvrđenog Acute Loada za usporedbu.'}:null)},
     showEmptyReference:true,avoidAxisLabelOverlap:true})
-  const archive=m.log?.chronicSnapshot
-  const snapshot=archive?.state==='historical_snapshot'&&validDay(archive.startDate)&&validDay(archive.endDate)?
-    el('p','Povijesna snimka: '+long.format(stamp(archive.startDate))+' do '+long.format(stamp(archive.endDate))+'. Ne osvježava se automatski.','note'):null
-  host.replaceChildren(header,picker,chart,label,context,...(snapshot?[snapshot]:[]))
+  host.replaceChildren(header,picker,chart,label,context)
   initPlots(host)
   if(prior)host.querySelector('[data-chronic-days="'+prior+'"]')?.focus({preventScroll:true})
 }

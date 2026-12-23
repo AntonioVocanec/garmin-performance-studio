@@ -367,7 +367,7 @@
    </select>
   </label>
   </div>
-  <small class="scope">Razdoblje i potvrđene namjene vrijede za ovaj sažetak. Ostale usporedbe imaju vlastiti raspon.</small>
+
     <label class="belt"><input type="checkbox" bind:checked={confirmed}/> Samo potvrđene namjene u sažetku</label>
     {#if confirmed&&(selected.run.plan?.intent==='undecided'||selected.run.plan?.status==='inferred')}<small>Potvrdi namjenu odabranog trčanja za strogu usporedbu.</small>{/if}
     {#if groups.length}

@@ -1,7 +1,10 @@
 """Process-local bounded telemetry. Only program-defined labels enter the report."""
 from collections import deque
 from contextvars import ContextVar
-from datetime import datetime, timezone
+from contextlib import closing
+import os
+import sqlite3
+from datetime import date, datetime, timedelta, timezone
 from threading import Lock
 from time import monotonic
 from uuid import uuid4
@@ -64,3 +67,206 @@ class RequestTiming:
             route = getattr(scope.get('route'), 'path', 'unmatched')
             observe('api '+route, monotonic()-started, error=status>=500, threshold=1.)
             request_id.reset(token)
+
+# Only bounded, anonymous source metadata goes into the local diagnostics snapshot.
+DASHBOARD = set("""profile dailySummaries sleep bodyBatteryIntraday heartRate hrv hydration spo2
+fitnessAge heartRateZones wellnessActivity sleepHistory bodyBattery stress steps activities
+garminTraining activityDetail activityWorkout runnaCalendar runnaArchive""".split())
+_sources = {}
+_source_lock = Lock()
+
+
+def _stamp(value):
+    try:
+        stamp = datetime.fromisoformat(value)
+        if stamp.tzinfo:
+            return stamp.astimezone(timezone.utc).isoformat(timespec='seconds')
+    except (ValueError, TypeError, OverflowError):
+        pass
+
+
+TREND_FIELDS = {'hrv': 'hrv', 'bodyBattery': 'bodyBatteryCharged', 'stress': 'stress',
+                'steps': 'steps', 'sleepHistory': 'sleepSeconds', 'dailySummaries': 'restingHeartRate'}
+
+
+def observe_sources(sources, started, normalized=None, today=None):
+    """No payload, request identifier, exception text or user-defined label."""
+    if not isinstance(sources, dict):
+        return
+    now = datetime.now(timezone.utc)
+    readings = {}
+    trends = normalized.get('recoveryTrends') if isinstance(normalized, dict) else None
+    if isinstance(trends, list) and today:
+        for record in trends[-56:]:
+            if not isinstance(record, dict):
+                continue
+            for name, field in TREND_FIELDS.items():
+                if type(record.get(field)) in (int, float):
+                    readings.setdefault(name, []).append(record.get('date'))
+    for name in DASHBOARD.intersection(sources):
+        item = sources[name]
+        if not isinstance(item, dict):
+            continue
+        retry = item.get('retryAfter')
+        limited = type(retry) in (float, int) and 0 < retry <= 86400
+        state = ('disabled' if item.get('configured') is False else
+                 'pending' if item.get('pending') else 'limited' if limited else
+                 'error' if not item.get('ok') else 'stale' if item.get('freshness') == 'stale' else
+                 'partial' if item.get('partial') else 'empty' if item.get('count') == 0 else 'ok')
+        detail = {}
+        if name in TREND_FIELDS and today:
+            try:
+                detail = _series(today, readings.get(name, []), success=item.get('fetchedAt') if state in ('ok', 'empty') else None)
+                detail['coverage'] = detail.pop('state')
+                detail.pop('lastSuccess')
+                detail.pop('retryAfterUtc')
+            except (ValueError, TypeError):
+                detail = {'coverage': 'unavailable'}
+        with _source_lock:
+            previous, old = _sources.get(name, (-1, {}))
+            if started < previous:
+                continue
+            if not detail.get('lastReading') and old.get('lastReading') and state != 'disabled':
+                for key in ('lastReading', 'coverage', 'gaps'):
+                    detail[key] = old.get(key)
+            success = old.get('lastSuccess') if state != 'disabled' else None
+            if state in ('ok', 'empty'):
+                success = max(success or '', _stamp(item.get('fetchedAt')) or '') or None
+            _sources[name] = started, dict(**detail, state=state, lastSuccess=success,
+                retryAfterUtc=(now + timedelta(seconds=retry)).isoformat(timespec='seconds') if limited else None)
+
+
+def _series(today, dates, *, daily=True, success=None, state=None, retry=None):
+    days = {date.fromisoformat(d) for d in dates if d and d <= str(today)}
+    last = max(days, default=None)
+    gaps = []
+    if daily and last:
+        low = max(min(days), today - timedelta(days=7))
+        gaps = [str(d) for i in range((last-low).days) if (d := low + timedelta(days=i)) not in days]
+    return dict(state=state or ('current' if last == today else 'no_reading' if not daily
+                                 else 'late' if last else 'no_reading' if _stamp(success) else 'unknown'),
+                lastReading=str(last) if last else None, gaps=gaps,
+                lastSuccess=_stamp(success), retryAfterUtc=retry)
+
+
+def freshness(core, state):
+    """Worker thread only. No sync.read(), network calls, backfill or schema setup."""
+    from studio_analytics import chronic_snapshot, status_history, period_archive_retention as retention
+    from studio_analytics import native_performance_history as native, vo2_dated_archive as vo2
+    from studio_analytics.native_performance_observations import with_observations
+    from studio_analytics.training_log import _measured_load
+    today = core.iso_today()
+    now = datetime.now(timezone.utc)
+    with _source_lock:
+        starts = {k: value[0] for k, value in _sources.items()}
+        rows = {k: dict(_sources.get(k, (None, {'state': 'unknown'}))[1]) for k in DASHBOARD}
+    for name, row in rows.items():
+        started = starts.get(name, 0)
+        stamp = row.get('lastSuccess')
+        if stamp and row['state'] in ('ok', 'empty') and datetime.fromisoformat(stamp).astimezone(core.LOCAL_TZ).date() < today:
+            row['state'] = 'stale'
+        if row.get('state') == 'pending' and monotonic() - started > 300:
+            row['state'] = 'stale'
+        if row.get('coverage') == 'current' and row.get('lastReading') != str(today):
+            row['coverage'] = 'late'
+
+    def probe(name, read):
+        try:
+            rows[name] = read()
+        except Exception:
+            rows[name] = {'state': 'unavailable'}
+
+    def synced(sync, dates, stamp, daily=True):
+        scope = 'garmin-connect-readiness' if sync is state.readiness else 'garmin-connect-hill'
+        retry = max(sync.retry - monotonic(), core._cooldown(scope))
+        status = 'running' if sync.running else 'error' if sync.error else None
+        if not status and stamp and (now - datetime.fromisoformat(stamp)).total_seconds() > 3600:
+            status = 'stale'
+        return _series(today, dates, success=stamp, daily=daily, state=status,
+                       retry=(now + timedelta(seconds=retry)).isoformat(timespec='seconds') if retry > 0 else None)
+
+    ready = state.readiness.data or {}
+    hill = state.hill.data or {}
+    probe('acute', lambda: synced(state.readiness, (r['date'] for r in _measured_load(ready, today)), ready.get('syncedAt')))
+    probe('readiness', lambda: synced(state.readiness, (r['date'] for r in ready.get('days', [])
+          if any(v.get('primary') and v.get('score') is not None and not v.get('conflict') for v in r['readings'])), ready.get('syncedAt')))
+
+    def hill_metric(key):
+        if not retention.account_ok(retention.root(), core.ARCHIVE_PATH, hill):
+            return {'state': 'unavailable'}
+        if key == 'vo2':
+            history = vo2.read_window(vo2.private_destination(), str(today), 365, today=str(today))['history']
+            dates = [d['date'] for d in history if d['value'] is not None]
+        else:
+            dates = [d['date'] for d in hill['days'] if d.get('score') is not None]
+        result = synced(state.hill, dates, hill.get('updated'), daily=False)
+        if hill.get('issues') and result['state'] not in ('running', 'error'):
+            result['state'] = 'partial'
+        return result
+
+    for key in ('hill', 'vo2'):
+        probe(key, lambda: hill_metric(key))
+
+    def load(key):
+        job = state.load_ratio_history
+        archive = job.archive
+        data = archive.read()
+        if key == 'ratio':
+            dates = [d for d, v in data.items() if v['ratio'] is not None]
+        else:
+            dates = [v['date'] for v in chronic_snapshot.view(today, today)['chronicObservations']
+                     + archive.chronic_rows(today, today)]
+        stamp = max((_stamp(v['checkedAt']) for v in data.values()), default=None)
+        wait = max(job.retry_at, job.request_after, job.recheck.get(today, 0))
+        if str(today) in data:
+            wait = max(wait, datetime.fromisoformat(data[str(today)]['checkedAt']).timestamp() + job.recheck_after(today))
+        status = ('disabled' if not job.enabled else 'running' if job.running() else
+                  job.state if job.state in ('contract_missing', 'archive_error', 'rate_limited', 'backoff') else
+                  'offline' if not job.available() else 'contract_missing' if not job.contract_available() else
+                  'no_reading' if str(today) in data and str(today) not in dates else None)
+        if key == 'chronic':
+            # Only a shared, dated response with both observations can date this check.
+            stamp = data.get(str(today), {}).get('checkedAt') if str(today) in dates else None
+        return _series(today, dates, state=status, success=stamp,
+            retry=datetime.fromtimestamp(wait, timezone.utc).isoformat(timespec='seconds') if wait > job.clock() else None)
+
+    for key in ('ratio', 'chronic'):
+        probe(key, lambda: load(key))
+    probe('status', lambda: _series(today, (v['date'] for v in status_history.window(core.ARCHIVE_PATH, today, today)
+        if v['code'] not in ('UNKNOWN', 'NO_STATUS')), success=rows['garminTraining'].get('lastSuccess')))
+
+    def performance(metric):
+        key = 'GARMIN_STUDIO_NATIVE_PERFORMANCE_HISTORY_PATH'
+        snap, stamp = native.read_snapshot(os.environ.get(key) or core.ENV.get(key), checkout=core.ROOT)
+        if not snap or snap['through'] > str(today):
+            return {'state': 'unavailable'}
+        merged = with_observations(core, snap, stamp, metric)
+        return _series(today, (v['date'] for v in native.window(merged, metric, today)['rows']),
+                       success=rows['garminTraining'].get('lastSuccess'))
+
+    for key in ('endurance', 'tolerance'):
+        probe(key, lambda: performance(key))
+
+    # Single, read-only connection. No archive setup, diary content or patient identifiers.
+    manual = {
+        'food': 'SELECT MAX(entry_date) FROM nutrition_food_log_entries WHERE voided=0 AND entry_date<=?',
+        'lab': 'SELECT MAX(report_date) FROM blood_lab_reports WHERE report_date<=?',
+        'recipes': 'SELECT 1 FROM nutrition_recipes LIMIT 1',
+        'catalog': 'SELECT 1 FROM nutrition_foods LIMIT 1',
+        'stock': 'SELECT 1 FROM nutrition_inventory_lots LIMIT 1',
+        'inventory': 'SELECT 1 FROM nutrition_inventory_transactions LIMIT 1',
+    }
+    try:
+        with closing(sqlite3.connect(core.ARCHIVE_PATH.as_uri() + '?mode=ro', uri=True, timeout=.1)) as db:
+            def local(query):
+                if '?' not in query:
+                    db.execute(query).fetchone()
+                    return {'state': 'manual'}
+                day = db.execute(query, (str(today),)).fetchone()[0]
+                return _series(today, [day], daily=False, state='manual')
+
+            for name, query in manual.items():
+                probe(name, lambda: local(query))
+    except sqlite3.Error:
+        rows.update({name: {'state': 'unavailable'} for name in manual})
+    return rows

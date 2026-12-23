@@ -140,7 +140,7 @@
      {#if plan.rolling.length}<p>Do {dateText(data.day)} u {plan.asOf} · {plan.rolling.map(r=>r.hours+' h · '+fmt(r.load)).join(' / ')}</p>
      {:else}<p>Za usporedbu 24, 48 i 72 sata nedostaje pouzdano vrijeme sinkronizacije.</p>{/if}
      {#each plan.loads as l}<p>Prethodno {l.days} kalendarskih dana · {fmt(l.load)} · pokriveno {l.known}/{l.days}</p>{/each}
-     <small>Razdoblja se preklapaju. Današnji zapis je privremen. Crtica označava nepotpune podatke.</small>
+     <small>Današnji zapis još nije konačan. Razdoblja se preklapaju.</small>
     </details>
    {:else}<p>U Runna planu za sljedeća dva tjedna nema prepoznatog nadolazećeg trčanja.</p>{/if}
    {#if !plan}<RunOutlook {plan} saved={data.saved} refresh={()=>reload++}/>{/if}

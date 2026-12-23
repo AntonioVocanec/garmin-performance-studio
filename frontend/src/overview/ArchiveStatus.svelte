@@ -11,7 +11,7 @@
 <section data-archive-status aria-live="polite">
   <h3>Garmin · arhiva 90 dana</h3>
   {#if !scopeOf(s)||s.today!==s.payload.date}
-    <p>Automatska provjera dostupna je na današnjem datumu uz potvrđen profil.</p>
+    <p>Za provjeru odaberi današnji datum i potvrdi profil.</p>
   {:else if $archiveInterrupted}
     <p>Provjera arhive je prekinuta. Nastavit će se nakon uspostave veze.</p>
   {:else if $archiveFailed&&!report}
@@ -21,11 +21,10 @@
     <p>{#if $archiveWorking}Dopunjavam povijest…
        {:else if report.state==='limited'}Garmin je ograničio dohvat. Nastavak nakon stanke.
        {:else if report.state==='failed'}Provjera nije uspjela. Sljedeći pokušaj za pet minuta.
-       {:else if report.state==='waiting'}Čekam sljedeći dopušteni pokušaj. Preostalo provjera · {report.pending}.
-       {:else if report.pending}Preostalo provjera izvora po danu · {report.pending}. Nastavak je automatski.
-       {:else}Svi izvori provjereni. Dani bez mjerenja ostaju prazni.{/if}</p>
-    {#if Number.isFinite(timestamp)}<p>Posljednji uspješan dohvat u arhivi · {when.format(timestamp)}</p>{/if}
-    {#if report.state==='complete'}<p>Sljedeći dan provjerava se nakon ponoći kad je današnji Pregled otvoren i povezan.</p>{/if}
+       {:else if report.state==='waiting'}Provjera će se nastaviti automatski.
+       {:else if report.pending}Dopunjavam povijest…
+       {:else}Svi izvori provjereni.{/if}</p>
+    {#if Number.isFinite(timestamp)}<p>Ažurirano · {when.format(timestamp)}</p>{/if}
     <p>Provjereni dani po izvoru</p>
     {#each fields as [key,title]}
       <div class="missing">{title} · {report.confirmed?.[key]??(report.days===90?90:'—')}/90

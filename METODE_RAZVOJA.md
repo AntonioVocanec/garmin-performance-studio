@@ -11,6 +11,9 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 4. Prije završetka prenesi usklađeni tekst ovog dokumenta u privatni Wiki kroz Harvest pod stalnim ID-om `gps-metode-razvoja`. U izdvojenoj kopiji uskladi i primjerak u glavnoj kopiji. Detalje zadatka sačuvaj pod njegovim ID-om. Ako zapis naraste do ograničenja Harvesta, premjesti detaljne stare zapise u imenovane Markdown arhive i zrcali ih u Wiki. Ovdje zadrži sažetak i reference.
 5. Provjeri sadržaj obiju kopija, indeks i poveznice. Ako sinkronizacija nije potvrđena, navedi što nedostaje. U dokumentaciju ne stavljaj osobne podatke, ključeve, privatne adrese ni sirove ispise. Ovo pravilo ne daje ovlasti za objavu ili restart.
 
+6. Za novi alat ili izvor dopuni pravila u tests/test_freshness.py i provjeri ih prije izdanja. Ponovno koristi postojeći izvor ili dodaj pasivnu provjeru u studio_diagnostics.py. Za ručne i povremene unose nemoj očekivati svakodnevno mjerenje. Vrijeme dohvaćanja i datum očitanja provjeravaj odvojeno. Nadzor ne smije pokretati vanjske pozive ni bilježiti korisničke identifikatore ili vrijednosti.
+7. Uz alat prikaži samo informaciju koja pomaže razumjeti rezultat ili odabrati sljedeći korak. Ukloni ponovljene opise, tehničke poruke i zapisnike iz korisničkog prikaza. Zadrži bitne razlike između procjene i mjerenja, privole i upute za oporavak.
+
 ### Što treba očuvati
 
 - Učitavaj samo potreban prikaz. Neovisne zahtjeve pokreni paralelno. Kod može biti spreman prije odabira, a čitanje privatnih podataka pokreće potvrđena radnja ili otvaranje prikaza.
@@ -35,26 +38,9 @@ Potvrđena poboljšanja od 23. 12. 2026. u nastavku su aktivirana. Oznake izdanj
 
 Razlikuj prekid, istek i neispravan odgovor nakon primitka zaglavlja. Velike odgovore godišnje arhive pripremaj u radnoj dretvi uz očuvanje ugovora. Dokazi i izdanja u `METODE_RAZVOJA_I01_G04.md` i Wiki gps-metode-razvoja-i01-g04.
 
-### 2026-12-23 | R3 | Pregled, Trening & Load, Prehrana, Laboratorij i PWA
+### 2026-12-23 | R3
 
-Aktivirano GPS-20261223-perf-core-03, 23. 12. 2026. u 09:50 CET, Git 0ac02299. Nakon restarta potvrđeno 188 datoteka na obje adrese, tri datoteke backenda i nepromijenjen OpenAPI. Sintetička mjerenja prije i poslije obuhvatila su po 608 scenarija bez zabilježenih pogrešaka. Medijani ponovnog učitavanja (ms) za Pregled 233 → 218, Trening 206 → 207, Prehranu 193 → 196, Laboratorij 180 → 160. Dobitak nije jednak u svim prikazima.
-
-Tijekom 30 minuta na početnom izdanju ovog nastavka odrađeno je 3.666 ciklusa. Završno izdanje prošlo je dodatnih 120 ciklusa uz kontrolirano čišćenje memorije. Stabilni brojevi DOM čvorova i slušatelja ne isključuju rast memorije. Pratiti zauzeće na duljim sesijama. Detalji u privatnom zapisu gps-astra-performance-optimization-20261223.
-
-| ID i područje | Problem i primijenjena metoda | Dokaz i ograničenje |
-| --- | --- | --- |
-| B03, B04 – dnevnik | Potvrda upisa cijelog dana prekida zastarjelo obično čitanje istog dana. Prisilno osvježavanje i drugi dan ostaju neovisni. | frontend/src/lib/dailyNutritionCache.ts, tests/daily-cache-ack.test.mjs. Dva slučaja prethodno su ostavljala stari zahtjev aktivnim. |
-| B04 – Laboratorij | Spremanje, ispravak i brisanje javljaju drugim karticama samo nasumičnu oznaku verzije. Aktivni uređivač zadržava nacrt, odgođeno čitanje čeka završetak uređivanja. Prvi pristup localStorage osigurava primanje događaja u testiranom WebKitu. | frontend/src/lib/api.ts i frontend/src/legacy/dashboard.ts, lab-remote-revision.spec.ts. Tri scenarija u tri preglednika. Uz isključenu lokalnu pohranu ostaje ručno osvježavanje. |
-| B05, I04 – PWA | Neuspjelo dohvaćanje obvezne datoteke prekida pripremu paketa prije spremanja dijela resursa. HTML se mijenja nakon spremanja svih obveznih datoteka. | scripts/pwa/navigation-worker.js, pwa-shell-admission.test.mjs i pwa-bc-release-admission.spec.ts. Nema brisanja resursa otvorenih kartica. Test prve instalacije provjerava cijeli stvarni popis ovisnosti jer Vite može ugraditi ulazni kod u HTML. |
-| C01–03 – Pregled | Plan budućeg dana u V1 preskače dohvat povijesti temperature kože. Sat koristi postojeći minutni događaj umjesto zasebnog intervala od 15 sekundi. | legacy/dashboard.ts, lib/dashboardDate.ts i overview/OverviewV1.svelte u frontend/src. Testovi overview-future-sources, overview-clock-minute i overview-optional-source pokrivaju prijelaze vremena, fokus i nepoznatu vrijednost uz ostale dostupne izvore. |
-| D01–03 – Trening | Arhivski popis gradi se u Detaljima aktivnosti. Prazan tekst pretrage preskače normalizaciju svakog naziva. Dijele se formati brojeva, ponovni odabir aktivnog razdoblja čuva graf i tablicu. | frontend/src/training/navigation.js, summary.js i ui.js. Na 1.000 aktivnosti uklonjeno 12 skrivenih redaka i 1.000 nepotrebnih normalizacija. Zadržano osvježavanje po povratku zbog novih aktivnosti. Testovi training-performance-rendering i training-localized-number. |
-| E01 – dnevnik | Izračun niza potvrđenih dana čita datume unatrag po indeksu i prekida na praznini izvan nužnog razdoblja. | nutrition/service.py, test_diary_streak_scan.py. Za 3.650 dana s prekidom medijan 12,25 → 8,50 ms. Za 30 dana nema uvjerljive vremenske uštede. |
-| E02 – namirnice | Lokalni upit bez dodatnih filtara čita deklaracije spajanjem tablica u jednom SQL upitu. Čuvaju se poredak i provjera identiteta. | nutrition/providers/usda_local_store.py, test_local_search_query_count.py. Uklonjeno do 100 dodatnih čitanja za 100 rezultata. Brzina ovisi o upitu. |
-| E03–04 – upisi i fotografije | Sačuvane transakcije i ključevi za ponovljene upise. Provjereni gubitak odgovora, prekid prije potvrde, paralelna uređivanja i otpuštanje pretpregleda. | Izolirani testovi e03 i e04, e-perf-photo-lifecycle.spec.ts. Bez stvarnog AI poziva. |
-| F01 – Laboratorij | Izravno otvaranje ne čeka dnevni zahtjev. Nakon prikaza uspješno učitane arhive na mreži pokreće se uobičajeno čitanje istog dana za Pregled, ako je Laboratorij još vidljiv. Povratak iz dnevnika prikazuje završenu arhivu ili lokalni pokušaj oporavka. | frontend/src/startup.ts, main.ts i legacy/dashboard.ts. Odbijena je varijanta bez dnevnog čitanja jer je usporavala prvi prijelaz u Pregled. Na simuliranoj sporijoj vezi medijan tog prijelaza uz odgođeno čitanje pao je s 346,5 na 164,5 ms u Firefoxu i s 471 na 274 ms u WebKitu. Po četiri uzorka po varijanti. Testovi lab-independent-entry, startup-history-date-owner i laboratorij-deferred-dashboard. |
-| F02 – Laboratorij | Filtriranje istog skupa ne obnavlja opcije, sažetak i usporedbe. Redci se grupiraju jednim prolazom. Nova arhiva obnavlja izračune. | frontend/src/legacy/dashboard.ts i lab-archive-filter-work.spec.ts. U probnoj verziji za 48 nalaza po pet stavki medijan filtriranja 25,85 → 20,55 ms, šest uzoraka po verziji. |
-| F03 – analiza nalaza | Radnik dovršava vlastiti status i nakon prekida čekanja. Starija analiza ne prepisuje status novije. Nema automatskog spremanja ni ponovnog slanja. | app.py, test_blood_lab_reports.py, lab-analysis-navigation-recovery.spec.ts. Dva reproducirana kvara u sintetičkoj obradi. |
-| I01–03 – mreža | Odgovor dnevnog Pregleda s neispravnim poljem normalized odbija se prije pohrane. Valjani sljedeći odgovor može se odmah učitati. | frontend/src/lib/api.ts i tests/dashboard-network.test.mjs. Od 22 provjere prvo 18 uspješnih, potom 22. Uključuje 429, 5xx, prekinuto tijelo i oporavak bez automatskog ponavljanja upisa. |
+GPS-20261223-perf-core-03 obuhvatio je učitavanje četiriju područja i PWA. Metode i mjerenja ostaju u METODE_RAZVOJA_R3.md i Wiki gps-metode-razvoja-r3.
 
 ### 2026-12-23 | Prehrana | Katalog i zalihe
 
@@ -76,6 +62,10 @@ Aktivirano GPS-20261223-daily-load-02. U frontend/src/lib/api.ts prekini mjerač
 ### 2026-12-23 | Training Load | Dnevni Load Ratio i Chronic Load
 
 Aktivirano GPS-20261223-daily-load-02. app.py i studio_analytics/load_ratio_history.py pokreću provjeru današnjeg datuma minutu nakon starta i svakih 15 min. Novo očitanje nakon sata, uz postojeća ograničenja. scripts/studio_release/build_daily_load_companion.py gradi privatni dodatak iz provjerene verzije. Isti Garminov odgovor mora potvrditi datum i primarni uređaj. Chronic se sprema odvojeno od nepromijenjene povijesne snimke. loadFocus.js čita lokalno, bez zaključivanja iz omjera. Testovi test_load_ratio_history.py i load-ratio-history.spec.ts provjeravaju promjenu dana, pogrešan uređaj i osvježavanje raspona. Automatski odgovor potvrđen na obje adrese. Detalji u gps-dnevno-opterecenje-20261223.
+
+### 2026-12-23 | Nadzor i tekstovi
+
+Testirano, čeka aktivaciju. app.py i studio_diagnostics.py uz minutnu dijagnostiku čitaju status izvora, datume očitanja, nedavne praznine i poznata ograničenja dohvata. Nema dodatnog prometa iz preglednika. Graf opterećenja nakon ciljane povijesne dopune koristi potvrđene vrijednosti za oba dana. frontend/index.html, legacy/dashboard.ts, training/loadFocus.js, analytics/RunJourney.svelte i komponente Pregleda, Prehrane i Laboratorija uklanjaju suvišne napomene, statistiku zahtjeva i trajanja obrade. Provjereno kroz 29 Python i 4 JS testa, Vite, svelte-check te Chromium i WebKit. Tri neuspjela starija scenarija ponovljena su i na prethodnom izdanju. Ručni izvori nemaju dnevni rok, a dio statusa postaje poznat tek nakon korištenja. Detalji u Wiki gps-univerzalni-nadzor.
 
 ## Provjere
 

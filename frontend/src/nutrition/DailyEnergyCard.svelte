@@ -37,7 +37,7 @@
   {#if diary && original}{#key diary.date}
   {@const showFiber=openFiberDay===diary.date}
   <EnergySummary {diary} energy={garmin} pending={energyPending}/>
-  {#if original.recorded}<small class="note">Prikazani su samo evidentirani unosi, bez planiranih porcija.</small>{/if}
+  {#if original.recorded}<small class="note">Bez planiranih porcija.</small>{/if}
   {#if energyPending || workoutEnergy?.workoutStatus}
     <section class="workouts" aria-label="Kalorije po aktivnosti">
       <h4>Kalorije po aktivnosti</h4>
@@ -113,7 +113,7 @@
     <details>
       <summary>Kako se računa?</summary>
       <p>Odstupanje je razlika između unesenih kalorija i dnevnog prehrambenog cilja. Dodirni prsten za detalje.</p>
-      <p>{diary.targets.calorieGoalMode==='garmin'?'Garminov cilj zbraja mirovanje za cijeli prethodni dan i aktivnu potrošnju odabranog dana. Aktivnost se računa jednom.':'Koristi se osobni cilj za odabrani dan. Aktivnost se ne dodaje automatski.'} Ako su zadani udjeli makronutrijenata, grami se prilagođavaju kalorijskom cilju.</p>
+      <p>{diary.targets.calorieGoalMode==='garmin'?'Garminov cilj zbraja mirovanje za cijeli prethodni dan i aktivnu potrošnju odabranog dana. Aktivnost se računa jednom.':'Aktivnost se ne dodaje osobnom cilju.'} Ako su zadani udjeli makronutrijenata, grami se prilagođavaju kalorijskom cilju.</p>
       <p>Procjena sastava računa 4 kcal po gramu proteina ili ugljikohidrata i 9 kcal po gramu masti. Sredina trake označava 100 %, a desni rub 200 % cilja.</p>
       {#if garmin?.provisional || garmin?.status==='partial'}<p>Garminov podatak obuhvaća dosad sinkroniziranu aktivnost.</p>{/if}
       {#if diary.entries.length}

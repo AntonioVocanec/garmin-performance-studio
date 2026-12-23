@@ -45,7 +45,7 @@
      <small>{period.days} od {period.windowDays} dana za usporedbu</small>
    </div>
  {/each}
- <p class="quiet">Računaju se potvrđeni dnevnici s poznatim unosom i ciljem. Planirani obroci se ne ubrajaju.</p>
+ <p class="quiet">Uključeni su potvrđeni dani s poznatim unosom i ciljem.</p>
  <button type="button" class="btn nutrition-primary" onclick={()=>dialog.close()}>Gotovo</button>
 </dialog>
 

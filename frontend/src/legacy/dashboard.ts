@@ -434,7 +434,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if (v1) return;
       $("skin-temperature-date").textContent="Nedostupno";
       $("skin-temperature-current-note").textContent=error.message||"Garmin Connect nije dostupan.";
-      $("skin-temperature-calibration").textContent="Provjeri lokalnu Garmin Connect sesiju i pokušaj ponovno osvježiti podatke.";
+      $("skin-temperature-calibration").textContent="Provjeri vezu s Garmin Connectom i osvježi podatke.";
       chart.innerHTML=`<div class="empty-chart">${escapeHtml(error.message||"Garminova povijest temperature kože nije dostupna.")}</div>`;
     }
   };
@@ -753,7 +753,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       ?"Za uparivanje je potreban plan za cijelo razdoblje."
       :past.plannedRunCount
         ?"Za neupareno trčanje ishod ostaje nepoznat."
-        :"U proteklih 30 dana nema arhiviranih Runna planova za usporedbu.";
+        :"Nema Runna planova za usporedbu u zadnjih 30 dana.";
 
     // The archive query ends 13 days after the selected day, even when
     // the server returns the calendar boundaries of an additional full week.
@@ -1102,7 +1102,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const classification=endurance?.classification?.label||source?.message||"Garminova procjena izdržljivosti";
     const emptyEndurance=![endurance?.score,endurance?.periodAverage,endurance?.periodMax].some(Number.isFinite) && !scoreValues.length;
     enduranceChart.closest(".panel").classList.toggle("v2-no-metrics",emptyEndurance);
-    $("endurance-score-note").textContent=emptyEndurance?"Za ovaj datum nema procjene izdržljivosti.":"Garminovi pokazatelji iznad odnose se na zadnjih 28 dana; razdoblje grafikona bira se zasebno.";
+    $("endurance-score-note").textContent=emptyEndurance?"Za ovaj datum nema procjene izdržljivosti.":"Pokazatelji za zadnjih 28 dana.";
     $("endurance-score-value").textContent=score;
     $("endurance-score-class").textContent=classification;
     $("endurance-score-summary-value").textContent=score;
@@ -1836,7 +1836,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       renderIntradayLineChart("body-battery-day-chart",batteryPoints,"level",{color:"#69d7ef",height:155,ariaLabel:`Garmin Body Battery tijekom dana ${payload.date}`,sourceLabel:"Garmin"},"Body Battery");
     }else{
       batteryChart.innerHTML='<div class="empty-chart">'+(batteryPoints.length===1?"Dostupan je jedan uzorak; za krivulju su potrebna barem dva.":"Garminovi vremenski uzorci nisu dostupni za ovaj dan.")+'</div>';
-      $("body-battery-day-note").textContent=batteryPoints.length===1?`Dostupan je 1 uzorak u ${batteryHistory.startTime}.`:`Prikazuje se samo kada Garmin vrati vremenske uzorke za odabrani dan.`;
+      $("body-battery-day-note").textContent=batteryPoints.length===1?`Dostupan je 1 uzorak u ${batteryHistory.startTime}.`:`Nema mjerenja za taj dan.`;
     }
     if(batteryPoints.length)$("body-battery-day-note").textContent+=batteryFetchNote(batteryHistory);
     const trend=(n.recoveryTrends||[]).slice(-56),sleepTrend=(s.history||[]).map(x=>({date:x.date,hours:x.totalSeconds==null?null:Number(x.totalSeconds)/3600})),baseline=n.personalRecoveryBaseline||{};
@@ -1862,7 +1862,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }else recoveryChart.innerHTML='<div class="empty-chart">Nema dovoljno HRV i sleep povijesti za trend.</div>';
     renderLineChart("stress-trend-chart",trend,"stress",{color:chartColors.plum,height:140,formatValue:x=>num(x,0),ariaLabel:"Garminov dnevni prosječni stres tijekom 56 dana",sourceLabel:"Garmin"},"Dnevni Garmin stress");
     const z=n.heartRateZones||{};$("running-zones-data").innerHTML=z.floors?.length?`<div class="source"><span class="source-name">Metoda</span><span class="source-state ok">${escapeHtml(z.method||"—")}</span></div><div class="source"><span class="source-name">Resting HR</span><span class="source-state">${num(z.restingHeartRate)} bpm</span></div><div class="source"><span class="source-name">Lactate threshold</span><span class="source-state">${num(z.lactateThreshold)} bpm</span></div><div class="source"><span class="source-name">Max HR used</span><span class="source-state">${num(z.maxHeartRate)} bpm</span></div>${z.floors.map((v,i)=>`<div class="source"><span class="source-name">Zona ${i+1} · od</span><span class="source-state">${num(v)} bpm</span></div>`).join("")}`:'<div class="quiet">Garmin zone postavke za trčanje nisu dostupne.</div>';
-    const runna=sources.runnaCalendar;$("sources").innerHTML=Object.entries(sources).map(([k,v])=>{const state=k==="runnaCalendar"&&!v.configured?"Nije povezano":v.partial?"Djelomično":v.ok&&v.count===0?"Nema zapisa":v.ok?"Dostupno":"Nije dostupno",cls=k==="runnaCalendar"&&!v.configured||v.partial?"warn":v.ok&&v.count===0?"empty":v.ok?"ok":"bad",count=v.count?` · ${num(v.count)}`:"",updated=v.fetchedAt?` · dohvaćeno ${fmtIsoYearDay(String(v.fetchedAt).slice(0,10))} ${fmtDateTime(v.fetchedAt)}`:"";return`<div class="source" title="${escapeHtml(v.message||"")}"><span class="source-name">${escapeHtml(sourceNames[k]||k)}</span><span class="source-state ${cls}">${state}${count}${updated}${v.cacheHit?" · predmemorija":""}</span></div>`}).join("");
+    const runna=sources.runnaCalendar;$("sources").innerHTML=Object.entries(sources).map(([k,v])=>{const state=k==="runnaCalendar"&&!v.configured?"Nije povezano":v.partial?"Djelomično":v.ok&&v.count===0?"Nema zapisa":v.ok?"Dostupno":"Nije dostupno",cls=k==="runnaCalendar"&&!v.configured||v.partial?"warn":v.ok&&v.count===0?"empty":v.ok?"ok":"bad",count=v.count?` · ${num(v.count)}`:"",updated=v.fetchedAt?` · dohvaćeno ${fmtIsoYearDay(String(v.fetchedAt).slice(0,10))} ${fmtDateTime(v.fetchedAt)}`:"";return`<div class="source"><span class="source-name">${escapeHtml(sourceNames[k]||k)}</span><span class="source-state ${cls}">${state}${count}${updated}</span></div>`}).join("");
     renderCorrelationEngine();
   };
   let activeController=null,journalController=null;
@@ -2442,7 +2442,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       matchCount++;
     }
     $("blood-lab-filter-count").textContent=`Prikazano ${num(matchCount)} od ${num(allResults.length)} rezultata.`;
-    if(!bloodLabReports.length){bloodLabHistory.innerHTML='<div class="blood-lab-empty">Još nema spremljenih nalaza. Nakon analize možeš pregledati i lokalno spremiti očitane podatke.</div>';return}
+    if(!bloodLabReports.length){bloodLabHistory.innerHTML='<div class="blood-lab-empty">Još nema spremljenih nalaza. Dodaj PDF za analizu.</div>';return}
     // A reconciled delete changes only one record. Keep other open editors and their draft values.
     if(removedId && priorCategory===bloodLabFilters.category && priorSource===bloodLabFilters.source){
       for(const row of bloodLabHistory.querySelectorAll(".blood-report"))if(row.dataset.reportId===removedId)row.remove();
@@ -2464,7 +2464,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const groupHtml=[...groups].map(([category,rows],groupIndex)=>`<details class="blood-result-group" ${groupIndex===0?"open":""}><summary><strong>${escapeHtml(category)}</strong><span class="badge">${num(rows.length)}</span></summary><div class="blood-result-group-list">${rows.map(({item,index})=>renderSavedBloodLabResult(report,item,index)).join("")}</div></details>`).join("");
       const staleOverview=analysis.overviewStale?'<div class="blood-result-stale">Sažetak je zastario jer su izmijenjeni jedan ili više rezultata. Provjeri ga prema trenutačnim vrijednostima.</div>':"";
       return `<details class="blood-report" data-report-id="${escapeHtml(report.id)}" ${openReports.has(report.id)?"open":""}><summary><span class="blood-report-title"><b>${escapeHtml(label)} · ${escapeHtml(lab)}</b><small>${num(matched.length)} od ${num(results.length)} rezultata · spremljeno ${escapeHtml(fmtBloodEventDay(report.createdAt))} · ${escapeHtml(fmtDateTime(report.createdAt))}${analysis.overviewStale?" · sažetak treba provjeriti":""}</small></span><span class="badge">Otvori</span></summary><div class="blood-report-content"><div class="blood-lab-summary"><div class="panel-title"><div><h3>${escapeHtml(label)}</h3><p class="panel-sub">${escapeHtml(lab)} · ${num(documentCount)} izvornih ${documentCount===1?"nalaz":"nalaza"}</p></div><span class="badge">AI procjena</span></div><p>${escapeHtml(analysis.overview||"Sažetak nije dostupan.")}</p>${staleOverview}</div>${sourcesHtml?`<div class="blood-lab-sources" aria-label="Izvorni nalazi">${sourcesHtml}</div>`:""}${analysis.explicitAlerts?.length?`<div class="blood-lab-alerts"><b>Doslovne oznake iz nalaza</b><br>${analysis.explicitAlerts.map(escapeHtml).join(" · ")}</div>`:""}${groupHtml}${analysis.questionsForClinician?.length?`<div class="blood-lab-questions"><b>Pitanja za liječnika</b><ul>${analysis.questionsForClinician.map(value=>`<li>${escapeHtml(value)}</li>`).join("")}</ul></div>`:""}<div class="blood-lab-footnote">${escapeHtml(analysis.limitations||"Provjeri očitanja prema izvornom laboratorijskom nalazu.")}</div><button type="button" class="blood-report-delete" data-delete-blood-report="${escapeHtml(report.id)}">Obriši spremljenu analizu</button></div></details>`;
-    }).join("")||'<div class="blood-lab-empty">Nijedan spremljeni rezultat ne odgovara odabranom filtru. Promijeni filtre za prikaz cijele arhive.</div>';
+    }).join("")||'<div class="blood-lab-empty">Nema rezultata. Promijeni filtre.</div>';
     if(retainable.size||retainableForms.size){
       const shown=node=>Array.from(node.querySelectorAll(".saved-blood-result"),row=>row.dataset.resultIndex).join(",");
       for(const row of bloodLabHistory.querySelectorAll(".blood-report")){
@@ -2713,7 +2713,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         // and existing drafts; a newer successful full snapshot always overrides this single acknowledgement.
         renderBloodLabHistory([receipt.report,...bloodLabReports],"",true);
       }
-      notice("Provjerena zajednička analiza spremljena je u lokalnu arhivu. Izvorni PDF-ovi nisu spremljeni.");
+      notice("Analiza je spremljena bez izvornih PDF-ova.");
     }catch(error){notice(error.message,true)}
     finally{
       bloodLabSaving=false;

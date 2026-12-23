@@ -80,14 +80,14 @@ function bindDateSteps(panel,key,rows,initial,detail,update) {
 let ratioData, ratioRequest, ratioTimer, ratioNeedsRefresh=true, chosenAcute, chosenRatio
 const ratioVisible=()=>!document.hidden&&view==='training'&&validDay(day)&&host?.isConnected&&!host.closest('[hidden]')
 const ratioMessages={
-  disabled:'Dohvat povijesti preko Garmin MCP-a nije uključen.',
-  offline:'Lokalni Garmin MCP trenutačno nije dostupan.',
-  contract_missing:'Garmin MCP ne potvrđuje datum i primarni uređaj. Povijest nije uvezena.',
+  disabled:'Dohvat povijesti je isključen.',
+  offline:'Garmin trenutačno nije dostupan.',
+  contract_missing:'Provjeri primarni uređaj u Garmin Connectu.',
   archive_error:'Privatnu arhivu omjera trenutačno nije moguće pročitati ili spremiti.',
   rate_limited:'Garmin je privremeno ograničio dohvat. Možeš pokušati kasnije.',
-  backoff:'Garmin MCP nije odgovorio. Provjereni zapisi su sačuvani.',
-  unverified:'Nema potvrđenih očitanja za ovaj prozor; prazni dani nisu nule.',
-  running:'Provjeravam Garminova očitanja u pozadini. Prikaz možeš nastaviti koristiti.'
+  backoff:'Garmin ne odgovara. Pokušaj kasnije.',
+  unverified:'Nema očitanja za odabrane dane.',
+  running:'Provjeravam Garminova očitanja u pozadini.'
 }
 function stopRatioPolling(){
   clearTimeout(ratioTimer);ratioTimer=undefined
@@ -219,7 +219,7 @@ function drawExercise(panel){
   const selectedAt=rows.findIndex(r=>r.date===chosen)
   const complete=rows.filter(r=>r.total!=null).length
   panel.innerHTML='<h4>Dnevni zbrojevi</h4>'+periodControl(count)
-    +'<p class="lf-note">Zbroj Garminovih bodova po aktivnosti u odabranih '+count+' dana (bez saune), ne ponderirani Acute Load. Dani s nepotpunom arhivom ili nepotpunim bodovima nisu nule.</p>'
+    +'<p class="lf-note">Zbroj Garminovih bodova po aktivnosti u odabranih '+count+' dana (bez saune), ne ponderirani Acute Load.</p>'
     +'<p class="lf-covered" role="status">'+(archiveState==='pending'?'Učitavam arhivu aktivnosti…':archiveState==='failure'?'Arhiva aktivnosti nije dostupna.':'Potvrđeni zbrojevi: '+complete+' od '+rows.length+' dana.')+'</p>'
     +legend('Dnevni zbroj · bodovi',color.exercise)
     +renderPlot('lf-exercise-chart',rows,[{name:'Dnevni zbroj',color:color.exercise,values:rows.map(r=>r.total)}],'bar',
@@ -267,16 +267,11 @@ function rangeDetails(row){
 }
 
 function rangeSection(row,covered,total){
-  const coverage='<p class="lf-note lf-band-coverage">Potvrđeni Garmin Chronic Load: '+covered+' od '+total+' dana.'+
-    (covered>0&&covered<total?' Za ostale dane raspon nije nacrtan.':'')+'</p>'
-  const snapshot=archive?.chronicSnapshot
-  const snapshotNote=snapshot?.state==='historical_snapshot'&&validDay(snapshot.startDate)&&validDay(snapshot.endDate)
-    ?'<p class="lf-note lf-band-coverage">Povijesna snimka: od '+dateText(snapshot.startDate)+' do '+dateText(snapshot.endDate)+
-      ' Današnji podaci dopunjuju se iz potvrđenih Garminovih očitanja.</p>':''
+  const coverage='<p class="lf-note lf-band-coverage">Potvrđeni Garmin Chronic Load: '+covered+' od '+total+' dana.</p>'
   return '<div class="lf-estimate" data-range-state="'+rangeState(row)+'">'
     +'<p class="lf-legend lf-band-legend"><i aria-hidden="true"></i><strong>Optimalni raspon · Studio</strong></p>'
     +'<p class="lf-estimate-source">Procjena prema Garmin Chronic Loadu (×0,8 i ×1,5), nije izvorni Garminov raspon.</p>'
-    +'<p class="lf-estimate-summary" aria-live="polite">'+rangeDetails(row)+'</p>'+coverage+snapshotNote+'</div>'
+    +'<p class="lf-estimate-summary" aria-live="polite">'+rangeDetails(row)+'</p>'+coverage+'</div>'
 }
 
 function drawTraining(panel){
@@ -299,20 +294,18 @@ function drawTraining(panel){
   const ratioReference={name:'Garminov referentni raspon',color:color.estimate,opacity:.24,
     format:n=>ratioBoundFormat.format(n),values:rows.map(r=>({...GARMIN_RATIO_RANGE,note:ratioStates[classifyGarminRatio(r.ratio)]??''}))}
   const ratioLabel=row=>ratioStates[classifyGarminRatio(row?.ratio)]??'Za odabrani dan nema očitanja'
-  panel.innerHTML=periodControl(count)+'<p class="lf-note lf-metric-coverage">Razdoblje prikaza nije isto što i pokrivenost izvora. Nedostupna mjerenja i nepotvrđene granice ne nadopunjujemo.</p>'
+  panel.innerHTML=periodControl(count)
     +'<div class="lf-training"><section class="lf-acute-panel"><h4>Akutno opterećenje · Acute Load</h4>'
-    +'<p class="lf-note">Garminova ponderirana vrijednost, a ne dnevni zbroj aktivnosti. Dostupno: '+acute+' od '+rows.length+' dana.</p>'
     +legend('Garmin Acute Load ('+acute+'/'+rows.length+') · bodovi',color.acute)
     +rangeSection(rows[selectedIndex],covered,rows.length)
     +renderPlot('lf-acute-chart',rows,[{name:'Garmin Acute Load',color:color.acute,values:rows.map(r=>r.acute)}],'line',
       {band:estimate,connectMissing:true,showDots:count<=90,showEmptyReference:true,selectedIndex,retainSelection:true,notifySelection:true})+stepSlot('acute')+pickerSlot('acute')+'</section>'
-    +'<section><h4>Omjer opterećenja · Load Ratio</h4><p class="lf-note">Garminov omjer akutnog i kroničnog opterećenja, bez jedinice. '
+    +'<section><h4>Omjer opterećenja · Load Ratio</h4><p class="lf-note">'
     +(ratios.length===1?'Dostupno jedno očitanje, '+dateText(ratios[0].date).replace(/\.$/,'')+'.':ratios.length?'Dostupno: '+ratios.length+' od '+rows.length+' dana.':'Nema datiranog očitanja za ovo razdoblje.')
-    +' Prazni dani nisu nule.</p>'
+    +'</p>'
     +legend('Garmin Load Ratio · bez jedinice',color.ratio)
     +'<div class="lf-estimate lf-ratio-reference"><p class="lf-legend lf-band-legend"><i aria-hidden="true"></i>'
     +'<strong>Garminov referentni raspon · 0,8–1,5</strong></p>'
-    +'<p class="lf-estimate-source">Stalni raspon koji Garmin navodi za Load Ratio. Nije procjena Studija.</p>'
     +'<p class="lf-estimate-summary" data-lf-ratio-summary aria-live="polite">'+esc(ratioLabel(rows[ratioIndex]))+'</p></div>'
     +renderPlot('lf-ratio-chart',rows,[{name:'Garmin Load Ratio',color:color.ratio,values:rows.map(r=>r.ratio)}],'line',
       {band:ratioReference,connectMissing:true,showDots:count<=90,showEmptyReference:true,

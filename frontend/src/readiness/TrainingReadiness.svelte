@@ -219,7 +219,7 @@
         void tick().then(revealSelection);
       }}/>
       {:else}
-        <p class="tr-empty">Snimka nema sve potrebne dnevne zapise za istraživanje. Dostupna očitanja možeš pregledati u Kalendaru.</p>
+        <p class="tr-empty">Za istraživanje nema dovoljno podataka. Pogledaj očitanja u Kalendaru.</p>
       {/if}
     </div>
   {/if}

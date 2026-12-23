@@ -253,7 +253,7 @@
     <div class="hill-info">
       <div>
         <p>Hill Score opisuje sposobnost trčanja uzbrdo. Garmin uzima u obzir intenzivne napore, trajanje uspona, svladanu visinu i procjenu trkačkog VO₂ max iz posljednja dva mjeseca. Noviji treninzi imaju veći utjecaj u višemjesečnoj povijesti.</p>
-        <p>Garmin ne navodi točne pondere. Ovaj prikaz koristi gotov rezultat. Promjena na grafu pokazuje razliku između dvaju mjerenja, bez pripisivanja bodova pojedinom treningu.</p>
+        <p>Promjena između mjerenja može obuhvatiti više treninga.</p>
       </div>
       <ul>
         {#each zones as z}

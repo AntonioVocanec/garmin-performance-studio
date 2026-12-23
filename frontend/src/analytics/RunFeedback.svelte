@@ -132,7 +132,7 @@
   </label>
   <button class="btn" disabled={busy||sync&&failed} onclick={()=>save('')}>Ukloni ocjenu</button>
  {/if}
- {#if failed}<p role="alert">{sync?'Ne mogu potvrditi stanje na poslužitelju. Osvježi ocjene prije uređivanja.':'Preglednik ne dopušta čitanje ili spremanje ocjene.'}</p>
+ {#if failed}<p role="alert">{sync?'Osvježi ocjene prije uređivanja.':'Preglednik ne dopušta čitanje ili spremanje ocjene.'}</p>
  {:else if message}<p role="status">{message}</p>{/if}
  {#if totals.length}
   <small>Ocijenjena trčanja · {totals.length}</small>

@@ -257,9 +257,9 @@
               {/each}
             {/if}
             {#if report.refreshable}
-              <div>U opciji „Uredi deklaraciju” možeš provjeriti ima li isti USDA izvor novih vrijednosti za prazna polja.</div>
+              <div>Za dopunu iz USDA odaberi „Uredi deklaraciju”.</div>
             {:else if report.noFiber||report.noMicro}
-              <div>Provjeri nedostajuće podatke na pakiranju. U opciji „Uredi deklaraciju” možeš skenirati tablicu.</div>
+              <div>Za skeniranje tablice odaberi „Uredi deklaraciju”.</div>
             {/if}
             {#if report.brand}<div>Vrijedi deklaracija proizvoda. Eventualne procjene dopunjuju samo prazna polja u izračunu.</div>{/if}
             {#if food.declaredNutrients}
@@ -273,7 +273,7 @@
           {#if food.usdaReference}
             <details class="linked">
               <summary>USDA dopuna · {food.usdaReference.items.length} procjena</summary>
-              <p>Izvorne vrijednosti imaju prednost, uključujući nulu. Raniji obroci koriste vlastitu verziju zapisa i već provjerene povijesne dopune.</p>
+              <p>Promjena neće utjecati na ranije obroke.</p>
               <p><a href={'https://fdc.nal.usda.gov/food-details/'+food.sourceId+'/nutrients'} target="_blank" rel="noreferrer">Izvor · {food.sourceId} ↗</a>
                 <a href={'https://fdc.nal.usda.gov/food-details/'+food.usdaReference.fdcId+'/nutrients'} target="_blank" rel="noreferrer">Dopuna · {food.usdaReference.fdcId} ↗</a></p>
               <dl>

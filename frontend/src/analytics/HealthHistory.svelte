@@ -75,7 +75,7 @@
 </script>
 <details class="panel analytics-panel" id="health-history-panel" bind:this={panel} ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)void load();else controller?.abort()}}>
  <summary><strong>Zdravstvena povijest · do 12 mjeseci</strong></summary>
- <p class="quiet">Odaberi metriku i razdoblje. Podaci se dopunjavaju postupno; prazni dani ostaju prazni.</p>
+
  <div class="analytics-controls"><label>Metrika<select bind:value={metric} onchange={()=>void load()}>{#each Object.entries(labels) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
  <label>Razdoblje<select aria-label="Razdoblje zdravstvene povijesti" bind:value={span} onchange={()=>span==='custom'?undefined:preset(span)}>{#each [7,28,56,90,180,365] as n}<option value={String(n)}>{n} dana</option>{/each}<option value="custom">Vlastito</option></select></label></div>
  <form class="analytics-controls" onsubmit={(e)=>{e.preventDefault();void load()}}><label>Od<input type="date" bind:value={start} max={end} required/></label><label>Do<input type="date" bind:value={end} max={latestDay<today?latestDay:today} required/></label><button class="btn" type="submit">{busy?'Ponovno učitaj':'Učitaj razdoblje'}</button></form>

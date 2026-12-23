@@ -452,7 +452,8 @@ test('provisional splits never replace a settled chart',async({page})=>{
   await panel.locator('.journey > summary').click();
   await expect(panel).toContainText('Prvi rezultati · odabrano trčanje');
   finish();
-  await expect(panel).toContainText('izračun dionica 11 ms');
+  await expect(panel.locator('.journey .statusline').filter({hasText:'Zajednički datumi'})).toContainText('Zajednički datumi');
+  await expect(panel).not.toContainText('izračun dionica 11 ms');
   await expect(panel).not.toContainText('Prvi rezultati');
 });
 
@@ -719,15 +720,12 @@ test('loading additional runs keeps the first results visible and prevents dupli
  const chart=panel.getByRole('region',{name:'Tijek trčanja po dionicama'});
  const more=chart.getByRole('button',{name:'Učitaj još trčanja'});
  await expect(chart).toContainText('Pregledano 5 od 6');
- await chart.locator('.speed summary').click();
- await expect(chart.locator('.speed')).toContainText('broj mjerenja 1');
+ await expect(chart.locator('.speed')).toHaveCount(0);
  await more.click();
  await expect(more).toBeDisabled();
  await expect(chart).toContainText('Zajednički datumi · 3');
  finish();
  await expect(chart).toContainText('Izmjereno 6 od 6');
- await expect(chart.locator('.speed')).toContainText('broj mjerenja 1');
- await expect(chart.locator('.speed')).toContainText('dostupno 6/6');
  expect(requests).toBe(2);
 });
 
@@ -820,8 +818,7 @@ test('refresh preserves the current interval during a saved pair retry',async({p
  await page.locator('#refresh').click();
  await expect(panel).toContainText('Promijenio se raspored dionica');
 });
-
-test('missing first graph and aborted graph requests remain visible after retry',async({page})=>{
+test('aborted splits and retries show actions without request logs',async({page})=>{
  let calls=0;
  let release!:()=>void;
  const delayed=new Promise<void>(resolve=>release=resolve);
@@ -835,9 +832,11 @@ test('missing first graph and aborted graph requests remain visible after retry'
  await expect.poll(()=>calls).toBeGreaterThan(0);
  await pane.getByRole('button',{name:'1 km',exact:true}).click();
  release();
- await expect(pane).toContainText('bez rezultata 1 · prekinuto 1 · ograničeno 1');
+ await expect(pane.getByText('Ponovi dohvat dionica')).toBeVisible();
  await pane.getByText('Ponovi dohvat dionica').click();
- await expect(pane).toContainText('bez rezultata 2 · prekinuto 1 · ograničeno 2');
+ await expect.poll(()=>calls).toBeGreaterThanOrEqual(3);
+ await expect(pane.getByText('Ponovi dohvat dionica')).toBeVisible();
+ await expect(pane).not.toContainText('Posljednjih 40 zahtjeva');
 });
 
 test('rate limited refresh retains the selected lap and gates full and individual retries',async({page})=>{

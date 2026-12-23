@@ -355,7 +355,7 @@
      <h3>Kako se računa sažetak?</h3>
      <p>Dnevni prosjeci uključuju dostupne vrijednosti u odabiru. Osobni cilj je prosjek ciljeva koji su vrijedili na dane s evidentiranim unosom.</p>
      <p>Za usporedbu s ciljem svaki dan oduzimamo tadašnji cilj od unosa. Kod Garminova cilja baza je mirovanje za cijeli prethodni dan. Dodajemo aktivne kalorije tog dana. Usporedba za 7 dana odgovara sažetku pri zaključivanju za isti datum uz odabir „Svi dani” bez izostavljanja dana.</p>
-     <p>Potvrda dnevnika znači da si završio unos hrane. Garmin i dalje bilježi potrošnju do kraja dana. Za završene dane od unosa oduzimamo Garminovu ukupnu potrošnju. Zbroj tih razlika dijelimo brojem usporedivih dana. Zaokružujemo tek rezultat.</p>
+     <p>Garmin bilježi potrošnju do kraja dana. Prosjek obuhvaća završene dane s poznatim unosom i potrošnjom.</p>
     </div>
    {/if}
    {#if detail==='compare'}

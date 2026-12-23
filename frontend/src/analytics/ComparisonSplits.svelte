@@ -140,7 +140,7 @@
   </div>
   {#if mode!=='km'}{@render legend()}{/if}
   {#if mode==='summary'}
-    <p class="quiet">Prikazan je lokalni sažetak. Dionice se učitavaju samo ako ih odabereš.</p>
+    <p class="quiet">Za detalje odaberi dionice.</p>
   {:else if loading}<p role="status">{mode==='km'?'Učitavam spremljene kilometre…':'Učitavam dionice…'}</p>
   {:else if mode==='laps'}
     <div class="pair totals">

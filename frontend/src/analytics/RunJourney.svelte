@@ -2,7 +2,6 @@
  import {tick,untrack} from 'svelte';
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {shortDay} from '../lib/trainingFuel';
- import {recordAttempt,recordJourney,type JourneySample} from '../lib/runProgression';
  import {distance,roles,reasons,names,extent,value,delta,type Journey,type Step,type Key,type IntervalOptions} from '../lib/runProgression';
  import {band,labels} from '../lib/runBaseline';
  import RunJourneyChart from './RunJourneyChart.svelte';
@@ -25,11 +24,7 @@
  const departure=$derived(metric==='pace'||metric==='pulse'?report?.firstDeparture[metric]:null);
  let options=$state(false);
  let continuing=$state(false);
- let stats=$state.raw<ReturnType<typeof recordJourney>|null>(null);
- let measurement=$state.raw<JourneySample|null>(null);
- let attempts=$state.raw<ReturnType<typeof recordAttempt>|null>(null);
- let accumulated=0;
- function elapsed(ms?:number|null){return ms==null?'—':ms+' ms'}
+
  function reload(n=0,keep=false){continuing=keep;batch=n;repeat++}
  function chooseStep(s:Step){step=s;slot=0;reload()}
  export function kilometers(){
@@ -52,17 +47,7 @@
    const requested={day,activityId:id,step:String(step),days:String(days),batch:String(batch),
     wind:String(wind),matchRoles:String(matchRoles),sameRoute:String(sameRoute),profile:String(profile),unknown:String(unknown)};
    const keep=continuing&&untrack(()=>!!report&&report.day===day&&report.activityId===id);
-   const prior=keep?untrack(()=>measurement):null;
-   const start=performance.now();
-   const long=total>=10000;
-   let settled=false;
-   function finish(outcome:'error'|'cancel'|'missing'|'ok',limited=false,cached?:boolean){
-     if(settled)return;
-     settled=true;
-     attempts=recordAttempt({ms:Math.round(performance.now()-start),outcome,long,limited,cached,initial:!keep});
-   }
-   let first=prior?.first;
-   if(!keep){report=null;measurement=null;accumulated=0}
+   if(!keep)report=null;
    loading=true;failure=false;early=null;
    const quick=new AbortController();
    // Only ask for a provisional view when the full trace batch is slow.
@@ -74,12 +59,10 @@
        if(quick.signal.aborted||!part.preview||part.day!==requested.day||part.activityId!==requested.activityId||
           String(part.step)!==requested.step||!part.windows?.length)return;
        early=part;
-       await tick();
-       if(!quick.signal.aborted)first=Math.round(performance.now()-start);
      }catch{/* The full request owns the error state. */}
    },650);
    function cancelPreview(){clearTimeout(timer);quick.abort()}
-   void analytics<Journey>('/run-progression?'+new URLSearchParams({...requested,...(!keep&&total<10000&&!wind?{quick:'true'}:{})}),ctrl.signal).then(async result=>{
+   void analytics<Journey>('/run-progression?'+new URLSearchParams({...requested,...(!keep&&total<10000&&!wind?{quick:'true'}:{})}),ctrl.signal).then(result=>{
      if(ctrl.signal.aborted)return;
      if(!result.ok||result.day!==requested.day||result.activityId!==requested.activityId||
        String(result.step)!==requested.step||String(result.days)!==requested.days||
@@ -89,32 +72,11 @@
        new Set(result.cohort.map(r=>r.date)).size!==result.cohort.length)throw Error();
      if(slot>=result.windows.length)slot=0;
      report=result;
-     await tick();
-     if(ctrl.signal.aborted)return;
-     const duration=Math.round(performance.now()-start);
-     accumulated+=duration;
-     const info=result.section;
-     const absent=result.windows.every(w=>w.current?.pulse==null&&w.current?.pace==null);
-     finish(absent?'missing':'ok',!!info.limitedRuns,info.requestedRuns?false:info.reusedRuns?true:undefined);
-     if(absent)return;
-     const loaded=info.loadedRuns??info.measuredRuns;
-     const sample:JourneySample={first:first??duration,graph:prior?.graph??accumulated,
-       five:prior?.five??(loaded>=5?accumulated:undefined),
-       all:prior?.all??(info.eligibleRuns>0&&loaded===info.eligibleRuns?accumulated:undefined),
-       reused:info.reusedRuns??0,limited:!!prior?.limited||!!info.limitedRuns,loaded,eligible:info.eligibleRuns};
-     measurement=sample;
-     stats=recordJourney(sample,!!prior);
-   }).catch(err=>{if(!ctrl.signal.aborted){failure=true;finish('error',err?.status===429)}})
+   }).catch(()=>{if(!ctrl.signal.aborted)failure=true})
     .finally(()=>{cancelPreview();if(!ctrl.signal.aborted)loading=false});
-   return ()=>{finish('cancel');ctrl.abort();cancelPreview()};
+   return ()=>{ctrl.abort();cancelPreview()};
  });
 </script>
-{#snippet attemptsSummary()}
- {#if attempts}
-  <small>Posljednjih 40 zahtjeva · {attempts.long?'od 10 km':'ispod 10 km'} · ukupno {attempts.n} · bez rezultata {attempts.failed} · prekinuto {attempts.cancelled} · ograničeno {attempts.limited}</small>
-  <small>Do zadnjeg neuspjeha {elapsed(attempts.last)} · prvi graf uz nove tragove {elapsed(attempts.fresh)} · samo iz memorije {elapsed(attempts.cached)} (medijani).</small>
- {/if}
-{/snippet}
 <details class="journey" bind:open>
  <summary bind:this={summary}>Dionice u odnosu na ranija trčanja</summary>
  {#if open}
@@ -156,7 +118,6 @@
    {/if}
    {#if failure}
     <p role="alert">{step==='plan'?'Ne mogu pouzdano odrediti granice plana. Provjeri upute ili odaberi podjelu po kilometrima.':'Dionice se nisu mogle učitati. Provjeri dostupnost zapisa.'}</p>
-    {#if !report}{@render attemptsSummary()}{/if}
     <button class="btn" onclick={()=>reload(batch,!!report)}>Ponovi dohvat dionica</button>
    {/if}
    {#if report&&current}
@@ -166,19 +127,6 @@
      <small>{#if info.eligibleRuns}Izmjereno {info.measuredRuns} od {info.eligibleRuns} treninga{:else}Nema odgovarajućih ranijih trčanja{/if}</small>
     </div>
     {#if info.limitedRuns}<small role="status">Garmin je privremeno ograničio dohvat · broj pogođenih tragova {info.limitedRuns}. Dostupni rezultati ostaju vidljivi.</small>{/if}
-    <details class="speed">
-     <summary>Učitavanje i dostupnost tragova</summary>
-     {#if measurement&&stats}
-      <small>Prvi prikaz {elapsed(measurement.first)} · prvi graf {elapsed(measurement.graph)} · pet tragova {elapsed(measurement.five)} · svi tragovi {elapsed(measurement.all)}</small>
-      <small>Iz predmemorije tragova {measurement.reused} · zatraženo {info.requestedRuns??'—'} · dostupno {measurement.loaded}/{measurement.eligible}</small>
-      <small>Medijani u ovoj kartici · broj mjerenja {stats.n} · ograničenja izvora {stats.limited}</small>
-      <small>Prvi prikaz {elapsed(stats.first.ms)} · graf {elapsed(stats.graph.ms)} · pet tragova {elapsed(stats.five.ms)} ({stats.five.n}) · svi tragovi {elapsed(stats.all.ms)} ({stats.all.n})</small>
-      <small>Vrijeme do prikaza uključuje dohvat i ažuriranje stranice. Za pet i sve tragove zbrajaju se uspješni zahtjevi bez čekanja na tvoj odabir. Crtica označava nedosegnutu fazu. Posljednjih 40 mjerenja čuva se samo do osvježavanja stranice.</small>
-     {/if}
-    {@render attemptsSummary()}
-    {#if report.timing}<small>Priprema zapisa i uvjeta {report.timing.sourceMs} ms · izračun dionica {report.timing.calculationMs} ms</small>
-     {#if report.timing.historyMs!=null}<small>Odabrani trag {report.timing.anchorMs} ms · raniji tragovi i planovi {report.timing.historyMs} ms · vrijeme na ruti {report.timing.weatherMs} ms</small>{/if}{/if}
-    </details>
     {#if report.relevant?.length}<button class="btn" onclick={()=>reviewNames(report!.relevant!)}>Provjeri namjene za ovaj graf · {report.relevant.length}</button>{/if}
     {#if info.eligibleRuns>0}<progress aria-label="Obrađeni treninzi" value={info.loadedRuns} max={info.eligibleRuns}></progress>{/if}
     {#if info.pendingRuns||info.failedRuns}

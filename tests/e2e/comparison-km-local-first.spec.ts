@@ -37,7 +37,7 @@ test('local comparison never silently asks for detail '+width+' '+outdoor,async(
     await expect(panel.locator('.split')).toContainText('5:00/km')
     expect(locals).toBe(1)
   }else{
-    await expect(panel).toContainText('Prikazan je lokalni sažetak')
+    await expect(panel).toContainText('Za detalje odaberi dionice.')
     await expect(panel.getByRole('button',{name:'Kilometri'})).toBeDisabled()
     expect(locals).toBe(0)
   }
