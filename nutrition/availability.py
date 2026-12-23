@@ -2,14 +2,15 @@
 from .repository import rows
 
 
-def lot_availability(db, lot, as_of):
+def lot_availability(db, lot, as_of, *, events=None):
     day = str(as_of)
     physical = lot['quantity']
     received = lot.get('available_on')
     capacity = 0
     if received and received <= day:
-        events = rows(db, 'SELECT event_date,SUM(delta) AS delta FROM nutrition_inventory_transactions '
-                          'WHERE lot_id=? GROUP BY event_date ORDER BY event_date', (lot['id'],))
+        if events is None:
+            events = rows(db, 'SELECT event_date,SUM(delta) AS delta FROM nutrition_inventory_transactions '
+                              'WHERE lot_id=? GROUP BY event_date ORDER BY event_date', (lot['id'],))
         # An undated ledger cannot prove that a historical consumption is valid.
         if all(event['event_date'] for event in events):
             balance = sum(event['delta'] for event in events if event['event_date'] <= day)
@@ -23,15 +24,19 @@ def lot_availability(db, lot, as_of):
 
 
 def available_lots(db, as_of, food_id=None, recipe_version_id=None):
+    filters = ''
+    args = []
+    if food_id is not None:
+        filters += ' AND l.food_id=?'
+        args.append(food_id)
+    if recipe_version_id is not None:
+        filters += ' AND b.recipe_version_id=?'
+        args.append(recipe_version_id)
     lots = rows(db, 'SELECT l.*,b.recipe_version_id FROM nutrition_inventory_lots l '
-                    'LEFT JOIN nutrition_prep_batches b ON b.id=l.batch_id WHERE l.quantity>0 '
-                    'ORDER BY l.available_on,l.received_at,l.id')
+                    'LEFT JOIN nutrition_prep_batches b ON b.id=l.batch_id WHERE l.quantity>0' + filters +
+                    ' ORDER BY l.available_on,l.received_at,l.id', args)
     result = []
     for lot in lots:
-        if food_id is not None and lot['food_id'] != food_id:
-            continue
-        if recipe_version_id is not None and lot['recipe_version_id'] != recipe_version_id:
-            continue
         capacity = lot_availability(db, lot, as_of)['available']
         if capacity:
             result.append({**lot, 'quantity':capacity})

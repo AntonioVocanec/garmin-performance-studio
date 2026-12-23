@@ -818,6 +818,31 @@ class NutritionTests(unittest.TestCase):
         data={'foodId':self.food['id'],'quantity':quantity,'location':'pantry','cost':None,'receivedOn':received_on}
         return self.service.repo.operation('receipt',key,data,lambda db,op:self.service.receive(db,op,data))
 
+    def test_bulk_catalogue_and_inventory_preserve_data_and_transaction(self):
+        for i in range(6):
+            self.service.save_food(Food(name=f'Sample {i}',source='Synthetic label',
+                                        nutrients={'kcal':str(i)}).model_dump())
+            self.receipt(f'read-{i}', 100)
+        with self.connection() as db:
+            expected = [self.service.food(db, row[0]) for row in
+                        db.execute('SELECT id FROM nutrition_foods WHERE archived=0 ORDER BY name')]
+            for read, limit in [(self.service.foods, 3), (self.service.inventory, 2)]:
+                queries = []
+                db.set_trace_callback(queries.append)
+                result = read(db)
+                db.set_trace_callback(None)
+                self.assertFalse(db.in_transaction)
+                self.assertLessEqual(sum(q.startswith('SELECT') for q in queries), limit)
+                if read == self.service.foods:
+                    self.assertEqual(expected, result)
+                else:
+                    self.assertEqual(['100'] * 6, [lot['availableQuantity'] for lot in result])
+                    self.assertFalse(any('batch_snapshot' in lot or 'batch_recipe' in lot for lot in result))
+            db.execute('BEGIN IMMEDIATE')
+            self.service.inventory(db)
+            self.service.foods(db, planner=True)
+            self.assertTrue(db.in_transaction)
+
     def test_transfer_unknown_ledger(self):
         lot = self.receipt('receipt', 100)['lotId']
         with self.connection() as db:

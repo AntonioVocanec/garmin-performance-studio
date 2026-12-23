@@ -68,6 +68,10 @@ Tijekom 30 minuta na početnom izdanju ovog nastavka odrađeno je 3.666 ciklusa.
 | F03 – analiza nalaza | Radnik dovršava vlastiti status i nakon prekida čekanja. Starija analiza ne prepisuje status novije. Nema automatskog spremanja ni ponovnog slanja. | app.py, test_blood_lab_reports.py, lab-analysis-navigation-recovery.spec.ts. Dva reproducirana kvara u sintetičkoj obradi. |
 | I01–03 – mreža | Odgovor dnevnog Pregleda s neispravnim poljem normalized odbija se prije pohrane. Valjani sljedeći odgovor može se odmah učitati. | frontend/src/lib/api.ts i tests/dashboard-network.test.mjs. Od 22 provjere prvo 18 uspješnih, potom 22. Uključuje 429, 5xx, prekinuto tijelo i oporavak bez automatskog ponavljanja upisa. |
 
+### 2026-12-23 | Prehrana | Katalog i zalihe
+
+Testirano. U nutrition/service.py grupiraj čitanje deklaracija i prometa uz očuvanje transakcije pozivatelja. nutrition/availability.py filtrira u SQL-u. tests/test_nutrition.py provjerava sadržaj i broj upita. Medijan 31 čitanja na sintetičkoj bazi u ms za 401 namirnicu 118,6 → 15,7, za 400 stavki zaliha 48,0 → 4,5. Detalji u gps-prehrana-brzina-20261223.
+
 ## Provjere
 
 Za promjenu odaberi primjenjive provjere prema riziku. Usporedi prvo otvaranje, ponovno učitavanje, prvi prijelaz i povratak na otvoreni tab. Razlikuj prikaz sučelja od spremnosti podataka. Navedi preglednik, uređaj ili simulaciju, broj ponavljanja, medijan, spore slučajeve i pogreške. Provjeri brzo mijenjanje datuma i kartica, prekid veze, spremanje i prikaz nakon ažuriranja gdje su relevantni.

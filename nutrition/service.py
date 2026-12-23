@@ -112,16 +112,20 @@ class NutritionService:
         f = one(db, 'SELECT f.*, EXISTS(SELECT 1 FROM nutrition_food_barcodes b WHERE b.food_id=f.id) '
                     'AS barcode_linked FROM nutrition_foods f WHERE f.id=?', (food_id,))
         v = rows(db, 'SELECT * FROM nutrition_nutrition_versions WHERE food_id=? ORDER BY rowid DESC LIMIT 1', (food_id,))
+        values = rows(db, 'SELECT * FROM nutrition_nutrient_values WHERE version_id=?', (v[0]['id'],)) if v else []
+        return self._food_data(f, v[0] if v else None, values)
+
+    @staticmethod
+    def _food_data(f, version, values):
         nutrients = {k: None for k in KEYS}
         micros = {}
-        if v:
-            for n in rows(db, 'SELECT * FROM nutrition_nutrient_values WHERE version_id=?', (v[0]['id'],)):
-                if n['nutrient'].startswith('micro:'):micros[n['nutrient'][6:]]={'value':text(decimal(n['value'])),'unit':n['unit']}
-                else:nutrients[n['nutrient']] = text(decimal(n['value']))
-        metadata = json.loads(v[0]['metadata_json']) if v and v[0]['metadata_json'] else {}
+        for n in values:
+            if n['nutrient'].startswith('micro:'):micros[n['nutrient'][6:]]={'value':text(decimal(n['value'])),'unit':n['unit']}
+            else:nutrients[n['nutrient']] = text(decimal(n['value']))
+        metadata = json.loads(version['metadata_json']) if version and version['metadata_json'] else {}
         nutrients['fiber'] = fiber.declared(nutrients, metadata)
         comparable, status = comparison(nutrients, metadata)
-        food = {'id': f['id'], 'name': f['name'], 'state': f['state'], 'unit': f['unit'], 'version': f['version'], 'gramsPerUnit': text(decimal(f['grams_per_unit'])) if f['grams_per_unit'] else None, 'minimumQuantity': text(decimal(f['minimum_quantity'])), 'allergens': json.loads(f['allergens_json']), 'allergensKnown':bool(f['allergens_known']),'dietaryTags':json.loads(f['dietary_tags_json']), 'micronutrients':declared_micros(micros, metadata), 'nutrients': nutrients, 'source': v[0]['source'] if v else None, 'sourceId': v[0]['source_id'] if v else None, 'nutritionVersionId': v[0]['id'] if v else None,'retrievedAt':v[0]['retrieved_at'] if v else None,
+        food = {'id': f['id'], 'name': f['name'], 'state': f['state'], 'unit': f['unit'], 'version': f['version'], 'gramsPerUnit': text(decimal(f['grams_per_unit'])) if f['grams_per_unit'] else None, 'minimumQuantity': text(decimal(f['minimum_quantity'])), 'allergens': json.loads(f['allergens_json']), 'allergensKnown':bool(f['allergens_known']),'dietaryTags':json.loads(f['dietary_tags_json']), 'micronutrients':declared_micros(micros, metadata), 'nutrients': nutrients, 'source': version['source'] if version else None, 'sourceId': version['source_id'] if version else None, 'nutritionVersionId': version['id'] if version else None,'retrievedAt':version['retrieved_at'] if version else None,
                 'nutritionData':metadata, 'comparableNutrients':comparable, 'carbComparison':status}
 
         if f['barcode_linked']:
@@ -129,9 +133,29 @@ class NutritionService:
         return resolved_food(food)
 
     def foods(self, db, *, planner=False):
-        if planner and not db.in_transaction:
+        if db.in_transaction:
+            return self._foods(db, planner=planner)
+        with db:
             db.execute('BEGIN')
-        foods = [self.food(db, f['id']) for f in rows(db, 'SELECT id FROM nutrition_foods WHERE archived=0 ORDER BY name')]
+            return self._foods(db, planner=planner)
+
+    def _foods(self, db, *, planner=False):
+        active = rows(db, 'SELECT f.*, f.id IN (SELECT food_id FROM nutrition_food_barcodes) AS barcode_linked '
+                          'FROM nutrition_foods f WHERE f.archived=0 ORDER BY f.name')
+        versions = {v['food_id']: v for v in rows(db,
+            'SELECT v.* FROM nutrition_nutrition_versions v JOIN nutrition_foods f ON f.id=v.food_id '
+            'WHERE f.archived=0 AND v.rowid IN (SELECT MAX(rowid) FROM nutrition_nutrition_versions GROUP BY food_id)')}
+        values = {}
+        ids = [v['id'] for v in versions.values()]
+        for start in range(0, len(ids), 500):
+            batch = ids[start:start + 500]
+            marks = ','.join('?' for _ in batch)
+            for n in rows(db, f'SELECT * FROM nutrition_nutrient_values WHERE version_id IN ({marks})', batch):
+                values.setdefault(n['version_id'], []).append(n)
+        foods = []
+        for f in active:
+            version = versions.get(f['id'])
+            foods.append(self._food_data(f, version, values.get(version['id'], ()) if version else ()))
         if planner:
             for food in foods:
                 quantity = Decimal(1 if food['unit'] == 'piece' else 100)
@@ -312,15 +336,36 @@ class NutritionService:
         return {'lotId': lot_id}
 
     def inventory(self, db, as_of=None):
+        if db.in_transaction:
+            return self._inventory(db, as_of)
+        with db:
+            db.execute('BEGIN')
+            return self._inventory(db, as_of)
+
+    def _inventory(self, db, as_of=None):
         result = []
-        for lot in rows(db, 'SELECT l.*,f.name FROM nutrition_inventory_lots l LEFT JOIN nutrition_foods f ON f.id=l.food_id WHERE l.quantity>0 ORDER BY l.available_on,l.received_at,l.id'):
+        day = as_of or self.today()
+        lots = rows(db, 'SELECT l.*,f.name,b.snapshot_json AS batch_snapshot,v.recipe_id AS batch_recipe '
+                        'FROM nutrition_inventory_lots l LEFT JOIN nutrition_foods f ON f.id=l.food_id '
+                        'LEFT JOIN nutrition_prep_batches b ON b.id=l.batch_id '
+                        'LEFT JOIN nutrition_recipe_versions v ON v.id=b.recipe_version_id '
+                        'WHERE l.quantity>0 ORDER BY l.available_on,l.received_at,l.id')
+        ledger = {}
+        if lots:
+            for event in rows(db,
+                    'SELECT t.lot_id,t.event_date,SUM(t.delta) AS delta FROM nutrition_inventory_transactions t '
+                    'JOIN nutrition_inventory_lots l ON l.id=t.lot_id WHERE l.quantity>0 AND l.available_on<=? '
+                    'GROUP BY t.lot_id,t.event_date ORDER BY t.lot_id,t.event_date', (str(day),)):
+                ledger.setdefault(event['lot_id'], []).append(event)
+        for lot in lots:
+            snapshot = lot.pop('batch_snapshot')
+            recipe_id = lot.pop('batch_recipe')
             if lot['batch_id']:
-                batch = one(db, 'SELECT b.snapshot_json, v.recipe_id FROM nutrition_prep_batches b '
-                                'JOIN nutrition_recipe_versions v ON v.id=b.recipe_version_id WHERE b.id=?',
-                            (lot['batch_id'],))
-                lot['name'] = json.loads(batch['snapshot_json'])['name']
-                lot['recipeId'] = batch['recipe_id']
-            availability = lot_availability(db, lot, as_of or self.today())
+                if not snapshot or recipe_id is None:
+                    raise DomainError('Zapis nije pronađen.', 404)
+                lot['name'] = json.loads(snapshot)['name']
+                lot['recipeId'] = recipe_id
+            availability = lot_availability(db, lot, day, events=ledger.get(lot['id'], ()))
             result.append({**lot, 'quantity': text(decimal(lot['quantity'])), 'cost': text(decimal(lot['cost'],10000)) if lot['cost'] is not None else None,
                            'receivedOn':availability['receivedOn'], 'dateKnown':availability['dateKnown'],
                            'availableQuantity':text(decimal(availability['available']))})
