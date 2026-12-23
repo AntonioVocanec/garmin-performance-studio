@@ -67,6 +67,12 @@ Aktivirano GPS-20261223-daily-load-02. app.py i studio_analytics/load_ratio_hist
 
 Aktivirano GPS-20261223-freshness-01, Git 34099ce5. app.py i studio_diagnostics.py uz minutnu dijagnostiku čitaju status izvora, datume očitanja, nedavne praznine i poznata ograničenja dohvata. Nema dodatnog prometa iz preglednika. Graf opterećenja nakon ciljane povijesne dopune koristi potvrđene vrijednosti za oba dana. frontend/index.html, legacy/dashboard.ts, training/loadFocus.js, analytics/RunJourney.svelte i komponente Pregleda, Prehrane i Laboratorija uklanjaju suvišne napomene, statistiku zahtjeva i trajanja obrade. Provjereno kroz 29 Python i 4 JS testa, Vite, svelte-check te Chromium i WebKit. Tri neuspjela starija scenarija ponovljena su i na prethodnom izdanju. Ručni izvori nemaju dnevni rok, a dio statusa postaje poznat tek nakon korištenja. Detalji u Wiki gps-univerzalni-nadzor.
 
+### 2026-12-23 | Dotova završna revizija | P1
+
+Aktivirano GPS-20261223-dot-p1-02, kod 6b85a192. U studio_analytics/activity_sync.py stari zapisi dobivaju status po dijelovima. Sama oprema ne znači mjerenje. Nepoznati dijelovi čekaju ručnu provjeru uz postojeća ograničenja dohvata. U garmin_mcp_source.py, app.py i studio_analytics/load_ratio_history.py neispravan ugovor blokira samo istu generaciju veze. Ručna dopuna gleda i praznine Chronic Loada unutar 28 dana uz postojeću odgodu. Automatika ostaje na današnjem danu. Pregled u frontend/src/overview/vault132.ts oslobađa neuspjele pokušaje otvaranja pohrane i učitavanja ključa kako bi ponovni klik spremio skicu.
+
+Prošlo 36 Python testova, 20 provjera izdavanja, pnpm check i build, 10 Chromium scenarija i 6 ciljanih provjera u tri preglednika uključujući naknadno pokrenut scenarij dvaju profila. Potvrđena objava na dvije adrese po 193 datoteke uz HTTP 304. Bez fizičkog uređaja ili ručne dopune privatne povijesti. Detalji u gps-dot-final-20261223.
+
 ## Provjere
 
 Za promjenu odaberi primjenjive provjere prema riziku. Usporedi prvo otvaranje, ponovno učitavanje, prvi prijelaz i povratak na otvoreni tab. Razlikuj prikaz sučelja od spremnosti podataka. Navedi preglednik, uređaj ili simulaciju, broj ponavljanja, medijan, spore slučajeve i pogreške. Provjeri brzo mijenjanje datuma i kartica, prekid veze, spremanje i prikaz nakon ažuriranja gdje su relevantni.
