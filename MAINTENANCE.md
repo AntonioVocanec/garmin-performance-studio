@@ -1,5 +1,7 @@
 # Lokalna dijagnostika i oporavak
 
+Za svaki novi alat i nadogradnju primijeni [pravila razvoja i evidenciju poboljšanja](METODE_RAZVOJA.md). Prije završetka dopuni zapis o metodi i provjerama te potvrdi usklađenost s privatnim Wikijem.
+
 ## Pregled V1.1
 
 [Provjere i tehnologije](PREGLED_V1.md) · [Revizija](PREGLED_V1_REVIZIJA.md) · [Kontrolni popis](PREGLED_V1_TODO.md). Za dnevnu procjenu provjeriti obuhvat aktivnosti, izvorne procjene, stvarnu nulu i prikaz bez procjena. Za mjerenje učinka koristiti odvojeno prvo i ponovljeno otvaranje.

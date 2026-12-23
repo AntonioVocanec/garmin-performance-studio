@@ -49,7 +49,9 @@ Potvrđena poboljšanja od 23. 12. 2026. u nastavku su aktivirana. Oznake izdanj
 
 ### 2026-12-23 | R3 | Pregled, Trening & Load, Prehrana, Laboratorij i PWA
 
-Kandidat za objavu. Sve brojke u nastavku odnose se na sintetičke podatke. Potvrdu produkcije vodi zaseban zapis izdanja.
+Aktivirano GPS-20261223-perf-core-03, 23. 12. 2026. u 09:50 CET, Git 0ac02299. Nakon restarta potvrđeno 188 datoteka na obje adrese, tri datoteke backenda i nepromijenjen OpenAPI. Sintetička mjerenja prije i poslije obuhvatila su po 608 scenarija bez zabilježenih pogrešaka. Medijani ponovnog učitavanja (ms) za Pregled 233 → 218, Trening 206 → 207, Prehranu 193 → 196, Laboratorij 180 → 160. Dobitak nije jednak u svim prikazima.
+
+Tijekom 30 minuta na početnom izdanju ovog nastavka odrađeno je 3.666 ciklusa. Završno izdanje prošlo je dodatnih 120 ciklusa uz kontrolirano čišćenje memorije. Stabilni brojevi DOM čvorova i slušatelja ne isključuju rast memorije. Pratiti zauzeće na duljim sesijama. Detalji u privatnom zapisu gps-astra-performance-optimization-20261223.
 
 | ID i područje | Problem i primijenjena metoda | Dokaz i ograničenje |
 | --- | --- | --- |
