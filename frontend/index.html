@@ -20,8 +20,17 @@
         hash = '#run-analysis';
         history.replaceState(history.state, '', hash);
       }
-      document.documentElement.toggleAttribute('data-daily-entry',
-        hash.startsWith('#nutrition-') || hash === '#view-nutrition');
+      const daily = hash.startsWith('#nutrition-') || hash === '#view-nutrition';
+      document.documentElement.toggleAttribute('data-daily-entry', daily);
+      // Start only the selected dashboard stylesheet. Vite still applies it in order.
+      if (!daily) for (const style of document.querySelectorAll('meta[name="gps-dashboard-style"]')) {
+        const hint = document.createElement('link');
+        hint.rel = 'preload';
+        hint.as = 'style';
+        hint.crossOrigin = '';
+        hint.href = style.content;
+        document.head.appendChild(hint);
+      }
     })();
   </script>
   <style>

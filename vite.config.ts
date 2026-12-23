@@ -56,7 +56,12 @@ export default defineConfig({
             throw new Error("Unexpected offline shell path");
           // Fetch shared styles early, preserving Vite's stylesheet insertion order.
           const styles = [...assets].filter(a => !startup.has(a) && a.endsWith(".css"));
-          return [...styles.map(a => ({
+          const renderer = chunks.find(c => c.fileName === dashboardRendererFile);
+          const dashboardStyles = [...(renderer?.viteMetadata?.importedCss ?? [])];
+          return [...dashboardStyles.map(css => ({
+            tag: "meta", attrs: { name: "gps-dashboard-style", content: "/" + css },
+            injectTo: "head-prepend" as const,
+          })), ...styles.map(a => ({
             tag: "link", attrs: { rel: "preload", as: "style", crossorigin: "", href: "/" + a },
             injectTo: "head" as const,
           })), {tag:"meta",attrs:{name:"gps-offline-assets",content:[...assets].sort().map(a=>"/"+a).join(" ")},injectTo:"head"}];
