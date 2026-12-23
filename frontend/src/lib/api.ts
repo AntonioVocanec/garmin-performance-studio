@@ -144,7 +144,9 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
   let payload: unknown;
   try {
     payload = await response.json();
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") throw new DashboardApiError("Isteklo je vrijeme ucitavanja. Pokusaj ponovno.");
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new DashboardApiError(`Dashboard je vratio neispravan odgovor (${response.status}).`, response.status);
   }
 
