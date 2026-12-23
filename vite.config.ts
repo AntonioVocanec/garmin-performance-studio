@@ -57,7 +57,11 @@ export default defineConfig({
           // Fetch shared styles early, preserving Vite's stylesheet insertion order.
           const styles = [...assets].filter(a => !startup.has(a) && a.endsWith(".css"));
           const renderer = chunks.find(c => c.fileName === dashboardRendererFile);
-          const dashboardStyles = [...(renderer?.viteMetadata?.importedCss ?? [])];
+          const diary = chunks.find(c => Object.keys(c.modules).some(id => id.replaceAll("\\", "/").endsWith("/src/nutrition/NutritionShell.svelte")));
+          const viewStyles = (chunk: typeof renderer, name: string) =>
+            [...(chunk?.viteMetadata?.importedCss ?? [])].map(css => ({
+              tag: "meta", attrs: { name, content: "/" + css }, injectTo: "head-prepend" as const,
+            }));
           // Inline only Vite's one-import bootstrap, leaving larger or changed entries external.
           const script = '<script type="module" crossorigin src="/' + entry.fileName + '"></script>';
           const bootstrap = entry.code.trim();
@@ -65,13 +69,13 @@ export default defineConfig({
             html = html.replace(script, '<script type="module">' + bootstrap.replace('"./', '"/assets/') + '</script>');
             assets.delete(entry.fileName);
           }
-          return {html, tags: [...dashboardStyles.map(css => ({
-            tag: "meta", attrs: { name: "gps-dashboard-style", content: "/" + css },
-            injectTo: "head-prepend" as const,
-          })), ...styles.map(a => ({
-            tag: "link", attrs: { rel: "preload", as: "style", crossorigin: "", href: "/" + a },
-            injectTo: "head" as const,
-          })), {tag:"meta",attrs:{name:"gps-offline-assets",content:[...assets].sort().map(a=>"/"+a).join(" ")},injectTo:"head"}]};
+          return {html, tags: [
+            ...viewStyles(diary, "gps-diary-style"),
+            ...viewStyles(renderer, "gps-dashboard-style"),
+            ...styles.map(a => ({
+              tag: "link", attrs: { rel: "preload", as: "style", crossorigin: "", href: "/" + a },
+              injectTo: "head" as const,
+            })), {tag:"meta",attrs:{name:"gps-offline-assets",content:[...assets].sort().map(a=>"/"+a).join(" ")},injectTo:"head"}]};
         },
       },
     },
