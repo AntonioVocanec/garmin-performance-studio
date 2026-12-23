@@ -118,6 +118,8 @@ async def lifespan(_app: FastAPI):
             core.GARMIN_MCP_EXECUTABLE, core.GARMIN_CONNECT_TOKEN_PATH, load_ratio=core.GARMIN_MCP_RATIO_HISTORY,
             companion=core.GARMIN_MCP_RATIO_COMPANION if core.GARMIN_MCP_RATIO_HISTORY else None,
         )))
+    if core.GARMIN_MCP_RATIO_HISTORY:
+        tasks.append(asyncio.create_task(_app.state.load_ratio_history.serve(), name="garmin-ratio-today"))
     try:
         yield
     finally:
@@ -584,7 +586,15 @@ def get_training_log(day: date, request: Request, calendarGoalStart: bool = Fals
         db.execute("BEGIN")
         data = training_log(db, day, snapshot, calendar_goal_start=calendarGoalStart)
     # The annual archive is already JSON-native; encode in this sync worker, not on the ASGI loop.
-    return JSONResponse({**data, **chronic_snapshot(day, core.iso_today())}, headers={"Cache-Control": "private, no-store"})
+    today = core.iso_today()
+    chronic = chronic_snapshot(day, today)
+    service = getattr(request.app.state, 'load_ratio_history', None)
+    if service is not None:
+        daily = service.archive.chronic_rows(day, today)
+        if daily:
+            merged = {row['date']: row for row in chronic['chronicObservations'] + daily}
+            chronic['chronicObservations'] = [merged[d] for d in sorted(merged)]
+    return JSONResponse({**data, **chronic}, headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/activities/{activity_id}/archive", tags=["activities"])

@@ -8,6 +8,8 @@ from pathlib import Path
 import tempfile
 import time
 
+from . import chronic_snapshot as chronic
+
 CONTRACT = "garmin-primary-load-ratio-v1"
 CATALOG = "garmin-dedicated-primary-load-ratio-v2"
 WINDOW = 28
@@ -16,6 +18,8 @@ REQUEST_INTERVAL = 8.0
 FAILED_RETRY = 120
 LIMIT_RETRY = 300
 MISSING_RETRY = 6 * 3600
+TODAY_RETRY = 3600
+DAILY_CHECK = 15 * 60
 MAX_FILE_BYTES = 100_000
 
 
@@ -108,17 +112,50 @@ class RatioArchive:
         if previous is not None and previous["ratio"] is not None and value is None:
             return
         state[key] = {"ratio": value, "checkedAt": datetime.fromtimestamp(checked, timezone.utc).isoformat()}
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,
-                                          prefix=self.path.name+".", suffix=".part", delete=False) as handle:
+        self._write(self.path, {"contract":CONTRACT, "days":state})
+
+    @staticmethod
+    def _write(path, data):
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                          prefix=path.name+".", suffix=".part", delete=False) as handle:
             temp = Path(handle.name)
             try:
-                json.dump({"contract":CONTRACT, "days":state}, handle, allow_nan=False, sort_keys=True, separators=(",",":"))
+                json.dump(data, handle, allow_nan=False, sort_keys=True, separators=(",",":"))
                 handle.flush()
                 os.fsync(handle.fileno())
                 handle.close()
-                temp.replace(self.path)
+                temp.replace(path)
             finally:
                 temp.unlink(missing_ok=True)
+
+    @property
+    def chronic_path(self):
+        return self.path.with_suffix('.chronic.json')
+
+    def add_chronic(self, day, value, today):
+        # Keep the original snapshot and the legacy ratio format readable on rollback.
+        first = today - timedelta(days=RETENTION - 1)
+        if not first <= day <= today or not chronic.native_number(value):
+            return
+        try:
+            with self.chronic_path.open('rb') as f:
+                raw = f.read(chronic.MAX_BYTES + 1)
+            if len(raw) > chronic.MAX_BYTES:
+                raise ValueError('Chronic history too large')
+            _, end, prior = chronic.validate(json.loads(raw))
+            if end > today:
+                raise ValueError('Chronic history contains a future date')
+        except FileNotFoundError:
+            prior = {}
+        prior[day] = dict(date=str(day), sourceDate=str(day), source=chronic.SOURCE,
+                          primaryDeviceVerified=True, chronicLoad=value)
+        self._write(self.chronic_path, dict(contract=chronic.YEAR_CONTRACT,
+                    startDate=str(first), endDate=str(today),
+                    observations=[prior[d] for d in sorted(prior) if first <= d <= today]))
+
+    def chronic_rows(self, end, today):
+        return chronic.view(end, today, self.chronic_path)['chronicObservations']
+
 
 
 class LoadRatioHistory:
@@ -178,8 +215,13 @@ class LoadRatioHistory:
         else:
             state = "idle"
         return {"ok":True, "date":str(end), "state":state, "canStart":state=="idle",
+                "daily":self.enabled and end == self.today(),
+                "chronicObservations":self.archive.chronic_rows(end, self.today()),
                 "retryAfter":max(0, math.ceil(self.retry_at-self.clock())), "observations":rows,
                 "fill":{"attempted":self.fill["attempted"], "outcomes":dict(self.fill["outcomes"])}}
+
+    def recheck_after(self, day):
+        return TODAY_RETRY if day == self.today() else MISSING_RETRY
 
     def pending(self, days, data):
         now = self.clock()
@@ -190,22 +232,41 @@ class LoadRatioHistory:
                 continue
             if row is None:
                 yield day
-            elif (row["ratio"] is None or day == self.today()) and now >= datetime.fromisoformat(row["checkedAt"]).timestamp()+MISSING_RETRY:
+            elif (row["ratio"] is None or day == self.today()) and now >= datetime.fromisoformat(row["checkedAt"]).timestamp()+self.recheck_after(day):
                 yield day
+
+    async def serve(self):
+        # Wait for the shared MCP session. A dashboard visit is not a prerequisite.
+        if not self.enabled:
+            return
+        await self.sleep(60)
+        while True:
+            self.start_today()
+            await self.sleep(DAILY_CHECK)
+
+    def start_today(self):
+        # Never turn missing older days into an implicit 28-day backfill.
+        day = self.today()
+        if self.request_after > self.clock() or not self.result(day)["canStart"]:
+            return
+        self._start([day])
 
     def start(self, end):
         state = self.result(end)
         if not state["canStart"]:
             return state
+        self._start(self.days(end))
+        return self.result(end)
+
+    def _start(self, days):
         try:
-            todo = list(self.pending(self.days(end), self.archive.read()))
+            todo = list(self.pending(days, self.archive.read()))
         except (OSError,ValueError,TypeError):
-            return self.result(end)
+            return
         if todo:
             # This check and task creation share one event loop, with no await in between.
             self.fill = {"attempted": 0, "outcomes": {}}
             self.task = asyncio.create_task(self._run(todo), name="garmin-native-ratio-window")
-        return self.result(end)
 
     async def _run(self, todo):
         self.state = "idle"
@@ -221,7 +282,9 @@ class LoadRatioHistory:
                 now = self.clock()
                 if reason == "verified":
                     # Local file is tiny (at most one year) and written atomically, on the same writer.
-                    self.archive.add(day, ratio, self.today(), now)
+                    today = self.today()
+                    self.archive.add(day, ratio, today, now)
+                    self.archive.add_chronic(day, response.get("chronic_load"), today)
                     self.note("native_ratio_unavailable" if ratio is None else "verified")
                 else:
                     # Whitelist only anonymous finite categories; diagnostic text remains private.
@@ -231,10 +294,10 @@ class LoadRatioHistory:
                         "date_not_verified")
                     self.note(diagnostic if type(diagnostic) is str and diagnostic in source_reasons else reason)
                 # Suppress duplicate admissions even if a stale row or null did not replace old data.
-                self.recheck[day] = now + MISSING_RETRY
+                self.recheck[day] = now + self.recheck_after(day)
             except NoMeasurement:
                 self.note("no_dated_status_record")
-                self.recheck[day] = self.clock() + MISSING_RETRY
+                self.recheck[day] = self.clock() + self.recheck_after(day)
             except ContractMissing:
                 self.note("contract_missing")
                 self.state = "contract_missing"

@@ -78,7 +78,7 @@ function bindDateSteps(panel,key,rows,initial,detail,update) {
   return jump
 }
 let ratioData, ratioRequest, ratioTimer, ratioNeedsRefresh=true, chosenAcute, chosenRatio
-const ratioVisible=()=>view==='training'&&validDay(day)&&host?.isConnected&&!host.closest('[hidden]')
+const ratioVisible=()=>!document.hidden&&view==='training'&&validDay(day)&&host?.isConnected&&!host.closest('[hidden]')
 const ratioMessages={
   disabled:'Dohvat povijesti preko Garmin MCP-a nije uključen.',
   offline:'Lokalni Garmin MCP trenutačno nije dostupan.',
@@ -87,7 +87,7 @@ const ratioMessages={
   rate_limited:'Garmin je privremeno ograničio dohvat. Možeš pokušati kasnije.',
   backoff:'Garmin MCP nije odgovorio. Provjereni zapisi su sačuvani.',
   unverified:'Nema potvrđenih očitanja za ovaj prozor; prazni dani nisu nule.',
-  running:'Dohvaćam prethodne dane u pozadini. Prikaz možeš nastaviti koristiti.'
+  running:'Provjeravam Garminova očitanja u pozadini. Prikaz možeš nastaviti koristiti.'
 }
 function stopRatioPolling(){
   clearTimeout(ratioTimer);ratioTimer=undefined
@@ -99,6 +99,7 @@ function checkRatioVisibility(){
   if((!ratioData||ratioNeedsRefresh)&&!ratioRequest)void readRatios(false)
   else if(ratioData?.state==='running'&&!ratioTimer&&!ratioRequest) scheduleRatio()
 }
+document.addEventListener('visibilitychange',checkRatioVisibility)
 function scheduleRatio(delay=4500){
   if(ratioVisible())ratioTimer=setTimeout(()=>{ratioTimer=undefined;void readRatios(false)},delay)
 }
@@ -115,14 +116,16 @@ async function readRatios(start){
     ratioData=reply;poll=reply.state==='running'
   }catch{
     if(controller.signal.aborted||requested!==day)return
-    ratioData={date:day,observations:ratioData?.observations??[],state:'offline',canStart:false}
+    ratioData={date:day,observations:ratioData?.observations??[],state:'offline',canStart:false,daily:prior?.daily,chronicObservations:prior?.chronicObservations}
   }finally{
     if(ratioRequest===controller)ratioRequest=undefined
   }
   if(controller.signal.aborted||requested!==day)return
   if(start||prior?.state!==ratioData?.state||prior?.canStart!==ratioData?.canStart
+    ||JSON.stringify(prior?.chronicObservations)!==JSON.stringify(ratioData?.chronicObservations)
     ||JSON.stringify(prior?.observations)!==JSON.stringify(ratioData?.observations))paint()
   if(poll)scheduleRatio()
+  else if(ratioData?.daily)scheduleRatio(60_000)
 }
 
 function explainFocus(cue){
@@ -269,7 +272,7 @@ function rangeSection(row,covered,total){
   const snapshot=archive?.chronicSnapshot
   const snapshotNote=snapshot?.state==='historical_snapshot'&&validDay(snapshot.startDate)&&validDay(snapshot.endDate)
     ?'<p class="lf-note lf-band-coverage">Povijesna snimka: od '+dateText(snapshot.startDate)+' do '+dateText(snapshot.endDate)+
-      ' Ne osvježava se automatski.</p>':''
+      ' Današnji podaci dopunjuju se iz potvrđenih Garminovih očitanja.</p>':''
   return '<div class="lf-estimate" data-range-state="'+rangeState(row)+'">'
     +'<p class="lf-legend lf-band-legend"><i aria-hidden="true"></i><strong>Optimalni raspon · Studio</strong></p>'
     +'<p class="lf-estimate-source">Procjena prema Garmin Chronic Loadu (×0,8 i ×1,5), nije izvorni Garminov raspon.</p>'
@@ -278,7 +281,11 @@ function rangeSection(row,covered,total){
 
 function drawTraining(panel){
   const count=periods.training
-  const rows=addChronicBands(trainingDays(day,archive,status,ratioData?.observations,count),archive?.chronicObservations)
+  const source=trainingDays(day,archive,status,ratioData?.observations,count)
+  const historical=addChronicBands(source,archive?.chronicObservations)
+  const rows=ratioData?.chronicObservations?.length
+    ?addChronicBands(source,ratioData.chronicObservations).map((row,i)=>row.band?row:historical[i])
+    :historical
   const acute=rows.filter(r=>r.acute!=null).length,ratios=rows.filter(r=>r.ratio!=null)
   const covered=rows.filter(r=>r.band).length
   const selectedAt=rows.findIndex(r=>r.date===chosenAcute)

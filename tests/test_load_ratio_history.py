@@ -82,6 +82,103 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(instance.close)
         return instance
 
+    async def test_verified_chronic_is_independent_and_survives_missing_refresh(self):
+        async def online(day):
+            return verified(day, None, chronic_load=500)
+        s = self.service(online)
+        s.start_today()
+        await s.task
+        row = dict(date=str(END), sourceDate=str(END), chronicLoad=500,
+                   primaryDeviceVerified=True, source='garmin-primary-chronic-load-v1')
+        self.assertEqual(s.result(END)['chronicObservations'], [row])
+        self.assertEqual(s.result(END-timedelta(days=1))['chronicObservations'], [])
+        for patch in [dict(chronic_load=None), dict(chronic_load=True), dict(chronic_load=-1),
+                      dict(source_primary_tracker_verified=False), dict(source_calendar_date='2026-01-01')]:
+            async def missing(day):
+                return {**verified(day, .9, chronic_load=999), **patch}
+            self.t += 3601
+            s = self.service(missing)
+            s.start_today()
+            await s.task
+            self.assertEqual(s.result(END)['chronicObservations'], [row])
+        self.assertEqual(s.result(END)['observations'][-1]['ratio'], .9)
+
+    async def test_daily_only_today_resumes_after_restart_and_rolls_over(self):
+        calls = []
+        today = END
+        async def online(day):
+            calls.append(day)
+            return verified(day, len(calls) / 10)
+        s = self.service(online)
+        s.today = lambda: today
+        s.start_today()
+        first = s.task
+        s.start_today()
+        s.start(END-timedelta(days=1))
+        self.assertIs(s.task, first)
+        await first
+        self.assertEqual(calls, [END])
+        self.assertTrue(s.result(today)["daily"])
+        self.assertFalse(s.result(today-timedelta(days=1))["daily"])
+        self.assertTrue(s.result(today)["canStart"])  # Older history is still missing.
+        s = self.service(online)
+        s.today = lambda: today
+        self.t += 3599
+        s.start_today()
+        self.assertIsNone(s.task)
+        self.t += 1
+        s.start_today()
+        await s.task
+        self.assertEqual(calls, [END, END])
+        self.t += 900
+        today += timedelta(days=1)
+        s.start_today()
+        await s.task
+        self.assertEqual(calls, [END, END, today])
+        self.assertEqual(s.result(END)["observations"], [{"date":str(END), "ratio":.2}])
+        self.assertEqual(s.result(today)["observations"][-1], {"date":str(today), "ratio":.3})
+
+    async def test_daily_respects_admission_backoff_and_source_proof(self):
+        calls = []
+        async def limited(day):
+            calls.append(day)
+            if len(calls)==1:
+                raise RateLimited
+            return dict(verified(day, .8), source_primary_tracker_verified=False)
+        for kwargs in ({"enabled":False}, {"available":lambda:False}, {"contract_available":lambda:False}):
+            s = self.service(limited, **kwargs)
+            s.start_today()
+            self.assertIsNone(s.task)
+        s = self.service(limited)
+        s.start_today()
+        await s.task
+        self.t += LIMIT_RETRY - 1
+        s.start_today()
+        self.assertEqual(s.result(END)["state"], "rate_limited")
+        self.t += 1
+        s.start_today()
+        await s.task
+        self.assertEqual(s.result(END)["observations"], [])
+        s.start_today()
+        await s.task
+        self.assertEqual(calls, [END, END])
+
+    async def test_daily_service_waits_for_mcp_and_never_walks_the_window(self):
+        calls = []
+        async def online(day):
+            calls.append(day)
+            return verified(day, 0)
+        s = self.service(online, available=lambda:len(self.delays)>1)
+        async def tick(seconds):
+            await self.advance(seconds)
+            if len(self.delays) == 4:
+                raise asyncio.CancelledError
+        s.sleep = tick
+        with self.assertRaises(asyncio.CancelledError):
+            await s.serve()
+        self.assertEqual(calls, [END])
+        self.assertEqual(self.delays, [60, 900, 900, 900])
+
     async def test_passive_and_disabled_are_read_only(self):
         async def remote(_):self.fail("Passive local GET must not call MCP")
         s = self.service(remote, enabled=False)

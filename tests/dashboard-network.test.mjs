@@ -54,4 +54,31 @@ for(const normalized of [undefined,null,[],5])await check('malformed dashboard n
     let n=0;globalThis.fetch=async()=>response(++n===1?{...ok(day),normalized}:ok(day));
     await assert.rejects(getDashboard(day));assert.equal(freshDaily('dashboard:'+day),undefined);assert.equal((await getDashboard(day)).normalized.tag,'ok');assert.equal(n,2);
 });
+await check('release GET deadline on all exits, keep it through body and skip writes',async()=>{
+    const schedule=globalThis.setTimeout,clear=globalThis.clearTimeout;
+    const pending=new Map();
+    globalThis.setTimeout=(fn,ms,...args)=>{
+      if(ms!==45000)return schedule(fn,ms,...args);
+      const id={};pending.set(id,fn);return id;
+    };
+    globalThis.clearTimeout=id=>{if(!pending.delete(id))clear(id)};
+    try{
+      globalThis.fetch=async(_,init)=>({ok:true,status:200,json:async()=>{
+        assert.equal(pending.size,init.method==='POST'?0:1);
+        return {ok:true};
+      }});
+      await requestJson('/fixture');assert.equal(pending.size,0);
+      await requestJson('/fixture',{method:'POST'});assert.equal(pending.size,0);
+      globalThis.fetch=async()=>{throw new TypeError('offline')};
+      await assert.rejects(requestJson('/fixture'));assert.equal(pending.size,0);
+      globalThis.fetch=async()=>new Response('invalid');
+      await assert.rejects(requestJson('/fixture'));assert.equal(pending.size,0);
+      globalThis.fetch=async(_,init)=>({ok:true,status:200,json:async()=>{
+        pending.values().next().value();
+        throw init.signal.reason;
+      }});
+      await assert.rejects(requestJson('/fixture'),/Isteklo je vrijeme/);
+      assert.equal(pending.size,0);
+    }finally{globalThis.setTimeout=schedule;globalThis.clearTimeout=clear}
+});
 console.log(JSON.stringify({passed:seen.size,failed:failures.length,failures}));process.exitCode=Number(!!failures.length);

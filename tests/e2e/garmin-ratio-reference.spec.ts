@@ -50,7 +50,7 @@ for(const width of [320,390,1366])test('fixed Garmin ratio range preserves bound
   await chart.press('ArrowLeft')
   await expect(chart).toHaveAttribute('aria-valuetext',/Garmin Load Ratio 1,50.*Unutar Garminova raspona/)
   await chart.press('ArrowLeft')
-  await expect(chart).toHaveAttribute('aria-valuetext',/Garmin Load Ratio [–—-]/)
+  await expect(chart).toHaveAttribute('aria-valuetext',/Garmin Load Ratio nema očitanja/)
   await chart.press('ArrowLeft')
   await expect(chart).toHaveAttribute('aria-valuetext',/Garmin Load Ratio 0,80.*Unutar Garminova raspona/)
   await chart.press('ArrowLeft')

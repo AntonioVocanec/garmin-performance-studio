@@ -131,23 +131,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
-  try {
-    const timeout = AbortSignal.timeout(45_000);
-    const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-    response = await fetch(url, { cache: "no-store", ...init, signal: (init?.method ?? "GET") === "GET" ? signal : init?.signal });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "TimeoutError") throw new DashboardApiError("Isteklo je vrijeme učitavanja. Pokušaj ponovno.");
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new DashboardApiError("Dashboard nije dostupan. Provjeri vezu i pokušaj ponovno.");
-  }
-
   let payload: unknown;
+  const deadline = (init?.method ?? "GET") === "GET" ? new AbortController() : null;
+  const signal = deadline && init?.signal
+    ? AbortSignal.any([init.signal, deadline.signal])
+    : deadline?.signal ?? init?.signal;
+  // Release the deadline as soon as the response body settles, including failed reads.
+  const timer = deadline ? setTimeout(() => deadline.abort(new DOMException("Timeout", "TimeoutError")), 45_000) : undefined;
   try {
-    payload = await response.json();
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "TimeoutError") throw new DashboardApiError("Isteklo je vrijeme ucitavanja. Pokusaj ponovno.");
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new DashboardApiError(`Dashboard je vratio neispravan odgovor (${response.status}).`, response.status);
+    try {
+      response = await fetch(url, { cache: "no-store", ...init, signal });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "TimeoutError") throw new DashboardApiError("Isteklo je vrijeme učitavanja. Pokušaj ponovno.");
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      throw new DashboardApiError("Dashboard nije dostupan. Provjeri vezu i pokušaj ponovno.");
+    }
+
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "TimeoutError") throw new DashboardApiError("Isteklo je vrijeme ucitavanja. Pokusaj ponovno.");
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      throw new DashboardApiError(`Dashboard je vratio neispravan odgovor (${response.status}).`, response.status);
+    }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 
   if (!response.ok || !isRecord(payload) || payload.ok !== true) {

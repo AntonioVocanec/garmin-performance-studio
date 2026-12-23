@@ -69,6 +69,14 @@ Aktivirano GPS-20261223-perf-nutrition-02. Detalji u privatnom Wikiju gps-prehra
 - nutrition/routes.py i service.py tijekom jednog popisa recepata ponovno koriste cijenu po namirnici i jedinici, uključujući nepoznatu cijenu. Trendovi dohvaćaju samo korištene verzije recepata. tests/test_nutrition.py provjerava granicu jednog čitanja.
 - Simulirani Chromium, 21 par, medijan prvog otvaranja 386 → 355 ms, preneseno 319396 → 304825 B uz jedan zahtjev više. Ponovno učitavanje 99 → 95 ms uz varijacije među serijama. Na 750 sintetičkih namirnica osam upita 38,66 → 6,73 ms. Kontrola 120 ciklusa bez JS pogrešaka. Pratiti rast memorije. Bez stvarnog telefona, privatnih podataka i vanjskog AI-ja.
 
+### 2026-12-23 | Dugotrajnost Prehrane i zajedničkog HTTP klijenta
+
+Testirano. U frontend/src/lib/api.ts prekini mjerač od 45 s čim GET završi ili zakaže, uključujući čitanje tijela. Ne pokreći ga za upise. tests/dashboard-network.test.mjs prošao je 23/23, a u tri preglednika 27/27 provjera. Na 1000 ciklusa obrasca i navigacije broj AbortSignal objekata u snimci pao je sa 708 na 15. To je uklanjanje privremeno zadržanih signala. Ukupna JS memorija nakon čišćenja varira, bez dokazanog ukupnog smanjenja. Kontrola s 2000 otvaranja i 100 namirnica te simulacija tri sata prošle bez JS i mrežnih pogrešaka. Detalji u gps-prehrana-brzina-20261223.
+
+### 2026-12-23 | Training Load | Dnevni Load Ratio i Chronic Load
+
+Testirano. app.py i studio_analytics/load_ratio_history.py pokreću provjeru današnjeg datuma minutu nakon starta i svakih 15 min. Novo očitanje nakon sata, uz postojeća ograničenja. scripts/studio_release/build_daily_load_companion.py gradi privatni dodatak iz provjerene verzije. Isti Garminov odgovor mora potvrditi datum i primarni uređaj. Chronic se sprema odvojeno od nepromijenjene povijesne snimke. loadFocus.js čita lokalno, bez zaključivanja iz omjera. Testovi test_load_ratio_history.py i load-ratio-history.spec.ts provjeravaju promjenu dana, pogrešan uređaj i osvježavanje raspona. Detalji u gps-dnevno-opterecenje-20261223.
+
 ## Provjere
 
 Za promjenu odaberi primjenjive provjere prema riziku. Usporedi prvo otvaranje, ponovno učitavanje, prvi prijelaz i povratak na otvoreni tab. Razlikuj prikaz sučelja od spremnosti podataka. Navedi preglednik, uređaj ili simulaciju, broj ponavljanja, medijan, spore slučajeve i pogreške. Provjeri brzo mijenjanje datuma i kartica, prekid veze, spremanje i prikaz nakon ažuriranja gdje su relevantni.
