@@ -33,7 +33,7 @@ Potvrđena poboljšanja od 23. 12. 2026. u nastavku su aktivirana. Oznake izdanj
 
 ### 2026-12-23 | I01 i G03–G04
 
-Razlikuj prekid, istek i neispravan odgovor nakon primitka zaglavlja. Velike odgovore godišnje arhive pripremaj u radnoj dretvi uz očuvanje ugovora. [Dokazi i izdanja](METODE_RAZVOJA_I01_G04.md) i Wiki gps-metode-razvoja-i01-g04.
+Razlikuj prekid, istek i neispravan odgovor nakon primitka zaglavlja. Velike odgovore godišnje arhive pripremaj u radnoj dretvi uz očuvanje ugovora. Dokazi i izdanja u `METODE_RAZVOJA_I01_G04.md` i Wiki gps-metode-razvoja-i01-g04.
 
 ### 2026-12-23 | R3 | Pregled, Trening & Load, Prehrana, Laboratorij i PWA
 
@@ -62,7 +62,7 @@ Aktivirano GPS-20261223-perf-nutrition-01. U nutrition/service.py grupiraj čita
 
 ### 2026-12-23 | Prehrana | Dnevnik, katalog, recepti i trendovi
 
-Testirano u kandidatu N2. Detalji u privatnom Wikiju gps-prehrana-brzina-20261223.
+Aktivirano GPS-20261223-perf-nutrition-02. Detalji u privatnom Wikiju gps-prehrana-brzina-20261223.
 
 - NutritionShell.svelte i vite.config.ts učitavaju prikaz kataloga tek na zahtjev. Materijale koje treba i dnevnik grupiraj u nutritionShared. Prekidaj samo zaostala čitanja izvora obroka pri promjeni izvora, zatvaranju ili uklanjanju obrasca. Test nutrition-source-abort.spec.ts pokriva tri GET zahtjeva i novo otvaranje u tri preglednika.
 - foodSearch.ts veže izvedene nazive i riječi uz objekt namirnice u WeakMap. Pri izmjeni naziva ili izvornog opisa obnovi unos. Poštuj postotke, marke i izvor opisa. Koristi se i kod prijedloga s fotografije. NutritionShell.svelte indeksira nedavne namirnice, SupplementStock.svelte pretraživi tekst, NutritionConsumption.svelte skup odabranih stavki.
