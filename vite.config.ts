@@ -101,6 +101,11 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              name: "nutritionShared",
+              test: /[\\/]src[\\/](?:lib[\\/](?:foodSearch|energyBalance|fiber|nutritionTrends)|nutrition[\\/](?:foodIcons|recipeIcons|PhotoSourceActions|RecipeProgress))\.(?:ts|svelte)(?:\?|$)/,
+              includeDependenciesRecursively: false,
+            },
+            {
               name: "echarts",
               test: /(?:^|[\\/])node_modules[\\/](?:echarts|zrender)[\\/]/,
               // Charts are imported as a unit. One on-demand vendor request leaves HTTP/1 connections for the selected day.
