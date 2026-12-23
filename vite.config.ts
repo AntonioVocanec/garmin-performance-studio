@@ -49,10 +49,17 @@ export default defineConfig({
             for (const css of chunk.viteMetadata?.importedCss ?? []) assets.add(css);
             for (const dependency of chunk.imports) visit(dependency);
           }
-          visit(entry.fileName); visit(main.fileName);
+          visit(entry.fileName);
+          const startup = new Set(assets);
+          visit(main.fileName);
           if ([...assets].some(a => !/^assets\/[A-Za-z0-9._-]+\.(?:js|css)$/.test(a)))
             throw new Error("Unexpected offline shell path");
-          return [{tag:"meta",attrs:{name:"gps-offline-assets",content:[...assets].sort().map(a=>"/"+a).join(" ")},injectTo:"head"}];
+          // Fetch shared styles early, preserving Vite's stylesheet insertion order.
+          const styles = [...assets].filter(a => !startup.has(a) && a.endsWith(".css"));
+          return [...styles.map(a => ({
+            tag: "link", attrs: { rel: "preload", as: "style", crossorigin: "", href: "/" + a },
+            injectTo: "head" as const,
+          })), {tag:"meta",attrs:{name:"gps-offline-assets",content:[...assets].sort().map(a=>"/"+a).join(" ")},injectTo:"head"}];
         },
       },
     },
