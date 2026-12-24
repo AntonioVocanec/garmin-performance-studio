@@ -71,7 +71,7 @@ test('equal and preceding zero never show an invented percent or imply speed imp
 
 test('no prior 365 provided, prior-only gap is not announced as zero and uncovered metric suppresses comparison',()=>{
  const year=progressInsight(progressData({...fixture,span:365}).totals,'distance')
- assert.match(year.detail,/365 dana nije u arhivskom prozoru/)
+ assert.equal(year.detail,'Nema dovoljno povijesnih podataka za usporedbu s prethodnih 365 dana.')
  const coverage={...fixture.coverage};delete coverage[shift(day,-8)]
  const gap=progressInsight(progressData({...fixture,span:7,coverage}).totals,'distance')
  assert.match(gap.detail,/Prethodno razdoblje nema potpuna mjerenja/)

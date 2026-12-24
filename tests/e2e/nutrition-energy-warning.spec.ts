@@ -56,3 +56,38 @@ test('energy warning identifies recorded incomplete recipes and foods, not zero 
   await select(mixed);
   await expect(warning.getByRole('listitem')).toHaveCount(2);
 });
+
+ test('historical provisional target and difference remain visible until final confirmation',async({page,request})=>{
+   const date='2021-10-29';
+   const headers={'Idempotency-Key':crypto.randomUUID()};
+   const food=await request.post('/api/nutrition/foods',{data:{name:'Synthetic midnight food '+crypto.randomUUID(),source:'Test',nutrients:{kcal:100,protein:0,carbs:0,fat:0,fiber:0}},headers});
+   expect(food.ok()).toBe(true);
+   const entry=await request.post('/api/nutrition/diary/entries',{data:{date,meal:'lunch',kind:'food',sourceId:(await food.json()).data.id,quantity:'100',consumeInventory:false},headers:{'Idempotency-Key':crypto.randomUUID()}});
+   expect(entry.ok()).toBe(true);
+   await mockDashboardApi(page);
+   let provisional=true;
+   await page.route('**/api/nutrition/diary?*',async route=>{
+     const response=await route.fetch();
+     const body=await response.json();
+     if(body.data?.date===date){
+       body.data.targets={...body.data.targets,calorieGoalMode:'garmin',calories:provisional?'2200':'2300'};
+       body.data.calorieGoalProvisional=provisional;
+     }
+     await route.fulfill({response,json:body});
+   });
+   await page.setViewportSize({width:390,height:844});
+   await page.goto('/#nutrition-overview');
+   await page.locator('#date').fill(date);
+   await page.locator('#date').dispatchEvent('change');
+   const card=page.getByRole('article',{name:'Energija'});
+   await expect(card.locator('.donut strong').nth(1)).toHaveText(/2[.\s]?200/);
+   await expect(card.locator('.donut strong').nth(2)).toHaveText(/[-\u2212]2[.\s]?100/);
+   await expect(card).toContainText('Privremeni cilj i razlika');
+   provisional=false;
+   await page.reload();
+   await page.locator('#date').fill(date);
+   await page.locator('#date').dispatchEvent('change');
+   await expect(card.locator('.donut strong').nth(1)).toHaveText(/2[.\s]?300/);
+   await expect(card.locator('.donut strong').nth(2)).toHaveText(/[-\u2212]2[.\s]?200/);
+   await expect(card).not.toContainText('Privremeni cilj i razlika');
+ });

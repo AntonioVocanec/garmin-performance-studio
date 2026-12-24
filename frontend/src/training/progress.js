@@ -229,7 +229,7 @@ export function progressInsight(totals,metric){
     (now.values[metric].recorded<now.count?' · mjerenje u '+now.values[metric].recorded+'/'+now.count+' aktivnosti':'')
   if(!before){
     return {current,previous,value:prefix+expected,
-      detail:'Bez usporedbe: prethodnih '+span+' dana nije u arhivskom prozoru od 365 dana.'}
+      detail:'Nema dovoljno povijesnih podataka za usporedbu s prethodnih '+span+' dana.'}
   }
   if(!currentFull||!fullMetric(before,metric)){
     return {current,previous,value:prefix+expected,detail:!currentFull&&!fullMetric(before,metric)?

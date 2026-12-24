@@ -261,7 +261,7 @@ for(const width of [320,390,1366])test('native Studio surface, sport defaults, m
  await expect(chart).toHaveAttribute('aria-valuemax','13')
  await range(365).click()
  await expect(chart).toHaveAttribute('aria-valuemax','53')
- await expect(box.locator('.gp-insight-compare')).toContainText('arhivskom prozoru od 365 dana')
+ await expect(box.locator('.gp-insight-compare')).toContainText('Nema dovoljno povijesnih podataka za usporedbu s prethodnih 365 dana.')
  expect(await count()).toBe('53')
  await sport.selectOption('ride')
  await expect(metric('Udaljenost')).toHaveAttribute('aria-pressed','true')
