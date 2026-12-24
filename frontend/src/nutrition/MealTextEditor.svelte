@@ -4,6 +4,7 @@
  import {foodNutritionFactor,foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
  import {fmt,fmtMicronutrient,nutritionApi,type Food,type UsdaDraft,type UsdaHit} from '../lib/nutritionApi';
  import RecipeProgress from './RecipeProgress.svelte';
+ import FoodSearchResults from './FoodSearchResults.svelte';
 
  type Item={name:string;searchName:string;grams:number|null;note:string|null};
  type Row=Item&{id:number;query:string;amount:string;hits:UsdaHit[];sourceId:string;draft:UsdaDraft|null;local:Food|null;checked:boolean;status:string;error:string};
@@ -235,14 +236,11 @@
          <button type="submit" class="btn" disabled={Boolean(row.status)}>Pretraži USDA</button>
        </form>
        {#if row.hits.length}
-         <label>USDA deklaracija
-           <select value={row.sourceId} onchange={event=>void select(row,event.currentTarget.value)}>
-             <option value="">Odaberi deklaraciju</option>
-             {#each row.hits.slice(0,15) as hit (hit.sourceId)}
-               <option value={hit.sourceId}>{hit.name}{hit.brand?' · '+hit.brand:''}{hit.gtinUpc?' · '+hit.gtinUpc:''}{hit.micronutrientCount!=null?' · Mikronutrijenti u pretrazi: '+hit.micronutrientCount+' · FDC '+hit.sourceId:''}</option>
-             {/each}
-           </select>
-         </label>
+         <section class="nutrition-notice usda-picker" aria-label="Rezultati pretrage">
+           <h4 class="result-title">Rezultati pretrage</h4>
+           <p>Odaberi zapis za pregled.</p>
+           <FoodSearchResults results={row.hits.slice(0,15)} selectedId={row.sourceId} disabled={Boolean(row.status)} onselect={hit=>void select(row,hit.sourceId)}/>
+         </section>
        {/if}
        {#if row.status}<RecipeProgress status={row.status}/>{/if}
        {#if row.error}<p role="status">{row.error}</p>{/if}
@@ -280,7 +278,8 @@
 <style>
  fieldset {min-width:0;margin:0;padding:.75rem;border:1px solid var(--line);border-radius:.5rem}
  fieldset label:not(.nutrition-check) {display:grid;gap:.25rem;margin-block:.5rem}
- fieldset select,fieldset input:not([type=checkbox]) {max-width:100%;min-width:0}
+ fieldset input:not([type=checkbox]) {max-width:100%;min-width:0}
+ .result-title {margin:0;font:inherit;font-weight:700}
  textarea {resize:vertical}
  .nutrition-row dd {margin:0;text-align:right}
 </style>

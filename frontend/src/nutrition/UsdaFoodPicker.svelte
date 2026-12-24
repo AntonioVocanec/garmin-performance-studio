@@ -1,6 +1,7 @@
 <script lang="ts">
  import MatvaretabellenCredit from './MatvaretabellenCredit.svelte';
  import RecipeProgress from './RecipeProgress.svelte';
+ import FoodSearchResults from './FoodSearchResults.svelte';
 
  import { onDestroy } from 'svelte';
  import { nutritionApi, foodDraftName, type FoodSearchDraft, type FoodSearchHit } from '../lib/nutritionApi';
@@ -152,19 +153,7 @@
  {#if translating||loading}<RecipeProgress status={translating?'Prevodim naziv namirnice.':'Trazim podatke o namirnicama.'}/>
  {:else if notice}<p role="status">{notice}</p>{/if}
  {#if automatic && retrySearch}<button type="button" class="btn" onclick={()=>void lookup()}>Ponovi pretragu</button>{/if}
- {#if results.length>1}<p class="quiet">Za isti oblik namirnice biraj potpuniji sastav. Za konkretan proizvod provjeri brend i barkod.</p>{/if}
- {#each results as hit ((hit.provider??'usda')+':'+hit.sourceId)}
-   <div class="nutrition-row"><span>{hit.name}
-     {#if hit.provider!=='matvaretabellen' && (hit.dataType || hit.brand)}
-       <small class="quiet"> · {[hit.dataType,hit.brand,hit.marketCountry].filter(Boolean).join(' · ')}</small>
-     {/if}
-     {#if hit.gtinUpc}<br/><small>Barkod {hit.gtinUpc}</small>{/if}
-     {#if hit.micronutrientCount!=null}
-       <br/><small class="quiet">Mikronutrijenti u pretrazi · {hit.micronutrientCount}{hit.hasFiber?' · Vlakna':''}{#if hit.macroCount!=null} · Osnovni podaci {hit.macroCount}/4{/if}</small>
-     {/if}
-   </span>
-     <button type="button" class="btn" aria-label={'Pregledaj '+hit.name} aria-pressed={preview?.sourceId===hit.sourceId} onclick={()=>lookup(hit)}>Pregledaj</button></div>
- {/each}
+ <FoodSearchResults {results} selectedId={preview?.sourceId} selectedProvider={preview?.provider} onselect={hit=>void lookup(hit)}/>
  {#if results.some(hit=>hit.provider==='matvaretabellen')}<details><summary>Izvor podataka</summary><MatvaretabellenCredit/></details>{/if}
  {#if preview && !automatic}
    <h4>{foodDraftName(preview)}</h4>
@@ -180,5 +169,4 @@
 
 <style>
  .result-title {margin:0;font:inherit;font-weight:700}
- .nutrition-row > span { min-width:0; overflow-wrap:anywhere; }
 </style>

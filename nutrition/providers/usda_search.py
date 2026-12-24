@@ -93,6 +93,36 @@ def editable_core_amount(value):
     return text(decimal(fixed(value)))
 
 
+def search_energy_per_100g(hit):
+    """Use exactly the detail projection's energy precedence, without a detail request."""
+    if hit.get('_studioBasis') not in (None, '100 g'):
+        return None
+    # Branded FDC declarations can be per 100 ml instead of per 100 g.
+    # The local catalogue proves mass basis; legacy hits must show mass units.
+    if hit.get('dataType') == 'Branded' and hit.get('_studioBasis') != '100 g':
+        if str(hit.get('servingSizeUnit') or '').strip().lower() not in ('g','grm','gram','grams'):
+            return None
+    candidates = {}
+    rows = hit.get('foodNutrients')
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):continue
+        try:
+            nutrient = int(str(row.get('nutrientId')))
+            if nutrient not in (1008, 2047, 2048):continue
+            value = Decimal(str(row.get('value')))
+            if not value.is_finite() or not 0 <= value < 10**12:continue
+            value = exact_core_amount(value, str(row.get('unitName')), True)
+            if value is not None:candidates.setdefault(nutrient, set()).add(value)
+        except (ValueError, InvalidOperation):continue
+    order = (2048, 2047, 1008) if hit.get('dataType') == 'Foundation' else (1008, 2048, 2047)
+    for key in order:
+        readings = candidates.get(key, set())
+        if len(readings) == 1:
+            amount = editable_core_amount(next(iter(readings)))
+            if amount is not None:return amount
+    return None
+
+
 def coverage(hit, micro_ids):
     """Count unique usable observations, including measured zero. Ignore conflicting duplicates."""
     fields = {}
@@ -185,7 +215,8 @@ def ranked_results(query, primary, extra, staple, micro_ids):
                 rank = (0,)
             result = dict(sourceId=str(hit['fdcId']), name=hit['description'], dataType=hit.get('dataType'),
                           brand=hit.get('brandName') or hit.get('brandOwner'), nutrients=hit.get('foodNutrients', []),
-                          source='USDA FoodData Central', micronutrientCount=micros, hasFiber=fiber, macroCount=macros)
+                          source='USDA FoodData Central', micronutrientCount=micros, hasFiber=fiber, macroCount=macros,
+                          kcalPer100g=search_energy_per_100g(hit))
             if gtin.isdecimal():
                 result['gtinUpc'] = gtin
             results.append((rank, match, result, (macros, fiber, micros)))

@@ -28,6 +28,37 @@ def search(query, primary, extra=()):
 
 
 class SearchTests(unittest.TestCase):
+    def test_search_energy_matches_detail_priority_and_unknown(self):
+        from nutrition.providers.usda_search import search_energy_per_100g
+        def hit(kind, rows):
+            return {'dataType':kind,'foodNutrients':[dict(nutrientId=i,value=v,unitName=u) for i,v,u in rows]}
+        rows=[(1008,42,'kcal'),(2048,44,'kcal'),(2047,176.0,'kJ')]
+        self.assertEqual(search_energy_per_100g(hit('Foundation',rows)), '44')
+        self.assertEqual(search_energy_per_100g(hit('SR Legacy',rows)), '42')
+        self.assertEqual(search_energy_per_100g(hit('SR Legacy',[(1008,0,'kcal')])), '0')
+        self.assertIsNone(search_energy_per_100g(hit('SR Legacy',[(1008,20,'kcal'),(1008,30,'kcal')])))
+        self.assertIsNone(search_energy_per_100g(hit('SR Legacy',[(1008,100,'g')])))
+        self.assertIsNone(search_energy_per_100g({**hit('Branded',rows),'_studioBasis':'100 ml'}))
+        self.assertIsNone(search_energy_per_100g({**hit('Branded',rows),'servingSizeUnit':'ml'}))
+        self.assertIsNone(search_energy_per_100g(hit('Branded',rows)))
+        self.assertEqual(search_energy_per_100g({**hit('Branded',rows),'servingSizeUnit':'g'}),'42')
+        self.assertEqual(search_energy_per_100g({**hit('Branded',rows),'_studioBasis':'100 g'}),'42')
+
+    def test_auto_norway_energy_is_batch_local_and_unknown_is_not_zero(self):
+        from nutrition.providers import matvaretabellen as no
+        from decimal import Decimal
+        entries={'01.001':{'calories':{'quantity':Decimal('123.5'),'unit':'kcal'}},
+                 '01.002':{'calories':{'quantity':0,'unit':'kcal'}},
+                 '01.003':{'calories':{'quantity':5,'unit':'kJ'}}}
+        hits=[dict(provider=no.PROVIDER,sourceId=i,name='QA '+i,release=no.RELEASE) for i in entries]
+        app=FastAPI()
+        attach_food_routes(app,None,None,lambda action:action())
+        with patch('nutrition.providers.usda_manual_local.search',return_value=hits), patch.object(no,'catalogue',return_value=(entries,{},[])) as catalog, TestClient(app) as client:
+            response=client.get('/food-search?q=qa&provider=auto')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual([x['kcalPer100g'] for x in response.json()],['123.5','0',None])
+            catalog.assert_called_once()
+
     def test_quality_preview_is_opt_in_and_keeps_source_zero(self):
         app = FastAPI()
         attach_food_routes(app, None, None, lambda action: action())

@@ -323,6 +323,18 @@ def _mapped_unit(unit):
     return {'\u00b5g':'ug','\u03bcg':'ug'}.get(unit,unit)
 
 
+def search_energy_per_100g(food_ids):
+    """Batch projection from the same public immutable catalogue as the detail."""
+    by_id,_,_=catalogue()
+    result={}
+    for food_id in food_ids:
+        row=by_id.get(food_id) or {}
+        calories=row.get('calories') or {}
+        amount=_quantity(calories)
+        result[food_id]=str(amount) if amount is not None and calories.get('unit')=='kcal' else None
+    return result
+
+
 def draft(food_id):
     if not FOOD_ID.fullmatch(food_id):
         raise DomainError('Neispravan identifikator namirnice.',422)

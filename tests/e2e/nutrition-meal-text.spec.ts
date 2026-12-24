@@ -28,8 +28,8 @@ test('dictates a meal, reviews USDA declarations and submits only the checked fo
   await page.route('**/api/nutrition/food-search?**',route=>{
     const banana=new URL(route.request().url()).searchParams.get('q')==='Bananas, raw';
     return route.fulfill({json:{ok:true,data:banana?[{sourceId:'101',name:'Bananas, raw'}]:[
-      {sourceId:'202',name:'Energy drink, original',brand:'Monster'},
-      {sourceId:'203',name:'Energy drink, zero',brand:'Monster'},
+      {sourceId:'202',name:'Energy drink, original',brand:'Monster',kcalPer100g:'42',macroCount:4,micronutrientCount:22,hasFiber:true},
+      {sourceId:'203',name:'Energy drink, zero',brand:'Monster',kcalPer100g:'0'},
     ]}});
   });
   await page.route('**/api/nutrition/food-imports/*/preview',route=>{
@@ -60,7 +60,11 @@ test('dictates a meal, reviews USDA declarations and submits only the checked fo
   await expect(banana).toContainText('121 kcal');
   await expect(monster.getByRole('checkbox')).toBeDisabled();
   await expect(dialog.getByRole('button',{name:'Prihvati'})).toBeDisabled();
-  await monster.getByRole('combobox',{name:'USDA deklaracija'}).selectOption('202');
+  await expect(monster.getByRole('region',{name:'Rezultati pretrage'})).toBeVisible();
+  await expect(monster).toContainText('42 kcal / 100 g');
+  await expect(monster).toContainText('0 kcal / 100 g');
+  await expect(monster.getByRole('combobox')).toHaveCount(0);
+  await monster.getByRole('button',{name:'Pregledaj Energy drink, original'}).click();
   await expect(monster).toContainText('210 kcal');
   await banana.getByLabel('Količina · g').fill('150');
   await expect(banana).toContainText('134 kcal');

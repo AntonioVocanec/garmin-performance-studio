@@ -280,7 +280,14 @@ def attach_food_routes(router, core, service, run):
             raise HTTPException(422,'Upit treba imati od 2 do 100 znakova.')
         if provider == 'auto':
             from .usda_manual_local import search as local_search
-            return run(lambda:local_search(core,q.strip(),MICRO_IDS))
+            def work():
+                hits=local_search(core,q.strip(),MICRO_IDS)
+                norway=[h['sourceId'] for h in hits if h.get('provider')==matvaretabellen.PROVIDER]
+                if norway:
+                    energy=matvaretabellen.search_energy_per_100g(norway)
+                    return [{**h,'kcalPer100g':energy.get(h['sourceId'])} if h.get('provider')==matvaretabellen.PROVIDER else h for h in hits]
+                return hits
+            return run(work)
         # Unrelated explicit legacy integrations keep their original, USDA-only behavior.
         def work():
             data=fetch_usda(core,'foods/search',{'query':term,'pageSize':15})

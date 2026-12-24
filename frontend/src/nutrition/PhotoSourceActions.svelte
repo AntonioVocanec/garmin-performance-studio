@@ -2,9 +2,9 @@
  import {onDestroy,onMount,tick} from 'svelte';
  let {label,onpick,disabled=false}: {label:string;onpick:(file:File)=>void;disabled?:boolean}=$props();
  let gallery:HTMLInputElement;
- let dialog:HTMLDialogElement=$state()!, video:HTMLVideoElement=$state()!;
+ let dialog:HTMLDialogElement=$state()!, video:HTMLVideoElement=$state()!, frame:HTMLCanvasElement=$state()!;
  let mobile=$state(false), ready=$state(false), busy=$state(false), error=$state('');
- let preview=$state(''), photo:File|undefined, stream:MediaStream|undefined, generation=0;
+ let frozen=$state(false), preview=$state(''), photo:File|undefined, stream:MediaStream|undefined, generation=0;
 
  onMount(()=>{
    const agent=navigator.userAgent;
@@ -20,7 +20,7 @@
    generation++;
    stopStream();
    if(preview)URL.revokeObjectURL(preview);
-   preview='';photo=undefined;busy=false;
+   preview='';photo=undefined;frozen=false;busy=false;
  }
  onDestroy(reset);
  function pick(event:Event){
@@ -64,19 +64,26 @@
    const attempt=generation;
    busy=true;
    try{
-     const canvas=document.createElement('canvas');
+     const canvas=frame;
+     if(!canvas)throw new Error();
      const scale=Math.min(1,1800/Math.max(video.videoWidth,video.videoHeight));
      canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
      canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
      const context=canvas.getContext('2d');
      if(!context)throw new Error();
      context.drawImage(video,0,0,canvas.width,canvas.height);
+     // Show the actual captured frame before the device encodes the JPEG.
+     frozen=true;
+     stopStream();
+     await tick();
+     if(attempt!==generation||!dialog.open)return;
+     await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+     if(attempt!==generation||!dialog.open)return;
      const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',.9));
      if(attempt!==generation||!dialog.open)return;
      if(!blob)throw new Error();
      photo=new File([blob],'snimka.jpg',{type:'image/jpeg'});
      preview=URL.createObjectURL(photo);
-     stopStream();
    }catch{
      if(attempt===generation)error='Snimanje nije uspjelo. Pokušaj ponovno ili odaberi sliku iz galerije.';
    }finally{
@@ -102,13 +109,16 @@
     {#if preview}<img src={preview} alt="Pregled snimke"/>
     {:else}
      <div class="camera-frame">
-      <video bind:this={video} playsinline muted aria-label="Pregled kamere" onloadeddata={()=>ready=true}></video>
-      {#if busy&&!ready}<p role="status">Pripremam kameru…</p>{/if}
+      <video bind:this={video} hidden={frozen} playsinline muted aria-label="Pregled kamere" onloadeddata={()=>{if(stream&&video.srcObject===stream)ready=true}}></video>
+      <div class="captured-frame" hidden={!frozen} role="img" aria-label="Pregled snimke"><canvas bind:this={frame} data-camera-snapshot></canvas></div>
+      {#if busy&&!ready&&!frozen}<p role="status">Pripremam kameru…</p>{/if}
      </div>
     {/if}
+    {#if frozen&&busy}<p role="status">Pripremam fotografiju.</p>{/if}
+    {#if error}<p role="alert">{error}</p>{/if}
     <div class="photo-source-actions">
-     {#if preview}
-       <button class="btn nutrition-primary" type="button" onclick={confirm}>Koristi fotografiju</button>
+     {#if preview||frozen}
+       <button class="btn nutrition-primary" type="button" disabled={!preview||busy} onclick={confirm}>Koristi fotografiju</button>
        <button class="btn" type="button" onclick={start}>Snimi ponovno</button>
      {:else}
        <button class="btn nutrition-primary" type="button" disabled={!ready||busy} onclick={capture}>Snimi fotografiju</button>
@@ -118,7 +128,7 @@
    </dialog>
  {/if}
 </div>
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error&&!dialog?.open}<p role="alert">{error}</p>{/if}
 
 <style>
  .photo-source-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
@@ -127,5 +137,6 @@
  .camera-frame{position:relative}
  .camera-frame p{position:absolute;inset:0;display:grid;place-items:center;margin:0}
  video{aspect-ratio:4/3}
- video,img{display:block;width:100%;max-height:55dvh;object-fit:contain;background:var(--bg);border-radius:8px;margin-block:8px}
+ video,img,canvas{display:block;width:100%;max-height:55dvh;object-fit:contain;background:var(--bg);border-radius:8px;margin-block:8px}
+ video[hidden],.captured-frame[hidden]{display:none}
 </style>

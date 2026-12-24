@@ -18,7 +18,7 @@ export interface CookingPreview {
 export interface UsdaSource {catalogRelease?:string;catalogVersion?:string;brand?:string;marketCountry?:string;gtinUpc?:string;description:string;dataType:string;nutrients:Nutrients;carbDefinition:string;energyMethod:string}
 export interface UsdaHit {
  sourceId:string;name:string;dataType?:string;brand?:string;gtinUpc?:string;
- macroCount?:number;micronutrientCount?:number;hasFiber?:boolean;
+ macroCount?:number;micronutrientCount?:number;hasFiber?:boolean;kcalPer100g?:string|number|null;
 }
 export interface MatvaretabellenSource {description:string;foodId:string;release:string;url:string;nutrients:Nutrients;modified:boolean}
 export interface FoodSearchHit extends UsdaHit {marketCountry?:string|null;provider?:'usda'|'matvaretabellen';release?:string}

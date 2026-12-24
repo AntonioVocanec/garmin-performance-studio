@@ -103,3 +103,38 @@ test('an unavailable camera leaves gallery and manual supplement entry usable in
  await expect(picker).toBeVisible();
  await expect(page).toHaveURL(/#nutrition-overview$/);
 });
+
+
+test('AI photograph shows its frozen frame before delayed JPEG encoding completes',async({page})=>{
+ await mockDashboardApi(page);
+ await mockCamera(page);
+ await page.addInitScript(()=>{
+  const original=HTMLCanvasElement.prototype.toBlob;
+  const held:Array<()=>void>=[];
+  Object.defineProperty(window,'releaseCameraJpeg',{value:()=>held.splice(0).forEach(fn=>fn())});
+  Object.defineProperty(window,'cameraJpegPending',{value:()=>held.length});
+  HTMLCanvasElement.prototype.toBlob=function(callback,type,quality){
+   if(this.hasAttribute('data-camera-snapshot')){
+    original.call(this,blob=>held.push(()=>callback(blob)),type,quality);
+   }else original.call(this,callback,type,quality);
+  };
+ });
+ await page.goto('/#nutrition-overview');
+ const menu=page.getByRole('button',{name:'Radnje obroka · Ručak'});
+ await menu.click();
+ await page.getByRole('button',{name:'Unesi preko AI-ja',exact:true}).click();
+ const ai=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
+ await ai.getByRole('button',{name:'Priloži fotografiju'}).click();
+ await ai.getByRole('button',{name:'Fotografiraj',exact:true}).click();
+ const camera=page.getByRole('dialog',{name:'Kamera',exact:true});
+ await camera.getByRole('button',{name:'Snimi fotografiju'}).click();
+ await expect(camera.locator('canvas[data-camera-snapshot]')).toBeVisible({timeout:800});
+ await expect(camera.getByRole('button',{name:'Koristi fotografiju'})).toBeDisabled();
+ await expect(camera.getByRole('status')).toContainText('Pripremam fotografiju');
+ await expect(camera.locator('video')).toBeHidden();
+ await expect.poll(()=>page.evaluate(()=> (window as any).cameraJpegPending())).toBe(1);
+ await page.evaluate(()=> (window as any).releaseCameraJpeg());
+ await expect(camera.getByRole('button',{name:'Koristi fotografiju'})).toBeEnabled();
+ await camera.getByRole('button',{name:'Koristi fotografiju'}).click();
+ await expect(ai.getByRole('img',{name:'Fotografija obroka za pregled prije slanja'})).toBeVisible();
+});
