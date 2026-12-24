@@ -107,3 +107,11 @@ GPS-20261224-mcp-02 aktivan 24.12.2026. u 06:44 CET. Prvi stvarni lokalni MCP ci
 ### Potvrda aktivacije MCP-03
 
 GPS-20261224-mcp-03 aktiviran je 24.12.2026. u 07:41:40 CET službenim postupkom, uz provjeru obje adrese, integriteta manifesta, Wikija i udaljenog commita `43fb1af6ffa07845c0b311d6dbfcb806fe717b6a`. Četrnaest poslova je registrirano; odgođeni red sačuvan. Četiri pasivna produkcijska lokalna prikaza potvrđena su bez dodatnih MCP poziva. Potpuna povijesna pokrivenost svih metrika ostaje zasebna provjera.
+
+### MCP-04 – ubrzanje osvježavanja i Running Economy
+
+Aktiviran 24.12.2026. u 08:10:29 CET. Zadržani su svih 14 poslova, desetominutni ritam, ručna obnova, lokalna pohrana i zaštite. Za provjereni jednostavni MCP dohvat razmak iznosi najmanje 10 s nakon dovršetka, složeni/nesigurni ostaju konzervativni. Simulirani ciklus 391 → 182 s uz isti broj poziva; stvarni prvi ciklus još nije potvrđeno izmjeren. Ne preuzima se kompletna povijest pri svakom krugu. Running Economy više ne dodaje lokalno izmišljene točke; graf spaja stvarne izvorne datume. Aktivacija, manifest, dvije adrese, Wiki i master `b16e5047d5086e1affb81b7fd194197ec1bb8e85` potvrđeni.
+
+### Stvarni prvi automatski ciklus MCP-04
+
+24.12.2026. prvi neiznuđeni ciklus: trajna rezervacija početka 08:20:18,307 CET, posljednji zapis 08:23:01,405 CET (163,097 s), lokalni status `completedCycles=1` i `running=false` opažen u 08:23:02,137. Pasivna provjera svake dvije sekunde: zadnje mirovanje 08:20:17,170; prvi running 08:20:19,179; zadnji running 08:23:00,119. Od 14 registriranih poslova 12 je bilo dospjelo: 11 received, 1 empty (prior_summary); dva prethodna statusa nisu se mijenjala (Hill Score još deferred i zone pulsa još unutar 6-satnog intervala). Provider hold null u završnom očitanju. Nema ručnog osvježenja ili novog stvarnog izvornog poziva tijekom mjerenja. Sljedeći nominalni početak 08:30:18. Ovo je stvarno trajanje različitog broja dopuštenih poslova, ne isti test svih 14 iz simulacije. Lokalni datirani VO₂ prikaz nakon ciklusa zadržava stvarnu točku za odabrani današnji datum. Ne tvrditi opaženi redraw već otvorenih grafikona bez vizualnog dokaza; povijesna pokrivenost i svi nepodržani izvori ostaju otvoreni.
