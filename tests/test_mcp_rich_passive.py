@@ -152,4 +152,61 @@ class RichPassiveTests(unittest.TestCase):
    with patch.object(server,'GARMIN_MCP_EXECUTABLE',''):
     self.assertEqual(self.get(url)['rows'],data['rows'])
 
+ def test_legacy_night_hrv_separate_current_pin_only_and_no_day_conflation(self):
+  with closing(sqlite3.connect(self.db)) as db:
+   db.execute('CREATE TABLE health_observations(observation_date TEXT,metric TEXT,value REAL,source TEXT,fetched_at TEXT)')
+   db.execute('CREATE TABLE health_fetches(observation_date TEXT,source TEXT,status TEXT,attempted_at TEXT,message TEXT)')
+   previous=str(DAY-timedelta(days=1));older=str(DAY-timedelta(days=90))
+   db.executemany('INSERT INTO health_observations VALUES (?,?,?,?,?)',[
+    (previous,'hrv',71,'hrv',self.fetched),(older,'hrv',69,'hrv',self.fetched),
+    (previous,'restingHeartRate',39,'dailySummaries',self.fetched),
+    (previous,'dayRespiration',12.1,'dailySummaries',self.fetched),
+    (previous,'daySpO2',98,'dailySummaries',self.fetched),
+    (str(DAY),'hrv',88,'unknown-source',self.fetched)])
+   db.commit()
+  self.save('healthStatus',{'nightHeartRate':52,'nightRespiration':13.0,'nightHrv':42})
+  data=self.get('/api/health-status',True)
+  self.assertTrue(data['measuredOnly']);self.assertFalse(data['baselinesAvailable'])
+  self.assertEqual(data['days'][-1]['readings']['respiration']['value'],13)
+  self.assertEqual(data['days'][-1]['readings']['hrv']['value'],42)
+  self.assertTrue(all(v['value'] is None for v in data['days'][-2]['readings'].values()))
+  earlier=data['legacyNightHrv'];self.assertEqual(earlier['source'],'legacy-local');self.assertFalse(earlier['profileBound'])
+  self.assertEqual([r['date'] for r in earlier['rows']],[older,previous])
+  self.assertEqual([r['value'] for r in earlier['rows']],[69,71])
+  older_only=self.get('/api/health-status?date='+previous)
+  self.assertFalse(older_only['ok']);self.assertTrue(older_only['scopeAvailable'])
+  self.assertEqual(len(older_only['legacyNightHrv']['rows']),2)
+  before=self.db.read_bytes()
+  for scope in (None,(self.scope[0],sha256(b'other').hexdigest())):
+   self.expected=scope
+   hidden=self.get('/api/health-status',True)
+   self.assertNotIn('legacyNightHrv',hidden);self.assertNotIn('days',hidden);self.assertFalse(hidden['scopeAvailable'])
+  self.assertEqual(self.db.read_bytes(),before)
+
+ def test_daily_spo2_mixed_bound_legacy_preserves_7_28_90_365_and_foreign_gate(self):
+  with closing(sqlite3.connect(self.db)) as db:
+   db.execute('CREATE TABLE health_observations(observation_date TEXT,metric TEXT,value REAL,source TEXT,fetched_at TEXT)')
+   db.execute('CREATE TABLE health_fetches(observation_date TEXT,source TEXT,status TEXT,attempted_at TEXT,message TEXT)')
+   db.executemany('INSERT INTO health_observations VALUES (?,?,?,?,?)',[
+    (str(DAY-timedelta(days=i)),'daySpO2',96,'dailySummaries',self.fetched) for i in range(205)])
+   db.commit()
+  self.save('dailySummaries',{'daySpO2':97},DAY)
+  self.save('dailySummaries',{'daySpO2':95},DAY-timedelta(days=1),producer='personal')
+  def read(n):
+   result=self.client.get('/api/analytics/health',params={'start':str(DAY-timedelta(days=n-1)),'end':str(DAY),'metrics':'daySpO2'})
+   self.assertEqual(result.status_code,200);return result.json()
+  for n,want in ((7,7),(28,28),(90,90),(365,205)):
+   data=read(n)
+   self.assertEqual(data['coverage']['daySpO2']['days'],want)
+   self.assertTrue(data['coverage']['daySpO2']['scopeAvailable'])
+   self.assertEqual(data['rows'][-1]['observations']['daySpO2']['source'],'mcp:dailySummaries')
+   self.assertEqual(data['rows'][-2]['observations']['daySpO2']['source'],'personal:dailySummaries')
+   self.assertFalse(data['rows'][-3]['observations']['daySpO2']['profileBound'])
+  before=self.db.read_bytes()
+  for scope in (None,(self.scope[0],sha256(b'other').hexdigest())):
+   self.expected=scope
+   data=read(365);self.assertFalse(data['coverage']['daySpO2']['scopeAvailable'])
+   self.assertEqual(data['coverage']['daySpO2']['days'],0);self.assertTrue(all(r['daySpO2'] is None for r in data['rows']))
+  self.assertEqual(self.db.read_bytes(),before)
+
 if __name__=='__main__':unittest.main(verbosity=2)

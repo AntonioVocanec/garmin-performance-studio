@@ -4893,6 +4893,10 @@ DASHBOARD_SOURCE_BUDGET = 5.0
 
 def build_dashboard(target: date, force_refresh: bool = False, *, continuation: str | None = None) -> dict[str, object]:
     started = time.monotonic()
+    # The passive same-day overlay must share the exact owner of this
+    # dashboard request, including a recheck at response publication.
+    from studio_analytics import mcp_rich_passive as local_rich
+    intraday_scope = local_rich.intraday_scope(sys.modules[__name__]) if target == iso_today() else None
     archive_ready = True
     archive_write_ok = True
     archive_message = None
@@ -5250,6 +5254,8 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "activity": dashboard_activities[0] if dashboard_activities else {},
             "activities": dashboard_activities[:12],
             "overviewScope": profile_scope(results.get("profile", {}), ARCHIVE_PATH),
+            "overviewIntradayScope": (intraday_scope if intraday_scope and
+                local_rich.intraday_scope(sys.modules[__name__]) == intraday_scope else None),
             "vo2RatingProfile": rating_profile(results.get("profile"), results.get("fitnessAge"), target),
             "overviewSweat": overview_sweat(results, target, conflicting_ids=conflict_ids),
             "overviewBatteryHistory": overview_battery_history(results, target),

@@ -102,13 +102,18 @@ def similar_session(run, trusted, store, *, report=None):
                 continue
         segments = compare_segments(current, data)
         different_recovery = segments is False
+        different_structure = False
         if different_recovery:
             segments = compare_efforts(current, data) if named else None
             if not segments:
-                if named and (not conflict or old['date'] > conflict):
-                    conflict = old['date']
-                continue
-        if not segments and (not named or min(meters, distance) < .75*max(meters, distance)):
+                # The exact named interval task can be compared descriptively as
+                # whole activities, never as equivalent repetitions or a baseline.
+                different_structure = bool(named and intent == old['plan']['intent'] == 'intervals')
+                if not different_structure:
+                    if named and (not conflict or old['date'] > conflict):
+                        conflict = old['date']
+                    continue
+        if not segments and not different_structure and (not named or min(meters, distance) < .75*max(meters, distance)):
             continue
         rank = (not named, not segments, different_recovery, abs(meters-distance), -date.fromisoformat(old['date']).toordinal(), str(old['id']))
         if best is None or rank < best:
@@ -118,7 +123,10 @@ def similar_session(run, trusted, store, *, report=None):
             result = dict(day=old['date'], id=str(old['id']), name=old.get('name') or other, meters=meters,
                           pace=pace, pulse=pulse, currentPace=current_pace, currentPulse=current_pulse,
                           basis='blocks' if segments else 'title', label=title if named else segments,
-                          segments=segments if named else None, differentRecovery=different_recovery)
+                          segments=segments if named else None,
+                          differentRecovery=bool(segments and different_recovery))
+            if different_structure:
+                result['differentStructure'] = True
     if conflict and not result and report is not None:
         report['differentSegmentsDay'] = conflict
     return result

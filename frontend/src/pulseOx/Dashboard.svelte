@@ -9,6 +9,7 @@
   import type { Series } from './model';
 
   let showReadings = $state(false);
+  let scopeBlocked = $state(false);
   let panelActive = $state(false);
   let end = $state(selectedDate());
   let snapshot = $state.raw(dashboardSnapshot);
@@ -27,12 +28,13 @@
   type ReportedDaily = {date:string; producer?:string; average?:number; minimum?:number; sleepAverage?:number;
     latest?:{timestampLocal:string;value:number}};
   type History = Pick<Series, 'analysis' | 'profiles'> & {ok:boolean; freshness?:string; partial?:boolean;
-    _noSourceRead?:boolean; measuredOnly?:boolean; localMeasurements?:{data:ReportedDaily[]} | null};
+    _noSourceRead?:boolean; scopeAvailable?:boolean; measuredOnly?:boolean; localMeasurements?:{data:ReportedDaily[]} | null};
   const pct=(v:number|undefined)=>typeof v==='number' && Number.isFinite(v) ? v+' %' : '–';
   let history = $state.raw<History | null>(null);
   const reported = $derived((history?.localMeasurements?.data??[]).filter(r=>r.date<=end));
   let loading = $state(true);
   let personal = $derived.by(() => {
+    if(scopeBlocked)return {end,days:[],hours:[]} as Series;
     const base = fromDashboard(current, end);
     if (!history?.profiles || history.analysis?.end !== end) return base;
     return {...base, profiles:history.profiles, analysis:history.analysis, days:profileDays(base.days, history.profiles)};
@@ -45,8 +47,14 @@
   let archiveDeadline:number|undefined;
   const active = () => !document.hidden && viewIsActive('performance') &&
     !!document.querySelector('#pulse-ox-panel[open]');
-  function allowNative(day:string) {
-    if(day!==end||nativeAllowed)return;
+  function allowNative(day:string,scopeAvailable?:boolean) {
+    if(day!==end)return;
+    if(scopeAvailable===false){
+      scopeBlocked=true;history=null;request?.abort();request=undefined;loading=false;
+      clearTimeout(timer);clearTimeout(archiveDeadline);nativeAllowed=false;return;
+    }
+    if(scopeAvailable===true)scopeBlocked=false;
+    if(nativeAllowed||scopeBlocked)return;
     clearTimeout(archiveDeadline);
     nativeAllowed=true;
     void load();
@@ -62,7 +70,7 @@
   }
   async function load(force = false) {
     clearTimeout(timer);
-    if (!active() || request || !nativeAllowed && !force) return;
+    if (!active() || request || scopeBlocked && !force || !nativeAllowed && !force) return;
     if (!force && Date.now() < due) return schedule();
     const controller = new AbortController();
     request = controller;
@@ -75,12 +83,13 @@
       const data: History = await response.json();
       if (request !== controller) return;
       if (data._noSourceRead && !data.ok) {
+        if(data.scopeAvailable===false)scopeBlocked=true;
         history=null;
         return;
       }
       if (response.ok && !signal.aborted && data.ok && data.measuredOnly && data._noSourceRead &&
           Array.isArray(data.localMeasurements?.data)) {
-        history=data;
+        scopeBlocked=false;history=data;
         return;
       }
       if (!response.ok || signal.aborted || !data.ok || data.analysis?.end !== end ||
@@ -110,6 +119,7 @@
         due = 0;
         loading = true;
         history = null;
+        scopeBlocked=false;
         end = selectedDate();
         nativeAllowed=false;
       }

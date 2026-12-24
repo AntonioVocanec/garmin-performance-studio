@@ -506,7 +506,14 @@ def register_performance(router,core,sections):
                 db.execute('BEGIN')
             from .run_context_window import since_long
             snapshot=_RunSnapshot(store)
-            result=duel(db,*pair,snapshot)
+            from .mcp_rich_passive import verified_scope
+            source = getattr(getattr(core, 'garmin_mcp_source', None), 'client', None)
+            scope = verified_scope(core, source) if source is not None else None
+            result = duel(db,*pair,snapshot,mcp_scope=scope)
+            if scope is not None and verified_scope(core, source) != scope:
+                # The supplemental raw-lap projection is only valid for the
+                # same verified owner on both sides of the passive read.
+                result = duel(db,*pair,snapshot)
             for side,run in zip(('first','second'),pair):
                 end=date.fromisoformat(run['date'])
                 start=end-5*DAY
@@ -576,8 +583,9 @@ def register_performance(router,core,sections):
                 raise HTTPException(404,'Trčanje nije pronađeno.')
             pair.append(row)
         first,second=pair
+        peer = similar_session(first,[second],store)
         if (any(sensor(row,store.read(row))['status']=='check' for row in pair)
-                or not similar_session(first,[second],store)):
+                or not peer or peer.get('differentStructure')):
             raise HTTPException(409,'Usporedba se promijenila. Osvježi analizu.')
         measured=[]
         for row in pair:
@@ -596,7 +604,8 @@ def register_performance(router,core,sections):
             except (ValueError,OSError):
                 raise HTTPException(503,'Dionice nije moguće spremiti lokalno.') from None
         peer=similar_session(first,[second],store)
-        return dict(ok=True,status='different' if not peer else 'verified' if peer['basis']=='blocks' else 'missing')
+        return dict(ok=True,status='different' if not peer or peer.get('differentStructure')
+                    else 'verified' if peer['basis']=='blocks' else 'missing')
 
     @router.post('/run-archive')
     def archive(response:Response,request:Request,body:Selection):

@@ -32,10 +32,11 @@
  const pulseGap=$derived(session?.pulse!=null&&run.pulse!=null?run.pulse-session.pulse:null);
 </script>
   <div class="similar-session">
-   <span class="caption">{session.basis==='title'?'Sličan trening po nazivu':'Slične radne dionice'} · {dateText(session.day)}</span>
+   <span class="caption">{session.differentStructure?'Isti naziv, različit raspored':session.basis==='title'?'Sličan trening po nazivu':'Slične radne dionice'} · {dateText(session.day)}</span>
    <strong>{session.label}</strong>
    {#if session.segments}<div>Garmin · {session.segments}</div>{/if}
-   {#if session.differentRecovery}<small>Radne dionice su slične, ali odmori se razlikuju.</small>{/if}
+   {#if session.differentStructure}<small>Uspoređujemo cijele treninge i potvrđene dionice koje se podudaraju. Višak ostaje bez para.</small>
+   {:else if session.differentRecovery}<small>Radne dionice su slične, ali odmori se razlikuju.</small>{/if}
    {#if !compact}
    <p>{run.day===zagrebToday()?'Danas':'Na odabranom treningu'} si trčao <strong>{fmt(run.km,2)} km</strong>, a tada {fmt(session.meters/1000,2)} km.</p>
    <span class="caption">Razlika u prosjecima cijelog treninga</span>
@@ -44,7 +45,7 @@
     <span>Puls <strong>{pulseGap==null?'bez usporedbe':Math.abs(pulseGap)<.05?'jednak':fmt(Math.abs(pulseGap))+' bpm '+(pulseGap<0?'niži':'viši')}</strong></span>
    </div>
    {/if}
-   {#if session.basis==='title'}
+   {#if session.basis==='title' && !session.differentStructure}
     <small>Ne možemo potvrditi isti raspored dionica.</small>
     <button type="button" class="btn" disabled={pending} onclick={verify}>{pending?'Provjeravam dionice…':'Provjeri dionice na Garminu'}</button>
     {#if message}<small role="status">{message}</small>{/if}
@@ -52,7 +53,7 @@
    {#if detailed && !compact}
     <div class="session-details">
      {#if session.name&&session.name!==session.label}<strong>{session.name}</strong>{/if}
-     <p>{session.basis==='title'?'U oba naziva prepoznat je isti zadatak.':'Garmin je zabilježio isti redoslijed i slične duljine ili trajanja radnih dionica.'} Prosjeci obuhvaćaju cijeli zapis, uključujući zagrijavanje i rastrčavanje ako su zabilježeni.</p>
+     <p>{#if !session.differentStructure}{session.basis==='title'?'U oba naziva prepoznat je isti zadatak.':'Garmin je zabilježio isti redoslijed i slične duljine ili trajanja radnih dionica.'} {/if}Prosjeci obuhvaćaju cijeli zapis, uključujući zagrijavanje i rastrčavanje ako su zabilježeni.</p>
      {#each [run,session] as row}
       <div class="member">
        <span>{dateText(row.day)}</span>

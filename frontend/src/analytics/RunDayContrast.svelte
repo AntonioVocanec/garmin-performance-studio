@@ -23,7 +23,11 @@
  const pulse=$derived([usual,local.explanation?.other].find(x=>x?.key==='pulse'));
  const full=$derived(report.quality==='ok'&&prev?.quality==='ok');
  const lowSleep=(m?:N)=>m!=null&&(m>720||m<180);
- const reason=$derived(report.quality==='missing'?'Nedostaje pouzdan tempo ili puls.':
+ const reason=$derived(report.quality==='missing'&&intent==='intervals'&&!d.work.length
+  ?'Za analizu radnih ponavljanja nije potvrđen njihov raspored. Tempo i puls cijelog treninga provjeri u sažetku.'
+  :report.quality==='missing'&&intent==='intervals'
+  ?'Nema dovoljno valjanih mjerenja tempa ili pulsa tijekom ponavljanja. Prosjek cijelog treninga ostaje zaseban.'
+  :report.quality==='missing'?'Nedostaje valjan prosjek tempa ili pulsa za ovo trčanje.':
   report.quality==='partial'||prev?.quality==='partial'?'Puls nije dovoljno pokriven po kilometrima. Provjeri zapis na satu.':
   lowSleep(now.sleep)||lowSleep(prev?.sleep)?'Provjeri trajanje sna za '+dateText(lowSleep(now.sleep)?now.day:prev!.day)+' Zapis izrazito odstupa.':
   intent==='undecided'?'Provjeri namjenu treninga prije usporedbe.':

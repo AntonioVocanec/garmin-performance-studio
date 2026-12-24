@@ -2,8 +2,8 @@
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import History from './History.svelte';
-  import { ids, type Metric, type Report } from './model';
-  import { dateLabel, delta, deviation, examples, fmt, labels, metrics, outside, rangeText, readingLabel } from './demo';
+  import { ids, previousObservedNight, type Metric, type Report } from './model';
+  import { dateLabel, delta, deviation, examples, fmt, fmtObserved, labels, metrics, outside, rangeText, readingLabel } from './demo';
   import Outliers from './Outliers.svelte';
   import './health.css';
 
@@ -19,10 +19,13 @@
   const info = $derived(metrics[metric]);
   const readings = $derived(Object.values(night.readings));
   const measured = $derived(readings.filter(r=>r.value!==null).length);
+  const previous = $derived(measuredOnly?previousObservedNight(original,selected,metric):null);
+  const historyCompared = $derived(measuredOnly?ids.filter(id=>previousObservedNight(original,selected,id)).length:0);
   const comparable = (r:Report['readings'][Metric])=>outside(r)||r.status==='within';
   const compared = $derived(readings.filter(comparable).length);
   const count = $derived(personal ? night.outliers : readings.filter(outside).length);
-  const summary = $derived(!measured ? 'Bez mjerenja' : !compared || count===null ?
+  const summary = $derived(!measured ? 'Bez mjerenja' : measuredOnly ?
+    (historyCompared?'Usporedba s prethodnim mjerenjima':'Nema prethodnih potvrđenih mjerenja') : !compared || count===null ?
     (personal ? 'Bez usporedbe' : 'Kalibracija') : count===0 ? 'Bez odstupanja' :
     count===1 ? '1 odstupanje' : count+' odstupanja');
   const past = $derived(original.slice(0,selected+1).map(n=>n.readings[metric]).filter(comparable));
@@ -120,7 +123,7 @@
   <div class="hs-summary" role="status" aria-atomic="true">
     <strong class:flagged={compared>0 && !!count}><Icon name="moon" size={22}/>{summary}</strong>
     <span class:partial={measured<ids.length}>{measured<ids.length && measured>0?'Nepotpuno · ':''}{measured} od 5 mjerenja</span>
-    {#if compared!==measured}<span>Uspoređeno {compared} od 5</span>{/if}
+    {#if measuredOnly && historyCompared}<span>Uspoređeno {historyCompared} od 5 sa zadnjim potvrđenim mjerenjem</span>{:else if !measuredOnly && compared!==measured}<span>Uspoređeno {compared} od 5</span>{/if}
     {#if personal && !measuredOnly}<button class="hs-jump" onclick={openLog}>Povijest odstupanja <Icon name="down" size={16}/></button>{/if}
   </div>
 
@@ -135,7 +138,7 @@
             aria-controls="hs-detail" onclick={event=>showMetric(id,event)}>
             <span class="hs-icon"><Icon name={id} size={22}/></span>
             <span class="hs-name">{def.name}</span>
-            <span class="hs-amount">{fmt(id,r.value)}{#if r.value!==null}<small>{def.unit}</small>{/if}</span>
+            <span class="hs-amount">{fmtObserved(id,r.value,measuredOnly)}{#if r.value!==null}<small>{def.unit}</small>{/if}</span>
             <span class="hs-state">{readingLabel(r)}{#if outside(r)} · {deviation(id,r)}{/if}</span>
             {#if r.low!==null && r.high!==null}<span class="hs-limits">Raspon {rangeText(id,r)}</span>{/if}
           </button>
@@ -156,7 +159,7 @@
       {#if personal && !measuredOnly && !standalone && !periods.includes(365)}<p class="hs-baseline hs-history-coverage">Graf koristi Garminove noćne vrijednosti i granice. Prikaz za {periods.includes(90)?'365 dana još nije dostupan.':'90 i 365 dana još nije dostupan.'}</p>{/if}
       <div class="hs-values" aria-live="polite" aria-atomic="true">
         <span class="hs-hidden">{info.name}, {dateLabel(date)}</span>
-        <div><strong>{fmt(metric,current.value)}</strong> {current.value===null?'':info.unit}</div>
+        <div><strong>{fmtObserved(metric,current.value,measuredOnly)}</strong> {current.value===null?'':info.unit}</div>
         <span class="hs-badge">{readingLabel(current)}{#if outside(current)} · {deviation(metric,current)}{/if}</span>
       </div>
       <p class="hs-baseline">
@@ -169,6 +172,9 @@
         {:else if current.value===null}Osobni raspon nije dostupan.{/if}
         {#if current.value!==null}<span>Noćno mjerenje · točan sat nije dostupan</span>{/if}
       </p>
+      {#if previous}
+        <p class="hs-baseline" data-measured-comparison>Prethodno potvrđeno mjerenje {dateLabel(previous.date)}: <b>{fmtObserved(metric,previous.value,measuredOnly)} {info.unit}</b>. Razlika: <b>{delta(metric,previous.change)}</b>.</p>
+      {/if}
       {#if outside(current)}
         <p class="hs-repeat">{past.length===1 ? 'Jedina usporediva noć' : occurrences===1 ? 'Pojedinačno odstupanje' : 'Ponovljeno odstupanje'} · {occurrences} od {past.length} usporedivih noći do odabranog jutra</p>
       {/if}
@@ -217,6 +223,7 @@
     </div>
   {/if}
 
+  {#if standalone || !personal}
   <details class="hs-help">
     <summary><Icon name="info" size={18}/> Kako čitati Health Status?<Icon name="down" size={16}/></summary>
     <div>
@@ -232,4 +239,5 @@
       <p>Klizač uspoređuje simuliranu vrijednost s izvornim mjerenjem. Promjena noći ili pokazatelja poništava simulaciju. Sažetak i graf ostaju izvorni.</p>
     </div>
   </details>
+  {/if}
 </div>

@@ -11,6 +11,8 @@
  let open=$state(false),end=$state(''),query=$state(''),submittedQuery='',offset=$state(0),shownOffset=$state(0),shownQuery='',shownEnd='',total=$state(0),runs=$state<Run[]>([]),suggested=$state<Run[]>([]),selected=$state<string[]>([]),same=$state(false),result=$state<{runs:Run[];routeStatus:string;warnings:string[]}|null>(null),error=$state(''),busy=$state(false);
  let report=$state<RunReference|null>(null);
  type Source=Pick<Run,'id'|'date'|'type'>;
+ let phasePair=$state<{a:string;b:string}|null>(null);
+ const phasePeer=$derived(phasePair&&result?.runs[0]?.id===phasePair.a ? phasePair.b : null);
  let back=$state<Source|null>(null);
  let peer=$state<Source|null>(null);
  function valid(run:Source){
@@ -57,9 +59,9 @@
        delete disclosure.dataset.referenceRun;
        delete disclosure.dataset.referenceOffset;
        try{
-         const {a,b}=JSON.parse(raw);
+         const {a,b,flexiblePhases}=JSON.parse(raw);
          if(!valid(a) || (b!=null && (!valid(b)||b.id===a.id)))throw Error();
-         back=a;peer=b??null;
+         back=a;peer=b??null;phasePair=b&&flexiblePhases===true?{a:a.id,b:b.id}:null;
          end=b && b.date>a.date?b.date:a.date;
          selected=b?[a.id,b.id]:[a.id];
          if(b){void compare();return}
@@ -71,6 +73,7 @@
    }
    const takeReference=()=>{
      const {referenceRun:id,referenceOffset}=disclosure.dataset;
+     phasePair=null;
      delete disclosure.dataset.referenceRun;
      delete disclosure.dataset.referenceOffset;
      if(!id||!/^\d{1,20}$/.test(id))return;
@@ -89,7 +92,7 @@
        }
      }else controller?.abort()
    };
-   const change=()=>{controller?.abort();report=null;back=null;peer=null;end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open)enter()};
+   const change=()=>{controller?.abort();phasePair=null;report=null;back=null;peer=null;end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open)enter()};
    const stop=onVisibleDate('performance',change);
    disclosure.addEventListener('toggle',toggle);
    if(open)enter()
@@ -120,7 +123,7 @@
  {#if error}<p class="analytics-error" role="status">{error}</p>{/if}
  {#if result}
  <div class="comparison-output" bind:this={output} tabindex="-1">
-   <ComparisonSplits runs={result.runs}/>
+   <ComparisonSplits runs={result.runs} {phasePeer}/>
  </div>
  <h3>Cijela trčanja</h3><p class="quiet">Razlika = A − trčanje u stupcu. Negativna razlika tempa znači da je A brži.</p><p><b>{result.routeStatus}</b></p>{#each result.warnings as note}<p class="quiet">{note}</p>{/each}<div class="analytics-table summary-table"><table><thead><tr><th>Pokazatelj</th>{#each result.runs as r,i}<th>{'ABCDE'[i]} · {r.date}<br/>{r.name}</th>{/each}</tr></thead><tbody><tr><th>Tempo</th>{#each result.runs as r}<td>{pace(r.paceSecondsPerKm)}<br/>Razlika {fromA(r.differences?.paceSecondsPerKm)} s/km</td>{/each}</tr>{#each metrics as [key,label,unit]}<tr><th>{label}</th>{#each result.runs as r}<td>{key==='strideLength'?strideMeters(r.strideLength):fmt((r as unknown as Record<string,unknown>)[key])} {unit}{#if key==='elevationGain'||key==='avgHeartRate'}<br/>Razlika {fromA(r.differences?.[key])} {unit}{/if}</td>{/each}</tr>{/each}</tbody></table></div>
  <RunOverlay runs={result.runs}/>{/if}

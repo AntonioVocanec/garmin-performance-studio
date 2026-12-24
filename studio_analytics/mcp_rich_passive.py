@@ -49,6 +49,76 @@ def certified_cache(core, key, client, scope):
     return {k:v for k,v in data.items() if k!='_mcpProducer'}
 
 
+def _legacy_night_hrv(core, through, client, scope):
+    """Previous exact lastNightAvg dates, display-only and explicitly legacy.
+
+    The old archive's ownership cannot be retroactively established. Use the
+    existing same-private-installation legacy chart gate, never turn daily RHR,
+    respiration or daySpO2 into nocturnal Health Status measurements.
+    """
+    if scope is None or not callable(getattr(core,'archive_connection',None)):return None
+    from .health import legacy_chart_rows
+    from sqlite3 import Error
+    try:
+        visible,rows=legacy_chart_rows(core,through-timedelta(days=364),through)
+    except Error:
+        return None
+    if not visible or verified_scope(core,client)!=scope:return None
+    measured=[]
+    for row in rows:
+        meta=row.get('observations',{}).get('hrv',{})
+        if meta.get('source')=='hrv' and meta.get('profileBound') is False and 'hrv' in row:
+            measured.append(dict(date=row['date'],value=row['hrv'],source='hrv',profileBound=False,
+                                 fetchedAt=meta['fetchedAt']))
+    return (dict(through=str(through),source='legacy-local',profileBound=False,rows=measured)
+            if measured else None)
+
+
+def intraday_scope(core):
+    """Opaque identity for an already provisioned current local data view."""
+    if not enabled(core):
+        return None
+    try:
+        _,scope=context(core)
+        return retention.representation_scope(scope) if scope is not None else None
+    except (OSError,ValueError,TypeError,AttributeError,IndexError):
+        return None
+
+
+def overview_intraday(core, through, client, scope):
+    """Current-day local timeline only; no provider dispatch or cache write.
+
+    Reuse the already validated exact-date archive and the existing dashboard
+    normalizer. A new fetch timestamp is not a new measured point.
+    """
+    from . import daily_source_api as daily
+    day=str(through)
+    if scope is None or verified_scope(core,client)!=scope or through!=core.iso_today():
+        return None
+    queries={
+        'heartRate': ('wellness-service/wellness/dailyHeartRate',{'date':day}),
+        'bodyBatteryIntraday': ('wellness-service/wellness/dailyStress/'+day,None),
+        'bodyBattery': ('wellness-service/wellness/bodyBattery/reports/daily',
+                        {'startDate':day,'endDate':day}),
+    }
+    results={name:daily.read_local_api(core,path,params,scope) or
+             {'ok':False,'freshness':'unavailable','partial':True,'_noSourceRead':True}
+             for name,(path,params) in queries.items()}
+    if verified_scope(core,client)!=scope or through!=core.iso_today():
+        return None
+    recovery=core.normalize_recovery(results,day)
+    sources={name:dict(ok=bool(value.get('ok')),partial=True,
+                       count=1 if value.get('ok') else 0,
+                       freshness=value.get('freshness','unavailable'),
+                       fetchedAt=value.get('_fetchedAt'))
+             for name,value in results.items()}
+    return dict(ok=True,date=day,representationScope=retention.representation_scope(scope),
+                recovery={name:recovery[name] for name in (
+                    'bodyBatteryHistory','heartRateHistory','stressHistory','bodyBattery',
+                    'bodyBatteryCharged','bodyBatteryDrained','restingHeartRate','restingHeartRate7d')},
+                sources=sources)
+
+
 def health_status(core, through):
     client,scope=context(core)
     local=health.nightly_measurements(core,through,scope,client.current_scope)
@@ -67,11 +137,14 @@ def health_status(core, through):
         weeks.append(cached)
     if scope is None or client.current_scope()!=scope:
         return _unavailable(None)
+    legacy=_legacy_night_hrv(core,through,client,scope)
+    if verified_scope(core,client)!=scope:return _unavailable(None)
+    extra={'legacyNightHrv':legacy} if legacy else {}
     if len(weeks)==8:
         return dict(ok=True,through=str(through),days=[r for w in reversed(weeks) for r in w['days']],
                     fetchedAt=weeks[0]['_fetchedAt'],stale=True,partial=True,
-                    measuredOnly=False,localMeasurements=local,_noSourceRead=True)
-    return local or _unavailable(scope)
+                    measuredOnly=False,localMeasurements=local,_noSourceRead=True,**extra)
+    return {**(local or _unavailable(scope)),**extra}
 
 
 def skin_temperature(core, through, days=28):

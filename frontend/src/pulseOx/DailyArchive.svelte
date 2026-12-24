@@ -3,11 +3,11 @@
   import Plot from './Plot.svelte';
   import { archivedDailyPoints, shift, summarize, type DailySpan, type Point } from './model';
 
-  let {end, active, onready}:{end:string;active:boolean;onready:(day:string)=>void}=$props();
+  let {end, active, onready}:{end:string;active:boolean;onready:(day:string,scopeAvailable?:boolean)=>void}=$props();
   let expanded=$state(true);
   let span=$state<DailySpan>(7);
   let selected=$state(6);
-  let snapshot=$state.raw<{end:string;span:DailySpan;points:Point[]}|null>(null);
+  let snapshot=$state.raw<{end:string;span:DailySpan;points:Point[];tags:Map<string,string>;scopeAvailable:boolean}|null>(null);
   let problem=$state(false);
   let retry=$state(0);
   const current=$derived(snapshot?.end===end && snapshot.span===span ? snapshot : null);
@@ -25,6 +25,7 @@
     const controller=new AbortController();
     selected=request.span-1;
     const signal=controller.signal;
+    let scopeAvailable:boolean|undefined;
     void healthHistory({start:lower,end:request.end},'daySpO2',signal).then(response=>{
       if(signal.aborted)return;
       const points=archivedDailyPoints(response,request.end,request.span);
@@ -33,8 +34,17 @@
       // still describes the full window. An interior empty slot stays inspectable.
       const last=points.map(point=>point.spo2!==null).lastIndexOf(true);
       selected=Math.max(0,last);
-      snapshot={end:request.end,span:request.span,points:points.slice(0,last+1)};
-    }).catch(()=>{if(!signal.aborted)problem=true;}).finally(()=>{if(!signal.aborted)onready(request.end);});
+      const tags=new Map<string,string>();
+      const measuredDates=new Set(points.filter(p=>p.spo2!==null).map(p=>p.date));
+      for(const row of response.rows){
+        const meta=(row.observations as Record<string,{source?:string;profileBound?:boolean}>|undefined)?.daySpO2;
+        if(typeof row.date==='string' && measuredDates.has(row.date)){
+          tags.set(row.date,meta?.profileBound===true?(meta.source==='mcp:dailySummaries'?'MCP':'Personal API'):'ranija lokalna arhiva');
+        }
+      }
+      scopeAvailable=(response.coverage.daySpO2 as {scopeAvailable?:boolean}).scopeAvailable!==false;
+      snapshot={end:request.end,span:request.span,points:points.slice(0,last+1),tags,scopeAvailable};
+    }).catch(()=>{if(!signal.aborted)problem=true;}).finally(()=>{if(!signal.aborted)onready(request.end,scopeAvailable);});
     return ()=>controller.abort();
   });
 </script>
@@ -53,10 +63,12 @@
       {#if problem}<p role="alert">Spremljena povijest nije dostupna. <button type="button" onclick={()=>retry++}>Pokušaj ponovno</button></p>
       {:else if !current}<p aria-live="polite">Učitavam spremljene dnevne sažetke…</p>
       {:else}
+        {#if !current.scopeAvailable}<p role="status">Lokalni profil nije potvrđen.</p>{/if}
         <p data-daily-coverage aria-live="polite"><b>{stats.count} / {span} dana s mjerenjem</b>{#if stats.count<span}. Dani bez podataka ostaju prazni.{/if}</p>
         {#if stats.count}
           <Plot points={current.points} {selected} showElevation={false} joinDatedReadings onselect={i=>selected=i}/>
-          {#if focus}<p class="daily-value" aria-live="polite"><b>{date(focus.date)}</b> · {focus.spo2===null?'Nema mjerenja':percent(focus.spo2)}</p>{/if}
+          {#if [...current.tags.values()].includes('ranija lokalna arhiva')}<p>Ranija lokalna arhiva – izvorni profil starijih zapisa nije ponovno potvrđen.</p>{/if}
+          {#if focus}<p class="daily-value" aria-live="polite"><b>{date(focus.date)}</b> · {focus.spo2===null?'Nema mjerenja':percent(focus.spo2)}{#if current.tags.get(focus.date)} <small>({current.tags.get(focus.date)})</small>{/if}</p>{/if}
         {/if}
       {/if}
     </div>

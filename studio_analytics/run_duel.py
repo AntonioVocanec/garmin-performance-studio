@@ -294,11 +294,17 @@ def _side(db,run,measurements,check):
                 pulse=_metric({'pulse':run.get('avgHeartRate')},'pulse'),sensor=check,food=food,change=change)
 
 
-def duel(db, first, second, store):
+def duel(db, first, second, store, *, mcp_scope=None):
     if str(first['id'])==str(second['id']):
         raise ValueError('Odaberi dva različita treninga.')
     data, prior_data = store.read(first), store.read(second)
     a,b = _measurements(first,data), _measurements(second,prior_data)
     checks = _quality(first,a),_quality(second,b)
-    return dict(ok=True,first=_side(db,first,a,checks[0]),second=_side(db,second,b,checks[1]),
-                **_compare(first,second,data,prior_data,a,b,checks))
+    result = dict(ok=True,first=_side(db,first,a,checks[0]),second=_side(db,second,b,checks[1]),
+                  **_compare(first,second,data,prior_data,a,b,checks))
+    if not any(check['status'] == 'check' for check in checks):
+        from .run_flexible_comparison import phase_comparison
+        phases = phase_comparison(first,second,data,prior_data,mcp_scope)
+        if phases:
+            result['phaseComparison'] = phases
+    return result

@@ -397,12 +397,27 @@ def legacy_chart_rows(core,start,end):
 def read_history(core, start, end, metrics):
     validate_range(start,end,metrics)
     calendar = days(start,end)
+    # The existing Pulse Ox daily chart is permitted to read old private
+    # scalar data only for the current valid installation pin. This does not
+    # relabel a legacy row as owner-bound or infer a nightly/hourly profile.
+    guarded_oxygen='daySpO2' in metrics and bool(getattr(core,'GARMIN_MCP_EXECUTABLE',None))
+    oxygen_scope=None
+    if guarded_oxygen:
+        from .mcp_rich_passive import verified_scope
+        client=getattr(getattr(core,'garmin_mcp_source',None),'client',None)
+        oxygen_scope=verified_scope(core,client) if client is not None else None
     indexed = {day:{'date':day, **{m:None for m in metrics}, 'observations':{}} for day in calendar}
     with core.archive_connection() as db:
         observations, fetches = archived_rows(db, start, end)
     fetched = {(r[0],r[1]):r for r in fetches}
     for day,metric,value,source,stamp in observations:
         if metric in metrics:
+            if guarded_oxygen and metric=='daySpO2':
+                when=instant(stamp);number=finite(value)
+                if (oxygen_scope is None or source!='dailySummaries' or when is None or
+                        when>datetime.now(timezone.utc) or str(when.astimezone(core.LOCAL_TZ).date())<day or
+                        number is None or not 1<=number<=100):
+                    continue
             indexed[day][metric] = value
             indexed[day]['observations'][metric] = {'source':source,'fetchedAt':stamp,'profileBound':False}
     # Existing unbound observations retain their original source stamps.
@@ -410,6 +425,12 @@ def read_history(core, start, end, metrics):
     for (day,metric),(value,source,stamp) in _bound_history(core,start,end,metrics).items():
         indexed[day][metric]=value
         indexed[day]['observations'][metric]={'source':source,'fetchedAt':stamp,'profileBound':True}
+    oxygen_visible=not guarded_oxygen or (oxygen_scope is not None and
+        client is not None and verified_scope(core,client)==oxygen_scope)
+    if not oxygen_visible:
+        for row in indexed.values():
+            row['daySpO2']=None
+            row['observations'].pop('daySpO2',None)
     coverage = {}
     now = datetime.now(timezone.utc)
     for metric in metrics:
@@ -418,7 +439,7 @@ def read_history(core, start, end, metrics):
         missing = []
         fetched_days = 0
         for day in calendar:
-            record = fetched.get((day,source))
+            record = None if metric=='daySpO2' and not oxygen_visible else fetched.get((day,source))
             stamp = instant(record[3]) if record else None
             # A legacy status alone cannot prove when a read took place.
             # Existing valid older attempts still count, even when stale.
@@ -432,6 +453,8 @@ def read_history(core, start, end, metrics):
             'fetchedDays':fetched_days,
             'availableStart':available[0] if available else None,'availableEnd':available[-1] if available else None,
             'missingDates':missing,'stale':bool(missing)}
+        if guarded_oxygen and metric=='daySpO2':
+            coverage[metric]['scopeAvailable']=oxygen_visible
     return {'ok':True,'start':str(start),'end':str(end),'rows':list(indexed.values()),'coverage':coverage}
 
 

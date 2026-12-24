@@ -157,9 +157,14 @@ export function archivedDailyPoints(payload:unknown,end:string,span:DailySpan): 
   for (const item of data.rows) {
     const reading = row(item);
     if (!isoDay(reading.date) || reading.date < start || reading.date > end || points.has(reading.date)) return null;
-    const source = row(row(reading.observations).daySpO2).source;
-    if (source !== 'dailySummaries' && source != null) return null;
-    points.set(reading.date, source === 'dailySummaries' ? percent(reading.daySpO2) : null);
+    const observation = row(row(reading.observations).daySpO2);
+    const source = observation.source;
+    const legacy = source === 'dailySummaries' && observation.profileBound!==true;
+    const bound = (source==='mcp:dailySummaries'||source==='personal:dailySummaries') && observation.profileBound===true;
+    // Both are exactly Garmin daily averages. Never reject the whole valid
+    // history just because the newest rows use explicit owner-bound metadata.
+    if (!legacy && !bound && source!=null) return null;
+    points.set(reading.date, coverage.scopeAvailable!==false && (legacy||bound) ? percent(reading.daySpO2) : null);
   }
   return Array.from({length:span}, (_,i) => {
     const date=shift(start,i);

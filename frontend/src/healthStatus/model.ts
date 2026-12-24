@@ -53,3 +53,21 @@ export function assess(nights: readonly Night[], date: string, id: Metric): Asse
   const status = value === null ? 'missing' : value < low ? 'low' : value > high ? 'high' : 'within';
   return { value, low, high, count, status };
 }
+
+
+// An actual same-producer night-to-night comparison, NOT Garmin's personal
+// baseline, classification or medical conclusion. Never use legacy rows.
+export function previousObservedNight(nights: readonly Report[], index: number, id: Metric) {
+  const current=nights[index];
+  if (!current || (current.producer!=='mcp' && current.producer!=='personal') ||
+      !valid(id,current.readings[id]?.value ?? null)) return null;
+  const target=dayIndex(current.date);
+  if (!Number.isFinite(target)) return null;
+  for(let n=index-1;n>=0;n--){
+    const prior=nights[n];
+    const value=prior.readings[id]?.value ?? null;
+    if(prior.producer!==current.producer || !(dayIndex(prior.date)<target) || !valid(id,value))continue;
+    return {date:prior.date,value,change:current.readings[id].value!-value};
+  }
+  return null;
+}

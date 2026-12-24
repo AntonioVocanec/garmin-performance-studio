@@ -133,7 +133,7 @@ type PairPattern={periodSigns:number[];level:'insufficient'|'mixed'|'possible'|'
 type Observation=Partial<Conditions>&{activityId?:string;startMs?:N;measured?:number;expected?:number;diaryIssue?:DiaryIssue;secondIssue?:DiaryIssue;day:string;diary:string;second:string;carbs:N;two:N;during:N;load:N;pace:N;pulse:N;finish:N;onset:N};
 type Peer={day:string;pace:N;pulse:N};
 export type PairPeriod={n:number;delta:N;up:number;down:number};
-export type SimilarSession={day:string;id:string;name:string;meters:number;pace:N;pulse:N;basis:'title'|'blocks';label:string;currentPace:N;currentPulse:N;segments:string|null;differentRecovery:boolean};
+export type SimilarSession={day:string;id:string;name:string;meters:number;pace:N;pulse:N;basis:'title'|'blocks';label:string;currentPace:N;currentPulse:N;segments:string|null;differentRecovery:boolean;differentStructure?:boolean};
 export type Diagnostics={
  differentSegmentsDay?:string;similarSession?:SimilarSession|null;
  pairingLimited?:boolean;
@@ -146,3 +146,9 @@ export type Diagnostics={
  contrasts:{limited?:boolean;pattern?:PairPattern;key:string;outcome:string;delta:N;omitted?:Record<string,string>;periods?:PairPeriod[];pairs:{low:string;high:string;delta:number}[]}[];
 };
 type PeerBlock={kind:string;start:number;end:number;pace:N;pulse:N;target:N;n:number;miss:N;eased:boolean};
+
+export type PhaseReading={meters:number;seconds:number;pace:N;pulse:N;pulseSource:'archiveWork'|'recordedSplit'|'weightedSplits'|null};
+export type PhaseComparison={firstWork:number;secondWork:number;pairedWork:number;rows:{
+ kind:'warmup'|'active'|'recovery'|'cooldown';number:number;after:number;
+ first:PhaseReading|null;second:PhaseReading|null
+}[]};

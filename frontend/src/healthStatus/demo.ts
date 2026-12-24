@@ -1,4 +1,4 @@
-import { assess, ids, type Assessment, type Metric, type Night, type Status, type Report } from './model';
+import { assess, ids, type Assessment, type Metric, type Night, type Status, type Report } from './model.ts';
 
 export const metrics = {
   heart: { name: 'Noćni puls', unit: 'bpm', step: 1, min: 35, max: 95,
@@ -38,6 +38,13 @@ export function fmt(id: Metric, value: number | null, signed = true) {
   if (value == null) return '—';
   const sign = signed && id === 'temperature' && value > 0 ? '+' : '';
   return sign + value.toFixed(metrics[id].step === 1 ? 0 : 1).replace('.', ',').replace('-', '−');
+}
+
+// The local sleep source sometimes supplies whole breaths/min. Do not
+// introduce a false decimal or rescale the actual stored value.
+export function fmtObserved(id:Metric,value:number|null,measuredOnly:boolean) {
+  return measuredOnly && id==='respiration' && value!==null
+    ? value.toLocaleString('hr-HR',{maximumFractionDigits:1}) : fmt(id,value);
 }
 
 export function rangeText(id: Metric, a: Assessment) {

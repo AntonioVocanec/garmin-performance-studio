@@ -4,13 +4,16 @@
   import { viewIsActive } from '../lib/dashboardViews';
   import { guardPress } from '../lib/runEvidence';
   import HealthStatus from './HealthStatus.svelte';
+  import LegacyNightHrv from './LegacyNightHrv.svelte';
+  import type { LegacyNightHistory } from './legacyHistory';
   import { ids, type Report } from './model';
   import {metrics,fmt} from './demo';
   import Icon from './Icon.svelte';
 
-  type Snapshot = {through:string; fetchedAt:string; days:Report[]; stale:boolean; measuredOnly?:boolean; localMeasurements?:Snapshot | null};
+  type Snapshot = {through:string; fetchedAt:string; days:Report[]; stale:boolean; measuredOnly?:boolean; localMeasurements?:Snapshot | null; legacyNightHrv?:LegacyNightHistory | null};
   const interval = 300_000;
   let snapshot = $state.raw<Snapshot | null>(null);
+  let legacy = $state.raw<LegacyNightHistory|null>(null);
   let busy = $state(false);
   let message = $state('');
   let refresh = $state<() => void>(()=>{});
@@ -58,6 +61,7 @@
       if (target!==through) {
         cancel();
         snapshot=null;
+        legacy=null;
         through=target;
         message='';
         due=0;
@@ -83,13 +87,15 @@
         const data = await response.json();
         if (pending!==controller) return;
         wait = Math.max(wait, (Number(data.retryAfter)||0)*1000);
+        legacy=data.legacyNightHrv?.through===target && data.legacyNightHrv.source==='legacy-local' && data.legacyNightHrv.profileBound===false ? data.legacyNightHrv:null;
         if (!data.ok) {
           if (data._noSourceRead && !data.scopeAvailable) {
             snapshot=null;
+            legacy=null;
             message='Lokalna mjerenja nisu dostupna za odabrani profil.';
           } else if (data._noSourceRead) {
             snapshot=null;
-            message='Za odabrano razdoblje jos nema lokalnih mjerenja.';
+            message=legacy?'Ranije spremljeni nocni HRV dostupan je zasebno.':'Za odabrano razdoblje jos nema lokalnih mjerenja.';
           } else if (data.status===401) {
             snapshot=null;
             message='Potrebno je obnoviti Garmin Connect sesiju.';
@@ -150,6 +156,10 @@
       </details>
     {/if}
   {/key}
+{/if}
+
+{#if legacy}
+  {#key legacy.through}<LegacyNightHrv history={legacy}/>{/key}
 {/if}
 
 <style>

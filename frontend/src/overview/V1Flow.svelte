@@ -74,13 +74,13 @@
   });
   const at=$derived(comparison?.ref);
   const moments=$derived.by(()=>{
-    const list=wake?[{t:wake,title:'Buđenje'}]:[];
+    const list:{t:number;title:string;latest?:boolean}[]=wake?[{t:wake,title:'Buđenje'}]:[];
     for(const e of sports){
       if(e.start!=null)list.push({t:e.start,title:e.title+' · početak'});
       if(e.end!=null&&e.end<clock.end)list.push({t:e.end,title:e.title+' · kraj'});
     }
     const last=timeline.at(-1);
-    if(last)list.push({t:last.t,title:'Zadnji uzorak'});
+    if(last)list.push({t:last.t,title:'Zadnji uzorak',latest:true});
     return list.sort((a,b)=>a.t-b.t)
   });
   const offset=(stamp:number,t:number)=>{
@@ -118,8 +118,10 @@
   function pointer(e:PointerEvent&{currentTarget:HTMLDivElement}){
     if(e.type==='pointerdown'){
       if(e.button!==0)return;
-      e.currentTarget.setPointerCapture(e.pointerId);
       e.currentTarget.focus({preventScroll:true});
+      const next=clock.start+eventFraction(e)*(clock.end-clock.start);
+      if(cursor!=null&&timeline.length&&nearest(timeline,next)===nearest(timeline,cursor)){reset();return}
+      e.currentTarget.setPointerCapture(e.pointerId);
     }else if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
     cursor=clock.start+eventFraction(e)*(clock.end-clock.start);
   }
@@ -152,12 +154,7 @@
 <div class="flow">
   <div class="fl-title">
     <h2>Tijek dana</h2>
-    {#if current!=null}
-      <button class="fl-reset" title="Povratak na zadnje mjerenje svakog pokazatelja" onclick={reset}>
-        <Mark name="refresh" size={15}/>
-        {#if separateTimes}Zadnja mjerenja{:else}{cursor==null?'Zadnje':'Odabrano'} · {readTime(current)}{/if}
-      </button>
-    {/if}
+
   </div>
   {#if timeline.length}
     <div class="fl-switch" role="group" aria-label="Pokazatelji na grafu">
@@ -176,7 +173,7 @@
       <div class="fl-plot" class:fl-single={visible.length===1} role="slider" tabindex="0"
         aria-label="Mjerenja tijekom dana" aria-valuemin={1} aria-valuemax={timeline.length} aria-valuenow={index+1} aria-valuetext={ariaText}
         onpointerdown={pointer} onpointermove={pointer}
-        onkeydown={e=>{const i=sliderKeys(e,index,timeline.length,4);if(i!=null)cursor=timeline[i].t}}>
+        aria-keyshortcuts="Escape" title="Escape vraća prikaz na zadnja mjerenja" onkeydown={e=>{if(e.key==='Escape'){e.preventDefault();reset();return}const i=sliderKeys(e,index,timeline.length,4);if(i!=null)cursor=timeline[i].t}}>
         {#each visible as d (d.key)}
           {@const point=sample(d)}
           {@const lineAt=cursor==null?point?.t:current}
@@ -256,7 +253,7 @@
       <div class="moments" role="group" aria-label="Vrijeme događaja">
         {#each moments as event}
           {@const stamp=closestEventSample(timeline,event.t)}
-          <button disabled={stamp==null} onclick={()=>{cursor=stamp;selected=''}}>
+          <button disabled={stamp==null} onclick={()=>{if(event.latest)reset();else{cursor=stamp;selected=''}}}>
             {event.title} · {readTime(event.t)}
             <small>{stamp==null?'Bez uzorka ±15 min':offset(stamp,event.t)}</small>
           </button>

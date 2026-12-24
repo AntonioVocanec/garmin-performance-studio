@@ -24,7 +24,7 @@ for (const width of [390,1366]) {
   await page.goto('/#health-status');
   const panel=page.locator('#health-status-panel');
   await expect(panel.locator('.hs-values strong')).toHaveText('52');
-  await expect(panel.locator('.hs-summary')).toContainText('Bez usporedbe');
+  await expect(panel.locator('.hs-summary')).toContainText('Nema prethodnih potvrđenih mjerenja');
   await expect(panel.locator('.hs-heading')).toContainText('MCP');
   await expect(panel.getByRole('slider')).toHaveCount(0);
   await expect(panel.locator('.hs-jump')).toHaveCount(0);

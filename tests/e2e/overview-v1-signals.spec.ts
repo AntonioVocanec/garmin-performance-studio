@@ -182,7 +182,8 @@ test('Tijek dana starts on each latest reading and End still shows the real gaps
   await expect(bb.locator('strong')).toContainText('—');
   await expect(stress.locator('strong')).toContainText('—');
   await expect(lane.locator('.fl-dot')).toHaveCount(0);
-  await flow.locator('.fl-title .fl-reset').click();
+  await expect(flow.locator('.fl-title button')).toHaveCount(0);
+  await plot.press('Escape');
   await expect(bb).toContainText(/72.*08:35/);
   await expect(lane.locator('.fl-dot')).toBeVisible();
   await expect(hr).toContainText(/86.*08:37/);

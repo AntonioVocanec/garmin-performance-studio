@@ -1,5 +1,7 @@
 <script lang="ts">
   import ComparisonContext from './ComparisonContext.svelte';
+  import RunPhaseComparison from './RunPhaseComparison.svelte';
+  import type {PhaseComparison} from '../lib/runPerformance';
   import {analytics,numberText as fmt} from '../lib/analyticsApi';
   import {pace,dateText} from '../lib/runPerformance';
   import {splitReasons,type SplitReason} from '../lib/runEconomy';
@@ -11,8 +13,8 @@
   type Key={activityId:string;day:string};
   type Review=Key & {actual:Lap[];sourceStatus:string};
   type Km={km:number;first:Point|null;second:Point|null;comparable:boolean;reason?:SplitReason};
-  type Duel={first:Key;second:Key;km:Km[]};
-  let {runs}:{runs:Run[]}=$props();
+  type Duel={first:Key;second:Key;km:Km[];phaseComparison?:PhaseComparison};
+  let {runs,phasePeer=null}:{runs:Run[];phasePeer?:string|null}=$props();
   let index=$state(1), selectedMode=$state<{pair:string;mode:'laps'|'km'}>(), lapRetry=$state(0), duelRetry=$state(0);
   const a=$derived(runs[0]), b=$derived(runs[index]);
   let laps=$state.raw<(Lap[]|null)[]>([]);
@@ -21,8 +23,11 @@
   let loadingLaps=$state(true),loadingDuel=$state(true);
   const outdoor=$derived([a,b].every(r=>['running','trail_running','track_running'].includes(r.type)));
   const pair=$derived(a.date+'/'+a.id+'|'+b.date+'/'+b.id);
-  const mode=$derived(selectedMode?.pair===pair?selectedMode.mode:outdoor?'km':'summary');
-  const loading=$derived(mode==='laps'?loadingLaps:mode==='km'&&loadingDuel);
+  const preferredPhases=$derived(outdoor&&b.id===phasePeer);
+  const localPhases=$derived(duel?.phaseComparison??null);
+  const mode=$derived(selectedMode?.pair===pair?selectedMode.mode:preferredPhases?'laps':outdoor?'km':'summary');
+  const phaseOnly=$derived(preferredPhases||!!localPhases);
+  const loading=$derived(mode==='laps'?(phaseOnly?loadingDuel:loadingLaps):mode==='km'&&loadingDuel);
   const setMode=(mode:'laps'|'km')=>{selectedMode={pair,mode};};
   const missing=$derived(duel ? [
     {label:'A',run:a,available:km.some(row=>row.first!=null&&Object.values(splitMetricReadings(row.first)).some(v=>v!==null))},
@@ -44,7 +49,7 @@
     return null;
   }
   $effect(()=>{
-    if(mode!=='laps'){laps=[];loadingLaps=false;return;}
+    if(mode!=='laps'||phaseOnly||(outdoor&&loadingDuel)){laps=[];loadingLaps=false;return;}
     const first=a, second=b, ctrl=new AbortController();
     lapRetry;
     loadingLaps=true;
@@ -142,6 +147,9 @@
   {#if mode==='summary'}
     <p class="quiet">Za detalje odaberi dionice.</p>
   {:else if loading}<p role="status">{mode==='km'?'Učitavam spremljene kilometre…':'Učitavam dionice…'}</p>
+  {:else if mode==='laps' && phaseOnly}
+    {#if localPhases}<RunPhaseComparison report={localPhases}/>
+    {:else}<p>Nema dovoljno potvrđenih spremljenih dionica za ovaj par. Prosjeci cijelih treninga su u nastavku.</p>{/if}
   {:else if mode==='laps'}
     <div class="pair totals">
       {#each laps as rows,i}
@@ -187,7 +195,9 @@
     {#if missing.length}
       <p class="km-archive">Za {missing.length===2?'oba trčanja':'trčanje '+missing[0].label} spremljen je sažetak, ali nema potvrđenih kilometarskih zapisa.</p>
     {/if}
-    {#if differentTasks}
+    {#if phaseOnly}
+      <p class="quiet task-note">Kilometri mogu obuhvaćati različite faze. Za uparena ponavljanja odaberi Dionice.</p>
+    {:else if differentTasks}
       <p class="quiet task-note">Različiti treninzi: iz ovih očitanja ne zaključuj o pulsu pri sličnom tempu.</p>
     {/if}
     {@render legend()}
@@ -196,14 +206,14 @@
         ?'Razlika tempa prelazi prag od 6 s/km za usporedbu pulsa pri sličnom tempu.'
         :row.reason&&!differentTasks&&!['pace','pulse'].includes(row.reason)?splitReasons[row.reason]
         :!row.comparable&&!row.reason?'Očitanja nisu dovoljna za zaključak o izvedbi.':undefined}
-      {@render card(row.km+'. km',[{side:'A',point:row.first},{side:'B',point:row.second}],!!row.first&&!!row.second,row.reason==='sensor',note,row.reason==='pace'||row.reason==='pulse'?row.reason:undefined)}
+      {@render card(row.km+'. km',[{side:'A',point:row.first},{side:'B',point:row.second}],!phaseOnly&&!!row.first&&!!row.second,row.reason==='sensor',note,row.reason==='pace'||row.reason==='pulse'?row.reason:undefined)}
     {:else}<p>Nema potvrđenih kilometarskih zapisa za ovaj par.</p>{/each}
   {/if}
   {#if !loading && (mode==='km'&&km.length>0 || mode==='laps'&&laps.some(rows=>!!rows?.length))}
     <p class="split-key">— znači da nema podatka. Razlike se računaju prije zaokruživanja.</p>
   {/if}
-  {#if !loading && (mode==='km'?!duel:mode==='laps'&&laps.some(r=>!r))}
-    <button class="btn" onclick={()=>mode==='km'?duelRetry++:lapRetry++}>Pokušaj ponovno</button>
+  {#if !loading && (mode==='km'?!duel:mode==='laps'&&(phaseOnly?!duel:laps.some(r=>!r)))}
+    <button class="btn" onclick={()=>mode==='km'||phaseOnly?duelRetry++:lapRetry++}>Pokušaj ponovno</button>
   {/if}
 </section>
 {#if outdoor}

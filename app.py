@@ -814,6 +814,41 @@ def get_dashboard(
         raise HTTPException(status_code=exc.status or 400, detail=str(exc)) from exc
 
 
+@app.get('/api/overview-intraday', tags=['dashboard'])
+def local_overview_intraday(day: date, request: Request, response: Response):
+    from hashlib import sha256
+    import json
+    from studio_analytics import mcp_rich_passive as local
+    headers={'Cache-Control':'private, no-store'}
+    if day != core.iso_today():
+        raise HTTPException(422,'Odaberi danasnji datum.',headers=headers)
+    if not local.enabled(core):
+        raise HTTPException(404,'Lokalna sinkronizacija nije ukljucena.',headers=headers)
+    client,scope=local.context(core)
+    def unavailable():
+        return HTTPException(503,'Lokalni profil nije potvrden.',
+            headers={**headers,'X-Studio-Archive-Scope':'unavailable'})
+    if scope is None:
+        raise unavailable()
+    try:
+        result=local.overview_intraday(core,day,client,scope)
+    except (OSError,ValueError,TypeError):
+        raise HTTPException(503,'Lokalna mjerenja trenutno nisu dostupna.',headers=headers)
+    if result is None or local.verified_scope(core,client)!=scope or day!=core.iso_today():
+        raise unavailable()
+    # The ETag covers the precise retained field stamps and observations.
+    # No generated-at timestamp or provider probe can invalidate it.
+    etag='"'+sha256(json.dumps(result,sort_keys=True,allow_nan=False,
+                             separators=(',',':')).encode()).hexdigest()+'"'
+    headers['ETag']=etag
+    if local.verified_scope(core,client)!=scope or day!=core.iso_today():
+        raise unavailable()
+    if request.headers.get('if-none-match')==etag:
+        return Response(status_code=304,headers=headers)
+    response.headers.update(headers)
+    return result
+
+
 @app.get('/api/source-refresh', tags=['dashboard'])
 def source_refresh_status(request: Request, response: Response):
     response.headers['Cache-Control'] = 'private, no-store'

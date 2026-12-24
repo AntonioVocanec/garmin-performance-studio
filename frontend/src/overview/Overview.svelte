@@ -7,7 +7,16 @@
   import {overviewHealth} from '../lib/overviewHealth';
   import Measurements from './Measurements.svelte';
   import OverviewV1 from './OverviewV1.svelte';
+  import {scopeFor,watchIntraday,mergeIntraday,type IntradayUpdate} from './intradayRefresh';
   let {concept,versionOne=false}:{concept?:Concept;versionOne?:boolean}=$props();
+  let intraday=$state<IntradayUpdate|null>(null);
+  const intradayDay=$derived(versionOne&&$daily?.payload.date===$daily?.today?$daily?.payload.date:'');
+  const intradayOwner=$derived(scopeFor($daily));
+  $effect(()=>{
+    const day=intradayDay,scope=intradayOwner;
+    intraday=null;
+    if(day&&scope)return watchIntraday(day,scope,value=>{intraday=value});
+  });
   let mode=$state<Concept>(chosenConcept()??'dan');
   function choose(id:Concept) {
     mode=id;
@@ -27,7 +36,7 @@
 </script>
 
 {#if $daily}
-  {@const snapshot=$daily}
+  {@const snapshot=versionOne?mergeIntraday($daily,intraday):$daily}
   {@const h=overviewHealth(snapshot.payload.date,snapshot.payload,$skin,snapshot.today)}
   {@const date=snapshot.payload.date}
   {#if versionOne}
