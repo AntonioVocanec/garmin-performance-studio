@@ -241,8 +241,15 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None):
     registry += (tolerance_job(core,mcp,mcp.current_scope),)
     from .mcp_overview_settings import make_job as running_zones_job
     registry += (running_zones_job(core,mcp,mcp.current_scope),)
+    selected = registry if jobs is None else tuple(jobs)
+    binding_keys = {key for key, _ in DAILY_TOOLS} & {job.key for job in selected}
+    def binding_ready():
+        owner = mcp.current_scope()
+        return owner is not None and mcp.current_producer() == owner
     return ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
-                         registry if jobs is None else jobs,
+                         selected,
                          enabled=enabled, available=available,
                          fast_keys=FAST_SINGLE_READS if jobs is None else (),
-                         pacing_snapshot=(lambda reset: _pacing_snapshot(mcp,reset)) if jobs is None else None)
+                         pacing_snapshot=(lambda reset: _pacing_snapshot(mcp,reset)) if jobs is None else None,
+                         binding_ready=binding_ready if binding_keys else None,
+                         binding_keys=binding_keys)

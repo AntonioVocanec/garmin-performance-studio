@@ -79,7 +79,7 @@ class ServerRefresh:
     """
     def __init__(self, path, jobs=(), *, enabled=False, available=lambda: False,
                  clock=time.time, monotonic=time.monotonic, sleep=asyncio.sleep, initial_delay=CHECK_INTERVAL,
-                 fast_keys=(), pacing_snapshot=None):
+                 fast_keys=(), pacing_snapshot=None, binding_ready=None, binding_keys=()):
         self.path = _plain(Path(path))
         jobs = tuple(jobs)
         if (len(jobs) > MAX_JOBS or len({j.key for j in jobs}) != len(jobs) or
@@ -91,6 +91,9 @@ class ServerRefresh:
         self.fast_keys=frozenset(fast_keys)
         if not self.fast_keys<=self.jobs.keys():raise ValueError('Unknown paced job')
         self.pacing_snapshot=pacing_snapshot
+        self.binding_ready=binding_ready
+        self.binding_keys=frozenset(binding_keys)
+        if not self.binding_keys<=self.jobs.keys():raise ValueError('Unknown binding job')
         self.enabled = bool(enabled and jobs)
         self.available = available
         self.clock, self.monotonic, self.sleep = clock, monotonic, sleep
@@ -294,6 +297,14 @@ class ServerRefresh:
         elif count==1 and after[3] and job.key in self.fast_keys and result in ('received','empty'):
             self._next_dispatch=self.monotonic()+SINGLE_READ_GAP
 
+    def _binding_ready(self):
+        if self.binding_ready is None:
+            return True
+        try:
+            return bool(self.binding_ready())
+        except Exception:
+            return False
+
     async def cycle(self, reconnect=None):
         with self._guard:
             manual = self._pending
@@ -314,6 +325,18 @@ class ServerRefresh:
             self._next_local = self.monotonic() + min(wait or 1, CHECK_INTERVAL)
             if admitted and not due:
                 self.last_state = "deferred"
+            if due and not self._binding_ready():
+                # Cold generation: a due ordinary daily reader establishes the
+                # verified profile through the existing binding path first.
+                # Prefer today's summary so its binding response is reused.
+                # Never advance a blocked/failed job's durable deadline.
+                first = next((j for j in due if j.key == 'daily_summary' and j.key in self.binding_keys), None)
+                if first is None:
+                    first = next((j for j in due if j.key in self.binding_keys), None)
+                if first is None:
+                    self.last_state = 'deferred'
+                    return 0
+                due = [first] + [j for j in due if j is not first]
             for job in due:
                 if reconnect is not None and reconnect.is_set():
                     break
@@ -333,11 +356,14 @@ class ServerRefresh:
                 if reconnect is not None and reconnect.is_set():
                     break
                 self._next_dispatch = self.monotonic() + DISPATCH_GAP
+                if not self._binding_ready() and job.key not in self.binding_keys:
+                    self.last_state = 'blocked'
+                    break
                 result,before,after = await finish_local_thread(self._invoke_paced, job, manual)
                 self._complete_pacing(job,before,after,result)
                 self.last_state = result
                 count += 1
-                if result in ('blocked', 'failed'):
+                if result in ('blocked', 'failed') or not self._binding_ready():
                     break
             return count
         except (OSError, ValueError, TypeError, ArithmeticError):
