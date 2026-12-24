@@ -607,9 +607,25 @@ def _dated_chart_scope(request: Request, expected=None):
                             headers={"Cache-Control": "private, no-store"}) from exc
 
 
+def _dated_vo2_display(private, day: date, scope):
+    """Single local display projection shared by VO2 and Hill Score charts."""
+    from studio_analytics.vo2_dated_archive import read_window
+    from studio_analytics.period_archive_retention import _plain
+    from studio_analytics import vo2_reported as reported
+    result = read_window(private, str(day), 365, today=str(core.iso_today()))
+    initialized = private.is_file()
+    if initialized:
+        try:
+            result = reported.overlay(result, reported.load(_plain(private.parent/reported.FILE), scope[1]))
+        except (OSError, ValueError, TypeError):
+            # A damaged optional display overlay is not evidence that native history vanished.
+            result = dict(result, mcpReportedStatus='unavailable')
+    return result, initialized
+
+
 @app.get("/api/analytics/vo2-history", tags=["analytics"])
 def dated_running_vo2_history(day: date, response: Response, request: Request):
-    from studio_analytics.vo2_dated_archive import private_destination, read_window
+    from studio_analytics.vo2_dated_archive import private_destination
     from studio_analytics.period_archive_retention import representation_scope, _plain
     from studio_analytics import vo2_reported as reported
     if not 1900 <= day.year <= 2199 or day > core.iso_today():
@@ -635,14 +651,7 @@ def dated_running_vo2_history(day: date, response: Response, request: Request):
             if request.headers.get("if-none-match") == etag:
                 _dated_chart_scope(request, scope)
                 return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-store"})
-        result = read_window(private, str(day), 365, today=str(core.iso_today()))
-        initialized = private.is_file()
-        if initialized:
-            try:
-                result=reported.overlay(result,reported.load(_plain(private.parent/reported.FILE),scope[1]))
-            except (OSError,ValueError,TypeError):
-                # A damaged optional display overlay is not evidence that native history vanished.
-                result=dict(result,mcpReportedStatus='unavailable')
+        result, initialized = _dated_vo2_display(private, day, scope)
         _dated_chart_scope(request, scope)
         return {**result, "initialized": initialized, "representationScope": representation}
     except (OSError, ValueError) as exc:
@@ -777,7 +786,7 @@ def dated_hill_history(day: date, response: Response, request: Request):
     scope = _dated_chart_scope(request)
     try:
         try:
-            oxygen = vo2.read_window(vo2.private_destination(), str(day), 365, today=str(core.iso_today()))["history"]
+            oxygen = _dated_vo2_display(vo2.private_destination(), day, scope)[0]["history"]
         except (OSError, ValueError):
             oxygen = []  # Independent series. No value invented if VO2 archive is missing.
         result = hill.read_window(hill.private_destination(), str(day), oxygen)
