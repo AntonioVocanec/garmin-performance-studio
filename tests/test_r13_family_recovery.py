@@ -17,9 +17,10 @@ import server
 import studio_diagnostics as diag
 from nutrition import garmin_adapter
 from garmin_reads import GarminReadPool
-from studio_analytics.run_queue import register_history
-from studio_analytics.activity_sync import STATE
-import test_activity_sync as fixture
+from studio_analytics.run_queue import register_history,save_state
+from studio_analytics.run_archive import LocalRuns
+from studio_analytics.run_queue import History
+from unittest.mock import Mock
 
 
 class FamilyRecovery(TestCase):
@@ -44,13 +45,14 @@ class FamilyRecovery(TestCase):
         server.initialize_archive()
         api=FastAPI();api.add_api_route('/api/dashboard',app.get_dashboard)
         garmin_adapter.attach_energy_routes(api.router,server,None,lambda work:work())
-        f=self.f=fixture.SyncTests();f.setUp();self.addCleanup(f.doCleanups)
-        f.sync.state.update(day=f.sync.day(),used=97)
-        f.sync.observe_session('verified');f.sync.save();f.history.sync=f.sync
+        store=LocalRuns(work/'retired.sqlite3'); self.reader=Mock()
+        history=History(server,store,lambda:[],self.reader)
+        retained=dict(enabled=False,used=97,day=str(self.day),until=0,page=0,items={})
+        save_state(store.folder,'activity-sync-v2.json',retained)
         router=APIRouter(prefix='/api/analytics')
-        register_history(router,f.history,lambda *_:None);api.include_router(router)
+        register_history(router,history,lambda *_:None);api.include_router(router)
         self.a=self.enterContext(TestClient(api));self.b=self.enterContext(TestClient(api))
-        self.ledger=f.store.folder/STATE;self.ledger0=self.ledger.read_bytes()
+        self.ledger=store.folder/'activity-sync-v2.json';self.ledger0=self.ledger.read_bytes()
 
     def move(self,seconds):
         self.now+=seconds;self.wall+=seconds
@@ -88,13 +90,13 @@ class FamilyRecovery(TestCase):
 
     def operator(self):
         response=self.a.get('/api/analytics/activity-sync/status')
-        self.assertEqual(response.status_code,200)
-        return response.json()['activitySync']
+        self.assertEqual(response.status_code,404)
+        return response.status_code
 
     def test_expired_family_probe_with_transient_failure_is_bounded_across_actual_consumers(self):
         scope='garmin:usersummary-service'
         operator=self.operator()
-        self.assertEqual(operator['session']['state'],'verified')
+        self.assertEqual(operator,404)
         self.assertEqual(self.energy(self.a,self.day)['totalCalories'],2120)
         self.move(40);self.mode='quota'
         limited=self.energy(self.a,self.day)
@@ -128,7 +130,7 @@ class FamilyRecovery(TestCase):
         self.assertIsNone(energy['totalCalories'])
         self.assertEqual(self.operator(),operator)
         self.assertEqual(self.ledger.read_bytes(),self.ledger0)
-        self.f.reader.read.assert_not_called()
+        self.reader.assert_not_called()
 
         self.mode='healthy'
         self.move(max(1,source_wait(scope)[0])+1)
@@ -151,7 +153,7 @@ class FamilyRecovery(TestCase):
              independentFamilyHealthy=other_healthy,reportedHeldSourceStatus=held_code,
              monitorState=monitor['state'],monitorWaitKnown=bool(monitor['retryAfterUtc']),
              noInventedEnergy=True,confirmedSeparateDates=[left['totalCalories'],recovered['totalCalories']],
-             repeatedSuccessfulReadsAdditionalCalls=0,activityV2StatusUnchanged=True,activitySlotsPreserved=97)))
+             repeatedSuccessfulReadsAdditionalCalls=0,retiredV2RouteUnavailable=True,activitySlotsPreserved=97)))
         self.assertEqual(failed,1,'known quota recovery probe failed, but subsequent ordinary consumer reads burst immediately')
         self.assertGreaterEqual(failed_probe_wait,15)
         self.assertLessEqual(failed_probe_wait,20)

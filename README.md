@@ -64,3 +64,12 @@ Playwright koristi izdvojenu testnu bazu i port 8878. Za prvi pokret preglednič
 - `app.py`, `server.py`, `nutrition/` i `studio_analytics/` čine serverski dio. `frontend/` i `public/` sadrže sučelje i PWA resurse. Testovi su u `tests/`.
 
 Sučelje koristi Svelte 5, TypeScript i Apache ECharts. Serverski dio koristi Python, FastAPI, Pydantic i SQLite.
+
+
+## MCP kao primarni izvor podataka (24.12.2026.)
+
+Zasebni V2 alat za dopunu aktivnosti je uklonjen iz ovog kandidata: ne pokrece se, nema upravljackih ruta ni zasebnih kontrola. Povijesne aktivnosti, arhive i stari sigurnosni zapisi ostaju sacuvani. Stare samostalne V2 skripte ne pokretati.
+
+Razvojno pravilo: postojeci lokalni Garmin MCP prvi je izvor, postojeci Garmin Personal API kljuc rezervni izvor. Dohvacene potvrdene podatke spremati lokalno; korisnik ne pokrece dodatne skripte. MCP-om su provjereni sazetak aktivnosti (RPE i osjecaj za cijelu aktivnost), obicni splitovi, tipizirana izmjerena struktura intervalnog treninga, datirani VO2 Max i detaljni san s mjerljivim HRV, pulsom, disanjem, SpO2 i odstupanjem temperature koze. Lokalna automatska pokrivenost svih alata nije jos potvrdena; ocuvati postojecu arhivu, identitet i ogranicenja izvora, ne stvarati izmisljene vrijednosti ili zaobilaziti odbijen zahtjev.
+
+Graf zavrsava posljednjim datumom za koji izvor vraca valjanu vrijednost; MCP vrijednost s oznakom carried_forward prikazuje se na tocno vracenom datumu. Ne prikazivati zavrsni prazni dan, ne stvarati lokalno prenesene tocke. Unutarnje rupe povezuje linija izmedju stvarnih tocaka, bez izmisljanja mjerenja ili poveznica na aktivnosti. Running Economy ostaje primjer postojećeg ponasanja.

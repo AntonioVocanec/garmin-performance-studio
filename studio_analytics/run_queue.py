@@ -124,11 +124,6 @@ class WeatherLimit(BaseModel):
     dailyLimit:Literal[4,12,24]
 
 
-class SyncControl(BaseModel):
-    model_config=ConfigDict(extra='forbid')
-    action:Literal['pause','resume','check','restart']
-
-
 class Control(BaseModel):
     model_config=ConfigDict(extra='forbid')
     action:Literal['start','pause','retry']
@@ -196,7 +191,6 @@ class History:
         self.predict=None
         self.wind_load=None
         self.full_archive=None
-        self.sync=None
         self.wake=None
 
     def set_wind(self,enabled,limit=None):
@@ -389,7 +383,6 @@ class History:
                     self.predict()
                 except Exception:
                     LOG.warning('Local prediction deferred')
-            if self.sync:self.sync.flush_pending_completion()
             if self.full_archive:self.full_archive.flush_pending_completion()
             if self.foreground or monotonic()<self.resume_at or self.cooldown():
                 return 10
@@ -398,9 +391,6 @@ class History:
                 ordinary=s['enabled']
                 if ordinary and s['until']>now:
                     return min(60,s['until']-now)
-            if self.sync:
-                delay=self.sync.tick()
-                if delay is not None:return delay
             candidate=self.status(now,True) if ordinary else None
             if not candidate:
                 if self.full_archive:
@@ -409,7 +399,7 @@ class History:
                             return 20
                     except Exception:
                         LOG.warning('Optional full running archive paused for a local error.')
-                return 60 if self.sync and self.sync.state["enabled"] else 120
+                return 120
             row,key=candidate
             wind=key.startswith('wind:')
             with LOCK:
@@ -463,69 +453,45 @@ class History:
         finally:
             self.busy.release()
 
-    def bind_activity_owner(self,task):
-        """Install the actual loop owner; the normal shared worker remains unchanged."""
-        self._activity_loop=asyncio.get_running_loop()
-        self._activity_owner=task
-        self._activity_recovery=None
-
-    def activity_worker_state(self):
-        owner=getattr(self,'_activity_owner',None)
-        if owner is None:return 'unknown'
-        if not owner.done():return 'running'
-        recovery=self._activity_recovery
-        return 'recovered' if recovery is not None and not recovery.done() else 'stopped'
-
-    def request_activity_recovery(self):
-        loop=getattr(self,'_activity_loop',None)
-        if loop is not None:
-            # The FastAPI sync handler runs in a thread. Creation and comparison of
-            # Task objects must be serialized on the owning event loop.
-            loop.call_soon_threadsafe(self._ensure_activity_recovery)
-
-    def _ensure_activity_recovery(self):
-        if self._activity_loop is None or self.activity_worker_state()!='stopped' or not self.sync:return
-        self._activity_recovery=self._activity_loop.create_task(self._activity_only(),name='studio-v2-recovery')
-
-    def _activity_only_tick(self):
-        # A cancelled asyncio.to_thread call may still be running its original thread.
-        if not self.busy.acquire(False):return 15
+    def restore_retired_activity_holds(self):
+        # Read only provider refusals from retained ledgers, never restart retired work.
+        from .run_history_native_guard import restored_hold, UNBOUNDED_HOLD
+        now,elapsed=time(),monotonic()
+        wait=0
         try:
-            self.sync.flush_pending_completion()
-            if self.foreground or monotonic()<self.resume_at or self.cooldown():return 10
-            ordinary=self.state()
-            if ordinary['enabled'] and ordinary['until']>time():return min(60,ordinary['until']-time())
-            delay=self.sync.tick()
-            return 60 if delay is None else delay
-        finally:
-            self.busy.release()
-
-    async def _activity_only(self):
-        # Do not wake legacy jobs, health, backup or MCP. Use the existing V2 instance,
-        # lock, durable reservations and own foreground checks.
-        while True:
-            pending=asyncio.create_task(asyncio.to_thread(self._activity_only_tick))
-            try:delay=await asyncio.shield(pending)
-            except asyncio.CancelledError:
-                # A thread is not killed by cancelling its awaiter. Drain its reservation
-                # before declaring the recovery owner closed or starting another lifespan.
-                await asyncio.gather(pending,return_exceptions=True)
-                raise
-            except Exception:
-                LOG.warning('Local V2 recovery deferred')
-                delay=120
-            if self.sync:
-                remaining=self.sync.state.get('nextActivity',0)-time()
-                if remaining>0:delay=min(delay,remaining)
-            await asyncio.sleep(max(.1,delay))
-
-    async def close_activity_owner(self):
-        self._activity_loop=None
-        recovery=self._activity_recovery
-        if recovery is not None:
-            recovery.cancel()
-            await asyncio.gather(recovery,return_exceptions=True)
-        self._activity_owner=self._activity_recovery=None
+            retired=read_state(self.store.folder,'activity-sync-v2.json')
+            if retired or (self.store.folder/'activity-sync-v2.json').is_file():
+                if (not {'enabled','used','day','until','page','items'}.issubset(retired)
+                        or type(retired['enabled']) is not bool
+                        or not isinstance(retired['items'],dict)
+                        or any(not isinstance(item,dict) for item in retired['items'].values())
+                        or type(retired['used']) is not int or not 0<=retired['used']<=256
+                        or type(retired.get('vo2Used',0)) is not int or not 0<=retired.get('vo2Used',0)<=3
+                        or type(retired.get('sessionObservation',0)) is not int or not 0<=retired.get('sessionObservation',0)<2**53-1
+                        or any(type(retired.get(name,0)) not in (int,float) or not 0<=retired.get(name,0)<=2**53
+                               for name in ('nextActivity','until','page'))):
+                    raise ValueError('retired ledger')
+                day=retired['day']
+                if day!='' and str(date.fromisoformat(day))!=day:
+                    raise ValueError('retired UTC day')
+                if retired.get('reason') not in (None,'budget','limited','account','offline','catalogue'):
+                    raise ValueError('retired hold state')
+                if retired.get('requestPending',False) is not False:
+                    wait=UNBOUNDED_HOLD
+                elif 'rateUntil' in retired:
+                    wait=restored_hold(retired,'rateUntil',now,elapsed)
+                elif retired.get('reason')=='limited':
+                    wait=restored_hold(retired,'until',now,elapsed)
+            if self.full_archive:
+                legacy=self.full_archive._read()
+                if legacy.get('requestPending',False) is not False:
+                    wait=UNBOUNDED_HOLD
+                elif legacy.get('reason')=='rate_limit':
+                    wait=max(wait,restored_hold(legacy,'notBefore',now,elapsed))
+        except (OSError,ValueError,TypeError,AttributeError,KeyError):
+            LOG.warning('Activity source paused: retained archive ledger unavailable.')
+            wait=UNBOUNDED_HOLD
+        if wait>0:self.core._limit('garmin:activity-service',wait)
 
     async def serve(self):
         loop=asyncio.get_running_loop()
@@ -540,10 +506,6 @@ class History:
                     # An old thread must finish its durable outcome before its owner exits.
                     await asyncio.gather(pending,return_exceptions=True)
                     raise
-                # Keep the queue available to other work, but wake at the next activity slot.
-                if self.sync and self.sync.state.get('enabled'):
-                    remaining=self.sync.state.get('nextActivity',0)-time()
-                    if remaining>0:delay=min(delay,remaining)
             except Exception:
                 LOG.warning('Local history check deferred')
                 delay=120
@@ -561,27 +523,9 @@ def register_history(router,history,check):
             if command:
                 history.control(command)
             report=history.status(time())
-            if history.sync:report['activitySync']=history.sync.status()
             return report
         except (OSError,ValueError,TypeError,AttributeError,KeyError):
             raise HTTPException(503,'Lokalna arhiva nije dostupna.') from None
-
-    @router.get('/activity-sync/status')
-    def activity_sync_status(response:Response):
-        response.headers.update(_PRIVATE)
-        if not history.sync:raise HTTPException(503,'Dopuna nije dostupna.')
-        return {'ok':True,'activitySync':history.sync.operator_status()}
-
-    @router.post('/activity-sync')
-    def activity_sync(command:SyncControl,response:Response,request:Request):
-        check(response,history.core.iso_today(),request)
-        if not history.sync:raise HTTPException(503,'Dopuna nije dostupna.')
-        try:history.sync.control(command.action)
-        except (OSError,ValueError):
-            raise HTTPException(503,'Stanje sinkronizacije nije moguce spremiti.') from None
-        if command.action=='restart' and hasattr(history,'request_activity_recovery'):
-            history.request_activity_recovery()
-        return result()
 
     @router.post('/run-wind')
     def wind(command:WeatherControl|WeatherLimit,response:Response,request:Request):

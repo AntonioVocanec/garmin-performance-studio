@@ -5,7 +5,6 @@ import sqlite3
 import unittest
 
 import server
-from studio_analytics.activity_sync import sport
 from studio_analytics.migrations import migration_12
 from studio_analytics.training_log import training_log
 
@@ -21,7 +20,6 @@ class DisplayRunTypes(unittest.TestCase):
                 archive = server.normalize_activities([dict(activityId=1, startTimeLocal=str(DAY)+'T08:00:00',
                     activityType={'typeKey':kind}, distance=3200, duration=960)], DAY, dashboard_rows=wire)
                 wanted = kind in ('running',*EXTRA)
-                self.assertEqual(sport(archive[0]) == 'run', kind == 'running')
                 self.assertEqual(archive[0]['isRun'], kind == 'running')
                 self.assertEqual(server.training_sport_group(wire[0])[0] == 'running', wanted)
                 pattern = server.summarize_training(wire,DAY)['trainingPatterns']['last28Days']

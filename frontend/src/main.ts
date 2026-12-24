@@ -2,7 +2,6 @@ import {analyseRun} from './lib/selectedRun';
 import type { FirstView, InitialDashboard } from './startup';
 import { mount } from 'svelte';
 import App from './App.svelte';
-import ActivitySyncAlert from './ActivitySyncAlert.svelte';
 import { initializeDashboardViews, viewIsActive, whenDashboardView } from './lib/dashboardViews';
 import { watchDashboardDay } from './lib/dashboardDate';
 import { getDashboard } from './lib/api';
@@ -22,13 +21,6 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   if (initial.linkedRun) analyseRun(initial.linkedRun);
   mount(App, {target: root});
   initializeDashboardViews();
-  const dock=document.querySelector('.navigation-dock');
-  if(dock){
-    const warnings=document.createElement('div');
-    dock.prepend(warnings);
-    mount(ActivitySyncAlert,{target:warnings});
-  }
-
   // Share the first import with the click handler. A cancelled press never mounts a view or reads its data.
   const prepareView = (event: PointerEvent) => {
     if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;

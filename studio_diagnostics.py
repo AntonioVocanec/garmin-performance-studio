@@ -227,13 +227,6 @@ def freshness(core, state):
             result['lastChecked'] = utc_epoch(hill.get('vo2LastAttempt', hill.get('vo2Checked')))
             if hill.get('vo2Outcome') in ('ok', 'empty', 'unavailable'):
                 result['sourceOutcome'] = hill['vo2Outcome']
-        if key == 'vo2' and (sync := getattr(state, 'activity_sync', None)):
-            with sync.lock:
-                job = sync.state.get('vo2Checks', {}).get(str(today), {}).copy()
-            if job.get('status') in ('pending', 'empty', 'error', 'limited', 'confirmed'):
-                result['runCheck'] = job['status']
-                if job.get('checked'):
-                    result['runCheckedAt'] = datetime.fromtimestamp(job['checked'], timezone.utc).isoformat(timespec='seconds')
         issues = hill.get('issues') or []
         if ((vo2.has_source_issue(issues) and hill.get('vo2Outcome') != 'empty' if key == 'vo2' else issues)
                 and result['state'] not in ('running', 'error')):

@@ -107,17 +107,11 @@ async def lifespan(_app: FastAPI):
         logger.info("SQLite backup completed: %s", path.name)
     except (OSError, sqlite3.Error):
         logger.exception("Startup SQLite backup failed")
-    from studio_analytics.activity_sync import ActivitySync
     history = _analytics_router.run_history
-    try:
-        history.sync = await asyncio.to_thread(ActivitySync, history,
-            lambda: not (_app.state.hill.running or _app.state.readiness.running), hill=_app.state.hill)
-    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
-        logger.warning("Activity sync unavailable, retained archive unchanged")
-        history.sync = None
-    _app.state.activity_sync = history.sync
+    # Retired activity-sync ledger is read only. A refusal must survive removal
+    # of the old worker; the legacy/ordinary history keep their own owner.
+    await asyncio.to_thread(history.restore_retired_activity_holds)
     history_task=asyncio.create_task(history.serve(),name="studio-run-history")
-    history.bind_activity_owner(history_task)
     tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
              history_task,
              asyncio.create_task(_app.state.readiness.serve()),
@@ -135,7 +129,6 @@ async def lifespan(_app: FastAPI):
         # Refuse new native reads/publications while the other owners close.
         hill.stopping.set()
         readiness.stopping.set()
-        await history.close_activity_owner()
         await _app.state.load_ratio_history.close()
         for task in tasks:
             task.cancel()

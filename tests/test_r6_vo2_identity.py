@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 import app as application
 from studio_analytics import period_archive_retention as r, vo2_dated_archive as v, hill_dated_archive as h
 from studio_analytics.hill_sync import HillSync
-import test_activity_vo2 as activity_fixture
 
 class HillIdentity(unittest.TestCase):
  def setUp(self):
@@ -138,34 +137,3 @@ class HillIdentity(unittest.TestCase):
   self.assertEqual(self.worker.path.read_bytes(),self.old)
   self.assertEqual(self.vo.read_bytes(),self.old_archive)
   self.assertIsNotNone(self.worker.error)
-
-class TargetedIdentity(unittest.TestCase):
- # Reuse setUp/request methods, not old test discovery; explicit run context.
- setUp=activity_fixture.RunDayTests.setUp;start=activity_fixture.RunDayTests.start;check=activity_fixture.RunDayTests.check;db=activity_fixture.RunDayTests.db;send=activity_fixture.RunDayTests.send
- def test_session_identity_changes_during_dated_fetch(self):
-  before=self.dest.read_bytes()
-  def late(*args,**kwargs):
-   self.api.profile_id=302
-   return [dict(generic=dict(calendarDate=self.day,vo2MaxValue=79))]
-  self.read.side_effect=late
-  job=self.check()
-  self.assertEqual(job['status'],'error')
-  self.assertEqual(self.dest.read_bytes(),before)
-  self.assertEqual(self.read.call_count,1)
- def test_already_protected_binding_change_preserves_prior(self):
-  before=self.dest.read_bytes()
-  def late(*a,**k):
-   self.hill.data['account']=sha256(b'302').hexdigest()
-   return [self.point]
-  self.read.side_effect=late
-  self.assertEqual(self.check()['status'],'error')
-  self.assertEqual(self.dest.read_bytes(),before)
- def test_real_native_same_account_previous_day_replies_as_original_day(self):
-  self.core.iso_today=lambda:date.fromisoformat(self.day)
-  def late(*a,**k):
-   self.core.iso_today=lambda:date.fromisoformat(self.day)+timedelta(days=1)
-   return [self.point]
-  self.read.side_effect=late
-  self.assertEqual(self.check()['status'],'confirmed')
-  self.assertIn(self.day,v._load(self.dest))
-  self.assertNotIn(str(self.core.iso_today()),v._load(self.dest))
