@@ -195,6 +195,48 @@ class NutritionService:
             db.execute('BEGIN IMMEDIATE')
             return self.write_food(db, data, food_id)
 
+    @staticmethod
+    def require_active_food(db, food_id):
+        row = one(db, 'SELECT archived FROM nutrition_foods WHERE id=?', (food_id,))
+        if row['archived']:
+            raise DomainError('Namirnica je uklonjena iz kataloga. Osvježi popis i ponovno odaberi namirnicu.')
+
+    def archive_food(self, food_id, expected_version):
+        # A catalogue removal is not a stock transaction or a history deletion.
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            food = one(db, 'SELECT archived,version FROM nutrition_foods WHERE id=?', (food_id,))
+            if food['archived'] and food['version'] == expected_version + 1:
+                return {'id': food_id, 'archived': True, 'version': food['version']}
+            if food['archived'] or food['version'] != expected_version:
+                raise DomainError('Namirnica je već uklonjena ili izmijenjena. Osvježi katalog.')
+            if db.execute('SELECT 1 FROM nutrition_inventory_lots WHERE food_id=? AND quantity>0 LIMIT 1', (food_id,)).fetchone():
+                raise DomainError('Namirnica još ima fizičku zalihu. Prvo ispravi ili otpiši zalihu.')
+            if db.execute('SELECT 1 FROM nutrition_inventory_reservations r JOIN nutrition_inventory_lots l ON l.id=r.lot_id '
+                          'WHERE l.food_id=? LIMIT 1', (food_id,)).fetchone():
+                raise DomainError('Namirnica ima rezerviranu zalihu. Prvo riješi rezervaciju.')
+            recipe = db.execute("""
+                SELECT r.name FROM nutrition_recipe_ingredients i
+                JOIN nutrition_recipe_versions v ON v.id=i.version_id
+                JOIN nutrition_recipes r ON r.id=v.recipe_id
+                WHERE i.food_id=? AND r.archived=0 AND v.version_number=r.version
+                ORDER BY r.name LIMIT 1
+            """, (food_id,)).fetchone()
+            if recipe:
+                raise DomainError(f'Namirnicu koristi aktivni recept „{recipe[0]}”. Prvo zamijeni sastojak u receptu.')
+            if db.execute("""
+                SELECT 1 FROM nutrition_recipe_ingredients i JOIN nutrition_meal_plan_entries p
+                    ON p.recipe_version_id=i.version_id WHERE i.food_id=? AND p.status IN ('planned','prepared')
+                UNION ALL SELECT 1 FROM nutrition_recipe_ingredients i JOIN nutrition_prep_schedule p
+                    ON p.recipe_version_id=i.version_id WHERE i.food_id=? AND p.status='planned'
+                LIMIT 1
+            """, (food_id, food_id)).fetchone():
+                raise DomainError('Namirnica je u aktivnom planu obroka ili pripreme. Prvo izmijeni taj plan.')
+            if db.execute('SELECT 1 FROM nutrition_shopping_items WHERE food_id=? AND received=0 LIMIT 1', (food_id,)).fetchone():
+                raise DomainError('Namirnica je na otvorenom popisu kupovine. Prvo je ukloni s popisa.')
+            db.execute('UPDATE nutrition_foods SET archived=1,version=version+1 WHERE id=?', (food_id,))
+            return {'id': food_id, 'archived': True, 'version': expected_version + 1}
+
     def create_reviewed_food(self, data, key, allow_duplicate):
         is_norway=bool((data.get('nutritionData') or {}).get('matvaretabellen'))
         prefix='Matvaretabellen %' if is_norway else 'USDA FoodData Central%'
@@ -213,6 +255,7 @@ class NutritionService:
     def write_food(self, db, data, food_id=None):
         old = None
         if food_id:
+            self.require_active_food(db, food_id)
             old = self.food(db, food_id)
             if old['version'] != data['expectedVersion']:
                 raise DomainError('Namirnica je u međuvremenu izmijenjena.')
@@ -316,10 +359,16 @@ class NutritionService:
         if lot['quantity'] + delta < 0:
             raise DomainError('Nedostatne zalihe. Osvježi pregled.')
         db.execute('UPDATE nutrition_inventory_lots SET quantity=quantity+?,version=version+1 WHERE id=?', (delta, lot_id))
+        # Explicit undo may return stock to a previously empty, removed food.
+        # Keep restored physical stock visible in the ordinary catalogue.
+        if delta > 0 and lot['food_id']:
+            db.execute('UPDATE nutrition_foods SET archived=0,version=version+1 WHERE id=? AND archived=1', (lot['food_id'],))
         day = str(event_date or self.today())
         db.execute('INSERT INTO nutrition_inventory_transactions(id,operation_id,lot_id,delta,reason,event_date) VALUES (?,?,?,?,?,?)', (uid(), operation, lot_id, delta, reason, day))
 
-    def receive(self, db, op, data):
+    def receive(self, db, op, data, *, allow_archived=False):
+        if not allow_archived:
+            self.require_active_food(db, data['foodId'])
         food = self.food(db, data['foodId'])
         lot_id = uid()
         quantity = fixed(data['quantity'])
@@ -513,11 +562,19 @@ class NutritionService:
                 'carbComparison':combined_status(statuses)}
 
     @staticmethod
+    def has_archived_ingredient(db, version_id):
+        return db.execute('SELECT 1 FROM nutrition_recipe_ingredients i JOIN nutrition_foods f ON f.id=i.food_id '
+                          'WHERE i.version_id=? AND f.archived=1 LIMIT 1', (version_id,)).fetchone() is not None
+
+    @staticmethod
     def require_active_recipe(db, version_id, *, current=False):
         source = one(db, """SELECT r.archived,r.version,v.version_number FROM nutrition_recipe_versions v
                             JOIN nutrition_recipes r ON r.id=v.recipe_id WHERE v.id=?""", (version_id,))
         if source['archived'] or (current and source['version'] != source['version_number']):
             raise DomainError('Recept je izmijenjen ili arhiviran. Osvježi recepte.')
+
+        if NutritionService.has_archived_ingredient(db, version_id):
+            raise DomainError('Ova verzija recepta sadrži uklonjenu namirnicu. Odaberi aktualni recept.')
 
     @staticmethod
     def _current_recipe_data(db, recipe_id, expected_version):
@@ -595,6 +652,7 @@ class NutritionService:
             v=uid()
             db.execute('INSERT INTO nutrition_recipe_versions VALUES (?,?,?,?,?)',(v,recipe_id,version,dumps(data),now()))
             for i,item in enumerate(data['ingredients']):
+                self.require_active_food(db, item['foodId'])
                 food = self.food(db, item['foodId'])
                 if item.get('quantityInputUnit') == 'g' and (food['unit']!='piece' or not food.get('gramsPerUnit')):
                     raise DomainError('Za izvagani sastojak potrebna je potvrdena masa komada.', 422)
@@ -796,6 +854,7 @@ class NutritionService:
                 food = resolved_food({**food, 'nutritionData': metadata, 'comparableNutrients': comparable_values,
                                       'carbComparison': status})
             else:
+                self.require_active_food(db, ingredient.foodId)
                 food = self.food(db, ingredient.foodId)
                 check_picked_revision(food, ingredient.expectedFoodVersion)
             foods.append(food)
@@ -895,6 +954,8 @@ class NutritionService:
 
     def _repeatable_source(self, db, entry, snapshot, target_day):
         kind, source = snapshot.get('sourceKind'), snapshot.get('sourceId')
+        if kind == 'recipe' and source and self.has_archived_ingredient(db, source):
+            return False
         if target_day > self.today():
             if kind == 'portion':
                 return False
@@ -905,7 +966,7 @@ class NutritionService:
         if kind == 'estimate':
             return True
         if kind == 'food' and source:
-            return db.execute('SELECT 1 FROM nutrition_foods WHERE id=? AND unit=?',
+            return db.execute('SELECT 1 FROM nutrition_foods WHERE id=? AND unit=? AND archived=0',
                               (source, entry['unit'])).fetchone() is not None
         return kind in ('recipe', 'portion') and bool(source)
 
@@ -1018,6 +1079,8 @@ class NutritionService:
             if taken < requested:
                 shortages.append({'name': name, 'unit': unit, 'quantity': text(decimal(requested-taken))})
         elif data['kind']=='food':
+            if previous is None:
+                self.require_active_food(db, data['sourceId'])
             food=self.food(db,data['sourceId'])
             check_picked_revision(food, data.get('expectedFoodVersion'))
             if data.get('quantityInputUnit') == 'g' and (food['unit']!='piece' or not food.get('gramsPerUnit')):
@@ -1035,6 +1098,8 @@ class NutritionService:
             name=food['name'];unit=food['unit']
             needs = {food['id']: (fixed(quantity), name, unit)}
         else:
+            if previous is None and self.has_archived_ingredient(db, data['sourceId']):
+                raise DomainError('Ova verzija recepta sadrži uklonjenu namirnicu. Odaberi aktualni recept.')
             recipe=self.recipe(db,version_id=data['sourceId'])
             provenance={'recipeVersionId':recipe['versionId'], 'ingredientSources':recipe['ingredientSources']}
             nutrients=scaled(recipe['perPortion'],quantity);name=recipe['name'];unit='portion'

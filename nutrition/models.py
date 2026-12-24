@@ -323,6 +323,10 @@ class RecipeCreate(RecipeUpdate):
         return self
 
 
+class ArchiveFood(Input):
+    expectedVersion: int = Field(strict=True, ge=1)
+
+
 class ArchiveVariant(Input):
     expectedVersion: int = Field(strict=True, ge=1)
 

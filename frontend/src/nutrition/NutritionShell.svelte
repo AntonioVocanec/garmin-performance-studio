@@ -885,7 +885,19 @@
      else if(isDailyView && diary?.calorieGoalProvisional && !freshDaily('diary:'+date))void load();
      else if(!freshDaily((isDailyView?'energy:':'energy-trends:')+date))void loadEnergy(false,true);
    };
-   const afterClose=()=>{if(deferredServerRefresh)reloadConfirmedServerData();if(deferredEnergy)resumeEnergy()};
+   let deferredCatalogue=false;
+   const refreshCatalogue=()=>{
+     if(!active||view!=='catalog'){deferredCatalogue=false;return;}
+     if(busy||document.querySelector('dialog[open]')){deferredCatalogue=true;return;}
+     deferredCatalogue=false;void load();
+   };
+   const catalogueChanged=(event:StorageEvent)=>{if(event.key==='gps:planner-catalogue')refreshCatalogue()};
+   window.addEventListener('storage',catalogueChanged);
+   const afterClose=()=>{
+     if(deferredServerRefresh)reloadConfirmedServerData();
+     if(deferredEnergy)resumeEnergy();
+     if(deferredCatalogue)refreshCatalogue();
+   };
    const persisted=(event:PageTransitionEvent)=>{if(event.persisted)resumeEnergy()};
    window.addEventListener('pageshow',persisted);
    window.addEventListener('online',resumeEnergy);
@@ -898,6 +910,7 @@
      stopCapture();
      stopMealCapture();
      stopCacheListener();
+     window.removeEventListener('storage',catalogueChanged);
      viewport?.removeEventListener('resize',updateMealViewport);
      viewport?.removeEventListener('scroll',updateMealViewport);
      controller?.abort();
@@ -1303,6 +1316,22 @@
      void loadMealSource();
    }
  }
+ async function archiveFood(food:Food){
+   if(busy)return 'Promjena je u tijeku. Pokušaj ponovno.';
+   let problem='Namirnicu nije moguće ukloniti.';
+   await action(()=>api<{id:string;archived:boolean}>('/foods/'+encodeURIComponent(food.id),'DELETE',{expectedVersion:food.version}),{
+     showError:false,
+     isCurrent:()=>view==='catalog',
+     apply:result=>{
+       if(result.id!==food.id||!result.archived)throw new Error('Uklanjanje nije potvrđeno.');
+       foods=foods.filter(item=>item.id!==food.id);
+       catalogNotice={id:food.id,text:food.name+' je uklonjena iz kataloga.'};
+       problem='';
+     },
+     onError:e=>{problem=e instanceof Error?e.message:'Namirnicu nije moguće ukloniti.'},
+   });
+   return problem;
+ }
  async function lotAction(lot:Lot,data:FormData){
    const kind=String(data.get('kind'));
    let problem='';
@@ -1695,6 +1724,7 @@
  {:then catalog}
  <catalog.default {foods} onreference={()=>load()} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
    save={lotAction} retry={()=>physicalStockRetry?void refreshReturnedPhysicalStock(date):void load()} notice={catalogNotice} onreceive={openReceipt}
+   onarchive={archiveFood}
    onphoto={()=>{catalogNotice=null;foodEdit=null;photoFood=true}}
    onedit={food=>{catalogNotice=null;photoFood=false;foodEdit=food}}/>
  {:catch}<p role="alert">Katalog nije dostupan. Ponovno učitaj stranicu.</p>{/await}

@@ -157,6 +157,10 @@ def create_router(core):
         data = food_input(body)
         return run(lambda: service.save_food(data, food_id))
 
+    @router.delete('/foods/{food_id}', response_model=Response)
+    def archive_food(food_id: str, body: m.ArchiveFood):
+        return run(lambda: service.archive_food(food_id, body.expectedVersion))
+
     @router.get('/food-labels/{version_id}/photo')
     def food_label_photo(version_id: str):
         from .food_label_photos import photo
@@ -476,7 +480,7 @@ def create_router(core):
         def action(db,op):
             item=one(db,'SELECT * FROM nutrition_shopping_items WHERE id=?',(body.itemId,))
             if item['received'] or item['version']!=body.expectedVersion:raise DomainError('Stavka je već zaprimljena ili promijenjena.')
-            result=service.receive(db,op,{'foodId':item['food_id'],**body.model_dump()})
+            result=service.receive(db,op,{'foodId':item['food_id'],**body.model_dump()},allow_archived=True)
             db.execute('UPDATE nutrition_foods SET archived=0,version=version+1 WHERE id=? AND archived=1',
                        (item['food_id'],))
             db.execute('UPDATE nutrition_shopping_items SET received=1,checked=1,version=version+1 WHERE id=?',(body.itemId,))

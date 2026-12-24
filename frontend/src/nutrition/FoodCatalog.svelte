@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {onDestroy,tick} from 'svelte';
+  import SupplementDialog from './SupplementDialog.svelte';
   import {knownPieceMass,preferredPieceUnit} from '../lib/pieceQuantity';
   import {perPiece} from '../lib/declarationBasis';
   import MatvaretabellenCredit from './MatvaretabellenCredit.svelte';
@@ -11,7 +13,7 @@
   import FoodStockLots from './FoodStockLots.svelte';
   import CatalogFoodIcon from './CatalogFoodIcon.svelte';
 
-  let {onreference,foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit,onphoto}:{
+  let {onreference,foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit,onarchive,onphoto}:{
     onreference:()=>Promise<unknown>;
     foods:Food[];
     lots:Lot[];
@@ -23,8 +25,72 @@
     notice:{id:string;text:string}|null;
     onreceive:(food:Food)=>void;
     onedit:(food:Food)=>void;
+    onarchive:(food:Food)=>Promise<string>;
     onphoto:()=>void;
   }=$props();
+  let actionFood=$state<Food|null>(null);
+  let actionOwner=0;
+  let ownedClose=$state<()=>void>(()=>{});
+  let confirmArchive=$state(false), archiveBusy=$state(false), archiveError=$state('');
+  let hold:ReturnType<typeof setTimeout>|null=null;
+  let press:{id:number;x:number;y:number}|null=null;
+  let suppressClick='';
+  function cancelHold(){
+    if(hold!==null)clearTimeout(hold);
+    hold=null;press=null;
+  }
+  onDestroy(cancelHold);
+  function openActions(food:Food){
+    if(busy||loading||actionFood)return;
+    cancelHold();
+    const owner=++actionOwner;
+    ownedClose=()=>{if(owner===actionOwner)closeActions()};
+    confirmArchive=false;archiveError='';actionFood=food;
+  }
+  function pointerDown(event:PointerEvent,food:Food){
+    cancelHold();
+    if(event.button!==0||!event.isPrimary||busy||loading)return;
+    suppressClick='';
+    press={id:event.pointerId,x:event.clientX,y:event.clientY};
+    hold=setTimeout(()=>{
+      if(!press)return;
+      suppressClick=food.id;
+      openActions(food);
+    },550);
+  }
+  function pointerMove(event:PointerEvent){
+    if(press?.id===event.pointerId && Math.hypot(event.clientX-press.x,event.clientY-press.y)>12)cancelHold();
+  }
+  function contextActions(event:MouseEvent,food:Food){
+    event.preventDefault();
+    openActions(food);
+  }
+  function keyActions(event:KeyboardEvent,food:Food){
+    if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
+      event.preventDefault();suppressClick='';openActions(food);
+    }
+  }
+  function closeActions(){
+    if(archiveBusy)return;
+    actionOwner++;actionFood=null;confirmArchive=false;archiveError='';
+  }
+  async function chooseAction(food:Food,action:'edit'|'receive'){
+    closeActions();
+    await tick();
+    if(action==='edit')onedit(food);else onreceive(food);
+  }
+  async function archiveSelected(food:Food){
+    if(archiveBusy||busy)return;
+    archiveBusy=true;archiveError='';
+    try{
+      const problem=await onarchive(food);
+      if(problem){archiveError=problem;return;}
+      archiveBusy=false;closeActions();
+      if(selected===food.id)selected='';
+      await tick();searchField?.focus({preventScroll:true});
+    }catch(error){archiveError=error instanceof Error?error.message:'Namirnicu nije moguće ukloniti.';}
+    finally{archiveBusy=false;}
+  }
   let query=$state('');
   let selected=$state('');
   let searchField:HTMLInputElement;
@@ -195,7 +261,11 @@
     <div class="catalog-row" class:expanded={open}>
       <CatalogFoodIcon name={food.name} labelIcon={food.nutritionData?.labelIcon}/>
       <button type="button" class="identity" id={'catalog-food-'+food.id} aria-expanded={open} aria-label={'Detalji namirnice · '+food.name}
-        aria-describedby={'catalog-reading-'+food.id} onclick={()=>selected=open?'':food.id}>
+        aria-describedby={'catalog-reading-'+food.id} aria-keyshortcuts="Shift+F10" title="Dugi pritisak za radnje"
+        onpointerdown={e=>pointerDown(e,food)} onpointermove={pointerMove} onpointerup={cancelHold}
+        onpointercancel={cancelHold} onpointerleave={cancelHold} oncontextmenu={e=>contextActions(e,food)}
+        onkeydown={e=>keyActions(e,food)}
+        onclick={()=>{if(suppressClick===food.id){suppressClick='';return;}selected=open?'':food.id}}>
         <strong>{food.name}</strong>
         <small class="reading" id={'catalog-reading-'+food.id}>
           {#if usage&&(prioritize||quality)}<span class="balance">U 30 dana · {uses(food)} unosa</span>{/if}
@@ -294,6 +364,9 @@
           <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={()=>onedit(food)}>
             Uredi deklaraciju
           </button>
+          <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={()=>openActions(food)}>
+            Radnje namirnice
+          </button>
         </div>
       {/if}
     </div>
@@ -302,7 +375,33 @@
   {/each}
 </details>
 
+{#if actionFood}
+  <SupplementDialog title={confirmArchive?'Obriši namirnicu':'Radnje namirnice'} busy={archiveBusy} close={ownedClose}>
+    <p class="action-name">{actionFood.name}</p>
+    {#if confirmArchive}
+      <p>Namirnica se uklanja iz kataloga. Raniji unosi, recepti i povijest zaliha ostaju sačuvani. Ako je koristi aktivan recept ili ima zalihe, potrebno je prvo njih ispraviti.</p>
+      {#if archiveError}<p class="archive-error" role="alert">{archiveError}</p>{/if}
+      <div class="action-list">
+        <button type="button" class="btn archive-remove" disabled={busy||archiveBusy} onclick={()=>actionFood&&archiveSelected(actionFood)}>Potvrdi brisanje</button>
+        <button type="button" class="btn" disabled={archiveBusy} onclick={()=>{confirmArchive=false;archiveError=''}}>Odustani</button>
+      </div>
+    {:else}
+      <div class="action-list">
+        <button type="button" class="btn" disabled={busy||loading} onclick={()=>actionFood&&chooseAction(actionFood,'receive')}>Dopuni</button>
+        <button type="button" class="btn" disabled={busy||loading} onclick={()=>actionFood&&chooseAction(actionFood,'edit')}>Uredi</button>
+        <button type="button" class="btn archive-remove" disabled={busy||loading} onclick={()=>confirmArchive=true}>Obriši</button>
+      </div>
+    {/if}
+  </SupplementDialog>
+{/if}
+
 <style>
+  .action-name{font-weight:650;overflow-wrap:anywhere}
+  .action-list{display:grid;gap:8px;margin-top:12px}
+  .action-list button{min-height:44px;text-align:left}
+  .archive-remove,.archive-error{color:#f18a8a}
+  .archive-error{overflow-wrap:anywhere}
+
   .quality,.coverage {margin:8px 0 12px;color:var(--muted);font-size:var(--text-detail);overflow-wrap:anywhere}
   .quality summary {cursor:pointer;min-height:44px;align-content:center;color:var(--text)}
   .priorities{margin-bottom:10px}
@@ -334,7 +433,7 @@
   .catalog-row {display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;
     padding-block:10px;border-top:1px solid var(--line);overflow-wrap:anywhere}
   .identity {display:grid;grid-template-columns:minmax(0,1fr) 10px;align-items:center;gap:3px 12px;
-    min-height:44px;padding:2px 6px 2px 0;text-align:left;border-radius:6px}
+    min-height:44px;padding:2px 6px 2px 0;text-align:left;border-radius:6px;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
   .identity::after {content:"";border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;
     grid-row:1/3;grid-column:2;transform:rotate(45deg)}
   .expanded .identity::after {transform:rotate(225deg);border-color:var(--cyan)}
