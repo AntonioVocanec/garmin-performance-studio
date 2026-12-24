@@ -15,13 +15,25 @@
   $effect(() => { end = stop; });
   const start = $derived(stop-days+1);
   // The graph uses the original assessment even while the slider previews a different value.
-  const points = $derived(nights.slice(start,stop+1).map(({date,readings},i) => {
+  const windowPoints = $derived(nights.slice(start,stop+1).map(({date,readings},i) => {
     const reading = start+i===selected ? current : readings[metric];
     const hasRange = reading.low!==null && reading.high!==null;
     const mark = reading.value===null ? 'missing' : !hasRange ? 'unknown' :
       outside(reading) ? 'outlier' : reading.status==='within' ? 'within' : 'unknown';
     return {...reading, date, index:start+i, mark};
   }));
+  // An interior empty day remains inspectable as "Bez mjerenja"; it owns no point.
+  const points = $derived.by(()=>{
+    const first=windowPoints.findIndex(p=>p.value!==null);
+    const last=windowPoints.map(p=>p.value!==null).lastIndexOf(true);
+    return first<0 ? [] : windowPoints.slice(first,last+1);
+  });
+  const measured = $derived(points.flatMap((p,i)=>p.value===null ? [] : [{i,value:p.value}]));
+  // A date picker may select an empty night. Keep it empty in the summary,
+  // but do not add a mark or an extra date to the chart for that night.
+  const firstIndex = $derived(points[0]?.index ?? 0);
+  const lastIndex = $derived(points.at(-1)?.index ?? 0);
+  const focusIndex = $derived(points.some(p=>p.index===selected) ? selected : lastIndex);
   const axis = $derived.by(()=>{
     const numbers = points.flatMap(p=>p.low!==null && p.high!==null ? [p.value,p.low,p.high] : [p.value]).filter(v=>v!=null);
     if (!numbers.length) return [];
@@ -36,11 +48,11 @@
   });
   const left = $derived(metric==='temperature' ? 42 : 34);
   // Hidden dashboard panels can briefly measure zero during resize or tab changes.
-  const dx = $derived(Math.max(1,(width-left-9)/days));
-  const x = (i:number) => left + dx*(i+.5);
+  const dx = $derived(Math.max(1,(width-left-9)/(lastIndex-firstIndex+1)));
+  const x = (i:number) => left + dx*(points[i].index-firstIndex+.5);
   const y = (v:number) => 12 + height*(axis[0]-v)/(axis[0]-axis[4]);
-  const tickCount = $derived(width < 230 ? 2 : width < 425 ? 3 : days === 7 ? 7 : 6);
-  const ticks = $derived(Array.from({length:tickCount},(_,i)=>Math.round(i*(days-1)/(tickCount-1))));
+  const tickCount = $derived(Math.min(points.length, width < 230 ? 2 : width < 425 ? 3 : days === 7 ? 7 : 6));
+  const ticks = $derived(Array.from({length:tickCount},(_,i)=>Math.round(i*(points.length-1)/Math.max(1,tickCount-1))));
   const inspect = $derived(hover == null ? null : points.find(p=>p.index===hover));
   function move(event:KeyboardEvent) {
     if (event.key === 'Escape') hover = null;
@@ -57,6 +69,7 @@
 </script>
 
 <div class="hs-chart" bind:clientWidth={width} role="group" aria-label="Povijest mjerenja. Strelicama pregledaj noći i tipkom Enter odaberi noć.">
+  {#if points.length}
   <svg width="100%" height="216" aria-hidden="true">
     {#each axis as tick}
       <text x={left-7} y={y(tick)+4} text-anchor="end">{fmt(metric,tick,false)}</text>
@@ -70,10 +83,10 @@
         {/each}
       {/if}
     {/each}
-    {#each points as p,i}
-      {@const prev = points[i-1]}
-      {#if p.value !== null && prev?.value != null}
-        <line x1={x(i-1)} x2={x(i)} y1={y(prev.value)} y2={y(p.value)} stroke="var(--blue)" opacity=".85" stroke-width="2"/>
+    {#each measured as p,i}
+      {@const prev = measured[i-1]}
+      {#if prev}
+        <line x1={x(prev.i)} x2={x(p.i)} y1={y(prev.value)} y2={y(p.value)} stroke="var(--blue)" opacity=".85" stroke-width="2"/>
       {/if}
     {/each}
     {#each points as p,i}
@@ -93,9 +106,6 @@
         {:else}
           <circle cx={x(i)} cy={y(p.value)} r={r} fill={color} stroke="#10242e" stroke-width="1"/>
         {/if}
-      {:else}
-        <path d="M-1 -1L1 1 M-1 1L1 -1" transform={'translate('+x(i)+' 179) scale('+r+')'}
-          vector-effect="non-scaling-stroke" stroke={active ? '#87e8cb' : 'var(--dim)'} stroke-width="1.6"/>
       {/if}
     {/each}
     {#each ticks as i}
@@ -104,7 +114,7 @@
   </svg>
   {#each points as p,i}
     <button type="button" class="hs-point" style:left={x(i)-dx/2+'px'} style:width={dx+'px'}
-      aria-pressed={p.index===selected} tabindex={p.index===selected ? 0 : -1}
+      aria-pressed={p.index===selected} tabindex={p.index===focusIndex ? 0 : -1}
       aria-label={dateLabel(p.date)+', '+(p.value===null?'':fmt(metric,p.value)+' '+metrics[metric].unit+', ')+readingLabel(p)+', '+rangeText(metric,p)}
       onkeydown={move} onclick={()=>{choose(p.index); hover=null;}}
       onpointermove={event=>{if(event.pointerType==='mouse') hover=p.index;}} onpointerleave={()=>hover=null}
@@ -112,11 +122,14 @@
   {/each}
   {#if inspect}
     <div class="hs-tooltip" aria-hidden="true" class:below={inspect.value!==null && y(inspect.value)<96}
-      style:left={Math.max(0, Math.min(width-218,x(inspect.index-start)-109))+'px'}>
+      style:left={Math.max(0, Math.min(width-218,x(points.indexOf(inspect))-109))+'px'}>
       {dateLabel(inspect.date)}<br/>
       <b>{#if inspect.value!==null}{fmt(metric,inspect.value)} {metrics[metric].unit} · {/if}{readingLabel(inspect)}</b>
       {#if inspect.low!==null && inspect.high!==null}<br/>Raspon {rangeText(metric,inspect)}{/if}
     </div>
+  {/if}
+  {:else}
+    <p>Nema mjerenja u odabranom razdoblju.</p>
   {/if}
 </div>
 
@@ -125,7 +138,6 @@
   {#if points.some(p=>p.mark==='within')}<span><i class="within"></i>U rasponu</span>{/if}
   {#if points.some(p=>p.mark==='outlier')}<span><i class="outlier"></i>Odstupanje</span>{/if}
   {#if points.some(p=>p.mark==='unknown')}<span><i></i>Bez procjene</span>{/if}
-  {#if points.some(p=>p.value===null)}<span><b aria-hidden="true">×</b>Bez mjerenja</span>{/if}
 </div>
 
 <style>

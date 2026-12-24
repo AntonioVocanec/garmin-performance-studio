@@ -39,7 +39,7 @@ test('Pulse Ox can show the separate archived 7, 28, 90 and 365-day trend withou
     await slider.press('ArrowRight');
     await expect(slider).toHaveAttribute('aria-valuenow','2');
     await expect(block.locator('.daily-value')).toContainText('Nema mjerenja');
-    await expect(block.locator('path[data-series=spo2]')).toHaveAttribute('d',/^M[^M]*M[^M]*M[^M]*$/);
+    await expect(block.locator('path[data-series=spo2]')).toHaveAttribute('d',/^M[^ML]+L[^ML]+L[^ML]+$/);
     await expect(block.locator('path[data-series=elevation]')).toHaveCount(0);
     await page.locator('#date').fill('2026-12-18');
     await page.locator('#date').press('Tab');

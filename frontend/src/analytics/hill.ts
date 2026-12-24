@@ -49,6 +49,12 @@ export function windowDays(history: Reading[], end: string, span: number): Readi
   });
 }
 
+export function observedHillDays(days: Reading[], key: Metric) {
+  let last = days.length - 1;
+  while(last >= 0 && !Number.isFinite(days[last][key])) last--;
+  return days.slice(0, last + 1);
+}
+
 export function trend(days: Reading[], key: Metric) {
   const points = days.flatMap((day, i) => {
     const value = day[key];

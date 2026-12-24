@@ -29,6 +29,14 @@
   let lastWake = $state(false);
   const start = $derived(Math.max(0,days.length - period));
   const windowDays = $derived(days.slice(start));
+  // The short plot is a morning-score trend, not the full calendar. Preserve
+  // the calendar and separate detail navigation for plan-only/unmeasured days.
+  const trendDays = $derived.by(()=>{
+    if (standalone || !syncedAt || period>14) return windowDays;
+    let last=windowDays.length-1;
+    while(last>=0 && !level(morning(windowDays[last],lastWake)?.score??null)) last--;
+    return windowDays.slice(0,last+1);
+  });
   const day = $derived(days[selected]);
   const end = $derived(days.at(-1));
   // Keep the chosen reading when a sync inserts earlier measurements.
@@ -302,7 +310,7 @@
     </div>
     {#if syncedAt}
       <div class="tr-line tr-period">
-        <span>{shortDate(windowDays[0].date)} – {shortDate(days[days.length - 1].date)} {days[days.length - 1].date.slice(0,4)}.</span>
+        {#if trendDays.length}<span>{shortDate(trendDays[0].date)} – {shortDate(trendDays[trendDays.length - 1].date)} {trendDays[trendDays.length - 1].date.slice(0,4)}.</span>{/if}
         <div class="rd-options" role="group" aria-label="Razdoblje trenda">
           {#each [14,30,90] as length}
             <button aria-pressed={period === length} onclick={() => changePeriod(length)}>{length} dana</button>
@@ -345,7 +353,7 @@
       </div>
     {:else}
     <div class="tr-bars" role="group" aria-label="Odaberi dan za prikaz očitanja">
-      {#each windowDays as d, n}
+      {#each trendDays as d, n}
         {@const i = start+n}
         {@const score = morning(d,lastWake)?.score ?? null}
         {@const band = level(score)}

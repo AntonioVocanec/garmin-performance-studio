@@ -23,7 +23,7 @@ function measurementLink(a){
 function measurements(a,data){
   const labels={
     trainingEffect:'Aerobni učinak',anaerobicEffect:'Anaerobni učinak',strokes:'Zaveslaji',swolf:'SWOLF',poolLengths:'Duljine',
-    lap:'Dionica',length:'Duljina',kind:'Vrsta',startMeters:'Od (m)',endMeters:'Do (m)',seconds:'Trajanje (s)',
+    lap:'Dionica',length:'Duljina',kind:'Vrsta',intensity:'Intenzitet',workoutStep:'Korak treninga',startMeters:'Od (m)',endMeters:'Do (m)',seconds:'Trajanje (s)',
     avgHeartRate:'Prosječan puls (bpm)',maxHeartRate:'Najviši puls (bpm)',calories:'Energija (kcal)',
     distanceMeters:'Udaljenost (m)',durationSeconds:'Trajanje (s)',elapsedSeconds:'Proteklo (s)',
     watchRpe:'Napor sa sata',watchFeel:'Osjećaj sa sata',avgSpeedMps:'Prosječna brzina (m/s)',
@@ -57,7 +57,8 @@ function measurements(a,data){
     Object.entries(b.metrics).map(([k,m])=>[k,value(k,m.v)+' ('+m.n+')']))}))
   return (fields.length?'<dl>'+fields.map(([k,v])=>'<div><dt>'+labels[k]+'</dt><dd>'+value(k,v)+'</dd></div>').join('')+'</dl>':'')+
     (data.gear?.length?'<p>Oprema · '+data.gear.map(esc).join(', ')+'</p>':'')+
-    table('Dionice',data.splits,['lap','length','distanceMeters','durationSeconds','avgHeartRate','maxHeartRate','power','swolf','strokes','poolLengths','elevationGain','avgSpeedMps'])+
+    table('Dionice',data.splits,['lap','length','distanceMeters','durationSeconds','avgHeartRate','maxHeartRate','power','cadence','intensity','workoutStep','swolf','strokes','poolLengths','elevationGain','avgSpeedMps'])+
+    table('Strukturirane dionice',data.typedSplits,['lap','kind','distanceMeters','durationSeconds','avgHeartRate','power','cadence','avgSpeedMps'])+
     table('Intervali',data.intervals,['kind','startMeters','endMeters','seconds'])+
     table('Kilometri',data.km,['km','pace','pulse','cadence','strideLength','power','groundContactTime','ascent','elapsed','moving','stopped','coverage','pulseCoverage','head'])+
     table('Serije',sets,['setNumber','type','exercises','durationSeconds','repetitions','weightKg'])+

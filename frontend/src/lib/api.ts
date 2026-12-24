@@ -176,6 +176,34 @@ export function hasGarminSources(data: DashboardPayload) {
     !name.startsWith('runna') && source.configured !== false && source.ok);
 }
 
+export interface SourceRefreshStatus {
+  ok: true;
+  enabled: boolean;
+  pending: boolean;
+  running: boolean;
+  completedCycles: number;
+  registered: number;
+  state: string;
+  accepted?: boolean;
+}
+
+// Only the explicit refresh button calls this POST; passive date/navigation
+// reads must never admit a provider request in server-owned refresh mode.
+export function requestSourceRefresh(): Promise<SourceRefreshStatus> {
+  return requestJson('/api/source-refresh', {method:'POST', headers:{'Content-Type':'application/json'},
+    body:'{}', signal:AbortSignal.timeout(10_000)});
+}
+
+export async function waitForSourceRefresh(initial: SourceRefreshStatus): Promise<SourceRefreshStatus> {
+  let status = initial;
+  const deadline = performance.now() + 20 * 60_000;
+  while (status.enabled && (status.pending || status.running) && performance.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 5_000));
+    // Status is a local read, never another manual request or provider refresh.
+    status = await requestJson('/api/source-refresh', {signal:AbortSignal.timeout(10_000)});
+  }
+  return status;
+}
 export function getDashboard(date: string, force = false, signal?: AbortSignal, continuation?: string, recover = false): Promise<DashboardPayload> {
   const query = new URLSearchParams({ date });
   if (continuation) query.set("continuation", continuation);

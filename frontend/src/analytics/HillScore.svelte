@@ -6,7 +6,7 @@
   import HillTrend from './HillTrend.svelte';
   import HillPersonal from './HillPersonal.svelte';
   import type { HillSnapshot } from './hillPersonal';
-  import { exampleHistory, dayLabel, metrics, trend, windowDays, zoneOf, zones, type Metric, type Reading } from './hill';
+  import { exampleHistory, dayLabel, metrics, observedHillDays, trend, windowDays, zoneOf, zones, type Metric, type Reading } from './hill';
   import { createChartDayActivities } from '../training/chartDayActivities.js';
   import './hill.css';
 
@@ -44,8 +44,9 @@
   let manualEnd = $state('');
   let manualMetric = $state<Metric>('score');
   const personalDays = $derived(windowDays(source, sourceEnd, personalSpan));
-  const personalDay = $derived(personalDays.some(d => d.date === personalDate) ? personalDate :
-    personalDays.filter(d => d.score != null).at(-1)?.date ?? sourceEnd);
+  const personalChartDays = $derived(!standalone && snapshot ? observedHillDays(personalDays, personalMetric) : personalDays);
+  const personalDay = $derived(personalChartDays.some(d => d.date === personalDate) ? personalDate :
+    personalChartDays.filter(d => d[!standalone && snapshot ? personalMetric : "score"] != null).at(-1)?.date ?? personalDays.filter(d => d.score != null).at(-1)?.date ?? sourceEnd);
   const days = $derived(useCustom ? windowDays(custom, manualEnd, manualSpan) : personalDays);
   const selected = $derived(useCustom ? manualDate : personalDay);
   const metric = $derived(useCustom ? manualMetric : personalMetric);
@@ -187,7 +188,7 @@
             <time datetime={selected}>{day.score == null ? 'Odabrano' : 'Mjerenje'} · {dayLabel(selected,true)}</time>
           </div>
         </div>
-        {#if snapshot && !useCustom && latest && latest.date !== sourceEnd && selected !== latest.date}
+        {#if snapshot && !useCustom && metric==='score' && latest && latest.date !== sourceEnd && selected !== latest.date}
           <button class="hill-latest" onclick={() => {
             if (latest && latest.date < days[0].date) selectSpan(yearHistory && latest.date < source.at(-90)!.date ? 365 : 90);
             if (latest) selectDate(latest.date);
@@ -234,7 +235,7 @@
     </div>
   </div>
 
-  <HillTrend connectMissing={!standalone && !useCustom && !!snapshot} annual={!useCustom && !!yearHistory} {days} {index} {metric} onMetric={selectMetric} onSelect={selectChartDate} onSpan={selectSpan} />
+  <HillTrend trimTrailing={!standalone && !useCustom && !!snapshot} connectMissing={!standalone && !useCustom && !!snapshot} annual={!useCustom && !!yearHistory} {days} {index} {metric} onMetric={selectMetric} onSelect={selectChartDate} onSpan={selectSpan} />
   {#if !standalone && !useCustom && snapshot && chartDate === selected && day?.[metric] != null}
     <div use:chartPicker={{anchor: sourceEnd, day: selected, measured: true}}></div>
   {/if}

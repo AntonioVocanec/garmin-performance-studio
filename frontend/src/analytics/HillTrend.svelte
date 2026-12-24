@@ -1,23 +1,24 @@
 <script lang="ts">
   import { numberText } from '../lib/analyticsApi';
-  import { metrics, dayLabel, trend, zoneOf, type Reading, type Metric } from './hill';
+  import { metrics, dayLabel, observedHillDays, trend, zoneOf, type Reading, type Metric } from './hill';
   import '../training/chartDateSteps.css';
 
-  let { days, index, metric, onMetric, onSelect, onSpan, annual=false, connectMissing=false }: {
+  let { days, index, metric, onMetric, onSelect, onSpan, annual=false, connectMissing=false, trimTrailing=false }: {
     days: Reading[], index: number, metric: Metric,
-    annual?:boolean, connectMissing?:boolean, onMetric: (key: Metric) => void, onSelect: (date: string) => void, onSpan: (n: number) => void
+    annual?:boolean, connectMissing?:boolean, trimTrailing?:boolean, onMetric: (key: Metric) => void, onSelect: (date: string) => void, onSpan: (n: number) => void
   } = $props();
 
   const id = $props.id();
   let heading: HTMLHeadingElement;
-  const data = $derived(trend(days, metric));
+  const chartDays = $derived(trimTrailing ? observedHillDays(days, metric) : days);
+  const data = $derived(trend(chartDays, metric));
   const color = $derived((metric === "score" ? zoneOf(data.last?.value ?? null)?.color : undefined) ?? metrics[metric].color);
   const pathGroups = $derived(connectMissing ? [data.groups.flat()] : data.groups);
-  const day = $derived(days[index]);
-  const value = $derived(day[metric]);
+  const day = $derived(chartDays[index]);
+  const value = $derived(day?.[metric] ?? null);
   const unit = $derived(metric === 'vo2' ? ' ml/kg/min' : '');
-  const last = $derived(days.length - 1);
-  const x = (i: number) => 100 * i / last;
+  const last = $derived(chartDays.length - 1);
+  const x = (i: number) => last===0 ? 50 : 100 * i / Math.max(1,last);
   const y = (v: number) => 100 - 100 * (v - data.min) / data.range;
   let start: {id:number, x:number, y:number}|undefined;
   const valueText = $derived(value == null ? 'Bez mjerenja' : numberText(value) + unit);
@@ -27,7 +28,7 @@
   <div class="hill-toolbar">
     <div class="hill-trend-heading">
       <h2 tabindex="-1" bind:this={heading}>Trend · <span>{metrics[metric].name}</span></h2>
-      <span>{dayLabel(days[0].date,true)} – {dayLabel(days[last].date,true)}</span>
+      {#if chartDays.length}<span>{dayLabel(chartDays[0].date,true)} - {dayLabel(chartDays[last].date,true)}</span>{/if}
     </div>
     {#if metric !== 'score'}
       <button class="hill-return" onclick={() => {onMetric('score'); heading.focus({preventScroll:true});}}>← Hill Score</button>
@@ -41,7 +42,7 @@
   <div class="hill-stat" aria-live="polite">
     <div>
       <strong>{valueText}</strong>
-      <span>{dayLabel(day.date, true)}</span>
+      {#if day}<span>{dayLabel(day.date, true)}</span>{/if}
     </div>
     <div>
       {#if metric === 'score' && data.count > 1}
@@ -79,7 +80,7 @@
           {/if}
         {/each}
       {/each}
-      {#each days as sample,i}
+      {#each chartDays as sample,i}
         {#if sample[metric] == null}
           <span class="hill-gap" aria-hidden="true" style:left={x(i)+'%'}></span>
         {/if}
@@ -88,41 +89,40 @@
         {#if value != null}<i style:top={y(value)+'%'}></i>{/if}
       </div>
       <input type="range" min="0" max={last} step="1" value={index}
-        aria-label="Odaberi dan na grafu" aria-valuetext={dayLabel(day.date,true)+' · '+metrics[metric].name+' · '+valueText}
-        oninput={event => onSelect(days[event.currentTarget.valueAsNumber].date)}
+        aria-label="Odaberi dan na grafu" aria-valuetext={dayLabel(day?.date??'',true)+' · '+metrics[metric].name+' · '+valueText}
+        oninput={event => onSelect(chartDays[event.currentTarget.valueAsNumber].date)}
         onpointerdown={e => { start = {id:e.pointerId,x:e.clientX,y:e.clientY}; }}
         onpointercancel={() => { start = undefined; }}
         onpointerup={e => {
           // A second tap on the already-selected (often latest) day emits no input.
           if (start?.id === e.pointerId && Math.hypot(e.clientX-start.x,e.clientY-start.y)<10)
-            onSelect(days[e.currentTarget.valueAsNumber].date);
+            onSelect(chartDays[e.currentTarget.valueAsNumber].date);
           start = undefined;
         }} />
     </div>
     <div class="hill-dates" aria-hidden="true">
-      {#each [0,0.25,0.5,0.75,1] as fraction}
-        {@const tick = Math.round(fraction * last)}
-        <span style:left={x(tick)+'%'}>{dayLabel(days[tick].date)}</span>
+      {#each [...new Set([0,0.25,0.5,0.75,1].map(fraction=>Math.round(fraction*last)))] as tick}
+        <span style:left={x(tick)+'%'}>{dayLabel(chartDays[tick].date)}</span>
       {/each}
     </div>
     {#if connectMissing && data.groups.length > 1}
       <p class="hill-history-note">Crta povezuje dostupna mjerenja; označeni dani između njih nemaju mjerenje.</p>
     {/if}
   {/if}
-  <div class="chart-date-steps" role="group" aria-label="Datum Hill Scorea">
-    <button class="chart-date-step" type="button" aria-label="Prethodni dan" disabled={index===0} onclick={() => onSelect(days[index-1].date)}>
+  {#if day}<div class="chart-date-steps" role="group" aria-label="Datum Hill Scorea">
+    <button class="chart-date-step" type="button" aria-label="Prethodni dan" disabled={index===0} onclick={() => onSelect(chartDays[index-1].date)}>
       <span aria-hidden="true">‹</span>
     </button>
     <p class="chart-date-readout" aria-live="polite" aria-atomic="true">
       <time datetime={day.date}>{dayLabel(day.date,true)}</time>
     </p>
-    <button class="chart-date-step" type="button" aria-label="Sljedeći dan" disabled={index===last} onclick={() => onSelect(days[index+1].date)}>
+    <button class="chart-date-step" type="button" aria-label="Sljedeći dan" disabled={index===last} onclick={() => onSelect(chartDays[index+1].date)}>
       <span aria-hidden="true">›</span>
     </button>
   </div>
-  <div class="hill-chart-footer">
+  {/if}<div class="hill-chart-footer">
     <span>{#if data.count<days.length}<span class="hill-key">Bez mjerenja · {days.length-data.count}</span>{/if}
       {#if metric !== 'score'}{data.count}/{days.length} dana s mjerenjem{/if}</span>
-    <button type="button" disabled={index===last} onclick={() => onSelect(days[last].date)}>Zadnji dan</button>
+    {#if chartDays.length}<button type="button" disabled={index===last} onclick={() => onSelect(chartDays[last].date)}>Zadnji dan</button>{/if}
   </div>
 </div>

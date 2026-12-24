@@ -205,49 +205,55 @@ class GarminReadTests(unittest.TestCase):
             pool.executor.shutdown(wait=True)
 
     def test_simultaneous_dashboard_and_energy_keep_date_and_source_contracts(self):
-        from collections import Counter
         from contextlib import ExitStack
-        from datetime import date
-        from nutrition import garmin_adapter
-        from fastapi import APIRouter
+        from datetime import date,timedelta
+        from local_nutrition_evidence import LocalDays,SUMMARY
+        from studio_analytics import mcp_passive_daily
         from unittest.mock import patch
-        import sqlite3
         import server
         for energy_day in (date(2026,12,3),date(2026,12,4)):
             with self.subTest(energy_day=energy_day), ExitStack() as stack:
-                day = date(2026,12,3)
-                pool = GarminReadPool()
+                day=date(2026,12,3)
+                local=LocalDays(stack,day+timedelta(days=2),deny=False)
+                local.save(day,2130,0);local.save(day+timedelta(days=1),2240,0)
+                pool=GarminReadPool()
                 stack.callback(pool.executor.shutdown)
-                router = APIRouter()
-                garmin_adapter.attach_energy_routes(router,server,None,lambda work:work())
-                energy = next(route.endpoint for route in router.routes if route.name=='energy')
-                calls = []
-                started = Barrier(2)
-                def source(path,params,force=False):
-                    if 'dailysummaries' in path:
-                        calls.append((path,params['startDate'],params['endDate']))
-                        started.wait(timeout=3)
-                        return {'ok':True,'data':[{'calendarDate':params['endDate'],
-                            'calories':{'burnedTotal':2130 if params['endDate'].endswith('03') else 2240}}]}
-                    return {'ok':True,'data':[]}
-                for name,value in {
-                    'API_KEY':'fixture','dashboard_reads':pool,'initialize_archive':lambda: (_ for _ in ()).throw(sqlite3.OperationalError()),
-                    'safe_call':source,'cached_runna_schedule':lambda *_:{'ok':True,'configured':False},
-                    'safe_garmin_training_call':lambda *_:{'ok':True,'data':{}},
-                    'fetch_activity_history':lambda day,*a,**kw:{'ok':True,'date':str(day),'data':[]},
-                }.items():
-                    stack.enter_context(patch.object(server,name,value))
-                stack.enter_context(patch.object(garmin_adapter,'dashboard_reads',pool))
+                stack.enter_context(patch.multiple(server,API_KEY='fixture',dashboard_reads=pool,
+                    cached_runna_schedule=lambda *_:{'ok':True,'configured':False},
+                    safe_garmin_training_call=lambda *_:{'ok':True,'data':{}},
+                    fetch_activity_history=lambda *_a,**_k:{'ok':False,'data':[]}))
+                # Registered stage2 families exercise the real production
+                # safe_call and local DTO. Unregistered legacy sources remain
+                # deliberately absent in this synthetic dashboard fixture.
+                real=server.safe_call
+                reads=[]
+                def source(path,params=None,force_refresh=False):
+                    if mcp_passive_daily.registered(path,params):
+                        reads.append((path,params))
+                        return real(path,params,force_refresh)
+                    return {'ok':False,'status':503,'_noSourceRead':True}
+                stack.enter_context(patch.object(server,'safe_call',side_effect=source))
+                direct=stack.enter_context(patch.object(server,'garmin_get',side_effect=AssertionError('Provider forbidden')))
+                raw=stack.enter_context(patch.object(server.garmin_mcp_source,'read_compatible',side_effect=AssertionError('Provider forbidden')))
+                started=Barrier(2)
+                def dashboard():
+                    started.wait(timeout=3)
+                    return server.build_dashboard(day)
+                def energy():
+                    started.wait(timeout=3)
+                    return local.energy(energy_day,force='true')
                 with ThreadPoolExecutor(max_workers=2) as concurrent:
-                    dashboard=concurrent.submit(server.build_dashboard,day)
-                    food=concurrent.submit(energy,energy_day,daily=True)
-                    d,e=dashboard.result(timeout=5),food.result(timeout=5)
+                    d,e=concurrent.submit(dashboard),concurrent.submit(energy)
+                    d,e=d.result(timeout=5),e.result(timeout=5)
                 self.assertEqual((d['date'],e['date']),(str(day),str(energy_day)))
                 self.assertEqual(e['totalCalories'],2130 if energy_day==day else 2240)
+                self.assertEqual(e['activeCalories'],0)
                 self.assertTrue(d['sources']['dailySummaries']['ok'])
-                # Daily energy and dashboard history have different date ranges.
-                self.assertEqual(len(calls),2)
-                self.assertTrue(all(n==1 for n in Counter(calls).values()))
+                self.assertEqual(d['normalized']['dailySummary']['totalCalories'],2130)
+                # The dashboard's historical query reads exactly once from
+                # disk and does not request the energy route's narrower range.
+                self.assertEqual([params['endDate'] for path,params in reads if path==SUMMARY],[str(day)])
+                direct.assert_not_called();raw.assert_not_called()
 
     def test_four_tabs_keep_tokens_and_fifth_remains_recoverable(self):
         pool=GarminReadPool()
@@ -293,77 +299,68 @@ class GarminReadTests(unittest.TestCase):
             self.assertEqual(client.get('/api/dashboard?date=invalid').status_code,400)
             source.assert_not_called()
 
-    def test_energy_multi_pass_uses_same_token_after_first_continuation_budget(self):
-        from datetime import date
-        from fastapi import FastAPI
-        from fastapi.testclient import TestClient
-        from nutrition import garmin_adapter
-        import server
-        api = FastAPI()
-        garmin_adapter.attach_energy_routes(api.router,server,None,lambda work: work())
-        calls = []
-        block = Event()
-        pool = GarminReadPool()
-        self.addCleanup(lambda: (block.set(),pool.executor.shutdown()))
-        def activities(*args,**kwargs):
-            calls.append('activity')
-            block.wait(3)
-            return {'ok':True,'data':[]}
-        def summary(path,params,force):
-            calls.append('summary')
-            return {'ok':True,'data':[{'calendarDate':params['endDate'],'calories':{'burnedTotal':2333}}]}
-        budgets = []
-        collect = pool.collect
-        def simulated_budget(jobs, timeout):
-            budgets.append(timeout)
-            return collect(jobs, .04 if not block.is_set() else 1)
-        with patch('garmin_reads.monotonic',return_value=0) as clock, \
-                patch.object(garmin_adapter,'dashboard_reads',pool), patch.object(pool,'collect',side_effect=simulated_budget), \
-                patch.object(server,'fetch_activity_history',side_effect=activities), patch.object(server,'safe_call',side_effect=summary), \
-                patch.object(server,'cached_activity_history',side_effect=lambda day,value,**kw:value):
-            client = TestClient(api)
-            path = '/energy?date=2026-12-03&daily=true'
-            first = client.get(path).json()
-            token = first['continuation']
+    def test_energy_continuation_is_local_and_never_resumes_provider_batch(self):
+        from datetime import date,timedelta
+        from contextlib import ExitStack
+        from local_nutrition_evidence import LocalDays
+        day=date(2026,12,3);token='a'*32
+        with ExitStack() as stack:
+            local=LocalDays(stack,day+timedelta(days=1))
+            local.save(day,2333,0)
+            first=local.energy(day)
             self.assertEqual(first['totalCalories'],2333)
-            self.assertEqual(client.get(path+'&continuation=bad').status_code,422)
-            self.assertEqual(client.get(path.replace('12-03','12-02')+'&continuation='+token).status_code,410)
-            clock.return_value = .9
-            second = client.get(path+'&continuation='+token).json()
-            self.assertEqual(second['continuation'],token)
-            clock.return_value = 24
-            block.set()
-            final = client.get(path+'&continuation='+token).json()
+            self.assertIsNone(first['continuation'])
+            path='/energy?date=2026-12-03&daily=true'
+            self.assertEqual(local.client.get(path+'&continuation=bad').status_code,422)
+            # Old valid-shape token carries no retained provider request and
+            # never assigns another day's measurement to the selected date.
+            other=local.energy(day-timedelta(days=1),continuation=token)
+            self.assertIsNone(other['totalCalories'])
+            self.assertIsNone(other['continuation'])
+            for _ in range(3):
+                again=local.energy(day,continuation=token,force='true')
+                self.assertEqual(again['totalCalories'],2333)
+                self.assertIsNone(again['continuation'])
+            # New evidence arrives only via a writer, not one of these GETs.
+            local.activities(day,[])
+            final=local.energy(day,continuation=token)
             self.assertIsNone(final['continuation'])
             self.assertEqual(final['workouts'],[])
-            self.assertEqual(budgets,[.9,18,18])
-            self.assertCountEqual(calls,['activity','summary'])
+            self.assertEqual(final['workoutStatus'],'available')
+            local.verify_no_provider()
 
-    def test_daily_route_preserves_known_zero_during_activity_timeout_and_recovers(self):
-        from datetime import date
-        from fastapi import APIRouter
-        from unittest.mock import patch
-        from nutrition.garmin_adapter import attach_energy_routes
-        import server
-        router = APIRouter()
-        attach_energy_routes(router, server, None, lambda work: work())
-        energy = next(route.endpoint for route in router.routes if route.name == 'energy')
-        slow = Event()
-        day = date(2026, 12, 3)
-        def activities(*args, **kwargs):
-            slow.wait(4)
-            return {'ok': True, 'data': []}
-        def summary(path, params, force):
-            return {'ok': True, 'data': [{'calendarDate': params['endDate'], 'calories': {'burnedTotal': 2125, 'burnedActive': 0}}]}
-        try:
-            with patch.object(server, 'fetch_activity_history', side_effect=activities), patch.object(server, 'safe_call', side_effect=summary):
-                result = energy(day, daily=True)
-                self.assertEqual((result['date'],result['activeCalories'],result['totalCalories']), (str(day),0,2125))
-                self.assertEqual((result['workoutStatus'],result['availabilityReason']),('unavailable','timeout'))
-                slow.set()
-                refreshed = energy(day, daily=True,continuation=result["continuation"])
-                self.assertIsNone(refreshed["continuation"])
-                self.assertEqual((refreshed['workoutStatus'],refreshed['workouts']),('available',[]))
-                self.assertIsNone(refreshed['availabilityReason'])
-        finally:
-            slow.set()
+    def test_daily_route_preserves_known_zero_without_activity_coverage_and_recovers(self):
+        from datetime import date,timedelta
+        from contextlib import ExitStack
+        from local_nutrition_evidence import LocalDays
+        day=date(2026,12,3)
+        with ExitStack() as stack:
+            local=LocalDays(stack,day+timedelta(days=1))
+            local.save(day,2125,0)
+            result=local.energy(day)
+            self.assertEqual((result['date'],result['activeCalories'],result['totalCalories']),(str(day),0,2125))
+            self.assertEqual((result['workoutStatus'],result['availabilityReason']),('unavailable','unavailable'))
+            local.activities(day,[])
+            refreshed=local.energy(day,force='true')
+            self.assertIsNone(refreshed['continuation'])
+            self.assertEqual((refreshed['workoutStatus'],refreshed['workouts']),('available',[]))
+            self.assertIsNone(refreshed['availabilityReason'])
+            self.assertEqual(refreshed['activeCalories'],0)
+            local.verify_no_provider()
+
+    def test_missing_selected_day_keeps_old_history_but_never_labels_current_energy_partial(self):
+        from datetime import date,timedelta
+        from contextlib import ExitStack
+        from local_nutrition_evidence import LocalDays
+        day=date(2026,12,4);prior=day-timedelta(days=1)
+        with ExitStack() as stack:
+            local=LocalDays(stack,day+timedelta(days=1))
+            local.save(prior,2125,0,2125)
+            response=local.energy(day,daily='false',force='true')
+            self.assertEqual(response['status'],'unavailable')
+            self.assertEqual((response['totalCalories'],response['activeCalories'],response['restingCalories']),(None,None,None))
+            self.assertEqual([(r['date'],r['totalCalories']) for r in response['history']],[(str(prior),2125)])
+            local.save(day,0,0)
+            known=local.energy(day,daily='false',force='true')
+            self.assertEqual((known['totalCalories'],known['activeCalories'],known['status']),(0,0,'partial'))
+            local.verify_no_provider()

@@ -11,7 +11,7 @@
  import {delayedDayFeedback} from '../lib/dayLoading';
  import {dailyRevision,changedNutrition,dailyRead,forgetDaily,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {finishSourceRefresh} from '../lib/sourceRefresh';
- import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
+ import {DashboardApiError, requestSourceRefresh, waitForSourceRefresh, zagrebToday as receiptToday} from '../lib/api';
  import SupplementDialog from './SupplementDialog.svelte';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type FoodSearchDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -551,9 +551,26 @@
    }
    return load(force);
  }
+ let requestedServerRefresh: Promise<void>|null = null;
+ let deferredServerRefresh = false;
+ function reloadConfirmedServerData(){
+   if(!active)return;
+   if(document.querySelector('dialog[open], [data-day-saving]')){deferredServerRefresh=true;return;}
+   deferredServerRefresh=false;
+   for(const prefix of ['diary:','energy:','energy-trends:','dashboard:'])forgetDaily(prefix+date);
+   sourceRefresh++;
+   if(!syncDashboardDay(false))void reloadSection(false);
+ }
  function refreshDashboard(){
-   if(!active||syncDashboardDay(true))return;
-   void reloadSection(true);
+   if(!active||requestedServerRefresh)return;
+   requestedServerRefresh=(async()=>{
+     try{
+       const status=await requestSourceRefresh();
+       if(!status.enabled){if(active&&!syncDashboardDay(true))void reloadSection(true);return;}
+       await waitForSourceRefresh(status);
+     }catch{/* An uncertain admission never triggers a second provider call. */}
+     reloadConfirmedServerData();
+   })().finally(()=>{requestedServerRefresh=null;});
  }
  let contextRevision=0;
  function clearNotices(){
@@ -868,7 +885,7 @@
      else if(isDailyView && diary?.calorieGoalProvisional && !freshDaily('diary:'+date))void load();
      else if(!freshDaily((isDailyView?'energy:':'energy-trends:')+date))void loadEnergy(false,true);
    };
-   const afterClose=()=>{if(deferredEnergy)resumeEnergy()};
+   const afterClose=()=>{if(deferredServerRefresh)reloadConfirmedServerData();if(deferredEnergy)resumeEnergy()};
    const persisted=(event:PageTransitionEvent)=>{if(event.persisted)resumeEnergy()};
    window.addEventListener('pageshow',persisted);
    window.addEventListener('online',resumeEnergy);

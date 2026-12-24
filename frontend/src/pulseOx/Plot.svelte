@@ -11,12 +11,13 @@
 <script lang="ts">
   import {sliderKeys} from '../overview/signalsV1';
 
-  let {points, selected, onselect, showElevation, demo = false}: {
+  let {points, selected, onselect, showElevation, demo = false, joinDatedReadings = false}: {
     points: Point[];
     selected: number;
     onselect: (i: number) => void;
     showElevation: boolean;
     demo?: boolean;
+    joinDatedReadings?: boolean;
   } = $props();
 
   const id = $props.id();
@@ -68,7 +69,9 @@
       if (!dot) return;
       if (!dots[i-1]) start = dot.x;
       const command = (dots[i-1] ? 'L' : 'M') + dot.x + ' ' + dot.y;
-      line += command;
+      // Join confirmed daily endpoints only. Keep the area and intraday
+      // streams discontinuous; no value or dot is inserted in a missing slot.
+      line += joinDatedReadings && line ? 'L' + dot.x + ' ' + dot.y : command;
       area += command;
       if (!dots[i+1]) area += 'V' + bottom + 'H' + start + 'Z';
     });

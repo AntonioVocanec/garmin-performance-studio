@@ -166,14 +166,17 @@
  });
  $effect(()=>{
    if(!mounted||detail!=='mass'||!filteredWeight.length)return;
-   const weightGoal=!showSingleReference&&chartGoal?{
+   const lastMeasurement=filteredWeight[filteredWeight.length-1].date;
+   // The selected day stays unchanged; only the measured weight chart ends here.
+   const weightRange={start:start===lastMeasurement?shift(start,-1):start,end:lastMeasurement};
+   const weightGoal=!showSingleReference&&chartGoal&&chartGoal.startedOn<=lastMeasurement?{
      start:chartGoal.startedOn<start?start:chartGoal.startedOn,
-     end:chartGoal.completedOn&&chartGoal.completedOn<date?chartGoal.completedOn:date,
+     end:chartGoal.completedOn&&chartGoal.completedOn<lastMeasurement?chartGoal.completedOn:lastMeasurement,
      target:Number(chartGoal.targetKg),
      baseline:chartGoal.startedOn>=start?Number(chartGoal.startKg):undefined,
    }:undefined;
    charts?.renderNutritionSeries('nutrition-weight-chart',filteredWeight,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
-     'kg','Garminova vaganja','records',{allowSingle:true,weightRange:{start,end:date},weightGoal});
+     'kg','Garminova vaganja','records',{allowSingle:true,weightRange,weightGoal});
  });
  $effect(()=>{
    if(!mounted)return;

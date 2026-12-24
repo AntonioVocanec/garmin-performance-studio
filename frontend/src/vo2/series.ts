@@ -1,4 +1,4 @@
-type Day = {date: string, value: number | null, sport?: string};
+type Day = {date: string, value: number | null, sport?: string; reportedByMcp?:boolean};
 export type Snapshot = {sport: 'running', windowEnd: string, yearArchiveAvailable?: boolean, history: Day[], date?: string, watchValue?: number | null; representationScope?:string|null};
 
 export function summarize(snapshot: Snapshot, length: number) {
@@ -26,7 +26,8 @@ export function summarize(snapshot: Snapshot, length: number) {
   const age = last ? length - 1 - last.index : null;
   const previous = points.at(-2);
   const step = previous && last ? last.value - previous.value : null;
-  return {days, points, first, last, peak, low, mean, delta, age, previous, step};
+  const chartDays = last ? days.slice(0,last.index+1) : [];
+  return {days, chartDays, points, first, last, peak, low, mean, delta, age, previous, step};
 }
 
 // A clipped chart edge only, not a row, estimate, or stand-in for a selected day.

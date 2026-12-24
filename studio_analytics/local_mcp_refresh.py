@@ -1,0 +1,332 @@
+"""One server-side refresh cadence owned by the existing local MCP lifecycle.
+The periodic and explicit user requests use the same registered source queue.
+A browser read is not a provider request. Each registered reader must enforce
+provider holds, owner lease, exact-date contracts and durable local publication.
+"""
+from __future__ import annotations
+
+import asyncio
+from contextlib import contextmanager
+from dataclasses import dataclass
+import json
+import math
+import os
+from pathlib import Path
+import re
+import tempfile
+import threading
+import time
+from typing import Callable
+
+from garmin_reads import finish_local_thread, UNBOUNDED_HOLD
+from .period_archive_retention import _plain
+
+CHECK_INTERVAL = 600
+DISPATCH_GAP = 30
+MANUAL_GAP = 60
+MAX_JOBS = 32
+MAX_STATE = 65536
+OUTCOMES = frozenset({'received', 'empty', 'deferred', 'blocked', 'failed'})
+
+
+@dataclass(frozen=True)
+class Outcome:
+    state: str
+    retry_after: float = 0
+
+
+@dataclass(frozen=True)
+class RefreshJob:
+    key: str
+    interval: float
+    run: Callable[[], Outcome]
+    retry: float = 1800
+    manual_interval: float = MANUAL_GAP
+
+
+def _seconds(n):
+    if type(n) not in (int, float) or not math.isfinite(n) or not 0 <= n <= UNBOUNDED_HOLD * 2:
+        raise ValueError('Invalid refresh timing')
+    return n
+
+
+def _valid_key(key):
+    return type(key) is str and bool(re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', key))
+
+
+@contextmanager
+def _state_lock(path):
+    path = _plain(path.with_name(path.name + '.lock'))
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+class ServerRefresh:
+    """No new process/long-lived worker beyond existing MCP serve ownership.
+    No catch-up batch after downtime. All due families drain serially; an
+    overlong cycle may finish after the next nominal 10-minute checkpoint,
+    never concurrently. Local due state is durable before dispatch.
+    """
+    def __init__(self, path, jobs=(), *, enabled=False, available=lambda: False,
+                 clock=time.time, monotonic=time.monotonic, sleep=asyncio.sleep, initial_delay=CHECK_INTERVAL):
+        self.path = _plain(Path(path))
+        jobs = tuple(jobs)
+        if (len(jobs) > MAX_JOBS or len({j.key for j in jobs}) != len(jobs) or
+                any(not _valid_key(j.key) or _seconds(j.interval) < CHECK_INTERVAL or
+                    _seconds(j.retry) < CHECK_INTERVAL or _seconds(j.manual_interval) < MANUAL_GAP
+                    for j in jobs)):
+            raise ValueError('Invalid refresh registry')
+        self.jobs = {j.key: j for j in jobs}
+        self.enabled = bool(enabled and jobs)
+        self.available = available
+        self.clock, self.monotonic, self.sleep = clock, monotonic, sleep
+        self._running = self._pending = False
+        # Initial production restart verification/rollback must precede any
+        # automatic admission. An explicit user request may start earlier.
+        self._next_local = self.monotonic() + _seconds(initial_delay)
+        self._next_manual = self._next_dispatch = 0.
+        self._guard = threading.Lock()
+        self._loop = self._event = None
+        self.last_state = 'idle' if self.enabled else 'disabled'
+        self.completed_cycles = 0
+
+    def status(self):
+        # Passive, privacy-safe. Never does a physical source read.
+        with self._guard:
+            return dict(enabled=self.enabled, running=self._running, pending=self._pending,
+                        state=self.last_state, completedCycles=self.completed_cycles,
+                        registered=len(self.jobs))
+
+    def request_refresh(self):
+        """Explicit manual action only, never called by navigation or GETs.
+        Threads may race; all callers share a single pending request.
+        """
+        if self.enabled and not self._available():
+            self.last_state = "blocked"
+            return False
+        with self._guard:
+            if (not self.enabled or self._running or self._pending or
+                    self.monotonic() < self._next_manual):
+                return False
+            self._pending = True
+            if self._loop and self._event:
+                try:
+                    self._loop.call_soon_threadsafe(self._event.set)
+                except RuntimeError:
+                    pass
+            return True
+
+    def _read(self, now):
+        try:
+            with _plain(self.path).open('rb') as f:
+                raw = f.read(MAX_STATE + 1)
+        except FileNotFoundError:
+            return {'schema': 1, 'savedAt': now, 'nextAt': now, 'manualAfter': now, 'jobs': {}}
+        if len(raw) > MAX_STATE:
+            raise ValueError('Refresh state too large')
+        state = json.loads(raw)
+        if (not isinstance(state, dict) or set(state) != {'schema', 'savedAt', 'nextAt', 'manualAfter', 'jobs'} or
+                state['schema'] != 1 or not isinstance(state['jobs'], dict) or len(state['jobs']) > MAX_JOBS * 2):
+            raise ValueError('Invalid refresh state')
+        saved = _seconds(state['savedAt'])
+        _seconds(state['nextAt']); _seconds(state['manualAfter'])
+        for k, item in state['jobs'].items():
+            if (not _valid_key(k) or not isinstance(item, dict) or set(item) != {'dueAt', 'manualAfter', 'state'} or
+                    item['state'] not in OUTCOMES | {'admitted'}):
+                raise ValueError('Invalid refresh job state')
+            _seconds(item['dueAt']); _seconds(item['manualAfter'])
+        self._rebase(state, now, saved)
+        return state
+
+    @staticmethod
+    def _rebase(state, now, previous):
+        if now < previous:
+            # Preserve the saved relative waits after backward clock corrections.
+            for k in ('nextAt', 'manualAfter'):
+                state[k] = now + max(0, state[k] - previous)
+            for item in state['jobs'].values():
+                for k in ('dueAt', 'manualAfter'):
+                    item[k] = now + max(0, item[k] - previous)
+        state['savedAt'] = now
+
+    def _write(self, state):
+        data = json.dumps(state, allow_nan=False, sort_keys=True, separators=(',', ':')).encode()
+        if len(data) > MAX_STATE:
+            raise ValueError('Refresh state too large')
+        fd, name = tempfile.mkstemp(prefix=self.path.name+'.', suffix='.part', dir=self.path.parent)
+        try:
+            with os.fdopen(fd, 'wb') as out:
+                out.write(data); out.flush(); os.fsync(out.fileno())
+            os.replace(name, _plain(self.path))
+        finally:
+            Path(name).unlink(missing_ok=True)
+
+    @staticmethod
+    def _due(item, now, manual):
+        if not item or item['dueAt'] <= now:
+            return True
+        # An explicit refresh may bypass the ordinary TTL, but NEVER a failed,
+        # uncertain, held or interrupted request's recorded recovery deadline.
+        return manual and item['state'] in ('received', 'empty') and item['manualAfter'] <= now
+
+    def _begin(self, manual):
+        now = _seconds(self.clock())
+        with _state_lock(self.path):
+            state = self._read(now)
+            if now < state['nextAt'] and (not manual or now < state['manualAfter']):
+                self._write(state)  # persist a clock rebase, if any
+                return (), max(0, state['nextAt'] - now), False
+            existing = state['jobs']
+            due = [j for j in self.jobs.values() if self._due(existing.get(j.key), now, manual)]
+            # A package's later readers were also paced in the last cycle, so
+            # some 10m deadlines arrive during this cycle rather than exactly
+            # at its start. Carry those eligible readers into the same queue
+            # and wait for each actual deadline; never admit a failed/held one.
+            if not manual:
+                for j in self.jobs.values():
+                    item = existing.get(j.key)
+                    if (j not in due and j.interval == CHECK_INTERVAL and item and
+                            item['state'] in ('received', 'empty') and item['dueAt'] <= now + CHECK_INTERVAL):
+                        due.append(j)
+            due.sort(key=lambda j: (existing.get(j.key, {}).get('dueAt', 0), j.key))
+            state['nextAt'] = now + CHECK_INTERVAL
+            state['manualAfter'] = now + MANUAL_GAP
+            self._write(state)
+            return due, CHECK_INTERVAL, True
+
+    def _available(self):
+        try:
+            return bool(self.available())
+        except Exception:
+            return False
+
+    def _deadline_wait(self, job, manual):
+        now = _seconds(self.clock())
+        with _state_lock(self.path):
+            item = self._read(now)['jobs'].get(job.key)
+            if self._due(item, now, manual):
+                return 0
+            if (not manual and item and job.interval == CHECK_INTERVAL and
+                    item['state'] in ('received', 'empty') and item['dueAt'] <= now + CHECK_INTERVAL):
+                return item['dueAt'] - now
+            return None
+    def _invoke(self, job, manual):
+        if not self._available():
+            return 'blocked'
+        now = _seconds(self.clock())
+        with _state_lock(self.path):
+            state = self._read(now)
+            if not self._due(state['jobs'].get(job.key), now, manual):
+                return 'deferred'
+            state['jobs'][job.key] = {'dueAt': now + job.retry, 'manualAfter': now + job.retry, 'state': 'admitted'}
+            self._write(state)  # admission must survive a process interruption
+            try:
+                result = job.run()
+                if not isinstance(result, Outcome) or result.state not in OUTCOMES:
+                    raise ValueError('Invalid refresh outcome')
+                wait = _seconds(result.retry_after)
+                if result.state not in ('received', 'empty'):
+                    wait = max(wait, job.retry)
+                else:
+                    wait = max(wait, job.interval)
+            except Exception:
+                # No payload logs, no alternate transport. The central durable
+                # guard owns source refusal semantics across all callers.
+                result, wait = Outcome('failed'), job.retry
+            finished = _seconds(self.clock())
+            self._rebase(state, finished, now)
+            manual_wait = job.manual_interval if result.state in ('received', 'empty') else wait
+            state['jobs'][job.key] = {'dueAt': finished + wait, 'manualAfter': finished + manual_wait,
+                                      'state': result.state}
+            self._write(state)
+            return result.state
+
+    async def cycle(self, reconnect=None):
+        with self._guard:
+            manual = self._pending
+            if (not self.enabled or self._running or
+                    (not manual and self.monotonic() < self._next_local)):
+                return 0
+            self._running = True
+            self._pending = False
+        now = self.monotonic()
+        self._next_local = max(self._next_local, now + CHECK_INTERVAL)
+        self._next_manual = now + MANUAL_GAP
+        count, admitted = 0, False
+        try:
+            if not self._available() or (reconnect and reconnect.is_set()):
+                self.last_state = 'blocked'
+                return 0
+            due, wait, admitted = await finish_local_thread(self._begin, manual)
+            self._next_local = self.monotonic() + min(wait or 1, CHECK_INTERVAL)
+            if admitted and not due:
+                self.last_state = "deferred"
+            for job in due:
+                if reconnect is not None and reconnect.is_set():
+                    break
+                wait = await finish_local_thread(self._deadline_wait, job, manual)
+                if wait is None:
+                    continue
+                gap = max(wait, self._next_dispatch - self.monotonic())
+                if gap > 0:
+                    if reconnect is None:
+                        await self.sleep(gap)
+                    else:
+                        try:
+                            await asyncio.wait_for(reconnect.wait(), timeout=gap)
+                            break
+                        except TimeoutError:
+                            pass
+                if reconnect is not None and reconnect.is_set():
+                    break
+                self._next_dispatch = self.monotonic() + DISPATCH_GAP
+                result = await finish_local_thread(self._invoke, job, manual)
+                self.last_state = result
+                count += 1
+                if result in ('blocked', 'failed'):
+                    break
+            return count
+        except (OSError, ValueError, TypeError, ArithmeticError):
+            self.last_state = 'state_unavailable'
+            return count
+        finally:
+            with self._guard:
+                self._running = False
+                if admitted:
+                    self.completed_cycles += 1
+
+    async def serve_until(self, reconnect):
+        """Called by GarminMcp.serve while its already-owned session is active."""
+        if not self.enabled:
+            await reconnect.wait()
+            return
+        loop = asyncio.get_running_loop()
+        event = asyncio.Event()
+        with self._guard:
+            self._loop, self._event = loop, event
+        try:
+            while not reconnect.is_set():
+                await self.cycle(reconnect)
+                if reconnect.is_set():
+                    break
+                remaining = max(.01, self._next_local - self.monotonic())
+                wakes = [asyncio.create_task(reconnect.wait()), asyncio.create_task(event.wait())]
+                try:
+                    await asyncio.wait(wakes, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    for wake in wakes:
+                        wake.cancel()
+                    await asyncio.gather(*wakes, return_exceptions=True)
+                event.clear()
+        finally:
+            with self._guard:
+                self._loop = self._event = None

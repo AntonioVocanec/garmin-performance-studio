@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { zagrebToday, requestJson } from '../lib/api';
+  import { zagrebToday, requestJson, DashboardApiError } from '../lib/api';
   import { viewIsActive } from '../lib/dashboardViews';
   import HillScore from './HillScore.svelte';
   import type { HillSnapshot } from './hillPersonal';
@@ -25,22 +25,32 @@
   let annual=$state.raw<{end:string,days:Reading[]}|null>(null);
   const localOnly=$derived(!snapshot && !!annual);
   const active=$derived(snapshot??(annual?{start:annual.days[275].date,end:annual.end,days:annual.days.slice(-90),activities:[]}:null));
-  let lastArchive='',archiveRequest:AbortController|undefined;
-  async function readYear(day:string){
-    if(lastArchive===day)return;
-    lastArchive=day;annual=null;archiveRequest?.abort();
+  let lastArchive='',archiveCheckedAt=-Infinity,archiveRequest:AbortController|undefined;
+  async function readYear(day:string,force=false){
+    // Existing local reader only. Revalidate no more than once per minute on
+    // poll; explicit refresh may recheck sooner. Never overlap same-day reads.
+    if(lastArchive===day && (archiveRequest || (!force && Date.now()-archiveCheckedAt<60000)))return;
+    if(lastArchive!==day){annual=null;archiveRequest?.abort();lastArchive=day;}
+    archiveCheckedAt=Date.now();
     const c=archiveRequest=new AbortController();
     try{
       const data=await requestJson<{contract:string,scope:string,initialized:boolean,end:string,days:Reading[]}>('/api/analytics/hill-history?day='+day,{signal:c.signal,cache:'no-store'});
       const valid=(r:Reading,i:number)=>r?.date===new Date(Date.parse(day)-(364-i)*86400000).toISOString().slice(0,10)
         && ['score','strength','endurance','vo2'].every(k=>{const v=r[k as keyof Reading];return v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=(k==='vo2'?120:100));});
-      if(!c.signal.aborted && data.contract==='hill-dated-v1' &&data.scope==='account' &&data.initialized===true&&data.end===day
+      if(c.signal.aborted || lastArchive!==day)return;
+      if(data.contract==='hill-dated-v1' &&data.scope==='account' &&data.initialized===true&&data.end===day
           &&Array.isArray(data.days)&&data.days.length===365&&data.days.every(valid))annual={end:day,days:data.days};
-    }catch{ /* Missing/corrupt archive may never substitute a sample chart. */ }
+      else annual=null;
+    }catch(error){
+      // An HTTP scope/error response or corrupt body may not leave old scoped
+      // history visible. A transient transport interruption keeps confirmed
+      // same-date archive until the next local check, never fabricating rows.
+      if(!c.signal.aborted && lastArchive===day && error instanceof DashboardApiError && error.status!=null)annual=null;
+    }finally{if(archiveRequest===c)archiveRequest=undefined;}
   }
   async function load(force=false) {
     if (!visible() || busy) return;
-    void readYear(snapshot?.end??zagrebToday());
+    void readYear(snapshot?.end??zagrebToday(),force);
     clearTimeout(timer);
     busy = true;
     const request = controller = new AbortController();
@@ -72,6 +82,7 @@
       clearTimeout(timer);
       controller?.abort();
       controller=undefined;
+      archiveRequest?.abort();archiveRequest=undefined;archiveCheckedAt=-Infinity;
       busy=false;
     }
     const resume = () => visible() ? void load() : stop();

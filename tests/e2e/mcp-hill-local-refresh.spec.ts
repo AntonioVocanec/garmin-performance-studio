@@ -1,0 +1,24 @@
+import {test,expect} from '@playwright/test'
+import {mockDashboardApi} from './fixtures'
+test.use({serviceWorkers:'block',reducedMotion:'reduce'})
+test('Opened Hill chart checks local archive on existing poll and accepts new dated point without manual action',async({page})=>{
+ const end='2026-12-24';const day=(n:number)=>new Date(Date.parse(end)-n*86400000).toISOString().slice(0,10)
+ await page.clock.install({time:new Date(end+'T10:00:00Z')})
+ await page.route('**/api/**',r=>r.fulfill({json:{ok:false}})); await mockDashboardApi(page)
+ const native=Array.from({length:90},(_,i)=>({date:day(89-i),score:i===87?47:null,strength:null,endurance:null,vo2:null}))
+ let localCalls=0,nativeCalls=0,present=false,denied=false
+ await page.route('**/api/analytics/hill-score**',r=>{nativeCalls++;return r.fulfill({json:{ok:true,updated:end+'T08:00:00+01:00',refreshing:false,progress:null,retryAfter:0,issues:[],message:null,stale:false,snapshot:{start:day(89),end,days:native,activities:[]}}})})
+ await page.route('**/api/analytics/hill-history?**',r=>{localCalls++;return denied?r.fulfill({status:503,headers:{'X-Studio-Archive-Scope':'unavailable'},json:{detail:'unavailable'}}):r.fulfill({json:{ok:true,contract:'hill-dated-v1',scope:'account',initialized:true,end,days:Array.from({length:365},(_,i)=>({date:day(364-i),score:present&&i===363?52:null,strength:null,endurance:null,vo2:null}))}})})
+ await page.goto('/#hill-score');const root=page.locator('#hill-score-root'), slider=root.getByRole('slider',{name:'Odaberi dan na grafu'})
+ await expect(slider).toHaveAttribute('max','4');await expect(root.locator('.hill-score b')).toHaveText('47')
+ await expect.poll(()=>localCalls).toBe(1)
+ present=true
+ await page.clock.fastForward(61000)
+ await expect(slider).toHaveAttribute('max','5');await expect(root.locator('.hill-score b')).toHaveText('52')
+ expect(localCalls).toBe(2)
+ expect(nativeCalls).toBe(2)
+ denied=true
+ await page.clock.fastForward(61000)
+ await expect(slider).toHaveAttribute('max','4');await expect(root.locator('.hill-score b')).toHaveText('47')
+ expect(localCalls).toBe(3)
+})

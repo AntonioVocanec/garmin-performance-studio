@@ -99,4 +99,4 @@ class LateConnection(unittest.IsolatedAsyncioTestCase):
    return SimpleNamespace(isError=True,content=[SimpleNamespace(text='Error 429')])
   client.session=SimpleNamespace(call_tool=stale)
   with self.assertRaises(RateLimited):await client.ratio_status(DAY)
-  self.assertGreater(client.retry_after,time.monotonic())
+  self.assertEqual(client.guard.phase,"rate_limited")

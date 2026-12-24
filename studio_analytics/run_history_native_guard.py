@@ -81,6 +81,12 @@ class ExistingActivitySession:
     def read(self,kind,id_):
         if not re.fullmatch(r'[1-9][0-9]{0,19}',str(id_)) or kind not in ('summary','track','typed','page','gear','swim','splits','sets'):
             raise NativeHold(422,'invalid_activity')
+        # Historical legacy archive must not bypass an unresolved shared MCP
+        # transport refusal. It does not otherwise change its own source path.
+        mcp=getattr(self.core,'garmin_mcp_source',None)
+        if mcp is not None:
+            try:mcp.client.check_provider()
+            except mcp.SourceBlocked as exc:raise NativeHold(exc.status,'source_cooldown',exc.retry_after) from None
         if not self._lock.acquire(False):
             raise NativeHold(503,'busy')
         try:
@@ -91,6 +97,9 @@ class ExistingActivitySession:
                 if not self.core._external_reads.acquire(False):
                     raise NativeHold(503,'busy')
                 try:
+                    if mcp is not None:
+                        try:mcp.client.check_provider()
+                        except mcp.SourceBlocked as exc:raise NativeHold(exc.status,'source_cooldown',exc.retry_after) from None
                     return self._get(kind,str(id_))
                 finally:
                     self.core._external_reads.release()

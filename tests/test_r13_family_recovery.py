@@ -21,6 +21,8 @@ from studio_analytics.run_queue import register_history,save_state
 from studio_analytics.run_archive import LocalRuns
 from studio_analytics.run_queue import History
 from unittest.mock import Mock
+from local_nutrition_evidence import LocalDays,SUMMARY
+from studio_analytics import mcp_passive_daily
 
 
 class FamilyRecovery(TestCase):
@@ -40,7 +42,11 @@ class FamilyRecovery(TestCase):
             safe_garmin_training_call=lambda *_:dict(ok=True,data={}),
             fetch_activity_history=lambda *_a,**_k:dict(ok=True,data=[]), garmin_get=self.read))
         self.enterContext(patch.object(server.garmin_mcp_source,'read_compatible',return_value=None))
-        self.enterContext(patch.object(garmin_adapter,'dashboard_reads',self.pool))
+        # Bound local store substitutes for the retired Nutrition request
+        # queue; provider-family tests below explicitly admit only their
+        # synthetic maintenance reads through the original safe_call.
+        self.local=LocalDays(SimpleNamespace(enter_context=self.enterContext), self.day,folder=work,deny=False)
+
         self.enterContext(patch.object(diag,'_sources',{}))
         server.initialize_archive()
         api=FastAPI();api.add_api_route('/api/dashboard',app.get_dashboard)
@@ -93,12 +99,32 @@ class FamilyRecovery(TestCase):
         self.assertEqual(response.status_code,404)
         return response.status_code
 
+    def source(self,day):
+        # The permitted maintenance/source path still uses the real shared
+        # cached_call/backoff; a passive Nutrition GET can no longer trigger it.
+        with self.local.mcp.refresh_permission():
+            return server.safe_call(SUMMARY,{'startDate':str(day-timedelta(days=1)),
+                                           'endDate':str(day)},force_refresh=True)
+
+    def commit_confirmed_fixture(self,day,result):
+        # This fixture represents only the confirmed synthetic writer boundary.
+        # It is not a claim that the Personal route's production persistence
+        # is complete. A failed/stale probe must never update local evidence.
+        self.assertTrue(result['ok'])
+        self.assertNotEqual(result.get('freshness'),'stale')
+        row=result['data'][0]
+        self.assertEqual(row['calendarDate'],str(day))
+        self.local.save(day,row['calories']['burnedTotal'],
+                        row['calories']['burnedActive'],producer='personal')
+
     def test_expired_family_probe_with_transient_failure_is_bounded_across_actual_consumers(self):
         scope='garmin:usersummary-service'
         operator=self.operator()
         self.assertEqual(operator,404)
+        self.commit_confirmed_fixture(self.day,self.source(self.day))
         self.assertEqual(self.energy(self.a,self.day)['totalCalories'],2120)
         self.move(40);self.mode='quota'
+        self.source(self.day)
         limited=self.energy(self.a,self.day)
         self.assertEqual(limited['status'],'partial')
         self.assertEqual(limited['totalCalories'],2120)
@@ -110,6 +136,8 @@ class FamilyRecovery(TestCase):
         self.assertEqual(self.family_count(),quota_count)
 
         self.move(7200);self.mode='offline'
+        initial_probe=self.source(self.prior)
+        self.assertEqual(initial_probe['status'],503)
         initial=self.energy(self.b,self.prior)
         self.assertEqual(initial['status'],'unavailable')
         self.assertIsNone(initial['totalCalories'])
@@ -117,15 +145,28 @@ class FamilyRecovery(TestCase):
         source_wait=getattr(server,'_source_wait',lambda s:(server._cooldown(s),429))
         failed_probe_wait=source_wait(scope)[0]
         self.assertEqual(server._cooldown(scope),0,'local transient wait must not become a provider restriction')
-        with ThreadPoolExecutor(max_workers=2) as clients:
-            d=clients.submit(self.dashboard,self.a,self.day)
+
+        # Twelve compatible explicit requests after the failed probe must not
+        # become twelve transport calls. Simultaneous passive Nutrition pages
+        # must not join, retry, or extend that hold. The original source result
+        # still feeds the same monitor, independently from local page status.
+        def family_read(index):
+            day=self.prior-timedelta(days=index)
+            return self.source(day)
+        with ThreadPoolExecutor(max_workers=8) as clients:
+            probes=[clients.submit(family_read,i) for i in range(12)]
             e=clients.submit(self.energy,self.b,self.prior)
-            dashboard=d.result(timeout=12);energy=e.result(timeout=12)
+            held=[f.result(timeout=12) for f in probes]
+            energy=e.result(timeout=12)
         failed=self.family_count()-quota_count
-        other_healthy=dashboard['sources']['heartRate']['ok']
-        held_code=dashboard['sources']['dailySummaries'].get('status')
+        with self.local.mcp.refresh_permission():
+            healthy=server.safe_call('wellness-service/wellness/dailyHeartRate',{'date':str(self.day)},True)
+        other_healthy=healthy['ok']
+        held_code=held[0]['status']
+        diag.observe_sources({'dailySummaries':held[0]},self.now)
         monitor=diag._sources['dailySummaries'][1]
         self.assertTrue(other_healthy)
+        self.assertTrue(all(result['status']==503 and result.get('_noSourceRead') for result in held))
         self.assertEqual(energy['status'],'unavailable')
         self.assertIsNone(energy['totalCalories'])
         self.assertEqual(self.operator(),operator)
@@ -134,12 +175,13 @@ class FamilyRecovery(TestCase):
 
         self.mode='healthy'
         self.move(max(1,source_wait(scope)[0])+1)
+        self.commit_confirmed_fixture(self.prior,self.source(self.prior))
         recovered=self.energy(self.b,self.prior)
         self.assertEqual(recovered['totalCalories'],2240)
-        self.assertEqual(recovered['status'],'available')
+        self.assertEqual(recovered['status'],'partial')
         left=self.energy(self.a,self.day)
         self.assertEqual(left['totalCalories'],2120)
-        self.assertEqual(left['status'],'available')
+        self.assertEqual(left['status'],'partial')
         count=self.family_count()
         self.assertEqual(self.energy(self.a,self.day)['totalCalories'],2120)
         self.assertEqual(self.energy(self.b,self.prior)['totalCalories'],2240)
@@ -154,13 +196,13 @@ class FamilyRecovery(TestCase):
              monitorState=monitor['state'],monitorWaitKnown=bool(monitor['retryAfterUtc']),
              noInventedEnergy=True,confirmedSeparateDates=[left['totalCalories'],recovered['totalCalories']],
              repeatedSuccessfulReadsAdditionalCalls=0,retiredV2RouteUnavailable=True,activitySlotsPreserved=97)))
+
         self.assertEqual(failed,1,'known quota recovery probe failed, but subsequent ordinary consumer reads burst immediately')
         self.assertGreaterEqual(failed_probe_wait,15)
         self.assertLessEqual(failed_probe_wait,20)
         self.assertEqual(held_code,503,'transient source unavailability is not a new provider quota refusal')
         self.assertEqual(monitor['state'],'error')
         self.assertTrue(monitor['retryAfterUtc'])
-
 
     def test_timeout_probe_reports_actual_504_and_genuine_rate_refusal_has_priority(self):
         from studio_analytics.run_history_native_guard import ExistingActivitySession,NativeHold
@@ -214,6 +256,7 @@ class FamilyRecovery(TestCase):
     def test_initial_transient_without_previous_quota_does_not_change_existing_explicit_read_contract(self):
         scope='garmin:usersummary-service';self.mode='offline'
         for _ in range(2):
+            self.assertEqual(self.source(self.day)['status'],503)
             result=self.energy(self.a,self.day)
             self.assertEqual(result['status'],'unavailable')
             self.assertIsNone(result['totalCalories'])

@@ -81,7 +81,6 @@ test('history failure is not an empty archive; old current status belongs only t
   await expect(root.locator('[type=range]')).toHaveCount(0)
   fails=false
   await root.getByRole('button',{name:'Pokušaj ponovno'}).click()
-  await expect(root.locator('output')).toContainText('Nema zapisa')
-  await root.getByRole('button',{name:'Prethodni dan na crti'}).click()
   await expect(root.locator('output')).toContainText('Produktivan')
+  await expect(root.locator('.ps-status-pick button').last()).toBeDisabled()
 })

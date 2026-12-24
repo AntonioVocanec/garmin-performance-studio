@@ -4,7 +4,7 @@ existing background thread calls observe(); GETs never take the archive write lo
 Backups contain this verified pack only inside an existing private local backup.
 """
 from contextlib import contextmanager
-import hashlib, json, os, re, threading
+import hashlib, json, logging, os, re, threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -12,6 +12,7 @@ from . import hill_dated_archive as hill, vo2_dated_archive as vo2
 
 BIND='chart-account-binding-v1.json'
 PREFIX='chart-history/'
+from . import vo2_reported as reported
 STORE=(hill,vo2)
 MAX=2097152
 _PROTECT=threading.RLock()
@@ -112,6 +113,20 @@ def observe(directory,db,snapshot,previous,*,today):
             try:out[key]=_capture_one(m,p,m.from_cached_hill(snapshot))
             except (OSError,ValueError,TypeError):out[key]={'state':'deferred'}
         return out
+def retain_mcp_vo2(directory,db,payload,*,start,end,producer_scope,current_producer,today):
+    """Call under the transport's generation lease. No implicit network, TOFU or user-supplied owner."""
+    if vo2._date(end)>vo2._date(str(today)):raise ValueError('Future MCP window')
+    folder=_plain(directory)
+    with _lock(folder):
+        def verified():
+            pin=_pin(_get(folder/BIND,2048),db)
+            if (pin['archive'],pin['account'])!=producer_scope or current_producer()!=producer_scope:
+                raise ValueError('MCP producer or local owner changed')
+        verified()
+        if not _plain(folder/vo2.private_destination().name).is_file():
+            raise ValueError('VO2 archive not provisioned')
+        return reported.retain(_plain(folder/reported.FILE),producer_scope[1],reported.rows(payload,start,end),verified)
+
 def backup_entries(db,directory=None):
     """Atomically read an allowlisted snapshot; skip a different Studio or absent opt-in."""
     folder=Path(directory) if directory is not None else root()
@@ -120,11 +135,18 @@ def backup_entries(db,directory=None):
     if pin['archive']!=_ref(db):return {}
     with _lock(folder):
         data={BIND:_get(folder/BIND,2048)}
-        _pin(data[BIND],db)
+        pin=_pin(data[BIND],db)
         for m in STORE:
             p=_plain(folder/m.private_destination().name)
             m._load(p);data[p.name]=_get(p)
-        return {PREFIX+n:v for n,v in data.items()}
+        pack={PREFIX+n:v for n,v in data.items()}
+        try:
+            extra=_plain(folder/reported.FILE)
+            if extra.is_file():
+                reported.load(extra,pin['account']);pack[reported.BACKUP]=_get(extra)
+        except (OSError,ValueError,TypeError):
+            logging.getLogger(__name__).warning('MCP display archive unavailable for backup; preserved native chart history.')
+        return pack
 def restore_entries(zippath,directory,db,snapshot):
     """Explicit offline operation only. No overwrite; never use extractall; bind to a matching verified owner."""
     folder=_plain(directory);owner=_owner(snapshot)
@@ -134,16 +156,21 @@ def restore_entries(zippath,directory,db,snapshot):
         infos=[i for i in z.infolist() if i.filename.startswith(PREFIX)]
         if len(infos)!=len(names) or {i.filename for i in infos}!={PREFIX+n for n in names}:raise ValueError('Missing/duplicate/unexpected entries')
         stage=Path(tmp)
-        for i in infos:
-            name=i.filename[len(PREFIX):];cap=2048 if name==BIND else MAX
+        extras=[i for i in z.infolist() if i.filename.startswith('mcp-chart-display/')]
+        if extras:
+            if [i.filename for i in extras]!=[reported.BACKUP]:raise ValueError('Invalid MCP display backup')
+            names=[*names,reported.FILE]
+        for i in [*infos,*extras]:
+            name=reported.FILE if i.filename==reported.BACKUP else i.filename[len(PREFIX):];cap=2048 if name==BIND else MAX
             if (i.is_dir() or i.file_size>cap or i.compress_size>MAX or i.flag_bits & 1):raise ValueError('Unsafe backup entry')
             buf=z.read(i)
             if len(buf)>cap:raise ValueError('Backup size limit')
             (stage/name).write_bytes(buf)
         if _pin(_get(stage/BIND,2048))['account']!=owner:raise ValueError('Different Garmin account')
         for m in STORE:m._load(stage/m.private_destination().name)
+        if extras:reported.load(stage/reported.FILE,owner)
         (stage/BIND).write_bytes(_binding(db,owner))
-        if any(_plain(folder/n).exists() for n in names):raise ValueError('Destination already initialized')
+        if any(_plain(folder/n).exists() for n in {*names,reported.FILE}):raise ValueError('Destination already initialized')
         added=[]
         try:
             for n in [*names[1:],BIND]: # binding last: no partial pack is usable

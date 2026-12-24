@@ -104,7 +104,7 @@ export function renderNutritionSeries(
     grid: { left: 48, right: 16, top: 20, bottom: nutrition && !weightRange ? 74 : 55 },
     useUTC: Boolean(weightRange),
     xAxis: weightRange
-      ? { type: "time", min: weightRange.start, max: weightRange.end, minInterval: 86400000, axisLabel: { hideOverlap: true, color: "#94a9ae", formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
+      ? { type: "time", min: Date.parse(weightRange.start), max: Date.parse(weightRange.end), minInterval: 86400000, axisLabel: { hideOverlap: true, color: "#94a9ae", formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
       : { type: "category", data: normalized.map(point => shortDate(point.date)), axisLabel: { color: "#94a9ae" } },
     yAxis: {
       type: "value", name: unit, scale: Boolean(weightRange), minInterval: ['kg','mg','µg'].includes(unit) ? undefined : 1, axisLabel: { color: "#94a9ae", ...(nutrition ? {formatter: (value: number) => value.toLocaleString("hr-HR")} : {}) }, splitLine: { lineStyle: { color: "#24363e" } },
@@ -134,7 +134,7 @@ export function renderNutritionSeries(
           const value = valueOf(point, item.key);
           const color = item.pointColorKey && point[item.pointColorKey];
           if (typeof color === "string" && value !== null) return { value, itemStyle: { color } };
-          return weightRange ? [point.date, value] : value;
+          return weightRange ? [Date.parse(String(point.date)), value] : value;
         }),
         showAllSymbol: true,
         lineStyle: { color: item.color, width: 2.5, type: item.dashed ? "dashed" : "solid" }, itemStyle: { color: item.color },
@@ -142,12 +142,12 @@ export function renderNutritionSeries(
           markLine: {
             symbol: "none", silent: true, lineStyle: { color: "#81dfac", type: "dashed" },
             label: { formatter: "Cilj", color: "#81dfac", position: "insideEndTop" },
-            data: [[{ coord: [weightGoal.start, weightGoal.target] }, { coord: [weightGoal.end, weightGoal.target] }]],
+            data: [[{ coord: [Date.parse(weightGoal.start), weightGoal.target] }, { coord: [Date.parse(weightGoal.end), weightGoal.target] }]],
           },
           markPoint: {
             silent: true, symbol: "circle", symbolSize: 9, itemStyle: { color: "#81dfac" },
             label: { show: true, formatter: "Početak", position: "top", color: "#81dfac" },
-            data: weightGoal.baseline===undefined ? [] : [{coord: [weightGoal.start,weightGoal.baseline]}],
+            data: weightGoal.baseline===undefined ? [] : [{coord: [Date.parse(weightGoal.start),weightGoal.baseline]}],
           },
         } : {}),
         emphasis: { focus: "series", lineStyle: { width: 4 } }, blur: { lineStyle: { opacity: .15 } },

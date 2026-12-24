@@ -29,7 +29,11 @@
       if(signal.aborted)return;
       const points=archivedDailyPoints(response,request.end,request.span);
       if(!points)throw new Error('Dnevni sažeci ne odgovaraju odabranom razdoblju.');
-      snapshot={end:request.end,span:request.span,points};
+      // Do not extend the plot to an unobserved day; the request/coverage
+      // still describes the full window. An interior empty slot stays inspectable.
+      const last=points.map(point=>point.spo2!==null).lastIndexOf(true);
+      selected=Math.max(0,last);
+      snapshot={end:request.end,span:request.span,points:points.slice(0,last+1)};
     }).catch(()=>{if(!signal.aborted)problem=true;}).finally(()=>{if(!signal.aborted)onready(request.end);});
     return ()=>controller.abort();
   });
@@ -51,7 +55,7 @@
       {:else}
         <p data-daily-coverage aria-live="polite"><b>{stats.count} / {span} dana s mjerenjem</b>{#if stats.count<span}. Dani bez podataka ostaju prazni.{/if}</p>
         {#if stats.count}
-          <Plot points={current.points} {selected} showElevation={false} onselect={i=>selected=i}/>
+          <Plot points={current.points} {selected} showElevation={false} joinDatedReadings onselect={i=>selected=i}/>
           {#if focus}<p class="daily-value" aria-live="polite"><b>{date(focus.date)}</b> · {focus.spo2===null?'Nema mjerenja':percent(focus.spo2)}</p>{/if}
         {/if}
       {/if}

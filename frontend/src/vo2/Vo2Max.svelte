@@ -51,7 +51,7 @@
   let week = $derived(summarize(snapshot,7));
   let s = $derived(length===90 ? all : length===7 ? week : summarize(snapshot,length));
   let head = $derived(length===365?s:all);
-  let current = $derived(s.days.find(d=>d.date===picked) ?? s.last ?? s.days[length-1]);
+  let current = $derived(s.chartDays.find(d=>d.date===picked) ?? s.last ?? s.days[length-1]);
   async function showDay(date:string) {
     table=false;
     choose(date);
@@ -137,12 +137,13 @@
   const selectedRating=$derived(actualRating(profile,current.date,current.value));
   const stroke=$derived(selectedRating?.tone??neutral);
   let prev = $derived(s.days[current.index-1]);
-  let next = $derived(s.days[current.index+1]);
+  let next = $derived(s.chartDays[current.index+1]);
   const lower=$derived(s.low ? Math.min(s.low.value,entry?.value??s.low.value) : 0);
   const upper=$derived(s.peak ? Math.max(s.peak.value,entry?.value??s.peak.value) : 0);
   let bottom = $derived(Math.floor(lower * 2 - 0.1) / 2);
   let span = $derived(Math.max(1, Math.ceil((upper - bottom + 0.05) * 2) / 2));
-  function x(i:number) { return 100 * i / (length - 1); }
+  let graphEnd=$derived(s.chartDays.length-1);
+  function x(i:number) { return graphEnd>0?100*i/graphEnd:50; }
   function y(v:number) { return 100 - 100 * (v-bottom) / span; }
   let width = $state(600);
   let ticks = $derived(width < 450 ? 2 : 4);
@@ -189,7 +190,7 @@
     {/if}
   </div>
   <div class="vo-tools">
-    <div><h2>Povijest procjena</h2><small>{label(s.days[0].date)} – {label(snapshot.windowEnd)}</small></div>
+    <div><h2>Povijest procjena</h2>{#if s.last}<small>{label(s.days[0].date)} – {label(s.last.date)}</small>{/if}</div>
     <div class="vo-switch" role="group" aria-label="Razdoblje">
       {#each [7,28,90,365] as n}
         <button disabled={n===365 && !snapshot.yearArchiveAvailable} aria-pressed={length===n} onclick={()=>range(n)}>{n} dana</button>
@@ -211,7 +212,7 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access in Safari.) -->
           <div class="vo-scroll" tabindex="0" role="region" aria-label="Dnevni zapisi">
             <table><thead><tr><th>Datum</th><th>ml/kg/min</th></tr></thead>
-              <tbody>{#each [...s.days].reverse() as day}
+              <tbody>{#each [...s.chartDays].reverse() as day}
                 <tr><td><button onclick={()=>showDay(day.date)} aria-label={'Prikaži na grafu ' + label(day.date)}>{label(day.date)}</button></td>
                   <td>{day.value===null?'Bez zapisa':day.value.toLocaleString('hr-HR',{maximumFractionDigits:15})}</td></tr>
               {/each}</tbody>
@@ -223,8 +224,8 @@
               {#each [0,1,2,3,4] as j}
                 <div class="vo-line" style:top={j*25+'%'}><span>{number(bottom+span*(4-j)/4)}</span></div>
               {/each}
-              {#each Array(ticks+1) as _,j}
-                {@const day=s.days[Math.round(j*(length-1)/ticks)]}
+              {#each Array(Math.min(graphEnd,ticks)+1) as _,j}
+                {@const day=s.chartDays[graphEnd>0?Math.round(j*graphEnd/Math.min(graphEnd,ticks)):0]}
                 <span class="vo-tick" style:left={x(day.index)+'%'}>{label(day.date,true)}</span>
               {/each}
               <svg width="100%" height="100%" class="vo-data" style:--vo-tone={chartTone}>
@@ -256,7 +257,7 @@
                 {/if}
               </svg>
             </div>
-            <input type="range" min="0" max={length-1} bind:this={slider} value={current.index} aria-label="Odaberi dan na grafu"
+            <input type="range" min="0" max={graphEnd} bind:this={slider} value={current.index} aria-label="Odaberi dan na grafu"
               aria-valuetext={label(current.date)+' '+(current.value===null?'bez zapisa':number(current.value)+' ml/kg/min'+(selectedRating?', '+selectedRating.label:''))}
               oninput={e=>choose(s.days[e.currentTarget.valueAsNumber].date)} onclick={e=>choose(s.days[e.currentTarget.valueAsNumber].date)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(current.date);}}}/>
           </div>
@@ -286,7 +287,7 @@
     <p>VO₂ Max označava najveću količinu kisika koju tijelo može iskoristiti u minuti po kilogramu tjelesne mase. Sat procjenjuje tu vrijednost iz odnosa brzine i pulsa na pouzdanim dijelovima aktivnosti. Laboratorijski test izravno mjeri potrošnju kisika.</p>
     <p>Za trkačku procjenu važni su GPS na otvorenom, pouzdano očitanje pulsa, točna dob i maksimalni puls u profilu. Potrebno trajanje i intenzitet ovise o uređaju. Biciklističke procjene prate se odvojeno.</p>
     <p>Izvor u aplikaciji je dnevna povijest trkačkih procjena iz Garmin Connecta. Dnevni zapis ne potvrđuje novo mjerenje. Prosjek uključuje samo dane s podatkom. Promjena uspoređuje zadnji i prvi dostupni zapis prije zaokruživanja. Kod jednakih ekstrema prikazan je zadnji datum.</p>
-    <p>Naslov prikazuje Garminovu cjelobrojnu procjenu kao na satu. Ako ona nedostaje, prikazuje se procjena na jednu decimalu. Graf, tablica i izračuni koriste precizniji zapis kad je dostupan. Starost se računa do odabranog datuma. Strelice pomiču odabir za jedan dan, čak i kad nema zapisa. Klizačem možeš odabrati bilo koji dan u razdoblju.</p>
+    <p>Naslov prikazuje Garminovu cjelobrojnu procjenu kao na satu. Ako ona nedostaje, prikazuje se procjena na jednu decimalu. Graf, tablica i izračuni koriste precizniji zapis kad je dostupan. Starost se računa do odabranog datuma. Strelice pomiču odabir za jedan dan, čak i kad nema zapisa. Graf završava na zadnjem zapisu u odabranom razdoblju.</p>
     <p>Razlika krajnjih vrijednosti opisuje promjenu između zapisa. Rijetki zapisi i duge praznine ograničavaju zaključke o trendu. Running Economy opisuje potrošnju kisika po kilometru (ml/kg/km).</p>
     <small>Izvori · Garmin Support, Garmin VO2 Max Requirements · Firstbeat, Automated Fitness Level Estimation with Heart Rate and Speed Data (2017).</small>
   </details>

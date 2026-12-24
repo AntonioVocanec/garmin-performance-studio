@@ -1,0 +1,111 @@
+{
+  "get_activities": {
+    "start": 0,
+    "limit": 20,
+    "count": 1,
+    "has_more": false,
+    "next_start": null,
+    "activities": [
+      {
+        "id": 321,
+        "name": "Synthetic tempo",
+        "type": "running",
+        "start_time": "2026-12-24 10:00:00",
+        "distance_meters": 3000,
+        "duration_seconds": 900,
+        "calories": 200
+      }
+    ]
+  },
+  "get_activity": {
+    "id": 321,
+    "name": "Synthetic tempo",
+    "type": "running",
+    "start_time_local": "2026-12-24 10:00:00",
+    "start_time_gmt": "2026-12-24 09:00:00",
+    "duration_seconds": 900,
+    "elapsed_duration_seconds": 900,
+    "distance_meters": 3000,
+    "training_load": 0,
+    "workout_feel": 100,
+    "workout_rpe": 80,
+    "lap_count": 3,
+    "has_splits": true
+  },
+  "get_activity_splits": {
+    "activity_id": 321,
+    "lap_count": 3,
+    "laps": [
+      {
+        "lap_number": 1,
+        "distance_meters": 1000,
+        "duration_seconds": 300,
+        "avg_hr_bpm": 120,
+        "avg_cadence": 170,
+        "avg_power_watts": 200,
+        "intensity_type": "WARMUP",
+        "workout_step_index": 0
+      },
+      {
+        "lap_number": 2,
+        "distance_meters": 1000,
+        "duration_seconds": 300,
+        "avg_hr_bpm": 155,
+        "avg_cadence": 171,
+        "avg_power_watts": 250,
+        "intensity_type": "ACTIVE",
+        "workout_step_index": 1
+      },
+      {
+        "lap_number": 3,
+        "distance_meters": 1000,
+        "duration_seconds": 300,
+        "avg_hr_bpm": 125,
+        "avg_cadence": 172,
+        "avg_power_watts": 300,
+        "intensity_type": "RECOVERY",
+        "workout_step_index": 2
+      }
+    ]
+  },
+  "get_activity_typed_splits": {
+    "activityId": 321,
+    "splits": [
+      {
+        "type": "INTERVAL_WARMUP",
+        "startTimeGMT": "2026-12-24T09:00:00Z",
+        "endTimeGMT": "2026-12-24T09:05:00Z",
+        "distance": 1000,
+        "duration": 300,
+        "averageHR": 120,
+        "averagePower": 200,
+        "averageRunCadence": 170
+      },
+      {
+        "type": "INTERVAL_ACTIVE",
+        "startTimeGMT": "2026-12-24T09:05:00Z",
+        "endTimeGMT": "2026-12-24T09:10:00Z",
+        "distance": 1000,
+        "duration": 300,
+        "averageHR": 155,
+        "averagePower": 250,
+        "averageRunCadence": 171
+      },
+      {
+        "type": "INTERVAL_RECOVERY",
+        "startTimeGMT": "2026-12-24T09:10:00Z",
+        "endTimeGMT": "2026-12-24T09:15:00Z",
+        "distance": 1000,
+        "duration": 300,
+        "averageHR": 125,
+        "averagePower": 300,
+        "averageRunCadence": 172
+      }
+    ]
+  },
+  "get_activity_gear": [
+    {
+      "displayName": "Synthetic shoe"
+    }
+  ]
+}

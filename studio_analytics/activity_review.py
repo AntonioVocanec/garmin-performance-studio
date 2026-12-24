@@ -2,6 +2,7 @@
 from time import time
 from datetime import datetime, timezone
 from fastapi import HTTPException
+import sqlite3
 
 
 def decode(summary):
@@ -41,11 +42,44 @@ def persist_native(db, key, day, scores, now):
     return read(db, key, day)
 
 
+def _bound_watch(core, key, day, state):
+    """Owner-bound sidecar projection only; never persist or contact Garmin.
+
+    Return coverage separately. Once a local slot exists (even if it is
+    unreadable or belongs to a different owner), do not request it again from
+    a passive ratings route. Existing SQL/manual fields remain authoritative.
+    """
+    client=getattr(getattr(core,'garmin_mcp_source',None),'client',None)
+    current=getattr(client,'current_scope',None)
+    if not callable(current):
+        return state,False
+    try:
+        from .mcp_activity_refresh import covered_exact,read_record
+        if not covered_exact(core,'activity-service/activity/'+str(key),None):
+            return state,False
+        scope=current()
+        entry=read_record(core,key,scope)
+        scores=native_summary({'activityId':key,'summaryDTO':entry.get('summaryDTO')},key,day)
+        if current()!=scope or scores is None:
+            return state,True
+        projected=dict(state)
+        for field,value in zip(('watchRpe','watchFeel'),scores):
+            if projected[field] is None and value is not None:
+                projected[field]=value
+        return projected,True
+    except (OSError,ValueError,TypeError,AttributeError,sqlite3.Error):
+        # Unavailable local evidence is not permission for passive source retry.
+        return state,True
+
+
 def existing_detail_rating(core, key, day, summary_response):
     """Project ratings from the already-fetched detail; never fetch or persist here."""
     with core.archive_connection() as db:
         state = read(db, key, day)
     fields = ("watchRpe", "watchFeel")
+    projected,covered = _bound_watch(core,key,day,state)
+    if covered:
+        return {field:projected[field] for field in fields}
     scores = None
     if (isinstance(summary_response, dict) and summary_response.get("ok") and
             not summary_response.get("partial") and summary_response.get("freshness") != "stale"):
@@ -80,7 +114,10 @@ def review(core, key, day, manual=None):
                     db.execute("INSERT INTO activity_rpe(activity_id,activity_date,rpe,updated_at) VALUES(?,?,?,?)",
                                (key,str(day),manual.rpe,stamp))
             db.commit()
-            return read(db,key,day)
+            state=read(db,key,day)
+    projected,covered = _bound_watch(core,key,day,state)
+    if manual is not None or covered:
+        return projected
     now = int(time())
     if state['checkedAt'] and now - state['checkedAt'] < 300:
         return state

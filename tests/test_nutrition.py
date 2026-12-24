@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -16,6 +16,16 @@ from nutrition.models import Food, Recipe, Cook, Log, Profile, AIGenerate
 from nutrition.repository import DomainError
 from nutrition.service import NutritionService
 from nutrition.garmin_adapter import energy_context
+
+
+def local_summary_evidence(result):
+    fields={'burnedActive':'activeCalories','burnedResting':'restingCalories','burnedTotal':'totalCalories'}
+    evidence={}
+    for row in result.get('data',[]):
+        day=row.get('calendarDate')
+        checked=(date.fromisoformat(day)+timedelta(days=1)).isoformat()+'T01:00:00+00:00'
+        evidence[day]={fields[k]:checked for k in row.get('calories',{}) if k in fields}
+    return {**result,'_dailyEvidence':evidence}
 
 
 class NutritionTests(unittest.TestCase):
@@ -29,6 +39,19 @@ class NutritionTests(unittest.TestCase):
         self.recipe=self.service.save_recipe(Recipe(name='Test meal',portions='2',minutes=10,ingredients=[{'foodId':self.food['id'],'quantity':'100'}],steps=['Cook synthetic sample.']).model_dump())
 
     def tearDown(self):self.temp.cleanup()
+
+    def local_daily(self, callback):
+        mocked=patch('nutrition.local_garmin.daily_summaries',side_effect=lambda core,lo,hi:local_summary_evidence(callback(core,lo,hi)))
+        value=mocked.start();self.addCleanup(mocked.stop)
+        return value
+
+    def local_weights(self, callback, latest=None):
+        mocked=patch('nutrition.local_garmin.weight_history',side_effect=callback)
+        value=mocked.start();self.addCleanup(mocked.stop)
+        if latest is not None:
+            fallback=patch('nutrition.local_garmin.latest_weight',side_effect=latest)
+            fallback.start();self.addCleanup(fallback.stop)
+        return value
 
     def test_meal_photo_retries_concurrent_capacity_and_group_reversal(self):
         from PIL import Image
@@ -520,16 +543,17 @@ class NutritionTests(unittest.TestCase):
         self.service.log('sample', dict(kind='estimate',date=day,meal='breakfast',quantity=100,
             sourceId=None,estimatedName='Sample',estimatedNutrients={'kcal':'2150'}))
 
-        def cached_summary(path, params, force):
-            # The longer range is cached before the latest activity synced.
-            active = 350 if params['startDate'] == yesterday else 50
+        def cached_summary(_core,first,last):
+            # The selected date's local reading wins over an older longer range.
+            active = 350 if str(first) == yesterday else 50
             return {'ok':True, 'data':[
                 {'calendarDate':yesterday,'calories':{'burnedResting':2000}},
                 {'calendarDate':str(day),'calories':{'burnedActive':active,'burnedResting':600}}]}
 
         core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
-            safe_call=cached_summary, normalize_daily_summary=normalize_daily_summary,
+            LOCAL_TZ=timezone.utc, normalize_daily_summary=normalize_daily_summary,
             initialize_archive=lambda:None, ENV={}, OPENAI_LAB_MODEL='test')
+        self.local_daily(cached_summary)
         routes = {route.name:route.endpoint for route in create_router(core).routes}
         diary = routes['diary'](day, False)['data']
         self.assertEqual(diary['targets']['calories'], '2350')
@@ -550,11 +574,10 @@ class NutritionTests(unittest.TestCase):
             {'calendarDate':'2026-11-14','calories':{'burnedResting':120,'burnedActive':350,'burnedTotal':470}},
         ]
         fetch=SimpleNamespace(response={'ok':True,'data':records,'_fetchedAt':'test'})
-        with patch.object(fetch,'safe_call',create=True,side_effect=lambda *_:fetch.response) as safe:
-            core=SimpleNamespace(iso_today=lambda:day,safe_call=safe,normalize_daily_summary=normalize_daily_summary)
+        with patch('nutrition.local_garmin.daily_summaries',side_effect=lambda *_:local_summary_evidence(fetch.response)) as safe:
+            core=SimpleNamespace(iso_today=lambda:day,LOCAL_TZ=timezone.utc,normalize_daily_summary=normalize_daily_summary)
             computed=garmin_calorie_goal(core,day,force=True)
-            safe.assert_called_once_with('usersummary-service/v2/dailysummaries',
-                                         {'startDate':'2026-11-13','endDate':'2026-11-14'},True)
+            safe.assert_called_once_with(core,date(2026,11,13),day)
             self.assertEqual(computed['restingCalories'],2000)
             self.assertEqual(computed['targetCalories'],2350)
             self.assertEqual(computed['daysUsed'],1)
@@ -580,9 +603,10 @@ class NutritionTests(unittest.TestCase):
         day = date(2026, 11, 14)
         rows = [{'calendarDate':str(day),'calories':{'burnedTotal':t}} for t in (2000,2400,2200)]
         core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda:date(2026,11,15),
-                               safe_call=MagicMock(return_value={'ok':True, 'data':rows}),
+                               LOCAL_TZ=timezone.utc,
                                as_number=lambda x:x, records=lambda x:x, initialize_archive=lambda:None,
                                ENV={}, OPENAI_LAB_MODEL='test')
+        local_read=self.local_daily(lambda *_:{'ok':True,'data':rows})
         routes = {route.name:route.endpoint for route in create_router(core).routes}
         for components in (False,True):
             history=routes['trend_expenditure'](day,day,sumComponents=components)['data']['history']
@@ -597,14 +621,15 @@ class NutritionTests(unittest.TestCase):
         rows = [{'calendarDate':'2026-11-13','calories':{'burnedResting':1900}},
                 {'calendarDate':str(day),'calories':{'burnedResting':500,'burnedActive':200}}]
         core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda:day, normalize_daily_summary=normalize_daily_summary,
-                               safe_call=MagicMock(return_value={'ok':True, 'data':rows}),
+                               LOCAL_TZ=timezone.utc,
                                as_number=lambda x:x, records=lambda x:x, initialize_archive=lambda:None,
                                ENV={}, OPENAI_LAB_MODEL='test')
+        local_read=self.local_daily(lambda *_:{'ok':True,'data':rows})
         routes = {route.name:route.endpoint for route in create_router(core).routes}
         self.service.save_profile(Profile(effectiveDate='2026-11-01', calories=2200, calorieGoalMode='garmin',
                                   macroShares={'protein':20,'fat':30,'carbs':50}).model_dump())
         today = routes['diary'](day, True)['data']
-        self.assertTrue(core.safe_call.call_args.args[-1])
+        self.assertEqual(local_read.call_args.args,(core,date(2026,11,13),day))
         self.assertEqual(today['targets']['calories'], '2100')
         self.assertEqual(today['targets']['protein'], '105')
         self.assertEqual(today['goalParts'],dict(restingCalories=1900,activeCalories=200,daysUsed=1))
@@ -615,12 +640,12 @@ class NutritionTests(unittest.TestCase):
         prior = date(2026, 11, 13)
         with self.connection() as db:
             db.execute('INSERT INTO nutrition_final_garmin_targets VALUES (?,?)', (str(prior),'2222'))
-        core.safe_call.reset_mock()
+        local_read.reset_mock()
         old = routes['diary'](prior, True)['data']
         self.assertEqual(old['targets']['calories'],'2222')
         self.assertNotIn('goalParts',old)
         self.assertFalse(old['calorieGoalProvisional'])
-        core.safe_call.assert_not_called()
+        local_read.assert_not_called()
 
     def test_profile_calorie_mode_keeps_manual_goal_and_dated_preferences(self):
         from nutrition.routes import create_router
@@ -711,6 +736,8 @@ class NutritionTests(unittest.TestCase):
                                    initialize_archive=lambda:None,ENV={},OPENAI_LAB_MODEL='test',
                                    garmin_weight_history=lambda *_:{'ok':True,'data':[]},
                                    garmin_latest_weight=server.garmin_latest_weight)
+            self.local_weights(lambda _,lo,hi:core.garmin_weight_history(lo,hi),
+                               lambda _,through: {'ok':True,'data':expected})
             trend = next(route.endpoint for route in create_router(core).routes if route.name=='trend_weight')
             response = trend(date(2026,11,8),date(2026,11,15))['data']
             self.assertEqual(response,{'status':'available','history':[],'latest':expected,'historyAvailable':True})
@@ -729,6 +756,8 @@ class NutritionTests(unittest.TestCase):
                                garmin_latest_weight=lambda *_: {'ok': True, 'data': item, 'partial':True},
                                safe_call=lambda *_: {'ok':True, 'freshness':'stale', 'data':[
                                    {'calendarDate':str(day), 'calories':{'burnedTotal':2100}}]})
+        self.local_weights(lambda _,lo,hi:core.garmin_weight_history(lo,hi),lambda _,through:core.garmin_latest_weight(through))
+        self.local_daily(lambda *_:core.safe_call())
         routes = {route.name:route.endpoint for route in create_router(core).routes}
         self.assertTrue(routes['trend_weight'](day,day)['data']['stale'])
         core.garmin_weight_history=lambda *_: {'ok':False}
@@ -744,6 +773,8 @@ class NutritionTests(unittest.TestCase):
         core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda: today,
                                initialize_archive=lambda: None, ENV={}, OPENAI_LAB_MODEL='test',
                                garmin_weight_history=lambda *_: {'ok': True, 'data': history})
+        self.local_weights(lambda _,lo,hi:{'ok':True,'data':history,
+            'coveredDays':[str(lo+timedelta(days=i)) for i in range((hi-lo).days+1)]})
         endpoints = {route.name:route.endpoint for route in create_router(core).routes}
         start = endpoints['start_weight_goal']
         sync = endpoints['sync_weight_goals']

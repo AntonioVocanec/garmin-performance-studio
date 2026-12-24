@@ -1,3 +1,4 @@
+import {observedChartRows} from './observedChartRows.js'
 import {plot,initPlots,choosePlotIndex} from './plots.js'
 import {analytics} from '../lib/analyticsApi'
 import {zagrebToday} from '../lib/api'
@@ -308,22 +309,24 @@ function drawTraining(panel){
     :historical
   const acute=rows.filter(r=>r.acute!=null).length,ratios=rows.filter(r=>r.ratio!=null)
   const covered=rows.filter(r=>r.band).length
-  const selectedAt=rows.findIndex(r=>r.date===chosenAcute)
-  const selectedIndex=selectedAt<0?rows.length-1:selectedAt
-  const ratioAt=rows.findIndex(r=>r.date===chosenRatio)
-  const ratioIndex=ratioAt<0?rows.length-1:ratioAt
+  const acuteRows=observedChartRows(rows,['acute','chronicLoad'])
+  const ratioRows=observedChartRows(rows,['ratio'])
+  const selectedAt=acuteRows.findIndex(r=>r.date===chosenAcute)
+  const selectedIndex=selectedAt<0?acuteRows.length-1:selectedAt
+  const ratioAt=ratioRows.findIndex(r=>r.date===chosenRatio)
+  const ratioIndex=ratioAt<0?ratioRows.length-1:ratioAt
   const estimate={name:'Optimalni raspon',color:color.estimate,opacity:.38,curved:true,
     format:n=>chronicNumber.format(n),
-    values:rows.map(r=>r.band?{...r.band,note:'Garmin Chronic Load: '+chronicNumber.format(r.chronicLoad)+' bodova. '+
+    values:acuteRows.map(r=>r.band?{...r.band,note:'Garmin Chronic Load: '+chronicNumber.format(r.chronicLoad)+' bodova. '+
       (r.bandState?bandStates[r.bandState]+' prema procjeni Studija.':'Nema Garmin Acute očitanja za usporedbu.')}:null)}
   const ratioReference={name:'Garminov referentni raspon',color:color.estimate,opacity:.24,
-    format:n=>ratioBoundFormat.format(n),values:rows.map(r=>({...GARMIN_RATIO_RANGE,note:ratioStates[classifyGarminRatio(r.ratio)]??''}))}
+    format:n=>ratioBoundFormat.format(n),values:ratioRows.map(r=>({...GARMIN_RATIO_RANGE,note:ratioStates[classifyGarminRatio(r.ratio)]??''}))}
   const ratioLabel=row=>ratioStates[classifyGarminRatio(row?.ratio)]??'Za odabrani dan nema očitanja'
   panel.innerHTML=periodControl(count)
     +'<div class="lf-training"><section class="lf-acute-panel"><h4>Akutno opterećenje · Acute Load</h4>'
     +legend('Garmin Acute Load ('+acute+'/'+rows.length+') · bodovi',color.acute)
-    +rangeSection(rows[selectedIndex],covered,rows.length)
-    +renderPlot('lf-acute-chart',rows,[{name:'Garmin Acute Load',color:color.acute,values:rows.map(r=>r.acute)}],'line',
+    +rangeSection(acuteRows[selectedIndex],covered,rows.length)
+    +renderPlot('lf-acute-chart',acuteRows,[{name:'Garmin Acute Load',color:color.acute,values:acuteRows.map(r=>r.acute)}],'line',
       {band:estimate,connectMissing:true,showDots:count<=90,showEmptyReference:true,selectedIndex,retainSelection:true,notifySelection:true})+stepSlot('acute')+pickerSlot('acute')+'</section>'
     +'<section><h4>Omjer opterećenja · Load Ratio</h4><p class="lf-note">'
     +(ratios.length===1?'Dostupno jedno očitanje, '+dateText(ratios[0].date).replace(/\.$/,'')+'.':ratios.length?'Dostupno: '+ratios.length+' od '+rows.length+' dana.':'Nema datiranog očitanja za ovo razdoblje.')
@@ -331,17 +334,17 @@ function drawTraining(panel){
     +legend('Garmin Load Ratio · bez jedinice',color.ratio)
     +'<div class="lf-estimate lf-ratio-reference"><p class="lf-legend lf-band-legend"><i aria-hidden="true"></i>'
     +'<strong>Garminov referentni raspon · 0,8–1,5</strong></p>'
-    +'<p class="lf-estimate-summary" data-lf-ratio-summary aria-live="polite">'+esc(ratioLabel(rows[ratioIndex]))+'</p></div>'
-    +renderPlot('lf-ratio-chart',rows,[{name:'Garmin Load Ratio',color:color.ratio,values:rows.map(r=>r.ratio)}],'line',
+    +'<p class="lf-estimate-summary" data-lf-ratio-summary aria-live="polite">'+esc(ratioLabel(ratioRows[ratioIndex]))+'</p></div>'
+    +renderPlot('lf-ratio-chart',ratioRows,[{name:'Garmin Load Ratio',color:color.ratio,values:ratioRows.map(r=>r.ratio)}],'line',
       {band:ratioReference,connectMissing:true,showDots:count<=90,showEmptyReference:true,
         notifySelection:true,retainSelection:true,selectedIndex:ratioIndex})+stepSlot('ratio')+pickerSlot('ratio')
     +'<div class="lf-ratio-history"><p class="lf-note" role="status">'+esc(ratioMessages[ratioData?.state]??'')+'</p>'
     +(ratioData?.canStart?'<button type="button" class="btn" data-ratio-refresh>Dohvati povijest omjera</button>':'')
     +(['backoff','rate_limited','offline'].includes(ratioData?.state)?'<button type="button" class="btn" data-ratio-poll>Provjeri dostupnost</button>':'')+'</div></section></div>'
-  const selectAcute=bindDayPicker(panel,'acute',date=>rows.some(r=>r.date===date&&r.acute!=null))
-  const selectRatio=bindDayPicker(panel,'ratio',date=>rows.some(r=>r.date===date&&r.ratio!=null))
+  const selectAcute=bindDayPicker(panel,'acute',date=>acuteRows.some(r=>r.date===date&&r.acute!=null))
+  const selectRatio=bindDayPicker(panel,'ratio',date=>ratioRows.some(r=>r.date===date&&r.ratio!=null))
   const ratioSummary=panel.querySelector('[data-lf-ratio-summary]')
-  bindDateSteps(panel,'ratio',rows,ratioIndex,
+  bindDateSteps(panel,'ratio',ratioRows,ratioIndex,
     row=>row.ratio==null?'Nema očitanja':Number(row.ratio).toLocaleString('hr-HR',{minimumFractionDigits:2,maximumFractionDigits:2}),
     row=>{
       chosenRatio=row.date
@@ -349,7 +352,7 @@ function drawTraining(panel){
       ratioSummary.textContent=ratioLabel(row)
     })
   const estimatePanel=panel.querySelector('[data-range-state]')
-  bindDateSteps(panel,'acute',rows,selectedIndex,
+  bindDateSteps(panel,'acute',acuteRows,selectedIndex,
     row=>row.acute==null?'Nema očitanja':num(row.acute,1)+' bodova',
     row=>{
       chosenAcute=row.date

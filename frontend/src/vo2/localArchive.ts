@@ -19,7 +19,7 @@ export function parseArchive(raw:unknown, day:string):Snapshot|null {
   const history=r.history.map((p,i)=>{
     const date=new Date(end-(364-i)*86400000).toISOString().slice(0,10);
     if(p?.date!==date||p.value!==null&&(typeof p.value!=='number'||!Number.isFinite(p.value)||p.value<=0||p.value>120))throw Error('Invalid dated archive');
-    return {date,value:p.value};
+    return {date,value:p.value,...(p.reportedByMcp===true?{reportedByMcp:true}:{})};
   });
   const visible=history.filter(p=>p.value!==null);
   if(visible.length!==r.dataDays)return null;
@@ -33,13 +33,13 @@ export function mergeCurrent(archive:Snapshot, current?:Snapshot|null):Snapshot 
     ||!matchingRepresentation(archive.representationScope,current.representationScope))return archive;
   const byDay=new Map(archive.history.map(p=>[p.date,p]));
   for(const p of current.history) {
-    if((p.sport===undefined||p.sport==='running')&&typeof p.value==='number'&&Number.isFinite(p.value)&&p.value>0&&p.value<=120&&byDay.has(p.date)){
-      // For overlap the fresh, native dashboard record is authoritative.
+    if((p.sport===undefined||p.sport==='running')&&typeof p.value==='number'&&Number.isFinite(p.value)&&p.value>0&&p.value<=120&&byDay.has(p.date)&&!byDay.get(p.date)?.reportedByMcp){
+      // A scoped MCP-returned day wins; otherwise keep the current dashboard update.
       byDay.set(p.date,{date:p.date,value:p.value});
     }
   }
   const history=[...byDay.values()];const last=history.filter(p=>p.value!==null).at(-1)?.date;
-  const watch=last===current.date&&typeof current.watchValue==='number'&&current.watchValue>0
+  const watch=!byDay.get(last??'')?.reportedByMcp&&last===current.date&&typeof current.watchValue==='number'&&current.watchValue>0
     ? current.watchValue : last===archive.date && byDay.get(last??'')?.value===archive.history.find(p=>p.date===last)?.value ? archive.watchValue : null;
   return {...archive,history,date:last,watchValue:watch};
 }

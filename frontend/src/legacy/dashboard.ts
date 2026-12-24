@@ -11,7 +11,7 @@ import {overviewActivity} from '../lib/overviewActivity';
 import {activityRange} from '../lib/activityRange';
 import {renderSessionComparison} from '../lib/sessionPacePulse';
 import {selectRun} from '../lib/selectedRun';
-import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, labArchiveRevisionKey, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
+import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, requestSourceRefresh, waitForSourceRefresh, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, labArchiveRevisionKey, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
 import { delayedDayFeedback } from "../lib/dayLoading";
 import { viewIsActive, whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
@@ -2028,8 +2028,38 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }
   }
   // An explicit retry must reach the server even when a failed refresh left a fresh snapshot.
+  let requestedRefresh = null;
   function refreshDashboard() {
-    if (shell.dataset.activeView !== "nutrition" && !syncDashboardDay(true)) void load(true);
+    if (shell.dataset.activeView === "nutrition" || requestedRefresh) return;
+    const control = $("refresh");
+    requestedRefresh = (async () => {
+      let status;
+      try {
+        status = await requestSourceRefresh();
+      } catch {
+        // Uncertain admission must never trigger a second provider request.
+        if (shell.dataset.activeView !== "nutrition") void load(false, null, true);
+        return;
+      }
+      if (!status.enabled) {
+        // Old local deployment: preserve the existing explicit refresh until
+        // the complete server-owned registry and local readers are enabled.
+        if (shell.dataset.activeView !== "nutrition" && !syncDashboardDay(true)) void load(true);
+        return;
+      }
+      // Keep current content and any open drafts visible while the server owns
+      // the job. The status polls share the same job started by another tab.
+      const working = "Osvježavanje...";
+      control.textContent = working;
+      try { await waitForSourceRefresh(status); } catch { /* Local read can still recover. */ }
+      finally { if (control.textContent === working) control.textContent = "Osvjezi podatke"; }
+      if (shell.dataset.activeView !== "nutrition") {
+        if(document.querySelector("dialog[open], [data-day-saving]")) {
+          forgetDaily("dashboard:" + dateInput.value);
+          resumeAfterDialog = true;
+        } else if(!syncDashboardDay(false)) void load(false, null, true);
+      }
+    })().finally(() => { requestedRefresh = null; });
   }
   retryDay.onclick=refreshDashboard;
   let unfinishedDashboard=null;

@@ -101,6 +101,103 @@ def store_observations(core, day, values, source, fetched_at):
         db.executemany(_UPSERT_OBSERVATION, _observation_rows(day, values, source, fetched_at))
 
 
+
+def store_mcp_day(core,path,params,data,marker,fetched_at):
+    # Direct dated fields only. Do not turn a daily DTO into a complete range,
+    # estimate omitted values, infer Body Battery from dense streams, or merge
+    # a different owner's response. No table/schema change.
+    from . import period_archive_retention as retention
+    mcp=getattr(core,'garmin_mcp_source',None)
+    if mcp is None or not mcp.client.marker_current(marker):return False
+    scope=marker[1]
+    try:
+        if retention._ref(core.ARCHIVE_PATH)!=scope[0]:return False
+    except (OSError,ValueError,TypeError):return False
+    day=(params or {}).get('date')
+    tool=None;values={}
+    def add(key,value,low,high):
+        # Only numeric wire values. Zero remains an observation, not absence.
+        if type(value) in (int,float) and low<=value<=high and math.isfinite(value):
+            values[key]=value
+    if day and path=='sleep-service/sleep/dailySleep':
+        dto=data.get('dailySleepDTO') if isinstance(data,dict) else None
+        if not isinstance(dto,dict) or dto.get('calendarDate')!=day:return False
+        add('sleepSeconds',dto.get('sleepTimeSeconds'),0,90000)
+        scores=dto.get('sleepScores')
+        overall=scores.get('overall') if isinstance(scores,dict) else None
+        if isinstance(overall,dict):add('sleepScore',overall.get('value'),0,100)
+        tool='get_sleep_data'
+    elif day and path=='wellness-service/wellness/dailyHeartRate':
+        if not isinstance(data,dict) or data.get('calendarDate')!=day:return False
+        add('restingHeartRate',data.get('restingHeartRate'),25,240)
+        tool='get_heart_rates'
+    elif path.startswith('wellness-service/wellness/dailyStress/'):
+        day=path.rsplit('/',1)[1]
+        if not isinstance(data,dict) or data.get('calendarDate')!=day:return False
+        add('stress',data.get('avgStressLevel'),0,100)
+        tool='get_stress_data'
+    else:
+        return True  # No existing measured metric here; separate adapter required.
+    try:
+        if not isinstance(day,str) or str(date.fromisoformat(day))!=day or date.fromisoformat(day)>core.iso_today():
+            return False
+    except (ValueError,TypeError,AttributeError):return False
+    if not values:return True
+    obs=list(_observation_rows(day,values,'mcp:'+tool,fetched_at))
+    if not obs:return False
+    try:
+        with mcp.client.producer_lease(scope):
+            if not mcp.client.marker_current(marker):return False
+            with core.archive_connection() as db:
+                _health_time_order(db)
+                db.executemany(_UPSERT_OBSERVATION,obs)
+                if not mcp.client.marker_current(marker):raise mcp.SourceBlocked(403,'identity')
+        return True
+    except mcp.SourceBlocked:
+        return False
+
+
+
+def read_local_mcp_day(core,path,params,scope):
+    # Partial exact-date representation of previously owner-verified fields.
+    # No fabricated raw sensor streams or claims of complete source coverage.
+    from . import period_archive_retention as retention
+    try:
+        if not isinstance(scope,tuple) or len(scope)!=2 or retention._ref(core.ARCHIVE_PATH)!=scope[0]:return None
+    except (OSError,ValueError,TypeError):return None
+    day=(params or {}).get('date')
+    if day and path=='sleep-service/sleep/dailySleep':
+        source='mcp:get_sleep_data';metrics=('sleepSeconds','sleepScore')
+    elif day and path=='wellness-service/wellness/dailyHeartRate':
+        source='mcp:get_heart_rates';metrics=('restingHeartRate',)
+    elif path.startswith('wellness-service/wellness/dailyStress/'):
+        day=path.rsplit('/',1)[1];source='mcp:get_stress_data';metrics=('stress',)
+    else:return None
+    try:
+        if not isinstance(day,str) or str(date.fromisoformat(day))!=day:return None
+        with core.archive_connection() as db:
+            rows=db.execute('SELECT metric,value,fetched_at FROM health_observations WHERE observation_date=? AND source=?',(day,source)).fetchall()
+    except (OSError,ValueError,TypeError):return None
+    vals={}
+    stamps=[]
+    for metric,value,stamp in rows:
+        number=finite(value);when=instant(stamp)
+        if metric not in metrics or number is None or when is None or when>datetime.now(timezone.utc):continue
+        vals[metric]=number;stamps.append((when,stamp))
+    if not vals:return None
+    if source=='mcp:get_sleep_data':
+        dto={'calendarDate':day}
+        if 'sleepSeconds' in vals:dto['sleepTimeSeconds']=vals['sleepSeconds']
+        if 'sleepScore' in vals:dto['sleepScores']={'overall':{'value':vals['sleepScore']}}
+        data={'dailySleepDTO':dto}
+    elif source=='mcp:get_heart_rates':
+        data={'calendarDate':day,'restingHeartRate':vals['restingHeartRate']}
+    else:
+        data={'calendarDate':day,'avgStressLevel':vals['stress']}
+    return {'ok':True,'data':data,'partial':True,'freshness':'stale','_noSourceRead':True,
+            '_fetchedAt':max(stamps)[1],'_localArchive':True}
+
+
 def _completed_energy(core, result, calendar, fetched):
     # Use only finalized measured totals from the existing summary request.
     # A configured calorie goal can include a rolling baseline instead.
@@ -142,6 +239,11 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
     observations, coverage = [], []
     sources = [(source, result, start, end) for source, result in results.items()]
     for source, result, first, last in [*sources, *intervals]:
+        # A marked MCP day is written at its exact transport boundary above.
+        # Aggregated/derived trend rows cannot re-author the same observation
+        # under another source or after the producing generation was retired.
+        if result.get('_mcpProducer') is not None:
+            continue
         relevant = [k for k, definition in METRICS.items() if definition[0] == source]
         if not relevant or result.get("_noSourceRead") or (result.get("freshness") == "stale" and not result.get("_attemptedAt")):
             continue
@@ -197,6 +299,101 @@ def archived_rows(db, start, end):
     return observations, attempts
 
 
+_BOUND_METRICS = {
+    'hrv': (('hrv','hrvLastNight'),),
+    'restingHeartRate': (('heartRate','restingHeartRate'),('dailySummaries','summaryRestingHeartRate')),
+    'sleepSeconds': (('sleep','totalSeconds'),),
+    'sleepScore': (('sleep','score'),),
+    'stress': (('stress','stressLevel'),),
+    'bodyBattery': (('dailySummaries','bodyBatteryLatest'),),
+    'dayRespiration': (('dailySummaries','dayRespiration'),),
+    'daySpO2': (('dailySummaries','daySpO2'),),
+    'skinTemperature': (('healthStatus','skinTemperatureDeviationC'),),
+}
+
+
+def _bound_history(core,start,end,metrics):
+    """Existing historical chart reads retained source observations too.
+
+    Legacy SQLite archives are preserved, not re-tagged as MCP. A bound field
+    wins only if independently verified for this account/date. Corrupt or
+    missing scoped shards are unavailable, never a request to Garmin.
+    """
+    from . import daily_source_archive as archive, period_archive_retention as retention
+    client=getattr(getattr(core,'garmin_mcp_source',None),'client',None)
+    current=getattr(client,'current_scope',None)
+    scope=current() if callable(current) else None
+    if scope is None:return {}
+    contracts={source for metric in metrics for source,_ in _BOUND_METRICS.get(metric,())}
+    try:
+        table=archive.read_sources(retention.root(),core.ARCHIVE_PATH,scope,first=str(start),last=str(end),
+                                   sources=sorted(contracts),zone=core.LOCAL_TZ)
+        if current()!=scope:return {}
+    except (OSError,ValueError,TypeError):
+        return {}
+    result={}
+    for day in days(start,end):
+        for metric in metrics:
+            candidates=_BOUND_METRICS.get(metric,())
+            for producer in archive.PRODUCERS:
+                chosen=next(((source,entry) for source,field in candidates
+                    if (entry:=table[source].get(day,{}).get(producer,{}).get(field)) is not None),None)
+                if chosen is not None:
+                    source,entry=chosen
+                    result[(day,metric)]=(entry['value'],producer+':'+source,entry['fetchedAt'])
+                    break
+    return result if current()==scope else {}
+
+
+# Only the already published, scalar daily chart contracts. Never expand a
+# legacy value into a complete DTO, current status, personal range or series.
+_LEGACY_CHART_FIELDS = {
+    'hrv': (1,1000,{'hrv'}),
+    'restingHeartRate': (1,300,{'dailySummaries','mcp:get_heart_rates'}),
+    'sleepSeconds': (0,86400,{'sleepHistory','mcp:get_sleep_data'}),
+    'bodyBattery': (0,100,{'dailySummaries'}),
+}
+
+
+def legacy_chart_rows(core,start,end):
+    """Display-only previous local chart data, not bound MCP evidence.
+
+    The existing private single-profile archive was not owner-scoped. Require
+    the current verified archive binding even when MCP transport is offline.
+    Preserve the original value/stamp/source and explicit unbound label; never
+    supply these values to new capture, energy, recovery or reference math.
+    """
+    from . import period_archive_retention as retention
+    client=getattr(getattr(core,'garmin_mcp_source',None),'client',None)
+    current=getattr(client,'current_scope',None)
+    scope=current() if callable(current) else None
+    if not isinstance(scope,tuple) or len(scope)!=2:return False,[]
+    try:
+        if retention.checked_bound_scope(retention.root(),core.ARCHIVE_PATH,{'account':scope[1]})!=scope:
+            return False,[]
+        rows={}
+        now=datetime.now(timezone.utc)
+        calendar=set(days(start,end))
+        with core.archive_connection() as db:
+            observations=db.execute('SELECT observation_date,metric,value,source,fetched_at FROM health_observations '
+                                    'WHERE observation_date BETWEEN ? AND ?', (str(start),str(end))).fetchall()
+        for day,metric,value,source,stamp in observations:
+            contract=_LEGACY_CHART_FIELDS.get(metric)
+            when=instant(stamp);number=finite(value)
+            if (not contract or day not in calendar or source not in contract[2] or when is None or when>now
+                    or str(when.astimezone(core.LOCAL_TZ).date())<day or number is None
+                    or not contract[0]<=number<=contract[1]):
+                continue
+            row=rows.setdefault(day,{'date':day,'observations':{}})
+            row[metric]=number
+            row['observations'][metric]={'source':source,'fetchedAt':stamp,'profileBound':False}
+        if current()!=scope or retention.checked_bound_scope(retention.root(),core.ARCHIVE_PATH,{'account':scope[1]})!=scope:
+            return False,[]
+    except (OSError,ValueError,TypeError):
+        return False,[]
+    return True,[rows[day] for day in sorted(rows)]
+
+
 def read_history(core, start, end, metrics):
     validate_range(start,end,metrics)
     calendar = days(start,end)
@@ -207,7 +404,12 @@ def read_history(core, start, end, metrics):
     for day,metric,value,source,stamp in observations:
         if metric in metrics:
             indexed[day][metric] = value
-            indexed[day]['observations'][metric] = {'source':source,'fetchedAt':stamp}
+            indexed[day]['observations'][metric] = {'source':source,'fetchedAt':stamp,'profileBound':False}
+    # Existing unbound observations retain their original source stamps.
+    # Overlay only currently bound local data (not a newly attempted read).
+    for (day,metric),(value,source,stamp) in _bound_history(core,start,end,metrics).items():
+        indexed[day][metric]=value
+        indexed[day]['observations'][metric]={'source':source,'fetchedAt':stamp,'profileBound':True}
     coverage = {}
     now = datetime.now(timezone.utc)
     for metric in metrics:

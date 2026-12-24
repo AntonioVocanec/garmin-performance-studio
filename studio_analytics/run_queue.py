@@ -48,7 +48,7 @@ def _matches_snapshot(raw, identities, name, local):
         return False
 
 
-def backup_runs(db_path, destination, *, verify_snapshot=False):
+def backup_runs(db_path, destination, *, verify_snapshot=False, daily_zone=None):
     local=LocalRuns(db_path)
     folder=local.folder
     # Optional files live outside the web root and must match this specific SQLite archive.
@@ -59,7 +59,34 @@ def backup_runs(db_path, destination, *, verify_snapshot=False):
     except Exception:
         chart_pack={}
         LOG.warning('Optional dated chart history omitted; regular run data will still be backed up.')
-    if not folder or (not folder.exists() and not chart_pack):
+    daily_scope=None
+    daily_namespaces=[]
+    if daily_zone is not None:
+        from . import period_archive_retention as retention, daily_source_archive as daily
+        daily_directory=retention.root()
+        try:
+            # Native chart pack and daily observations share a private binding,
+            # not a success dependency. A damaged optional Hill/VO2 pack cannot
+            # omit valid daily, weight or special-health observations.
+            pin=retention._pin(retention._get(daily_directory/retention.BIND,2048),db_path)
+            daily_scope=(pin['archive'],pin['account'])
+            if chart_pack:
+                chart_pin=retention._pin(chart_pack[retention.PREFIX+retention.BIND],db_path)
+                if (chart_pin['archive'],chart_pin['account'])!=daily_scope:
+                    raise ValueError('Different backup scope')
+        except FileNotFoundError:
+            daily_scope=None
+        except (OSError,ValueError,TypeError,KeyError):
+            daily_scope=None
+            LOG.warning('Optional daily source history omitted; binding unavailable.')
+        if daily_scope is not None:
+            for namespace in daily.backup_namespaces():
+                try:
+                    if daily._scope(daily_directory,db_path,daily_scope,namespace).is_dir():
+                        daily_namespaces.append(namespace)
+                except (OSError,ValueError,TypeError):
+                    LOG.warning('Optional daily source archive namespace unavailable.')
+    if not folder or (not folder.exists() and not chart_pack and not daily_namespaces):
         return
     if folder.is_symlink():
         raise ValueError('storage')
@@ -75,11 +102,14 @@ def backup_runs(db_path, destination, *, verify_snapshot=False):
             pass
     incompatible=0
     unverified=0
-    with LOCK:
-        try:
-            with ZipFile(temp,'x',ZIP_DEFLATED) as z:
+    try:
+        with ZipFile(temp,'x',ZIP_DEFLATED) as z:
+            # Hold the run archive lock only while capturing its own files.
+            # The daily archive has its own owner binding and lock, and may be
+            # large after years of use. Stream it without holding run writers.
+            with LOCK:
                 for p in (folder.iterdir() if folder.is_dir() else ()):
-                    if re.fullmatch(r'[a-f0-9]{64}\.(metrics|fuel)\.json|expectations\.json|all-running-archive-v1\.json|activity-sync-v2\.json',p.name):
+                    if re.fullmatch(r'[a-f0-9]{64}\.(metrics|fuel)\.json|expectations\.json|all-running-archive-v1\.json|activity-sync-v2\.json|garmin-mcp-source-guard\.json|mcp-activity-cadence\.json',p.name):
                         if p.is_symlink() or not p.is_file():
                             raise ValueError('storage')
                         raw=p.read_bytes()
@@ -91,13 +121,26 @@ def backup_runs(db_path, destination, *, verify_snapshot=False):
                         # Preserve raw archive bytes for a possible manual recovery.
                         # LocalRuns.read still rejects a different complete identity.
                         z.writestr(p.name,raw)
-                for name,raw in chart_pack.items():z.writestr(name,raw)
-            with ZipFile(temp) as z:
-                if z.testzip():
-                    raise ValueError('zip')
-            os.replace(temp,target)
-        finally:
-            temp.unlink(missing_ok=True)
+            for name,raw in chart_pack.items():z.writestr(name,raw)
+            for namespace in daily_namespaces:
+                entries=iter(daily.iter_backup_entries(daily_directory,db_path,daily_scope,
+                                                         zone=daily_zone,namespace=namespace))
+                while True:
+                    try:name,raw=next(entries)
+                    except StopIteration:break
+                    except (OSError,ValueError,TypeError):
+                        # Each optional namespace has its own final manifest.
+                        # Keep other healthy namespaces and original SQLite/run
+                        # backup valid even if this one is incomplete.
+                        LOG.warning('Optional daily source history incomplete; existing backup remains available.')
+                        break
+                    z.writestr(name,raw)
+        with ZipFile(temp) as z:
+            if z.testzip():
+                raise ValueError('zip')
+        os.replace(temp,target)
+    finally:
+        temp.unlink(missing_ok=True)
     if incompatible or unverified:
         # Keep the valid SQLite backup and all companion bytes. A new measurement
         # of an edited activity may have arrived after the SQLite snapshot.

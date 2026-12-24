@@ -82,23 +82,27 @@ export function fromDashboard(payload: unknown, end: string): Series {
           Number.isInteger(pair[0]) && pair[0] >= 0 && pair[0] < 60 && Number.isFinite(pair[1])))) {
     series.profiles = [profile as Profile];
   }
-  if (source.ok === false || source.count === 0 || source.freshness === 'unavailable') return series;
+  const summariesAvailable = source.ok !== false && source.count !== 0 && source.freshness !== 'unavailable';
 
   // Both fields come from dailySummaries.pulseOx. Sleep averages, snapshots and
   // activity elevations are different observations and cannot fill gaps here.
   const averages = new Map<string, number | null>();
-  const trends = normalized.recoveryTrends;
+  const trends = summariesAvailable ? normalized.recoveryTrends : null;
   for (const item of Array.isArray(trends) ? trends : []) {
     const {date, daySpO2} = row(item);
     if (isoDay(date) && date <= end) include(averages, date, percent(daySpO2));
   }
-  const daily = row(normalized.dailySummary);
+  const daily = row(summariesAvailable ? normalized.dailySummary : null);
   if (daily.date == null || daily.date === end) {
     const average = percent(daily.daySpO2);
     if (average !== null) averages.set(end, average);
     const value = percent(daily.daySpO2Latest);
     if (value !== null) series.latest = {value};
   }
+  // The checked dashboard profile can arrive even if the multi-day service
+  // is unavailable. Use its explicit same-day average only, never infer a
+  // daily statistic from sparse hourly, nocturnal, latest, or elevation data.
+  if (!averages.has(end)) include(averages, end, percent(series.profiles?.[0]?.average));
   for (const date of [...averages.keys()].sort()) {
     series.days.push({date, spo2: averages.get(date) ?? null, elevation: null});
   }

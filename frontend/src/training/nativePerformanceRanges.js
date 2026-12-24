@@ -1,3 +1,4 @@
+import {observedChartRows} from './observedChartRows.js'
 import {createChartDateSteps} from './chartDateSteps.js'
 import {readChartArchive,peekChartArchive} from './chartDayArchive.js'
 import {analytics} from '../lib/analyticsApi'
@@ -99,7 +100,7 @@ function render(metric) {
   for(const button of t.buttons)button.setAttribute('aria-pressed',String(Number(button.dataset.nativePerformancePeriod)===n))
   const live=nextDashboard?.day===day?nextDashboard[metric]:[]
   const data=rangeModel(metric,day,n,t.history?.rows??[],live)
-  t.rows=data.rows
+  t.rows=observedChartRows(data.rows,chartFields[metric])
   t.jump=null
   t.runs.restrict(new Set(data.rows.filter(r=>hasPoint(metric,r)).map(r=>r.date)))
   const perLine=Object.values(data.counts??{})
@@ -131,11 +132,11 @@ function render(metric) {
       onPointInspected:point=>inspect(metric,point),
       onMeasuredPointSelected:point=>showActivities(metric,point)
     }
-    if (metric==='endurance') m.renderLineChart(host.id,data.rows,'score',{
+    if (metric==='endurance') m.renderLineChart(host.id,t.rows,'score',{
       color:'#b9a2fa',height:130,formatValue:v=>scoreFmt.format(v),dateKey:'date',ariaLabel:heading,
       sourceLabel:'Garmin Connect',localRange:true,...runSelection
     },names[metric])
-    else m.renderPairLineChart(host.id,data.rows,'acuteImpactLoadKm','acuteToleranceKm','#b9a2fa','#69d7ef',
+    else m.renderPairLineChart(host.id,t.rows,'acuteImpactLoadKm','acuteToleranceKm','#b9a2fa','#69d7ef',
       'Akutni impact load · km','Tolerancija · km',heading,{sourceLabel:'Garmin Connect',unit:'km',localRange:true,...runSelection})
   }).catch(()=>{if(mark===t.paint&&current===metric)showEmpty(host,'Grafikon nije moguće prikazati.')})
 }

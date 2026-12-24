@@ -1,13 +1,10 @@
-"""Read the existing dashboard source; no independent Garmin credentials."""
-from functools import partial
+"""Read confirmed local Garmin observations; no passive provider request."""
 from typing import Annotated
-from fastapi import HTTPException, Query
-import json
-from garmin_reads import dashboard_reads
+from fastapi import Query
 from datetime import date, timedelta
 from calendar import monthrange
 from math import isfinite
-from . import models, weight_goals
+from . import models, weight_goals, local_garmin
 from .repository import DomainError
 
 
@@ -53,12 +50,15 @@ def energy_context(payload, today):
     resting=None if unavailable else summary.get('restingCalories')
     total=None if unavailable else summary.get('totalCalories')
     estimate=_daily_energy_parts(summary)[2] if day==str(today) and not unavailable else None
+    # A previous day's retained summary does not establish a current energy
+    # reading. Keep genuine chart history and distinguish exact zero from None.
+    selected_missing = active is None and resting is None and total is None
     reason = None
     if source.get('status') == 504 or activity_source.get('status') == 504:
         reason = 'timeout'
-    elif unavailable or workout_status == 'unavailable':
+    elif unavailable or selected_missing or workout_status == 'unavailable':
         reason = 'unavailable'
-    return {'date':day,'availabilityReason':reason,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today),'history':[] if unavailable else normalized.get('energyHistory',[]),'nextRun':normalized.get('runnaSchedule',{}).get('nextRun'),
+    return {'date':day,'availabilityReason':reason,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable or selected_missing else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today),'history':[] if unavailable else normalized.get('energyHistory',[]),'nextRun':normalized.get('runnaSchedule',{}).get('nextRun'),
             'workouts':workouts,'workoutStatus':workout_status}
 
 
@@ -76,8 +76,7 @@ def garmin_calorie_goals(core, days, force=False):
         batch = [day for day in remaining if day.toordinal() <= cutoff]
         remaining = remaining[len(batch):]
         start = date.fromordinal(max(1, min(first, today).toordinal() - 1))
-        source = core.safe_call('usersummary-service/v2/dailysummaries',
-                                {'startDate': str(start), 'endDate': str(min(batch[-1], today))}, force)
+        source = local_garmin.daily_summaries(core, start, min(batch[-1], today))
         results.update((day, _daily_goal(core, day, source, today)) for day in batch)
     return results
 
@@ -91,6 +90,12 @@ def _daily_goal(core, day, source, today):
         return result
 
     summary = core.normalize_daily_summary(source.get('data'), day) if day <= today else {}
+    # Archived intraday data is a real observation but is not a completed
+    # calorie day. Do not freeze yesterday from its last pre-midnight sample.
+    if day.toordinal()==1 or not local_garmin.finalized(source, day-timedelta(days=1), 'restingCalories', core.LOCAL_TZ):
+        summary['previousDayRestingCalories'] = None
+    if day < today and not local_garmin.finalized(source, day, 'activeCalories', core.LOCAL_TZ):
+        summary['activeCalories'] = None
     resting, active, target = _daily_energy_parts(summary)
     return {**result, 'restingCalories':resting, 'activeCalories':active, 'targetCalories':target,
             'daysUsed':int(resting is not None), 'fetchedAt':source.get('_fetchedAt'),
@@ -107,10 +112,10 @@ def attach_energy_routes(router,core,service,run):
         return day.replace(year=day.year-1, day=min(day.day, length)) + timedelta(days=1)
 
     def weight_history(start, end):
-        result = core.garmin_weight_history(start, end)
+        result = local_garmin.weight_history(core, start, end)
         if not result.get('ok'):
             raise DomainError('Garminova vaganja trenutačno nisu dostupna.', 503)
-        return result['data']
+        return result
 
     @router.get('/trends/weight-goals')
     def list_weight_goals():
@@ -123,7 +128,7 @@ def attach_energy_routes(router,core,service,run):
     def start_weight_goal(body: models.WeightGoal):
         def work():
             today = core.iso_today()
-            history = weight_history(year_start(today), today)
+            history = weight_history(year_start(today), today)['data']
             if not history:
                 raise DomainError('Za početak cilja potrebno je spremljeno Garminovo vaganje.', 422)
             with service.connection() as db:
@@ -140,14 +145,23 @@ def attach_energy_routes(router,core,service,run):
                 if goal is None:
                     return weight_goals.history(db)
             start = date.fromisoformat(goal['started_on'])
-            annual_start = year_start(today)
-            while start < annual_start:
-                through = start + timedelta(days=min(365, (annual_start-start).days-1))
-                if match := weight_goals.completion(goal, weight_history(start, through)):
+            covered_before, match = True, None
+            while start <= today:
+                through = start + timedelta(days=min(365, (today-start).days))
+                result = weight_history(start, through)
+                candidate = weight_goals.completion(goal, result['data'])
+                last_needed = date.fromisoformat(candidate[0]) if candidate else through
+                coverage = set(result.get('coveredDays', []))
+                covered_before = covered_before and all(str(start+timedelta(days=i)) in coverage
+                    for i in range((last_needed-start).days+1))
+                if candidate:
+                    if not covered_before:
+                        # A gap could hide an earlier crossing; keep the goal
+                        # open until the normal scheduler establishes coverage.
+                        raise DomainError('Povijest vaganja za provjeru cilja nije potpuna.', 503)
+                    match = candidate
                     break
                 start = through + timedelta(days=1)
-            else:
-                match = weight_goals.completion(goal, weight_history(annual_start, today))
             with service.connection() as db:
                 if match:
                     db.execute('BEGIN IMMEDIATE')
@@ -175,19 +189,19 @@ def attach_energy_routes(router,core,service,run):
     def trend_weight(start: date, end: date, force: bool = False):
         def work():
             through = trend_bounds(start, end)
-            result = core.garmin_weight_history(start, through, force) if through >= start else {'ok': True}
+            result = local_garmin.weight_history(core, start, through) if through >= start else {'ok': True, 'data': []}
             history = result.get('data', []) if result.get('ok') else []
             if history:
-                return {'status': 'available', 'history': history, **({'stale': True} if stale(result) else {})}
-            fallback = core.garmin_latest_weight(through, force)
+                return {'status': 'partial' if result.get('partial') else 'available', 'history': history, **({'stale': True} if stale(result) else {})}
+            fallback = local_garmin.latest_weight(core, through)
             latest = fallback.get('data') if fallback.get('ok') else None
-            if result.get('ok') and fallback.get('ok'):
+            if result.get('ok') and not result.get('partial') and fallback.get('ok') and not fallback.get('partial'):
                 status = 'available'
-            elif result.get('ok') or latest:
+            elif result.get('coveredDays') or latest:
                 status = 'partial'
             else:
                 status = 'unavailable'
-            return {'status': status, 'history': [], 'latest': latest, 'historyAvailable': bool(result.get('ok')),
+            return {'status': status, 'history': [], 'latest': latest, 'historyAvailable': bool(result.get('ok') and not result.get('partial')),
                     **({'stale': True} if stale(result) or stale(fallback) else {})}
         return run(work)
 
@@ -198,16 +212,17 @@ def attach_energy_routes(router,core,service,run):
             today = str(core.iso_today())
             history = {}
             failures = 0
+            partial = False
             chunks = 0
             for offset in range(0, (through - start).days + 1, 56):
                 chunk_start = start + timedelta(days=offset)
                 chunk_end = chunk_start + timedelta(days=min(55, (through - chunk_start).days))
                 chunks += 1
-                result = core.safe_call('usersummary-service/v2/dailysummaries',
-                                        {'startDate': str(chunk_start), 'endDate': str(chunk_end)}, force)
+                result = local_garmin.daily_summaries(core, chunk_start, chunk_end)
                 if not result.get('ok'):
                     failures += 1
                     continue
+                partial = partial or bool(result.get('partial'))
                 for row in core.records(result.get('data', {})):
                     if not isinstance(row, dict):
                         continue
@@ -225,9 +240,15 @@ def attach_energy_routes(router,core,service,run):
                             history[day] = {'totalCalories': None, 'stale': True}
                             continue
                         history[day] = {'totalCalories': total, **({'stale': True} if stale(result) else {})}
+                        field_sources = result.get('_fieldSources',{}).get(day,{})
+                        origin = (field_sources.get('activeCalories') if sumComponents and components
+                                  else field_sources.get('totalCalories'))
+                        if origin:
+                            history[day]['source'] = origin
                         if sumComponents and components:
                             history[day].update(activeCalories=active, restingCalories=resting)
-            status = 'available' if not failures else 'unavailable' if failures == chunks else 'partial'
+            status = ('unavailable' if failures == chunks or not history else 'partial'
+                      if partial or failures or len(history)<(through-start).days+1 else 'available')
             return {'status': status, 'history': [{'date': day, **value, 'provisional': day == today}
                                                   for day, value in sorted(history.items())]}
         return run(work)
@@ -235,46 +256,28 @@ def attach_energy_routes(router,core,service,run):
     @router.get('/energy')
     def energy(date:date,force:bool=False,daily:bool=False,continuation:Annotated[str|None, Query(pattern=r"^[0-9a-f]{32}$")]=None):
         def work():
-            try:
-                if daily:
-                    params = {'startDate': str(date - timedelta(days=1)), 'endDate': str(date)}
-                    source = 'usersummary-service/v2/dailysummaries'
-                    if continuation:
-                        batch = dashboard_reads.resume(('energy', date), continuation)
-                        if batch is None:
-                            raise HTTPException(410, "Isteklo je čekanje na prethodno osvježavanje.")
-                        jobs = dashboard_reads.deferred_jobs(batch['jobs'], batch['reads'])
-                    else:
-                        reads = {
-                            'activities': (('day-activities', date),partial(core.fetch_activity_history, date, force, since=date)),
-                            'summary': ((source, json.dumps(params, sort_keys=True)),partial(core.safe_call, source, params, force)),
-                        }
-                        jobs = {name: dashboard_reads.submit(*arguments) for name, arguments in reads.items()}
-                        batch = {'jobs': jobs, 'reads': reads, 'force': force}
-                    values = dashboard_reads.collect(jobs, 18 if continuation else 0.9)
-                    pending = any(result.get('_pending') for result in values.values())
-                    token = (continuation or dashboard_reads.retain(('energy', date), batch, jobs=batch['jobs'])) if pending else None
-                    if continuation and not pending:
-                        dashboard_reads.finish(('energy', date), continuation)
-                    activity, summary = values['activities'], values['summary']
-                    if not activity.get('ok') and (activity.get('_pending') or activity.get('status') == 504):
-                        activity = core.cached_activity_history(date, activity, since=date)
-                    if not summary.get('ok') and (summary.get('_pending') or summary.get('status') == 504):
-                        summary = core._cached_snapshot(core.source_cache_key(source, params), summary)
-                    conflicts = set()
-                    workouts = core.normalize_activities(activity.get('data'), date, conflicting_dates=conflicts)
-                    if str(date) in conflicts or '' in conflicts:
-                        activity = {**activity, 'partial': True}
-                    return energy_context({
-                        'date': str(date),
-                        'sources': {'activities': activity, 'dailySummaries': {**summary, 'fetchedAt': summary.get('_fetchedAt')}},
-                        'normalized': {'dailySummary': core.normalize_daily_summary(summary.get('data'), date),
-                                       'activitiesOnDate': workouts},
-                    }, core.iso_today()) | {'continuation':token,'continuationDeferred':pending and token is None}
-                payload = core.build_dashboard(date, continuation=continuation) if continuation else core.build_dashboard(date,force_refresh=force)
-                return energy_context(payload,core.iso_today()) | {'continuation':payload.get('continuation'),'continuationDeferred':bool(payload.get('continuationDeferred'))}
-            except core.GarminError as error:
-                if continuation:
-                    raise HTTPException(error.status or 400, str(error)) from error
-                return {'date':str(date),'status':'unavailable','totalCalories':None,'activeCalories':None,'restingCalories':None,'localEstimate':None,'source':'Garmin dailySummaries','fetchedAt':None,'provisional':date==core.iso_today(),'workouts':[],'workoutStatus':'unavailable'}
+            # Both daily and expanded views use the exact same local evidence.
+            # A GET (including force or a leftover continuation) cannot resume
+            # an external request. The explicit shared POST owns source refresh.
+            first = date.fromordinal(max(1, date.toordinal() - (1 if daily else 55)))
+            summary = local_garmin.daily_summaries(core, first, min(date, core.iso_today()))
+            activity = local_garmin.activities(core, date)
+            normalized = core.normalize_daily_summary(summary.get('data'), date)
+            if date.toordinal()==1 or not local_garmin.finalized(summary, date-timedelta(days=1), 'restingCalories', core.LOCAL_TZ):
+                normalized['previousDayRestingCalories'] = None
+            history = []
+            if not daily:
+                for row in summary.get('data', []):
+                    calories = row.get('calories', {})
+                    history.append({'date': row['calendarDate'], 'totalCalories': calories.get('burnedTotal'),
+                                    'activeCalories': calories.get('burnedActive'),
+                                    **({'restingCalories': calories['burnedResting']} if 'burnedResting' in calories else {}),
+                                    'fieldSources': summary.get('_fieldSources',{}).get(row['calendarDate'],{})})
+            return energy_context({
+                'date': str(date),
+                'sources': {'activities': activity, 'dailySummaries': {**summary,'fetchedAt':summary.get('_fetchedAt')}},
+                'normalized': {'dailySummary': normalized, 'activitiesOnDate': activity.get('data', []),
+                               'energyHistory': history, 'runnaSchedule': {'nextRun': None if daily else local_garmin.next_run(core)}},
+            }, core.iso_today()) | {'continuation':None,'continuationDeferred':False,
+                                     'fieldSources':summary.get('_fieldSources',{}).get(str(date),{})}
         return run(work)

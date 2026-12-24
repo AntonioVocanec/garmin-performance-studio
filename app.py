@@ -69,6 +69,7 @@ def _write_diagnostics():
         ages = [max(0,core.time.monotonic()-item[0]) for item in core._data_cache.values()]
         report['sourceCache'] = {'entries':len(ages),'oldestSeconds':int(max(ages,default=0))}
     report['capturedAt'] = core.datetime.now(core.LOCAL_TZ).isoformat(timespec='seconds')
+    report['mcpBinding'] = core.garmin_mcp_source.client.binding_status()
     try:
         report['freshness'] = core.diag.freshness(core, app.state)
     except Exception:
@@ -97,9 +98,30 @@ async def lifespan(_app: FastAPI):
     readiness = _app.state.readiness = ReadinessSync(core)
     from studio_analytics.load_ratio_history import LoadRatioHistory
     mcp = core.garmin_mcp_source.client
+    from studio_analytics import period_archive_retention as retention, daily_source_api, mcp_passive_daily
+    from studio_analytics.run_archive import LocalRuns
+    from studio_analytics import mcp_activity_refresh
+    def read_bound_daily(path, params, scope):
+        if core.GARMIN_MCP_EXECUTABLE and mcp_passive_daily.registered(path,params):
+            return mcp_passive_daily.read_registered(core,path,params,scope)
+        return (mcp_passive_daily.read_exact(core,path,params,scope) or
+                mcp_activity_refresh.read_exact(core,path,params,scope))
+    def corrupt_bound_daily(path, params):
+        # Configuration plus registered owner route prevents passive fetches,
+        # even if a particular day/field is not yet locally available.
+        if core.GARMIN_MCP_EXECUTABLE and mcp_passive_daily.registered(path,params):
+            return True
+        return (mcp_passive_daily.corrupt_exact(core,path,params,mcp.current_scope()) or
+                mcp_activity_refresh.covered_exact(core,path,params))
+    def capture_bound_daily(path, params, data, producer, scope, requested, fetched):
+        return daily_source_api.capture(core,path,params,data,producer,scope,requested,fetched)
+    mcp.configure(LocalRuns(core.ARCHIVE_PATH).folder/core.garmin_mcp_source.GUARD_NAME,
+                  lambda: retention.bound_scope(retention.root(),core.ARCHIVE_PATH,hill.data),
+                  local_loader=read_bound_daily,local_writer=capture_bound_daily,local_covered=corrupt_bound_daily)
     _app.state.load_ratio_history = LoadRatioHistory(core.ARCHIVE_PATH, core.iso_today, mcp.ratio_status,
         enabled=core.GARMIN_MCP_RATIO_HISTORY, available=lambda: mcp.session is not None,
-        contract_available=lambda: mcp.ratio_capability, generation=lambda: mcp.ratio_generation)
+        contract_available=lambda: mcp.ratio_capability, generation=lambda: mcp.ratio_generation,
+        producer_lease=mcp.producer_lease, marker_current=mcp.marker_current)
     with core.archive_connection() as db:
         db.execute("UPDATE nutrition_ai_requests SET state='interrupted',error='Prethodni proces je prekinut; provjeri ishod prije novog zahtjeva.' WHERE state='running'")
     try:
@@ -112,6 +134,11 @@ async def lifespan(_app: FastAPI):
     # of the old worker; the legacy/ordinary history keep their own owner.
     await asyncio.to_thread(history.restore_retired_activity_holds)
     history_task=asyncio.create_task(history.serve(),name="studio-run-history")
+    from studio_analytics.mcp_refresh_jobs import create as create_mcp_refresh
+    # Existing configured server owns this gated registry automatically; source
+    # registration/identity/holds still gate each dispatch. No user setting,
+    # global local-only switch or separate provider session is introduced.
+    _app.state.mcp_refresh = create_mcp_refresh(core, mcp, enabled=bool(core.GARMIN_MCP_EXECUTABLE), history=history)
     tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
              history_task,
              asyncio.create_task(_app.state.readiness.serve()),
@@ -120,6 +147,7 @@ async def lifespan(_app: FastAPI):
         tasks.append(asyncio.create_task(core.garmin_mcp_source.client.serve(
             core.GARMIN_MCP_EXECUTABLE, core.GARMIN_CONNECT_TOKEN_PATH, load_ratio=core.GARMIN_MCP_RATIO_HISTORY,
             companion=core.GARMIN_MCP_RATIO_COMPANION if core.GARMIN_MCP_RATIO_HISTORY else None,
+            refresh=_app.state.mcp_refresh,
         )))
     if core.GARMIN_MCP_RATIO_HISTORY:
         tasks.append(asyncio.create_task(_app.state.load_ratio_history.serve(), name="garmin-ratio-today"))
@@ -578,7 +606,8 @@ def _dated_chart_scope(request: Request, expected=None):
 @app.get("/api/analytics/vo2-history", tags=["analytics"])
 def dated_running_vo2_history(day: date, response: Response, request: Request):
     from studio_analytics.vo2_dated_archive import private_destination, read_window
-    from studio_analytics.period_archive_retention import representation_scope
+    from studio_analytics.period_archive_retention import representation_scope, _plain
+    from studio_analytics import vo2_reported as reported
     if not 1900 <= day.year <= 2199 or day > core.iso_today():
         raise HTTPException(422, "Odaberi ispravan datum.")
     response.headers["Cache-Control"] = "private, no-store"
@@ -590,9 +619,13 @@ def dated_running_vo2_history(day: date, response: Response, request: Request):
         if private.is_file():
             from hashlib import sha256
             stat = private.stat()
+            display = _plain(private.parent/reported.FILE)
+            try:
+                ds=display.stat();display_revision=(ds.st_dev,ds.st_ino,ds.st_mtime_ns,ds.st_size)
+            except FileNotFoundError:display_revision=None
             # A matching file revision alone cannot authorize a different
             # profile or Studio. Include only the validated binding in the hash.
-            revision = sha256(f"{representation}:{day}:{stat.st_dev}:{stat.st_ino}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
+            revision = sha256(f"{representation}:{day}:{stat.st_dev}:{stat.st_ino}:{stat.st_mtime_ns}:{stat.st_size}:{display_revision}".encode()).hexdigest()
             etag = f'"{revision}"'
             response.headers["ETag"] = etag
             if request.headers.get("if-none-match") == etag:
@@ -600,6 +633,12 @@ def dated_running_vo2_history(day: date, response: Response, request: Request):
                 return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-store"})
         result = read_window(private, str(day), 365, today=str(core.iso_today()))
         initialized = private.is_file()
+        if initialized:
+            try:
+                result=reported.overlay(result,reported.load(_plain(private.parent/reported.FILE),scope[1]))
+            except (OSError,ValueError,TypeError):
+                # A damaged optional display overlay is not evidence that native history vanished.
+                result=dict(result,mcpReportedStatus='unavailable')
         _dated_chart_scope(request, scope)
         return {**result, "initialized": initialized, "representationScope": representation}
     except (OSError, ValueError) as exc:
@@ -656,6 +695,7 @@ def get_training_log(day: date, request: Request, calendarGoalStart: bool = Fals
 def archived_activity(activity_id: str, response: Response):
     """Only locally verified measurements. Opening this view never contacts Garmin."""
     from studio_analytics.run_archive import LocalRuns
+    from studio_analytics import mcp_activity_refresh
     response.headers["Cache-Control"] = "private, no-store"
     if not activity_id.isascii() or not activity_id.isdigit() or len(activity_id) > 20:
         raise HTTPException(400, "ID aktivnosti nije valjan.")
@@ -667,13 +707,22 @@ def archived_activity(activity_id: str, response: Response):
         raise HTTPException(404, "Aktivnost nije pronađena.")
     row = dict(id=activity_id, date=item[0], type=item[1], distanceMeters=item[2], durationSeconds=item[3])
     record = LocalRuns(core.ARCHIVE_PATH).read(row)
-    summary = dict(record.get("multisport", {}).get("summary", {}))
+    from studio_analytics.mcp_activity_refresh import bound_record
+    current_scope = core.garmin_mcp_source.client.current_scope
+    scope = current_scope()
+    measured = bound_record(record,scope)
+    if current_scope()!=scope:
+        measured = {}  # scope changed while reading; preserve only old local fields
+    summary = {**record.get("multisport", {}).get("summary", {}), **measured.get("summary", {})}
     for key, value in (("watchRpe", item[4]), ("watchFeel", item[5])):
         if value is not None:
             summary[key] = value
     extra = record.get("multisport", {})
     return dict(ok=True, id=activity_id, date=item[0], summary=summary, km=record.get("km", []),
-                splits=extra.get("splits"), gear=extra.get("gear"), intervals=record.get("actualBlocks"),
+                splits=measured.get("splits") or extra.get("splits"),
+                gear=measured.get("gear") or extra.get("gear"),
+                intervals=measured.get("actualBlocks") or record.get("actualBlocks"),
+                typedSplits=measured.get("typedSplits"),
                 track=record.get("multisport", {}).get("track"), sets=record.get("multisport", {}).get("sets"))
 
 
@@ -756,6 +805,25 @@ def get_dashboard(
     except core.GarminError as exc:
         raise HTTPException(status_code=exc.status or 400, detail=str(exc)) from exc
 
+
+@app.get('/api/source-refresh', tags=['dashboard'])
+def source_refresh_status(request: Request, response: Response):
+    response.headers['Cache-Control'] = 'private, no-store'
+    refresh = getattr(request.app.state, 'mcp_refresh', None)
+    status = refresh.status() if refresh else dict(enabled=False, running=False, pending=False,
+        state='disabled', completedCycles=0, registered=0)
+    return dict(ok=True, **status)
+
+
+@app.post('/api/source-refresh', tags=['dashboard'])
+def request_source_refresh(request: Request, response: Response):
+    # Only explicit browser/manual calls; no GET, page navigation or timer per tab.
+    if (request.headers.get('sec-fetch-site', 'same-origin') != 'same-origin' or
+            request.headers.get('content-type', '').partition(';')[0].strip().lower() != 'application/json'):
+        raise HTTPException(403, 'Otvori iz ove aplikacije.')
+    refresh = getattr(request.app.state, 'mcp_refresh', None)
+    accepted = bool(refresh and refresh.request_refresh())
+    return dict(**source_refresh_status(request, response), accepted=accepted)
 
 @app.get("/api/health-status", tags=["health"])
 def get_health_status(response: Response, date_query: Annotated[date | None, Query(alias="date")] = None,
@@ -931,6 +999,7 @@ def get_run_conditions(activity_id: str, response: Response, retry: bool = False
     from studio_analytics.run_section_sources import connect_chart
     response.headers["Cache-Control"] = "private, no-store"
     from studio_analytics.run_archive import LocalRuns
+    from studio_analytics import mcp_activity_refresh
     return conditions(_catalog_activity(activity_id), _detail_paths(activity_id), core.safe_call,
                       local=LocalRuns(core.ARCHIVE_PATH), retry=retry,
                       connect=lambda key, params: connect_chart(core, key, params))
@@ -939,6 +1008,7 @@ def get_run_conditions(activity_id: str, response: Response, retry: bool = False
 @app.post("/api/activities/{activity_id}/conditions/forget", tags=["activities"])
 def forget_run_weather(activity_id: str, request: Request, response: Response):
     from studio_analytics.run_archive import LocalRuns
+    from studio_analytics import mcp_activity_refresh
     from studio_analytics.run_wind_cache import WindHistory
     if (request.headers.get('sec-fetch-site','same-origin')!='same-origin'
             or request.headers.get('content-type','').partition(';')[0].strip().lower()!='application/json'):

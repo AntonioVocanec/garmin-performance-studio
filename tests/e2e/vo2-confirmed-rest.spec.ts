@@ -74,7 +74,8 @@ for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=
       }),length)).toEqual(edges);
       await expect(chart.locator('circle[data-observed]')).toHaveCount(points.length);
       await expect(chart.locator('[data-vo-area]:not([data-vo-area="range-entry"])')).toHaveCount(edges.length);
-      await expect(root.locator('.vo-stats small').first()).toContainText(points.length+'/'+length);
+      await expect(chart.locator('circle[data-observed]').last()).toHaveAttribute('data-observed',day);
+      await expect(root.getByRole('button',{name:length+' dana',exact:true})).toHaveAttribute('aria-pressed','true');
       expect(await root.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
       if(length===7) {
         const input=root.getByRole('slider',{name:'Odaberi dan na grafu'});
@@ -113,11 +114,11 @@ test('direct VO2 visually bridges an unknown interval but does not request activ
   await page.goto('/#vo2-max');
   const root=page.locator('#vo2-max-root');
   await expect(root.locator('circle[data-observed]')).toHaveCount(2);
-  await expect(root.locator('[data-join=visual-gap]')).toHaveAttribute('x1','33.333333333333336%');
-  await expect(root.locator('[data-join=visual-gap]')).toHaveAttribute('x2','83.33333333333333%');
+  await expect(root.locator('[data-join=visual-gap]')).toHaveAttribute('x1','40%');
+  await expect(root.locator('[data-join=visual-gap]')).toHaveAttribute('x2','100%');
   await expect(root.locator('[data-vo-area=visual-gap]')).toHaveCount(1);
   const slider=root.locator('.vo-plot input');
-  for(const key of ['Home','End','Home','ArrowRight']){
+  for(const key of ['Home','ArrowRight']){
     await slider.press(key);
     await expect(root.locator('.vo-selector strong')).toHaveText('Bez zapisa');
     await expect(slider).toHaveAttribute('aria-valuetext',/bez zapisa/);
@@ -131,5 +132,9 @@ test('direct VO2 visually bridges an unknown interval but does not request activ
   await slider.press('ArrowRight'); // internal unmeasured day hides the chooser
   await expect(root.locator('.vo-selector strong')).toHaveText('Bez zapisa');
   await expect(root.locator('[data-chart-day-activities]')).toBeHidden();
+  await slider.press('End');
+  await expect(root.locator('.vo-selector strong')).toHaveText('57');
+  await expect(slider).toHaveAttribute('aria-valuetext',/18\. 12\. 2026.*57/);
+  await expect(root.getByRole('button',{name:'Sljedeći dan na grafu',exact:true})).toBeDisabled();
 });
 

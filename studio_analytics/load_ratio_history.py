@@ -1,5 +1,6 @@
 """Bounded opt-in Garmin MCP history, with date and device proof. No alternate source."""
 import asyncio
+from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
 import json
 import math
@@ -170,7 +171,8 @@ class RatioArchive:
 
 class LoadRatioHistory:
     def __init__(self, path, today, read_mcp, *, enabled=False, available=lambda: True,
-                 contract_available=lambda: True, generation=lambda: 0, clock=time.time, sleep=asyncio.sleep):
+                 contract_available=lambda: True, generation=lambda: 0, clock=time.time, sleep=asyncio.sleep,
+                 producer_lease=None, marker_current=None):
         self.archive = RatioArchive(path)
         self.today = today
         self.read_mcp = read_mcp
@@ -178,6 +180,9 @@ class LoadRatioHistory:
         self.available = available
         self.contract_available = contract_available
         self.generation = generation
+        if (producer_lease is None) != (marker_current is None):
+            raise ValueError("Incomplete history producer guard")
+        self.producer_lease, self.marker_current = producer_lease, marker_current
         self.failed_generation = None
         self.clock = clock
         self.sleep = sleep
@@ -306,13 +311,34 @@ class LoadRatioHistory:
             try:
                 generation = self.generation()
                 response = await self.read_mcp(day)
+                if self.generation() != generation:
+                    raise SourceUnavailable("MCP generation changed")
                 reason, ratio = checked_ratio(response, day)
                 now = self.clock()
                 if reason == "verified":
                     # Local file is tiny (at most one year) and written atomically, on the same writer.
                     today = self.today()
-                    self.archive.add(day, ratio, today, now)
-                    self.archive.add_chronic(day, response.get("chronic_load"), today, now)
+                    marker = response.get("_mcpProducer")
+                    if self.producer_lease is not None:
+                        if (not isinstance(marker, tuple) or len(marker) != 2 or
+                                marker[0] != generation or not self.marker_current(marker)):
+                            raise SourceUnavailable("MCP producer changed")
+                        lease = self.producer_lease(marker[1])
+                    else:
+                        # Standalone synthetic/legacy fixture only. Production
+                        # supplies both callbacks before its session starts.
+                        lease = nullcontext()
+                    try:
+                        with lease:
+                            if self.marker_current is not None and not self.marker_current(marker):
+                                raise SourceUnavailable("MCP producer changed")
+                            self.archive.add(day, ratio, today, now)
+                            self.archive.add_chronic(day, response.get("chronic_load"), today, now)
+                    except Exception as exc:
+                        import garmin_mcp_source
+                        if isinstance(exc, getattr(garmin_mcp_source, "SourceBlocked", ())):
+                            raise SourceUnavailable("MCP producer unavailable") from None
+                        raise
                     self.note("native_ratio_unavailable" if ratio is None else "verified")
                 else:
                     # Whitelist only anonymous finite categories; diagnostic text remains private.

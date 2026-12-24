@@ -217,6 +217,12 @@ def _jwt_expiration(token: str) -> float | None:
         return None
 
 
+def _check_mcp_provider_hold():
+    try:garmin_mcp_source.client.check_provider()
+    except garmin_mcp_source.SourceBlocked as exc:
+        raise GarminError(str(exc),exc.status,exc.retry_after) from None
+
+
 def obtain_bearer_token(force: bool = False, *, rejected_token: str | None = None) -> str:
     global _bearer_token, _bearer_expires_at, _bearer_retry_after
     if not API_KEY:
@@ -244,6 +250,7 @@ def obtain_bearer_token(force: bool = False, *, rejected_token: str | None = Non
         if time.monotonic() < _bearer_retry_after:
             raise GarminError("Garminova prijava trenutačno nije dostupna.", 503)
         try:
+            _check_mcp_provider_hold()
             raw_token = _raw_request(request).decode("utf-8").strip()
         except GarminError as exc:
             if exc.status == 429:
@@ -268,6 +275,7 @@ def obtain_bearer_token(force: bool = False, *, rejected_token: str | None = Non
 
 
 def garmin_get(path: str, params: dict[str, object] | None = None) -> object:
+    _check_mcp_provider_hold()
     token = obtain_bearer_token()
     query = urlencode({key: value for key, value in (params or {}).items() if value is not None})
     url = f"{BASE_URL}/{path.lstrip('/')}"
@@ -282,11 +290,14 @@ def garmin_get(path: str, params: dict[str, object] | None = None) -> object:
         },
     )
     try:
+        _check_mcp_provider_hold()
         return _json_request(request)
     except GarminError as exc:
         if exc.status == 401:
+            _check_mcp_provider_hold()
             token = obtain_bearer_token(force=True, rejected_token=token)
             request.add_header("Authorization", f"Bearer {token}")
+            _check_mcp_provider_hold()
             return _json_request(request)
         raise
 
@@ -359,10 +370,15 @@ def _source_ttl(key):
     return DATA_CACHE_TTL_SECONDS
 
 
+def _mcp_result_current(result):
+    marker=result.get('_mcpProducer')
+    return marker is None or garmin_mcp_source.client.marker_current(marker)
+
+
 def _cached_snapshot(key, failure=None):
     with _data_cache_lock:
         entry = _data_cache.get(key)
-        if entry is None:
+        if entry is None or not _mcp_result_current(entry[1]):
             return failure
         age = max(0, time.monotonic() - entry[0])
         if age >= _LKG_TTL:
@@ -382,6 +398,9 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
     with _data_cache_lock:
         now = time.monotonic()
         cached = _data_cache.get(cache_key)
+        if cached and not _mcp_result_current(cached[1]):
+            _data_cache.pop(cache_key,None)
+            cached=None
         if cached and not force_refresh and now - cached[0] < _source_ttl(cache_key) and scope not in _source_limits and cached[1].get("freshness") != "stale":
             diag.observe("source cache hit")
             return _cached_snapshot(cache_key)
@@ -408,7 +427,8 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
             _source_requests[cache_key] = pending
     if not owner:
         try:
-            return copy.deepcopy(pending.result(timeout=45))
+            result=copy.deepcopy(pending.result(timeout=45))
+            return result if _mcp_result_current(result) else {"ok":False,"status":403,"freshness":"unavailable","_noSourceRead":True}
         except TimeoutError:
             return _cached_snapshot(cache_key, {"ok": False, "_noSourceRead": True, "status": 504, "message": "Izvor još nije odgovorio."})
     try:
@@ -421,6 +441,8 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
                        "retryAfter": getattr(exc, "retry_after", None)}
         finally:
             diag.observe("source fetch", time.monotonic()-fetch_started)
+        if not _mcp_result_current(payload):
+            payload={"ok":False,"status":403,"_noSourceRead":True}
         if payload.get("status") == 429:
             diag.observe("source 429")
             _limit(scope, payload.get("retryAfter"))
@@ -504,6 +526,21 @@ def safe_call(
 ) -> dict[str, object]:
     cache_key = source_cache_key(path, params)
 
+    local_only,local=garmin_mcp_source.client.passive_snapshot(path,params)
+    if local_only:
+        # Force on a passive page remains a local read for covered slots.
+        # A confirmed bound DTO on disk wins over unbound/legacy RAM data.
+        cached=_cached_snapshot(cache_key)
+        if cached is not None and cached.get("_mcpProducer") is None:
+            cached=None
+        from studio_analytics.health import instant
+        cached_when=instant(cached.get("_fetchedAt")) if cached is not None else None
+        local_when=instant(local.get("_fetchedAt")) if local is not None else None
+        if cached is not None and (local is None or cached_when is not None and local_when is not None and cached_when>=local_when):
+            return {**cached,"_noSourceRead":True}
+        if local is not None:return local
+        return {"ok":False,"status":503,"_noSourceRead":True,
+                "freshness":"unavailable","message":"Lokalno mjerenje nije dostupno."}
     optional_stream = path.startswith("wellness-service/wellness/dailyStress/")
     if optional_stream and not force_refresh:
         with _data_cache_lock:
@@ -525,15 +562,39 @@ def safe_call(
                 return {"ok": False, "_noSourceRead": True, "status": status,
                         "retryAfter": delay, "message": "Garminov izvor je privremeno nedostupan."}
             try:
+                garmin_mcp_source.client.check_provider()
+                garmin_mcp_source.client.clear_marker()
                 data = garmin_mcp_source.read_compatible(path, params)
-            except garmin_mcp_source.SourceLimited as exc:
-                raise GarminError("Garmin je privremeno ograničio ovaj izvor.", 429) from exc
+                marker=garmin_mcp_source.client.marker()
+                stamps=garmin_mcp_source.client.stamps()
+            except garmin_mcp_source.SourceBlocked as exc:
+                # A rejected or ambiguous dispatched MCP request never falls
+                # through to the Personal API, even when cached data exists.
+                return {"ok":False,"status":exc.status,"retryAfter":exc.retry_after,
+                        "message":str(exc),"_noSourceRead":True}
             if data is None:
+                garmin_mcp_source.client.check_provider()
                 data = garmin_get(path, params)
+                marker=None
             result = {"ok": True, "data": data}
+            if marker is not None:
+                if not garmin_mcp_source.client.marker_current(marker):
+                    return {"ok":False,"status":403,"_noSourceRead":True}
+                result["_mcpProducer"]=marker
+                try:
+                    from studio_analytics.health import store_mcp_day
+                    observed=stamps[1] if stamps is not None else datetime.now(timezone.utc).isoformat(timespec="microseconds")
+                    view_saved=store_mcp_day(sys.modules[__name__],path,params,data,marker,observed)
+                    source_saved=garmin_mcp_source.client.capture_local(path,params,data,marker,stamps)
+                    result["archiveWriteOk"]=view_saved and source_saved
+                except (sqlite3.Error,OSError,garmin_mcp_source.SourceBlocked):
+                    result["archiveWriteOk"]=False
             if path.startswith("activity-service/activity/"):
                 result["_activityVersion"] = uuid.uuid4().hex
             return result
+        except garmin_mcp_source.SourceBlocked as exc:
+            return {"ok":False,"status":exc.status,"retryAfter":exc.retry_after,
+                    "message":str(exc),"_noSourceRead":True}
         except GarminError as exc:
             if exc.status == 429:
                 _limit(scope, exc.retry_after)
@@ -557,6 +618,14 @@ def safe_call(
 
 def run_intervals(activity_id, force_refresh=False):
     """Read only the ordered interval fields needed for completed-run review."""
+    from studio_analytics.mcp_activity_refresh import read_typed
+    current_scope = garmin_mcp_source.client.current_scope
+    scope = current_scope()
+    local = read_typed(sys.modules[__name__], activity_id, scope)
+    if current_scope()!=scope:
+        return {'ok':False,'partial':True,'_noSourceRead':True}
+    if local is not None:
+        return local
     def fetch():
         if not _external_reads.acquire(timeout=DASHBOARD_SOURCE_BUDGET):
             return {"ok": False, "status": 503}
@@ -585,7 +654,9 @@ def _native_limit(exc):
 def _get_garmin_connect_client():
     """Load the local Garmin Connect session used for Garmin-native metrics."""
     global _garmin_connect_api
+    _check_mcp_provider_hold()
     with _garmin_connect_api_lock:
+        _check_mcp_provider_hold()
         if _garmin_connect_api is not None:
             return _garmin_connect_api
         if _cooldown("connect-login"):
@@ -2611,7 +2682,7 @@ def backup_archive() -> Path:
                       RuntimeWarning, stacklevel=2)
     try:
         from studio_analytics.run_queue import backup_runs
-        backup_runs(ARCHIVE_PATH,destination,verify_snapshot=True)
+        backup_runs(ARCHIVE_PATH,destination,verify_snapshot=True,daily_zone=LOCAL_TZ)
     except Exception:
         import warnings
         warnings.warn("SQLite kopija spremljena je bez arhive mjerenja trčanja.",
@@ -4866,7 +4937,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         for offset in range(0, 56, 14)
     ]
     results: dict[str, dict[str, object]] = {}
-    if garmin_mcp_source.client.session is None and not API_KEY:
+    if garmin_mcp_source.client.session is None and not API_KEY and not GARMIN_MCP_EXECUTABLE:
         return {"ok": False, "date": target.isoformat(), "error": "Garmin nije konfiguriran.", "sources": {}}
     deadline = time.monotonic() + DASHBOARD_SOURCE_BUDGET
     reads = {}
@@ -5154,6 +5225,14 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             archive_write_ok = False
     if target == iso_today():
         diag.observe_sources(source_status, started, readings, target)
+    legacy_chart_trends=[]
+    legacy_chart_allowed=False if GARMIN_MCP_EXECUTABLE else None
+    if archive_ready and GARMIN_MCP_EXECUTABLE:
+        try:
+            from studio_analytics.health import legacy_chart_rows
+            legacy_chart_allowed,legacy_chart_trends=legacy_chart_rows(sys.modules[__name__],start56,target)
+        except sqlite3.Error:
+            pass  # The existing archived evidence is optional; do not retry Garmin.
     return {
         "ok": True,
         "date": target.isoformat(),
@@ -5189,6 +5268,11 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             ],
             "healthSnapshot": health_snapshot,
             "recoveryTrends": trends,
+            # The legacy archive is deliberately separate from current source
+            # data, so personal reference/recovery/calorie computations cannot
+            # silently turn an unbound scalar into verified current evidence.
+            "legacyRecoveryTrends": legacy_chart_trends,
+            "legacyChartReadAllowed": legacy_chart_allowed,
             "personalRecoveryBaseline": personal_baseline,
             "recoveryContributions": recovery_contributions,
             "fitnessAge": fitness_age,

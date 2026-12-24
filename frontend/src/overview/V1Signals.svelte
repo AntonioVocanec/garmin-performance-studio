@@ -61,7 +61,7 @@
       k==='bb'&&high!=null?'Najviše '+fmt(high):
       trace?'Tijek dana ↗':
       ref&&v!=null?v<ref.low?'Ispod raspona':v>ref.high?'Iznad raspona':'Unutar raspona':'Detalji ↗';
-    return {k,v,more,caption,tag,warn:!!(ref&&v!=null&&(v<ref.low||v>ref.high)),spark:spark(dots,trace?.gap??1)};
+    return {k,v,more,caption,tag,warn:!!(ref&&v!=null&&(v<ref.low||v>ref.high)),spark:spark(dots,trace?.gap??Infinity)};
   }));
 
   let dialog:HTMLDialogElement;
@@ -73,9 +73,16 @@
   const ref=$derived(reference(s,key));
   const intraday=$derived(span===1&&key==='bb'&&model.traces.bb.observed.length>0);
   const values=$derived(model.values);
-  const rows=$derived(intraday?seriesRows(model.traces.bb,model.clock):
+  const sourceRows=$derived(intraday?seriesRows(model.traces.bb,model.clock):
     isArchive(key)?dailyRows(s,key,span,key==='bb'&&span>1&&day<s.today?summaryLevel:values[key],history):[{t:0,label:dateText(day),v:values[key],date:day}]);
-  const display=$derived(chart(rows,isArchive(key)?key:'bb',ref,intraday?model.traces.bb.gap:1));
+  // A requested date range still drives coverage. The chart ends at the last
+  // observation; retain interior empty slots for honest keyboard inspection.
+  const rows=$derived.by(()=>{
+    if(intraday||span===1)return sourceRows;
+    const last=sourceRows.map(p=>p.v!==null).lastIndexOf(true);
+    return last<0 ? sourceRows : sourceRows.slice(0,last+1);
+  });
+  const display=$derived(chart(rows,isArchive(key)?key:'bb',ref,intraday?model.traces.bb.gap:Infinity));
   const index=$derived(Math.max(0,Math.min(rows.length-1,selected??(intraday?nearest(rows,model.traces.bb.latest!.t):rows.length-1))));
   const current=$derived(rows[index]);
   const missing=$derived(isArchive(key)&&history?history.coverage[archiveField[key]]?.missingDates??[]:[]);
@@ -238,14 +245,14 @@
       <div><small>{current.label}</small><strong>{measureLabel(key,current.v)}</strong></div>
       <div>
         <small>{key==='bb'&&span===1&&intraday?'Vrijeme uzorka':active.label}</small>
-        <b>{current.v==null?'Nema mjerenja':comparison(key,current.v,ref)||(intraday?'Body Battery':span===1&&series?.latest?model.clock.label(series.latest.t):'')}</b>
+        <b>{current.v==null?'Nema mjerenja':'legacy' in current&&current.legacy?'Ranije spremljeno · profil nije potvrđen':comparison(key,current.v,ref)||(intraday?'Body Battery':span===1&&series?.latest?model.clock.label(series.latest.t):'')}</b>
       </div>
     </div>
-    {#if rows.length>1&&display.vals.length}
+    {#if (span>1||rows.length>1)&&display.vals.length}
       <div class="hx-chart">
         <div class="hx-plot" role="slider" tabindex="0" aria-label={intraday?'Vrijeme uzorka':'Dan mjerenja'}
              aria-valuemin={1} aria-valuemax={rows.length} aria-valuenow={index+1}
-             aria-valuetext={current.label+' · '+(current.v==null?'nema mjerenja':measureLabel(key,current.v))}
+             aria-valuetext={current.label+' · '+(current.v==null?'nema mjerenja':measureLabel(key,current.v))+('legacy' in current&&current.legacy?' · ranije spremljeno; profil nije potvrđen':'')}
              onpointerdown={pointer} onpointermove={pointer}
              onkeydown={e=>{const i=sliderKeys(e,index,rows.length,7);if(i!=null)selected=i}}>
           <svg width="100%" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
@@ -273,7 +280,7 @@
         {#if ref}<div class="hx-legend"><span>Osobni raspon</span><span>Medijan</span></div>{:else}<small>{intraday?'Vrijeme uzorka':'Dnevne vrijednosti'}</small>{/if}
         <button type="button" data-hx-jump="1" aria-label="Sljedeće mjerenje" disabled={index===rows.length-1} onclick={()=>selected=index+1}><Mark name="right"/></button>
       </div>
-    {:else if ref&&current.v!=null}
+    {:else if ref&&current.v!=null&&!('legacy' in current&&current.legacy)}
       <div class="hx-meter" aria-hidden="true">
         <span style:left={display.ratio(ref.low)+'%'} style:width={display.ratio(ref.high)-display.ratio(ref.low)+'%'}></span>
         <b style:left={display.ratio(ref.median)+'%'}></b><i style:left={display.ratio(current.v)+'%'}></i>

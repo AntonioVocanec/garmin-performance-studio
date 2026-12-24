@@ -32,7 +32,14 @@
   const series = $derived(demo || !personal ? ascent : personal);
   const hourly = $derived(span === 24);
   const profile = $derived(!demo && hourly ? profiles[index] : undefined);
-  const points = $derived(profile?.hours ?? windowPoints(series, span));
+  const windowRows = $derived(profile?.hours ?? windowPoints(series, span));
+  // Daily plots stop at the last sourced metric. Keep the requested window for
+  // coverage and keep hourly profiles (including DST) and demo data unchanged.
+  const points = $derived.by(()=>{
+    if(hourly || demo)return windowRows;
+    const last=windowRows.map(p=>p.spo2!==null || p.elevation!==null).lastIndexOf(true);
+    return windowRows.slice(0,last+1);
+  });
   const hasElevation = $derived(points.some(p => p.elevation != null));
   const showElevation = $derived(hasElevation && view.elevation);
   const selected = $derived(Math.min(view.selected, points.length - 1));
@@ -118,7 +125,7 @@
             <button aria-label="Sljedeći dan" disabled={index===profiles.length-1} onclick={() => chooseDay(index+1)}>{@render arrow(false)}</button>
           </div>
         {:else}
-          <div class="dates">{#if !hourly && points.length}{day(points[0].date)} – {/if}{day(profile?.date ?? series.end)}{hourly ? profile?.through ? ' · do ' + profile.through : ' · 00 – 24 h' : ''}</div>
+          <div class="dates">{#if !hourly && points.length}{day(points[0].date)} – {/if}{day(profile?.date ?? (!hourly && !demo ? points.at(-1)?.date : null) ?? series.end)}{hourly ? profile?.through ? ' · do ' + profile.through : ' · 00 – 24 h' : ''}</div>
         {/if}
       </div>
       <div class="toggle periods" role="group" aria-label="Razdoblje">
@@ -135,7 +142,7 @@
     <div class="stats">
       <div><span>{profile ? 'Prosjek po satima' : 'Prosjek SpO₂'}</span><strong>{fmt(stats.mean)}{#if stats.mean != null}<small> %</small>{/if}</strong></div>
       <div><span>Raspon SpO₂</span><strong>{#if stats.min != null}{fmt(stats.min)}{stats.min !== stats.max ? '–' + fmt(stats.max) : ''}<small> %</small>{:else}—{/if}</strong></div>
-      <div><span>{hourly ? 'Sati' : 'Dani'} sa SpO₂</span><strong>{stats.count}<small> / {points.length}</small></strong></div>
+      <div><span>{hourly ? 'Sati' : 'Dani'} sa SpO₂</span><strong>{stats.count}<small> / {windowRows.length}</small></strong></div>
       {#if profile && heights.length}
         <div><span>Raspon visine</span><strong>{fmt(Math.min(...heights),0)}–{fmt(Math.max(...heights),0)}<small> m</small></strong></div>
       {:else if latest}
@@ -162,7 +169,7 @@
         {/if}
       </div>
       {#if demo}<p class="source">Simulacija · izmišljeni podaci</p>{/if}
-      <Plot {points} {selected} {showElevation} {demo} onselect={i => view.selected = i}/>
+      <Plot {points} {selected} {showElevation} {demo} joinDatedReadings={!hourly && !demo} onselect={i => view.selected = i}/>
       <div class="cursor">
         <button aria-label="Prethodno razdoblje na grafu" disabled={!selected} onclick={() => view.selected = selected-1}>{@render arrow(true)}</button>
         <div class="reading" aria-live="polite" aria-atomic="true">
