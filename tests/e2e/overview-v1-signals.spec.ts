@@ -116,77 +116,27 @@ async function arrange(page:Page){
   return errors;
 }
 
-test('Tijek dana compares measured points by activity ID and leaves missing data empty',async({page})=>{
-  const errors=await arrange(page);
-  await page.goto('/');
-  const flow=page.locator('.v1 .flow');
-  await flow.locator('[data-metric="hr"]').click();
-  await flow.locator('[data-metric="stress"]').click();
-  await expect(flow.locator('.fl-lane')).toHaveCount(3);
-  const plot=flow.locator('.fl-plot');
-  await plot.press('Home');
-  await expect(plot).toHaveAttribute('aria-valuetext',/07:55.*Puls 67/);
-  await plot.press('End');
-  await expect(plot).toHaveAttribute('aria-valuetext',/08:35.*Stres 0/);
-  await flow.locator('.fl-shortcuts [data-activity-id="1001"]').click();
-  const panel=flow.locator('.fl-context');
-  await expect(panel.locator('[data-ana]')).toHaveAttribute('data-ana','1001');
-  await expect(panel.locator('.fl-compare button')).toHaveCount(3);
-  await panel.getByRole('button',{name:/Tijekom/}).click();
-  await expect(plot).toHaveAttribute('aria-valuetext',/08:15.*Puls 150.*Stres nema mjerenja/);
-  await panel.getByRole('button',{name:/Poslije/}).click();
-  await expect(plot).toHaveAttribute('aria-valuetext',/08:35.*Puls 86/);
+test('Tijek dana keeps chronological activities and links, without general charts or duplicate logs',async({page})=>{
+  const errors=await arrange(page);await page.goto('/');const flow=page.locator('.v1 .flow');
+  await expect(flow.locator('.fl-plot,.fl-switch,.fl-shortcuts,.fl-context')).toHaveCount(0);
+  await expect(flow.locator('.fl-list [data-ana="1001"]')).toBeVisible();
+  await expect(flow.locator('.fl-list [data-activity="1002"]')).toBeVisible();
+  await expect(flow.locator('[data-action="activity:1001"]')).toContainText('08:00');
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'tijek',activityId:'1002'}})));
-  await expect(panel.locator('[data-ana]')).toHaveAttribute('data-ana','1002');
-  await expect(panel.locator('.fl-compare')).toHaveCount(0);
-  await expect(panel).toContainText('Nema mjerenja u blizini događaja');
-  await flow.getByRole('button',{name:'Oznake događaja'}).click();
-  await expect(flow.locator('.fl-mark')).toHaveCount(2);
-  await flow.locator('[data-track="1"]').click();
-  await expect(flow.locator('.fl-mark')).toHaveCount(0);
+  await expect(flow.locator('[data-action="activity:1002"]')).toHaveAttribute('aria-pressed','true');
   await flow.locator('.fl-filters').getByRole('button',{name:'Odmor'}).click();
-  await expect(flow.locator('.fl-event')).toHaveCount(1);
-  await expect(flow.locator('.fl-event')).toContainText('Noćni san');
+  await expect(flow.locator('.fl-event')).toHaveCount(1);await expect(flow.locator('.fl-event')).toContainText('Noćni san');
   expect(errors).toEqual([]);
 });
 
-test('Tijek dana starts on each latest reading and End still shows the real gaps at the last pulse',async({page})=>{
-  const errors=await arrange(page);
-  const p=payload();
-  const times=['08:31','08:33','08:35','08:37'];
-  const points=times.map(time=>({time,timestamp:timestamp(time)}));
-  Object.assign(p.normalized.recovery,{
-    bodyBatteryHistory:{date:day,points:points.slice(0,3).map((pt,i)=>({...pt,level:74-i}))},
-    stressHistory:{date:day,points:points.slice(0,3).map((pt,i)=>({...pt,value:22-i}))},
-    heartRateHistory:{date:day,points:points.map((pt,i)=>({...pt,value:83+i}))}
-  });
-  await page.route('**/api/dashboard?**',r=>r.fulfill({json:p}));
-  await page.goto('/');
-  const flow=page.locator('.v1 .flow'),plot=flow.locator('.fl-plot');
-  const bb=flow.locator('[data-metric="bb"]'),hr=flow.locator('[data-metric="hr"]');
-  const stress=flow.locator('[data-metric="stress"]');
-  const lane=flow.locator('[data-lane="bb"]');
-  await expect(page.locator('.v1 [data-health="bb"]')).toContainText('72');
-  await expect(bb).toContainText(/72.*08:35/);
-  await expect(stress).toContainText(/20.*08:35/);
-  await expect(hr).toContainText(/86.*08:37/);
-  await expect(plot).toHaveAttribute('aria-valuenow','3');
-  await expect(plot).toHaveAttribute('aria-valuetext',/Body Battery 72.*08:35.*Puls 86.*08:37/);
-  await expect(lane.locator('.fl-dot')).toBeVisible();
-  expect(await lane.locator('.fl-cross').evaluate(el=>(el as HTMLElement).style.left))
-    .toBe(await lane.locator('.fl-dot').evaluate(el=>(el as HTMLElement).style.left));
-  await hr.click();
-  await expect(flow.locator('.fl-dot')).toHaveCount(2);
-  await plot.press('End');
-  await expect(plot).toHaveAttribute('aria-valuetext',/08:37.*Body Battery nema mjerenja.*Puls 86.*Stres nema mjerenja/);
-  await expect(bb.locator('strong')).toContainText('—');
-  await expect(stress.locator('strong')).toContainText('—');
-  await expect(lane.locator('.fl-dot')).toHaveCount(0);
-  await expect(flow.locator('.fl-title button')).toHaveCount(0);
-  await plot.press('Escape');
-  await expect(bb).toContainText(/72.*08:35/);
-  await expect(lane.locator('.fl-dot')).toBeVisible();
-  await expect(hr).toContainText(/86.*08:37/);
+test('upper Body Battery retains individual measured times and keyboard selection, stress uses daily average',async({page})=>{
+  const errors=await arrange(page);const p=payload();const times=['08:31','08:33','08:35','08:37'];const points=times.map(time=>({time,timestamp:timestamp(time)}));
+  Object.assign(p.normalized.recovery,{bodyBatteryHistory:{date:day,points:points.slice(0,3).map((pt,i)=>({...pt,level:74-i}))},stressHistory:{date:day,points:points.slice(0,3).map((pt,i)=>({...pt,value:22-i}))},heartRateHistory:{date:day,points:points.map((pt,i)=>({...pt,value:83+i}))},stressLevel:39});
+  await page.route('**/api/dashboard?**',r=>r.fulfill({json:p}));await page.goto('/');
+  await expect(page.locator('.v1 [data-health="bb"]')).toContainText('72');await expect(page.locator('.v1 [data-health="stress"]')).toContainText('39');
+  await expect(page.locator('.flow .fl-plot')).toHaveCount(0);
+  await page.locator('.v1 [data-health="bb"]').click();const dlg=page.locator('dialog.v1-history'),plot=dlg.locator('.hx-plot');
+  await expect(plot).toHaveAttribute('aria-valuetext',/08:35.*72/);await plot.press('Home');await expect(plot).toHaveAttribute('aria-valuetext',/08:31.*74/);await plot.press('End');await expect(plot).toHaveAttribute('aria-valuetext',/08:35.*72/);
   expect(errors).toEqual([]);
 });
 
@@ -247,7 +197,7 @@ test('Indicator history honors profile, shows real gaps, and only fetches missin
   expect(errors).toEqual([]);
 });
 
-test('Failed history stays recoverable and a direct pulse dialog opens its real timeline',async({page})=>{
+test('Failed history stays recoverable and stress daily details stay in the top dialog',async({page})=>{
   const errors=await arrange(page);
   await page.route('**/api/analytics/health?**',r=>r.fulfill({json:{ok:true,rows:[],start:'2025-01-01'}}));
   await page.goto('/');
@@ -257,12 +207,9 @@ test('Failed history stays recoverable and a direct pulse dialog opens its real 
   await expect(dlg.locator('[data-hx-refresh]')).toHaveText('Pokušaj ponovno');
   await expect(dlg.locator('.hx-top')).toContainText('6 h 30 min');
   await dlg.locator('.dismiss').click();
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('overview:indicator',{detail:{key:'hr'}})));
-  await expect(dlg).toContainText('86 bpm');
-  await dlg.getByRole('button',{name:'Prikaži u Tijeku dana'}).click();
-  await expect(dlg).toBeHidden();
-  await expect(page.locator('.flow [data-metric="hr"]')).toHaveAttribute('aria-pressed','true');
-  await expect(page.locator('.flow .fl-plot')).toHaveAttribute('aria-valuetext',/08:35.*Puls 86/);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('overview:indicator',{detail:{key:'stress'}})));
+  await expect(dlg).toContainText('20 /100');await expect(dlg.locator('.hx-plot')).toHaveCount(0);
+  await expect(dlg.getByRole('button',{name:'Prikazi u Tijeku dana'})).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -294,8 +241,8 @@ test('A run selected inside analysis returns to its own timeline row when names 
   await page.setViewportSize({width:844,height:390});
   await page.locator('#run-analysis [href="#day-flow"]').tap();
   await expect(page).toHaveURL(/#day-flow$/);
-  await expect(page.locator('.fl-context [data-ana="1001"]')).toBeVisible();
-  await expect(page.locator('.fl-shortcuts [data-activity-id="1001"]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.fl-list [data-ana="1001"]')).toBeVisible();
+  await expect(page.locator('.fl-list [data-action="activity:1001"]')).toHaveAttribute('aria-pressed','true');
   expect(errors).toEqual([]);
 });
 
@@ -305,7 +252,8 @@ test('V1.1 • a touch selection survives rotation and cancelling the keyboard e
   page.on('request',req=>{if(req.method()==='POST' && req.url().endsWith('/api/journal'))writes.push(req.url())});
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
-  const plot=page.getByRole('slider',{name:'Mjerenja tijekom dana'});
+  await page.locator('.v1 [data-health="bb"]').tap();
+  const plot=page.locator('dialog.v1-history .hx-plot');
   await plot.press('End');
   const last=await plot.getAttribute('aria-valuetext');
   await plot.tap({position:{x:10,y:15}});
@@ -316,6 +264,7 @@ test('V1.1 • a touch selection survives rotation and cancelling the keyboard e
   await expect(plot).toHaveAttribute('aria-valuetext',reading!);
   await plot.press('Home');
   await expect(plot).toHaveAttribute('aria-valuetext',/07:55/);
+  await page.keyboard.press('Escape');
   await page.locator('#v1-write').tap();
   const note=page.locator('#v1-note');
   await note.tap();

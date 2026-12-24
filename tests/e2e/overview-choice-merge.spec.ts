@@ -36,9 +36,9 @@ test('duplicate removal stays removed; an untouched stale metric cannot reappear
   const fresh=b.readProfiles().profiles;expect(edit(a,fresh,['rhr','sleep','bb'])).toEqual(['rhr','sleep','bb']);
   expect(a.readProfiles().profiles.mobile.days).toBe(28);
 });
-test('a stale addition respects four slots without evicting an independent indicator; a simultaneous final removal leaves one',()=>{
-  let h=stores(['sleep','bb','hrv']);edit(h.a,h.base,['sleep','bb','hrv','rhr']);
-  expect(edit(h.b,h.base,['sleep','bb','hrv','steps'])).toEqual(['sleep','bb','hrv','rhr']);
+test('a stale addition respects six slots without evicting an independent indicator; a simultaneous final removal leaves one',()=>{
+  let h=stores(['sleep','debt','bb','hrv','rhr']);edit(h.a,h.base,['sleep','debt','bb','hrv','rhr','stress']);
+  expect(edit(h.b,h.base,['sleep','debt','bb','hrv','rhr','steps'])).toEqual(['sleep','debt','bb','hrv','rhr','stress']);
   h=stores(['sleep','bb']);edit(h.a,h.base,['bb']);expect(edit(h.b,h.base,['sleep'])).toEqual(['bb']);
 });
 test('an unrelated newly chosen indicator survives a reorder, independently moved cards stay moved, desktop reset leaves mobile intact',()=>{

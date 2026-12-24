@@ -63,10 +63,12 @@ test('V1.3.1 · sparse graph, elapsed time, filtered totals and effort check',as
   });
   await page.setViewportSize({width:320,height:820});
   await page.goto('/');
-  const flow=page.locator('#day-flow');
-  await expect(flow).toContainText('Medijan 67');
-  await flow.locator('[data-basis=wake]').click();
-  await expect(flow).toContainText('Medijan 74');
+  await page.locator('[data-health="bb"]').click();
+  const detail=page.locator('dialog.v1-history');
+  await expect(detail).toContainText('Medijan 67');
+  await detail.locator('[data-basis=wake]').click();
+  await expect(detail).toContainText('Medijan 74');
+  await page.keyboard.press('Escape');
   await page.locator('[data-goal="1"]').click();
   const dlg=page.locator('#day-movement dialog[open]');
   await expect(dlg.locator('section')).toContainText('Medijan 3 aktivnosti');

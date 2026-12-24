@@ -5,17 +5,18 @@ import {overviewHealth} from '../lib/overviewHealth';
 
 export const streams=['bb','hr','stress'] as const;
 export type Stream=(typeof streams)[number];
-export const archivedKeys=['sleep','bb','hrv','rhr'] as const;
+export const archivedKeys=['sleep','bb','hrv','rhr','stress'] as const;
 export type ArchiveKey=(typeof archivedKeys)[number];
-export type SignalKey=ArchiveKey|Stream|'steps';
-export const archiveField={sleep:'sleepSeconds',bb:'bodyBattery',hrv:'hrv',rhr:'restingHeartRate'};
+export type SignalKey=ArchiveKey|Stream|'steps'|'debt';
+export const archiveField={sleep:'sleepSeconds',bb:'bodyBattery',hrv:'hrv',rhr:'restingHeartRate',stress:'stress'};
 export const metadata={
+  debt:{label:'Dug sna',icon:'moon',unit:'',color:'#b8a7f5'},
   sleep:{label:'San',icon:'moon',unit:'',color:'#c9b8ff'},
   bb:{label:'Body Battery',icon:'bolt',unit:'/100',color:'#87eac3'},
   hrv:{label:'Noćni HRV',icon:'pulse',unit:'ms',color:'#76d9fa'},
   rhr:{label:'Puls u mirovanju',icon:'heart',unit:'bpm',color:'#ffab9d'},
   hr:{label:'Zadnji puls',icon:'heart',unit:'bpm',color:'#ffa4a6'},
-  stress:{label:'Stres',icon:'pulse',unit:'/100',color:'#ffbf80'},
+  stress:{label:'Prosječni stres',icon:'pulse',unit:'/100',color:'#ffbf80'},
   steps:{label:'Koraci',icon:'walk',unit:'',color:'#87eac3'}
 };
 export const isArchive=(key:SignalKey):key is ArchiveKey=>archivedKeys.some(x=>x===key);
@@ -143,6 +144,7 @@ export function reference(s:Snapshot,key:SignalKey) {
   if(result.stale)return null;
   if(result.ref)return {...result.ref,percent:60,partial:result.partial||result.conflict};
   if(result.conflict||result.partial)return null;
+  if(key==='stress')return null;
   const base=row(s.payload.normalized.personalRecoveryBaseline);
   const r=row(base[{sleep:'sleep',hrv:'hrv',rhr:'restingHeartRate'}[key]]);
   if(r.date!==s.payload.date||r.sampleStatus==='insufficient'||!numeric(r.sampleDays)||r.sampleDays<7||r.sampleDays>28||!Number.isInteger(r.sampleDays)||r.freshness==='stale')return null;
@@ -157,7 +159,7 @@ export type Reference=ReturnType<typeof reference>;
 
 export function measureLabel(key:SignalKey,v:number|null,unit=true) {
   if(v==null)return '—';
-  if(key==='sleep')return duration(v);
+  if(key==='sleep'||key==='debt')return duration(v);
   return fmt(v,unit?' '+metadata[key].unit:'',key==='steps'?0:1).trim();
 }
 
@@ -169,13 +171,29 @@ export function comparison(key:SignalKey,v:number|null,base:Reference) {
   return (d<0?'−':'+')+measureLabel(key,Math.abs(d))+' od medijana';
 }
 
+export function sleepDebt7(s:Snapshot){
+  const day=s.payload.date,source=s.payload.sources?.sleepHistory;
+  const empty={value:null as number|null,days:0,partial:true,stale:false};
+  if(!s.payload.ok||day>s.today||source?.ok===false||source?.freshness==='unavailable')return empty;
+  const raw=row(s.payload.normalized.sleepDebt).history;
+  if(!Array.isArray(raw))return empty;
+  const start=shift(day,-6),records=new Map<string,{need:number;credit:number}>(),conflicts=new Set<string>();
+  for(const entry of raw){const item=row(entry),date=item.date,need=item.needSeconds,credit=item.creditedSleepSeconds;
+    if(typeof date!=='string'||date<start||date>day||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!numeric(need)||need<=0||need>86400||!numeric(credit)||credit<0||credit>86400||conflicts.has(date))continue;
+    const old=records.get(date);if(old&&(old.need!==need||old.credit!==credit)){records.delete(date);conflicts.add(date);continue}
+    records.set(date,{need,credit});
+  }
+  let debt=0;for(const [,r] of [...records].sort(([a],[b])=>a.localeCompare(b)))debt=Math.max(0,debt+r.need-r.credit);
+  return {value:records.size===7?debt:null,days:records.size,partial:records.size!==7||!!source?.partial,stale:source?.freshness==='stale'};
+}
+
 export function indicators(s:Snapshot) {
   const h=overviewHealth(s.payload.date,s.payload,null,s.today);
   const clock=dayClock(s.payload.date);
   const traces={bb:series(s,clock,'bb'),hr:series(s,clock,'hr'),stress:series(s,clock,'stress')};
   const values:Record<SignalKey,number|null>={
-    sleep:h.totalSeconds,bb:traces.bb.latest?.v??h.bodyBattery,hrv:h.hrvLastNight,rhr:h.restingHeartRate,
-    steps:s.movement?.steps??null,hr:traces.hr.latest?.v??null,stress:traces.stress.latest?.v??null
+    sleep:h.totalSeconds,debt:sleepDebt7(s).value,bb:traces.bb.latest?.v??h.bodyBattery,hrv:h.hrvLastNight,rhr:h.restingHeartRate,
+    steps:s.movement?.steps??null,hr:traces.hr.latest?.v??null,stress:h.stressLevel
   };
   return {h,clock,traces,values};
 }

@@ -2,7 +2,7 @@
   import {options13} from './day13';
   const extraKeys=['bb','hrv','loss'] as const;
   import Mark from './Mark.svelte';
-  import {catalog, cards, indicators, signals, defaultProfile, move, toggle, normalize,
+  import {catalog, cards, indicators, signals, defaultProfile, METRIC_LIMIT, move, toggle, normalize,
     type Device,type Profiles,type Card,type Indicator} from './presentation';
 
   let {profiles,current,persisted,save}:{profiles:Profiles;current:Device;persisted:boolean;save:(value:Profiles,reset:readonly Device[])=>void}=$props();
@@ -40,7 +40,7 @@
     dialog.showModal();dialog.scrollTop=0;
   }
   function changeMetric(k:Indicator){
-    if(!profile.metrics.includes(k)&&profile.metrics.length===4){
+    if(!profile.metrics.includes(k)&&profile.metrics.length===METRIC_LIMIT){
       feedback='Prvo isključi jedan od četiri pokazatelja.';return;
     }
     feedback='';
@@ -83,7 +83,7 @@
       {#if profile.auto}<p>Redoslijed prati stanje pri otvaranju dana. Ručni poredak ostaje sačuvan.</p>{/if}
       <p>{current==='desktop'?'Odjeljke Pregleda poredaj povlačenjem ili strelicama.':'Odjeljke Pregleda poredaj strelicama.'} Prekidačem odaberi koje želiš vidjeti. Dostupnost ovisi o odabranom danu.</p>
     {:else if tab===1}
-      <p>Odaberi do četiri pokazatelja za dnevni sažetak i poredaj ih strelicama. <b>{profile.metrics.length} / 4</b></p>
+      <p>Odaberi do četiri pokazatelja za dnevni sažetak i poredaj ih strelicama. <b>{profile.metrics.length} / {METRIC_LIMIT}</b></p>
       {#if profile.hidden.includes('sazetak')}<p class="notice">Za prikaz pokazatelja otvori „Odjeljci” i uključi Dnevni sažetak.</p>{/if}
     {:else}
       <p>Početno razdoblje grafikona sna, energije, HRV-a i pulsa u mirovanju.</p>

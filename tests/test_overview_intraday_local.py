@@ -119,6 +119,21 @@ class IntradayLocal(TestCase):
         self.assertNotIn('X-Studio-Archive-Scope',response.headers)
         self.mock.read_bound.assert_not_called()
 
+    def test_daily_stress_is_separate_from_last_intraday_sample(self):
+        self.write(1)
+        self.save('stress',{'stressLevel':27},1)
+        first=self.client.get(self.target)
+        self.assertEqual(first.status_code,200)
+        self.assertEqual(first.json()['recovery']['stressLevel'],27)
+        self.assertEqual(first.json()['recovery']['stressHistory']['latestValue'],0)
+        self.assertTrue(first.json()['sources']['stress']['ok'])
+        self.save('stress',{'stressLevel':0},2)
+        second=self.client.get(self.target,headers={'If-None-Match':first.headers['etag']})
+        self.assertEqual(second.status_code,200)
+        self.assertEqual(second.json()['recovery']['stressLevel'],0)
+        self.assertEqual(second.json()['recovery']['stressHistory'],first.json()['recovery']['stressHistory'])
+        self.mock.read_bound.assert_not_called()
+
     def test_owner_change_inside_archive_read_cannot_publish(self):
         from studio_analytics import daily_source_api
         self.write(1);actual=daily_source_api.read_local_api

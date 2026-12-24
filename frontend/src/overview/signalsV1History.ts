@@ -63,7 +63,7 @@ export function chart(rows:(Dot&{legacy?:boolean})[],key:ArchiveKey,ref:Referenc
   const all=vals.concat(ref?[ref.low,ref.high]:[]);
   const low=all.length?Math.min(...all):0,high=all.length?Math.max(...all):1;
   const margin=Math.max(key==='sleep'?600:2,(high-low)*.22);
-  const min=Math.max(0,low-margin),max=key==='bb'?Math.min(100,high+margin):high+margin;
+  const min=Math.max(0,low-margin),max=key==='bb'||key==='stress'?Math.min(100,high+margin):high+margin;
   const ratio=(v:number)=>100*(v-min)/(max-min||1);
   const start=rows[0].t,length=rows.at(-1)!.t-start;
   const x=(t:number)=>length?600*(t-start)/length:300;

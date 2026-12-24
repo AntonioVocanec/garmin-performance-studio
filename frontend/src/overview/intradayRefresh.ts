@@ -43,6 +43,7 @@ export function mergeIntraday(s:Snapshot, update:IntradayUpdate|null):Snapshot {
     // previously scoped intraday representation visible.
     for(const key of histories){delete recovery[key];for(const field of scalarByHistory[key])delete recovery[field]}
     for(const key of sourceNames)sources[key]={ok:false,count:0,partial:true,freshness:'unavailable'};
+    delete recovery.stressLevel;sources.stress={ok:false,count:0,partial:true,freshness:'unavailable'};
   }else if(update.receipt){
     const r=update.receipt;
     if(r.representationScope!==update.scope||r.date!==update.date)return s;
@@ -64,6 +65,13 @@ export function mergeIntraday(s:Snapshot, update:IntradayUpdate|null):Snapshot {
         if(numeric(value))recovery[field]=value;
       }
       changed=true;
+    }
+    // A daily average is not an intraday sample. Update independently of the
+    // three series, with its own exact-date source timestamp and scope.
+    const stress=r.sources.stress, avg=r.recovery.stressLevel;
+    if(stress?.ok===true&&stress.freshness!=='unavailable'&&reading('stress',avg)!=null&&
+       stamp(stress.fetchedAt)!==-Infinity&&stamp(stress.fetchedAt)>=stamp(sources.stress?.fetchedAt)){
+      recovery.stressLevel=avg;sources.stress=stress;changed=true;
     }
     if(!changed)return s;
   }else return s;

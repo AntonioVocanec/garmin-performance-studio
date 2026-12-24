@@ -27,7 +27,7 @@ test('virtual and conventional rides use the same timeline sport icon, distinct 
  await page.route('**/api/dashboard?**',r=>{const p=dashboardPayload(date),acts=['virtual_ride','road_biking','strength_training'].map((type,i)=>({...activity(date,type),id:String(811+i)}));
  Object.assign(p.normalized,{activity:acts[0],activities:acts,activitiesOnDate:acts});p.sources!.activities={ok:true,count:3,partial:false};return r.fulfill({json:p})});
  await page.goto('/#day-flow');
- const shortcut=(id:number)=>page.locator('.fl-shortcuts [data-activity-id="'+id+'"] svg path').first();
+ const shortcut=(id:number)=>page.locator('.fl-list [data-action="activity:'+id+'"] svg path').first();
  await expect(shortcut(812)).toBeAttached();const bike=await shortcut(812).getAttribute('d');
  await expect(shortcut(811)).toHaveAttribute('d',bike!);await expect(shortcut(813)).not.toHaveAttribute('d',bike!);
 });

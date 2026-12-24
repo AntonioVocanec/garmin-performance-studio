@@ -97,6 +97,7 @@ def overview_intraday(core, through, client, scope):
         return None
     queries={
         'heartRate': ('wellness-service/wellness/dailyHeartRate',{'date':day}),
+        'stress': ('usersummary-service/stats/stress/daily/'+day+'/'+day,None),
         'bodyBatteryIntraday': ('wellness-service/wellness/dailyStress/'+day,None),
         'bodyBattery': ('wellness-service/wellness/bodyBattery/reports/daily',
                         {'startDate':day,'endDate':day}),
@@ -115,7 +116,7 @@ def overview_intraday(core, through, client, scope):
     return dict(ok=True,date=day,representationScope=retention.representation_scope(scope),
                 recovery={name:recovery[name] for name in (
                     'bodyBatteryHistory','heartRateHistory','stressHistory','bodyBattery',
-                    'bodyBatteryCharged','bodyBatteryDrained','restingHeartRate','restingHeartRate7d')},
+                    'bodyBatteryCharged','bodyBatteryDrained','restingHeartRate','restingHeartRate7d','stressLevel')},
                 sources=sources)
 
 

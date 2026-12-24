@@ -1,14 +1,15 @@
 <script lang="ts">
-  import {dailyLevel} from './battery133';
-  import {trend,batteryAt,coverageLabel} from './personal13';
+  import {dailyLevel,collect,withLocal,type LocalDay} from './battery133';
+  import {scopeOf,vaultReset} from './vault132';
+  import {trend,batteryAt,batteryComparison,coverageLabel} from './personal13';
   import {hhmm} from './signalsV1';
   import {onMount,tick} from 'svelte';
   import {analytics,healthHistory,type HealthHistory} from '../lib/analyticsApi';
   import {dateText,duration,fmt,shift,type Snapshot} from './day';
   import Mark from './Mark.svelte';
   import {
-    archivedKeys,archiveField,comparison,eventFraction,indicators,isArchive,isSignal,measureLabel,
-    metadata,nearest,reference,sleepTimes,sliderKeys,type SignalKey
+    archiveField,comparison,eventFraction,indicators,isArchive,isSignal,measureLabel,
+    metadata,nearest,reference,sleepTimes,sleepDebt7,sliderKeys,type SignalKey
   } from './signalsV1';
   import {chart,dailyRows,seriesRows,spark} from './signalsV1History';
 
@@ -25,6 +26,7 @@
   const day=$derived(s.payload.date);
   const model=$derived(indicators(s));
   const summaryLevel=$derived(dailyLevel(s));
+  const debt=$derived(sleepDebt7(s));
   const times=$derived(sleepTimes(s,model.clock));
   const phases=$derived([
     ['Duboki',model.h.deepSeconds],['REM',model.h.remSeconds],['Lagani',model.h.lightSeconds]
@@ -32,8 +34,8 @@
   const cards=$derived(metrics.filter(isSignal).map(k=>{
     const v=model.values[k];
     const ref=reference(s,k);
-    const trace=k==='bb'||k==='stress'||k==='hr'?model.traces[k]:null;
-    const dots=trace?.points??(isArchive(k)?dailyRows(s,k,7,v,null):[]);
+    const trace=k==='bb'||k==='hr'?model.traces[k]:null;
+    const dots=k==='stress'?[]:trace?.points??(isArchive(k)?dailyRows(s,k,7,v,null):[]);
     const more=metadata[k];
     const target=s.movement?.stepGoal;
     const high=trace?.observed.length?Math.max(...trace.observed.map(p=>p.v)):null;
@@ -52,14 +54,18 @@
       const a=trend(s,'hrv',v);
       caption=[comparison(k,v,ref)||'Bez osobne baze',a.average==null?'Nema prosjeka':'Prosjek 7 d · '+fmt(a.average,' ms',1),ref&&v!=null?v<ref.low?'Ispod raspona':v>ref.high?'Iznad raspona':'Unutar raspona':'Nema usporedbe',a.n?a.out+'/'+a.n+' izvan raspona':'Nema usporedbe'][detail.hrv];
     }
-    const coverage=model.h.coverage[{sleep:'totalSeconds',bb:'bodyBattery',hrv:'hrvLastNight',rhr:'restingHeartRate',
-                                    hr:'hr',stress:'stress',steps:'steps'}[k]];
+    if(k==='stress')caption=day===s.today?'Prosjek dana do sada':'Prosjek za 24 sata';
+    if(k==='debt')caption='Zadnjih 7 dana · '+debt.days+'/7 noći';
+    if(k==='bb'&&trace?.stale&&trace.latest)caption='Zadnje mjerenje · '+model.clock.label(trace.latest.t);
+    const coverage=k==='debt'?(debt.stale?'stale':debt.partial?'partial':'available'):model.h.coverage[{sleep:'totalSeconds',bb:'bodyBattery',hrv:'hrvLastNight',rhr:'restingHeartRate',
+                                    hr:'hr',stress:'stressLevel',steps:'steps'}[k]];
     const tag=coverage==='stale'||trace?.stale?'Spremljeno':
       coverage==='partial'||trace?.partial?'Dio zapisa':
+      k==='debt'?'7 dana':k==='stress'?'Dnevni prosjek':
       k==='sleep'?comparison(k,v,ref)||'Povijest ↗':
       k==='steps'&&target&&v!=null?fmt(Math.round(100*v/target),' % cilja'):
       k==='bb'&&high!=null?'Najviše '+fmt(high):
-      trace?'Tijek dana ↗':
+      trace?'Mjerenja ↗':
       ref&&v!=null?v<ref.low?'Ispod raspona':v>ref.high?'Iznad raspona':'Unutar raspona':'Detalji ↗';
     return {k,v,more,caption,tag,warn:!!(ref&&v!=null&&(v<ref.low||v>ref.high)),spark:spark(dots,trace?.gap??Infinity)};
   }));
@@ -70,6 +76,11 @@
   let busy=$state(false),notice=$state(''),readingDay=$state('');
   let request:AbortController|undefined;
   const active=$derived(metadata[key]);
+  const healthTabs:SignalKey[]=['sleep','debt','bb','hrv','rhr','stress'];
+  let relative=$state(false),local=$state.raw<LocalDay[]>([]);
+  $effect(()=>{const snapshot=s;const selectedKey=key;const dayOpen=readingDay;local=[];let live=true;
+    if(selectedKey==='bb'&&dayOpen===day&&!$vaultReset&&scopeOf(snapshot)){const handle=setTimeout(()=>void collect(snapshot,()=>live).then(days=>{if(live)local=days}).catch(()=>{}),400);return ()=>{live=false;clearTimeout(handle)}}
+  });
   const ref=$derived(reference(s,key));
   const intraday=$derived(span===1&&key==='bb'&&model.traces.bb.observed.length>0);
   const values=$derived(model.values);
@@ -86,7 +97,9 @@
   const index=$derived(Math.max(0,Math.min(rows.length-1,selected??(intraday?nearest(rows,model.traces.bb.latest!.t):rows.length-1))));
   const current=$derived(rows[index]);
   const missing=$derived(isArchive(key)&&history?history.coverage[archiveField[key]]?.missingDates??[]:[]);
-  const series=$derived(key==='hr'||key==='stress'||key==='bb'?model.traces[key]:null);
+  const series=$derived(key==='hr'||key==='bb'?model.traces[key]:null);
+  const wake=$derived(s.payload.sources?.sleep?.freshness==='stale'?undefined:times?.end);
+  const batteryCompare=$derived(intraday&&current?.v!=null&&!model.traces.bb.stale?batteryComparison(withLocal(s,local),hhmm(current.t),relative&&wake!=null?(current.t-wake)/60000:undefined):null);
   const observed=$derived(series?.observed.map(p=>p.v)??[]);
 
   function cancel(){
@@ -128,6 +141,7 @@
     cancel();
     key=k;
     span=isArchive(k)?count:1;
+    relative=false;
     selected=null;
     history=null;
     notice='';
@@ -151,7 +165,7 @@
     }
     try{
       let pending=await read();
-      if(c.signal.aborted||!refresh)return;
+      if(c.signal.aborted||!refresh||key==='stress')return;
       while(pending.length){
         if(!dialog?.open||document.hidden){notice='Dopuna je zaustavljena. Možeš je nastaviti kada želiš.';break}
         const start=pending[0];
@@ -183,7 +197,7 @@
   }
   function jump(){
     close();
-    window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:key==='steps'?'ciljevi':'tijek',metric:key}}));
+    window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'ciljevi',metric:key}}));
   }
 </script>
 
@@ -210,7 +224,7 @@
           </svg>
         {/if}
       </span>
-      <span class="metric-caption">{c.v==null?'Nema mjerenja':c.caption}</span>
+      <span class="metric-caption">{c.v==null&&c.k!=='debt'?'Nema mjerenja':c.caption}</span>
       <span class="metric-state" class:attention={c.warn}>{c.v==null?isArchive(c.k)?'Povijest ↗':'Detalji ↗':c.tag}</span>
     </button>
     {/if}
@@ -221,30 +235,30 @@
         onclose={()=>{if(!dialog?.open)close()}}
         onclick={e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}}}>
   <header>
-    <h2 id="signals-title">{isArchive(key)?'Mjerenja i trendovi':active.label}</h2>
+    <h2 id="signals-title">{isArchive(key)||key==='debt'?'Mjerenja i trendovi':active.label}</h2>
     <button class="dismiss" type="button" aria-label="Zatvori mjerenja" onclick={close}><Mark name="close" size={21}/></button>
   </header>
   <div class="hx-wrap" style:--hx-main={active.color}>
-    {#if isArchive(key)}
+    {#if isArchive(key)||key==='debt'}
       <div class="hx-modes" role="group" aria-label="Pokazatelj">
-        {#each archivedKeys as k}
+        {#each healthTabs as k}
           <button type="button" data-hx-key={k} style:--hx-c={metadata[k].color} aria-pressed={key===k} onclick={()=>change(k,span)}>
             <Mark name={metadata[k].icon} size={17}/>{metadata[k].label}
           </button>
         {/each}
       </div>
-      <div class="hx-periods" role="group" aria-label="Razdoblje">
+      {#if isArchive(key)}<div class="hx-periods" role="group" aria-label="Razdoblje">
         {#each [1,7,28,90] as count}
           <button type="button" data-hx-span={count} aria-pressed={span===count} onclick={()=>change(key,count)}>
             {count===1?(day===s.today?'Danas':'Dan'):count+' dana'}
           </button>
         {/each}
-      </div>
+      </div>{/if}
     {/if}
     <div class="hx-top" aria-live="polite" aria-atomic="true">
       <div><small>{current.label}</small><strong>{measureLabel(key,current.v)}</strong></div>
       <div>
-        <small>{key==='bb'&&span===1&&intraday?'Vrijeme uzorka':active.label}</small>
+        <small>{key==='stress'&&span===1?(day===s.today?'Prosjek dana do sada':'Prosjek za 24 sata'):key==='debt'?'Zadnjih 7 dana':key==='bb'&&span===1&&intraday?'Vrijeme uzorka':active.label}</small>
         <b>{current.v==null?'Nema mjerenja':'legacy' in current&&current.legacy?'Ranije spremljeno · profil nije potvrđen':comparison(key,current.v,ref)||(intraday?'Body Battery':span===1&&series?.latest?model.clock.label(series.latest.t):'')}</b>
       </div>
     </div>
@@ -280,13 +294,24 @@
         {#if ref}<div class="hx-legend"><span>Osobni raspon</span><span>Medijan</span></div>{:else}<small>{intraday?'Vrijeme uzorka':'Dnevne vrijednosti'}</small>{/if}
         <button type="button" data-hx-jump="1" aria-label="Sljedeće mjerenje" disabled={index===rows.length-1} onclick={()=>selected=index+1}><Mark name="right"/></button>
       </div>
-    {:else if ref&&current.v!=null&&!('legacy' in current&&current.legacy)}
+    {:else if key!=='stress'&&ref&&current.v!=null&&!('legacy' in current&&current.legacy)}
       <div class="hx-meter" aria-hidden="true">
         <span style:left={display.ratio(ref.low)+'%'} style:width={display.ratio(ref.high)-display.ratio(ref.low)+'%'}></span>
         <b style:left={display.ratio(ref.median)+'%'}></b><i style:left={display.ratio(current.v)+'%'}></i>
       </div>
     {/if}
 
+    {#if intraday}
+      <div class="hx-detail"><h3>Usporedba energije</h3>
+        <div class="hx-periods" role="group" aria-label="Usporedba energije">
+          <button data-basis="clock" aria-pressed={!relative} onclick={()=>relative=false}>Prema satu</button>
+          <button data-basis="wake" aria-pressed={relative} disabled={!wake} onclick={()=>relative=true}>Od buđenja</button>
+        </div>
+        {#if batteryCompare?.ref}<p>Medijan {fmt(batteryCompare.ref.median,'',1)} · raspon {fmt(batteryCompare.ref.low,'',1)}–{fmt(batteryCompare.ref.high,'',1)} · {batteryCompare.ref.days}/28 dana.</p>
+        {:else if batteryCompare}<p>Nedovoljno mjerenja za usporedbu · {batteryCompare.count}/28 dana.</p>
+        {:else}<p>Nema potvrđenog uzorka za usporedbu.</p>{/if}
+      </div>
+    {/if}
     {#if ref}
       <dl class="hx-ref">
         <div><dt>Osobni medijan</dt><dd>{measureLabel(key,ref.median)}</dd></div>
@@ -312,12 +337,14 @@
           {:else if notice}<p class="hx-notice">{notice}</p>
           {:else if missing.length}<p>Za {missing.length} od {span} dana treba ponoviti provjeru svježine. Ranije potvrđeni podaci ostaju dostupni.</p>{/if}
         </div>
-        {#if !busy&&(notice||missing.length)}
+        {#if !busy&&(notice||missing.length)&&key!=='stress'}
           <button class="more" type="button" data-hx-refresh onclick={()=>load(!!history)}>
             <Mark name="refresh" size={16}/> {notice?'Pokušaj ponovno':'Dopuni povijest'}
           </button>
         {/if}
       </div>
+    {:else if key==='debt'}
+      <div class="hx-detail"><h3>Dug sna za 7 dana</h3><p>{debt.value==null?'Nema potpunih sedam noći za pouzdan izračun.':'Nadoknada sna smanjuje dug prema spremljenoj potrebi za snom.'} {debt.days}/7 noći.</p></div>
     {:else if key==='sleep'&&values.sleep!=null}
       <div class="hx-detail">
         <h3>Noćni san</h3>
@@ -360,14 +387,7 @@
         <button class="more" type="button" onclick={jump}>Prikaži u Tijeku dana <Mark name="arrow"/></button>
       </div>
     {:else if key==='bb'&&values.bb!=null}<p>Dostupan je dnevni sažetak bez pojedinačnih uzoraka.</p>{/if}
-    {#if key==='stress'}
-      {@const daily=s.payload.normalized.recoveryTrends}
-      {@const value=Array.isArray(daily)?daily.find(r=>r.date===day)?.stress:null}
-      {@const stress=trend(s,'stress',value)}
-      <p>Dnevni prosjek stresa · {stress.stale||typeof value!=='number'||value<0||value>100?'—':fmt(value)}.
-        {#if stress.ref}Medijan dnevnih prosjeka · {fmt(stress.ref.median,'',1)} · {coverageLabel(stress.count)} ({stress.count}/28).{/if}
-        Pojedinačni uzorak prikazuje stres u trenutku mjerenja.</p>
-    {/if}
+    {#if key==='stress'&&span===1}<p>{day===s.today?'Garminov prosjek svih dostupnih mjerenja za danas, do sada.':'Garminov dnevni prosjek stresa.'} {model.h.coverage.stressLevel==='stale'?'Prikazan je spremljeni zapis.':''}</p>{/if}
     <p class="hx-source">Garmin · {dateText(day,true)}{span>1?' · raspoloživi dnevni zapisi':''}</p>
   </div>
 </dialog>
@@ -390,12 +410,18 @@
   .metric .spark{width:31%;max-width:74px;min-width:0;flex-shrink:1}.metric:first-child .spark{width:23%}
   .v1-metrics[data-count="1"]{grid-template-columns:1fr}
   .v1-metrics[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .v1-metrics[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .v1-metrics[data-count="3"],.v1-metrics[data-count="6"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .v1-metrics[data-count="5"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .v1-metrics:is([data-count="5"],[data-count="6"]) .metric:nth-child(n+4){border-top:1px solid var(--line)}
+  .v1-metrics:is([data-count="5"],[data-count="6"]) .metric:nth-child(4):before{display:none}
   :global(.v1[data-density=compact]) .metric{padding-block:11px;gap:3px}
-  :global(.v1[data-density=compact]) .metric:not([data-health=bb],[data-health=hrv],[data-health=loss],[data-health=stress],[data-health=hr]) .metric-caption{display:none}
+  :global(.v1[data-density=compact]) .metric:not([data-health=debt],[data-health=bb],[data-health=hrv],[data-health=loss],[data-health=stress],[data-health=hr]) .metric-caption{display:none}
   :global(.v1[data-density=compact]) .metric-value strong{font-size:21px}
   @container(max-width:670px){
-    .v1-metrics[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .v1-metrics:is([data-count="4"],[data-count="5"],[data-count="6"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+    .v1-metrics:is([data-count="5"],[data-count="6"]) .metric:nth-child(n+3){border-top:1px solid var(--line)}
+    .v1-metrics:is([data-count="5"],[data-count="6"]) .metric:nth-child(odd):before{display:none}
+    .v1-metrics:is([data-count="5"],[data-count="6"]) .metric:nth-child(4):before{display:block}
     .v1-metrics[data-count="4"] .metric:nth-child(n+3){border-top:1px solid var(--line)}
     .v1-metrics[data-count="4"] .metric:nth-child(3):before{display:none}
   }
@@ -435,6 +461,7 @@
 .hx-wrap button:disabled{opacity:.35;cursor:default}
 .hx-wrap :is(button,.hx-plot):focus-visible{outline:2px solid var(--hx-main);outline-offset:3px}
 .hx-modes,.hx-periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.hx-modes{grid-template-columns:repeat(3,minmax(0,1fr))}
 .hx-wrap .hx-modes button{border-color:var(--hx-border);padding-inline:3px}
 .hx-wrap .hx-modes button :global(svg){flex:none;color:var(--hx-c)}
 .hx-wrap .hx-modes button[aria-pressed=true]{border-color:var(--hx-c);color:var(--hx-c);background:color-mix(in srgb,var(--hx-c) 8%,transparent)}
