@@ -246,10 +246,13 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None):
     def binding_ready():
         owner = mcp.current_scope()
         return owner is not None and mcp.current_producer() == owner
+    from . import mcp_sleep_debt_once as sleep_once
     return ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
                          selected,
                          enabled=enabled, available=available,
                          fast_keys=FAST_SINGLE_READS if jobs is None else (),
                          pacing_snapshot=(lambda reset: _pacing_snapshot(mcp,reset)) if jobs is None else None,
                          binding_ready=binding_ready if binding_keys else None,
-                         binding_keys=binding_keys)
+                         binding_keys=binding_keys,
+                         idle_tail=(lambda deadline: sleep_once.run(core,mcp,history,deadline)) if jobs is None else None,
+                         idle_tail_ready=(lambda: sleep_once.ready(core,mcp)) if jobs is None else None)

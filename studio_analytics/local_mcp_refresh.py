@@ -79,7 +79,7 @@ class ServerRefresh:
     """
     def __init__(self, path, jobs=(), *, enabled=False, available=lambda: False,
                  clock=time.time, monotonic=time.monotonic, sleep=asyncio.sleep, initial_delay=CHECK_INTERVAL,
-                 fast_keys=(), pacing_snapshot=None, binding_ready=None, binding_keys=()):
+                 fast_keys=(), pacing_snapshot=None, binding_ready=None, binding_keys=(), idle_tail=None, idle_tail_ready=None):
         self.path = _plain(Path(path))
         jobs = tuple(jobs)
         if (len(jobs) > MAX_JOBS or len({j.key for j in jobs}) != len(jobs) or
@@ -92,6 +92,8 @@ class ServerRefresh:
         if not self.fast_keys<=self.jobs.keys():raise ValueError('Unknown paced job')
         self.pacing_snapshot=pacing_snapshot
         self.binding_ready=binding_ready
+        self.idle_tail=idle_tail
+        self.idle_tail_ready=idle_tail_ready
         self.binding_keys=frozenset(binding_keys)
         if not self.binding_keys<=self.jobs.keys():raise ValueError('Unknown binding job')
         self.enabled = bool(enabled and jobs)
@@ -305,6 +307,14 @@ class ServerRefresh:
         except Exception:
             return False
 
+    def _optional_tail_ready(self):
+        try:return bool(self.idle_tail_ready and self.idle_tail_ready())
+        except Exception:return False
+
+    def _optional_tail(self,deadline):
+        try:self.idle_tail(deadline)
+        except Exception:pass  # ordinary refresh result must remain independent
+
     async def cycle(self, reconnect=None):
         with self._guard:
             manual = self._pending
@@ -365,6 +375,22 @@ class ServerRefresh:
                 count += 1
                 if result in ('blocked', 'failed') or not self._binding_ready():
                     break
+            if (self.idle_tail is not None and admitted and not manual and due and count==len(due)
+                    and self.last_state not in ('blocked','failed') and self._binding_ready()
+                    and (reconnect is None or not reconnect.is_set())
+                    and await finish_local_thread(self._optional_tail_ready)):
+                from .mcp_sleep_debt_once import IDLE_MARGIN
+                gap=max(0,self._next_dispatch-self.monotonic())
+                if self._next_local-self.monotonic()>=IDLE_MARGIN+gap:
+                    if gap:
+                        if reconnect is None:
+                            await self.sleep(gap)
+                        else:
+                            try:await asyncio.wait_for(reconnect.wait(),timeout=gap)
+                            except TimeoutError:pass
+                    if (reconnect is None or not reconnect.is_set()) and self._available():
+                        await finish_local_thread(self._optional_tail,self._next_local)
+                        self._next_dispatch=max(self._next_dispatch,self.monotonic()+DISPATCH_GAP)
             return count
         except (OSError, ValueError, TypeError, ArithmeticError):
             self.last_state = 'state_unavailable'
