@@ -188,6 +188,34 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
                     return Outcome('blocked')
             return Outcome('received' if saved else 'empty')
     return RefreshJob(key,600,run,retry=1800)
+# Pinned stock 8358db9 / garminconnect 0.3.2 ordinary success paths:
+# one base Connect read for these exact registered date/range contracts.
+# VO2 can internally fan out; recent activity may download FIT and has its
+# own UTC256/337.5s ledger. Neither belongs in the shortened class.
+FAST_SINGLE_READS=frozenset({
+    'daily_summary','prior_summary','heart_rate','sleep','steps','stress_battery',
+    'weight','hill_score','pulse_ox','readiness_scores','running_tolerance','running_hr_zones',
+})
+
+
+def _pacing_snapshot(mcp,reset=False):
+    # No probes, network, credential reads or logs. Capture only stable
+    # already-verified producer and durable logical admissions in memory.
+    if reset:mcp.clear_marker()
+    generation=mcp.ratio_generation
+    producer=mcp.current_producer()
+    if producer is None or mcp.current_scope()!=producer or mcp.guard.blocked() is not None:
+        return None
+    fresh=mcp.marker_current(mcp.marker())
+    if (mcp.ratio_generation!=generation or mcp.current_producer()!=producer or
+            mcp.current_scope()!=producer):
+        return None
+    with mcp.guard.lock:
+        if mcp.guard.phase!='clear':return None
+        count=mcp.guard.reserved_attempts
+    return generation,producer,count,fresh
+
+
 def create(core, mcp, *, enabled=False, jobs=None, history=None):
     """The local installed MCP is this process's existing session, not chat.
     No opt-in inferred from the presence of the executable alone.
@@ -215,4 +243,6 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None):
     registry += (running_zones_job(core,mcp,mcp.current_scope),)
     return ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
                          registry if jobs is None else jobs,
-                         enabled=enabled, available=available)
+                         enabled=enabled, available=available,
+                         fast_keys=FAST_SINGLE_READS if jobs is None else (),
+                         pacing_snapshot=(lambda reset: _pacing_snapshot(mcp,reset)) if jobs is None else None)

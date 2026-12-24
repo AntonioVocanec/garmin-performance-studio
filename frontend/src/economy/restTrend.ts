@@ -32,24 +32,14 @@ export function restEvidence(raw:unknown, day:string):RestEvidence|null {
   return {day,complete,train,uncertainRunDates};
 }
 
-// Raw points are the validated Garmin series. Carry only through continuous proof;
-// real measurements win and can restart a dashed segment after an unknown day.
-export function restDisplay(raw:Point[], end:string, length:number, today:string, proof:RestEvidence|null):DisplayPoint[]{
-  const next=raw.filter(p=>civil(p.date)&&Number.isFinite(p.score)&&p.score>0&&p.date<=end&&p.date<=today);
+// Calendar coverage is not a Garmin Economy measurement. The old rest proof
+// remains useful to the separate VO2 activity picker, but never creates a
+// score point for this chart. Only actual returned dates inside the window
+// survive; the renderer bridges interior gaps between actual endpoints.
+export function restDisplay(raw:Point[], end:string, length:number, today:string, _proof:RestEvidence|null):DisplayPoint[]{
   if(!civil(end)||!civil(today)||!Number.isInteger(length)||length<1||length>YEAR)return [];
-  const last=Date.parse(end), from=last-(length-1)*DAY;
-  if(proof?.day!==end)return next.filter(p=>Date.parse(p.date)>=from);
-  const byDay=new Map(next.map(p=>[p.date,p]));
-  let source:Point|undefined;
-  const display:DisplayPoint[]=[];
-  for(let off=YEAR-1;off>=0;off--){
-    const time=last-off*DAY,date=new Date(time).toISOString().slice(0,10);
-    const real=byDay.get(date);
-    if(real){source=real;if(time>=from)display.push(real);continue;}
-    if(date>=today||!proof.complete.has(date)||proof.train.has(date)||proof.uncertainRunDates?.has(date)){source=undefined;continue;}
-    if(source&&time>=from)display.push({date,score:source.score,classification:source.classification,inheritedFrom:source.date});
-  }
-  return display;
+  const from=Date.parse(end)-(length-1)*DAY;
+  return raw.filter(p=>civil(p.date)&&Number.isFinite(p.score)&&p.score>0&&p.date<=end&&p.date<=today&&Date.parse(p.date)>=from&&!(p as DisplayPoint).inheritedFrom);
 }
 
 export type TrendStroke = { kind: 'measured' | 'carry' | 'visual-gap'; points: number[] };

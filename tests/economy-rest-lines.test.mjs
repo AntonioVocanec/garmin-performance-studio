@@ -27,7 +27,7 @@ test('a recorded run without an estimate and an unknown day never become points,
    activities:[{id:'run no economy',date:date(-5),isRun:true,type:'running'}]},end)
  const raw=[make(-7),make(-4,180),make(-1,181),make(0,183)]
  const display=restDisplay(raw,end,28,end,proof)
- assert.deepEqual(display.map(x=>x.date),[-7,-6,-4,-1,0].map(date))
- assert.deepEqual(trendStrokes(display,true),[{kind:'carry',points:[0,1]},{kind:'visual-gap',points:[1,2,3]},{kind:'measured',points:[3,4]}])
- assert.deepEqual(display.filter(r=>!r.inheritedFrom),raw)
+ assert.deepEqual(display,raw)
+ assert.deepEqual(trendStrokes(display,true),[{kind:'visual-gap',points:[0,1,2]},{kind:'measured',points:[2,3]}])
+ assert.equal(display.some(r=>r.inheritedFrom),false)
 })

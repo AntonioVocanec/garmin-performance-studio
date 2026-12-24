@@ -23,6 +23,7 @@ from .period_archive_retention import _plain
 
 CHECK_INTERVAL = 600
 DISPATCH_GAP = 30
+SINGLE_READ_GAP = 10
 MANUAL_GAP = 60
 MAX_JOBS = 32
 MAX_STATE = 65536
@@ -77,7 +78,8 @@ class ServerRefresh:
     never concurrently. Local due state is durable before dispatch.
     """
     def __init__(self, path, jobs=(), *, enabled=False, available=lambda: False,
-                 clock=time.time, monotonic=time.monotonic, sleep=asyncio.sleep, initial_delay=CHECK_INTERVAL):
+                 clock=time.time, monotonic=time.monotonic, sleep=asyncio.sleep, initial_delay=CHECK_INTERVAL,
+                 fast_keys=(), pacing_snapshot=None):
         self.path = _plain(Path(path))
         jobs = tuple(jobs)
         if (len(jobs) > MAX_JOBS or len({j.key for j in jobs}) != len(jobs) or
@@ -86,6 +88,9 @@ class ServerRefresh:
                     for j in jobs)):
             raise ValueError('Invalid refresh registry')
         self.jobs = {j.key: j for j in jobs}
+        self.fast_keys=frozenset(fast_keys)
+        if not self.fast_keys<=self.jobs.keys():raise ValueError('Unknown paced job')
+        self.pacing_snapshot=pacing_snapshot
         self.enabled = bool(enabled and jobs)
         self.available = available
         self.clock, self.monotonic, self.sleep = clock, monotonic, sleep
@@ -250,6 +255,45 @@ class ServerRefresh:
             self._write(state)
             return result.state
 
+    def _pacing_probe(self,reset=False):
+        # Local process counters only: never query the Garmin provider. An
+        # unavailable/changed binding or unproven transport keeps old pacing.
+        if self.pacing_snapshot is None:
+            return None
+        try:
+            value=self.pacing_snapshot(reset)
+            if (not isinstance(value,tuple) or len(value)!=4 or
+                    type(value[0]) is not int or value[0]<0 or value[1] is None or
+                    type(value[2]) is not int or value[2]<0 or type(value[3]) is not bool):
+                return None
+            return value
+        except Exception:
+            return None
+
+    def _invoke_paced(self,job,manual):
+        # Read the thread-local producer marker on the SAME worker thread.
+        before=self._pacing_probe(reset=True)
+        result=self._invoke(job,manual)
+        return result,before,self._pacing_probe()
+
+    def _complete_pacing(self, job, before, after, result):
+        # The default 30s start-to-start gap after a submitted/unknown job
+        # remains. Only a stable, clear, same-generation owner, exactly one
+        # logical admission and a proven ordinary single-read route qualifies
+        # for a conservative 10s *after completion*. No SDK physical HTTP
+        # count or Garmin quota is inferred from this logical counter.
+        if before is None or result not in ('received','empty','deferred'):
+            return
+        if after is None or after[:2]!=before[:2]:
+            return
+        count=after[2]-before[2]
+        if count==0 and not after[3]:
+            # Guaranteed local-only check/no provider admission; the preceding
+            # job's deadline has already elapsed, so no artificial new wait.
+            self._next_dispatch=self.monotonic()
+        elif count==1 and after[3] and job.key in self.fast_keys and result in ('received','empty'):
+            self._next_dispatch=self.monotonic()+SINGLE_READ_GAP
+
     async def cycle(self, reconnect=None):
         with self._guard:
             manual = self._pending
@@ -289,7 +333,8 @@ class ServerRefresh:
                 if reconnect is not None and reconnect.is_set():
                     break
                 self._next_dispatch = self.monotonic() + DISPATCH_GAP
-                result = await finish_local_thread(self._invoke, job, manual)
+                result,before,after = await finish_local_thread(self._invoke_paced, job, manual)
+                self._complete_pacing(job,before,after,result)
                 self.last_state = result
                 count += 1
                 if result in ('blocked', 'failed'):

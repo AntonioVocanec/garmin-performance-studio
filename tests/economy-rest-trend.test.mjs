@@ -5,22 +5,19 @@ const day='2026-12-19', date=n=>new Date(Date.parse(day)+n*864e5).toISOString().
 const history=[{date:date(-7),score:180,classification:'ELITE'},{date:date(-2),score:184}]
 const many=Object.fromEntries(Array.from({length:365},(_,i)=>[date(-i),true]))
 const scenario=(activities=[],coverage=many)=>restEvidence({ok:true,date:day,activities,coverage},day)
-test('closed, complete rest days carry actual date even from before selected boundary',()=>{
+test('confirmed rest cannot supply a missing score, including before the visible range',()=>{
   const obs=restDisplay(history,day,7,day,scenario())
-  assert.equal(obs[0].date,date(-6));assert.equal(obs[0].inheritedFrom,date(-7))
-  assert.equal(obs[0].classification,'ELITE');assert.equal(obs[0].score,180)
-  assert.equal(obs[1].inheritedFrom,date(-7))
-  assert.equal(obs.at(-1).date,date(-1))
-  assert.deepEqual(obs.filter(x=>!x.inheritedFrom).map(x=>x.date),[date(-2)])
+  assert.deepEqual(obs,[history[1]]);assert.equal(obs.some(x=>x.inheritedFrom),false)
   assert.equal(history.length,2)
 })
-test('unverified or recorded run blocks carry into subsequent blanks; no future or unfinished date',()=>{
+test('unknown and recorded-run days both remain missing; an actual source date wins',()=>{
   const records=[{id:'one',date:date(-4),isRun:false,type:'treadmill_running'}]
   const gap=date(-5)
   const o=restDisplay(history,day,7,day,scenario(records,{...many,[gap]:false}))
-  assert.deepEqual(o.map(x=>x.date),[date(-6),date(-2),date(-1)])
-  const stop=restDisplay(history.slice(0,1),day,7,day,scenario(records))
-  assert.deepEqual(stop.map(x=>x.date),[date(-6),date(-5)])
+  assert.deepEqual(o,[history[1]])
+  assert.deepEqual(restDisplay(history.slice(0,1),day,7,day,scenario(records)),[])
+  const explicit=[{date:date(-5),score:180},{date:date(0),score:180}]
+  assert.deepEqual(restDisplay(explicit,day,7,day,scenario(records)),explicit)
 })
 test('missing/mismatched envelope supplies no proof, malformed rows do not certify overlooked runs',()=>{
   assert.equal(restEvidence(null,day),null)
@@ -30,10 +27,9 @@ test('missing/mismatched envelope supplies no proof, malformed rows do not certi
   assert.equal(restDisplay(history,day,7,day,bad).some(x=>x.date===date(-1)),false)
   assert.deepEqual(restDisplay(history,day,7,day,null),[history[1]])
 })
-test('long steps require coverage on every date; no blind carry across archive edge',()=>{
+test('no blind carry from archive edge and no stale inherited client point',()=>{
   const scores=[{date:date(-365),score:183},{date:date(-63),score:184}]
-  const o=restDisplay(scores,day,7,day,scenario())
-  assert.deepEqual(new Set(o.map(x=>x.inheritedFrom)),new Set([date(-63)]))
-  assert.equal(restDisplay(scores,day,7,day,scenario([],{...many,[date(-33)]:false})).length,0)
+  assert.deepEqual(restDisplay(scores,day,7,day,scenario()),[])
+  assert.deepEqual(restDisplay(scores,day,7,day,scenario([],{...many,[date(-33)]:false})),[])
+  assert.deepEqual(restDisplay([...history,{date:date(-1),score:184,inheritedFrom:date(-2)},{date:date(1),score:185}],day,7,day,scenario()),[history[1]])
 })
-

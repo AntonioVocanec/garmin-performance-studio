@@ -29,26 +29,25 @@ for (const width of [390,1366]) for(const chain of [false,true]) test.describe('
   await page.goto('/#running-economy')
   const root=page.locator('#running-economy-root'),plot=root.locator('.plot')
   await expect(root.getByRole('button',{name:'7 d',exact:true})).toHaveAttribute('aria-pressed','true')
+  expect(archive).toBe(0) // source-only chart does not read rest-proof archive
   for(const period of [7,28,90,365]){
    await root.getByRole('button',{name:period+' d',exact:true}).click()
    const measured=relevant.map(shift).filter(date=>date>=shift(1-period))
-   const dates=[...measured,...rest].sort()
+   const dates=measured
    await expect(plot.locator('i')).toHaveCount(dates.length)
-   await expect(plot.locator('i[data-inherited-from]')).toHaveCount(rest.length)
-   await expect(plot.locator('.carry-line')).toHaveCount(1)
+   await expect(plot.locator('i[data-inherited-from]')).toHaveCount(0)
+   await expect(plot.locator('.carry-line')).toHaveCount(0)
    await expect(plot.locator('.measured-line')).toHaveCount(1)
    const styles=await plot.evaluate((p)=>{
     const main=getComputedStyle(p.querySelector('.measured-line')!)
-    const rest=getComputedStyle(p.querySelector('.carry-line')!)
-    const point=getComputedStyle(p.querySelector('i[data-inherited-from]')!)
+    const gap=getComputedStyle(p.querySelector('.visual-gap-line')!)
     const fields=(s:CSSStyleDeclaration)=>[s.stroke,s.strokeWidth,s.strokeDasharray]
-    return {main:fields(main),rest:fields(rest), carriedPointBorder:point.borderTopStyle}
+    return {main:fields(main),gap:fields(gap)}
    })
    expect(styles.main).toEqual(['rgb(250, 144, 199)','2.5px','none'])
-   expect(styles.rest).toEqual(styles.main)
-   expect(styles.carriedPointBorder).toBe('dashed')
-   await expect(root.locator('article > .hint').last()).toContainText('zadnju poznatu vrijednost, ne novo mjerenje')
-   await expect(root.locator('article > .hint').last()).not.toContainText('Isprekidana linija')
+   expect(styles.gap).toEqual(styles.main)
+   await expect(root.locator('article > .hint').last()).toContainText('Dionica bez točke nije novo mjerenje')
+   await expect(root.locator('article > .hint').last()).not.toContainText('zadnju poznatu vrijednost')
    await expect(root.locator('.stats strong').nth(1)).toContainText(measured.length+' / '+period)
    await expect(plot.locator('polygon[data-economy-fill=visual-gap]').first()).toBeVisible()
    const drawing=await plot.evaluate((p)=>{
@@ -60,26 +59,28 @@ for (const width of [390,1366]) for(const chain of [false,true]) test.describe('
       const pos=x.split(',').map(Number)
       return coords.findIndex(c=>Math.abs(pos[0]-c[0])<0.01&&Math.abs(pos[1]-c[1])<0.01)
      }))
-    return {carry:segments('carry-line'),solid:segments('measured-line')}
+    return {gaps:segments('visual-gap-line'),solid:segments('measured-line')}
    })
-   const positions=(...ds:string[])=>ds.map(d=>dates.indexOf(d))
-   const leading=chain?(period===7?[]:[shift(-7)]):[shift(-6)]
-   expect(drawing.carry).toEqual([positions(...leading,...rest.toSorted(),shift(-4))])
-   expect(drawing.solid).toEqual([positions(shift(-4),shift(-3))])
-   if (period===7){
-    const target=plot.locator('i').nth(dates.indexOf(shift(-5)))
-    await target.scrollIntoViewIfNeeded()
-    const dot=await target.boundingBox()
-    expect(dot).not.toBeNull()
-    if(width===390)await page.touchscreen.tap(dot!.x+dot!.width/2,dot!.y+dot!.height/2)
-    else await page.mouse.click(dot!.x+dot!.width/2,dot!.y+dot!.height/2)
-    await expect(root.locator('.headline time')).toHaveAttribute('datetime',chain?shift(-7):shift(-6))
-    await expect(root.locator('.inherited-note')).toContainText('14. 12. 2026')
-    await expect(plot).toHaveAttribute('aria-valuetext',/Zadnja poznata/)
-    await expect(root.locator('.stats strong').first()).toHaveText(/^(?:-|—)$/)
+   const expectedGap:number[][]=[]
+   for(let i=1;i<dates.length;i++)if(Date.parse(dates[i])-Date.parse(dates[i-1])>86400000){
+    if(expectedGap.at(-1)?.at(-1)===i-1)expectedGap.at(-1)!.push(i)
+    else expectedGap.push([i-1,i])
+   }
+   expect(drawing.gaps).toEqual(expectedGap)
+   expect(drawing.solid).toEqual([[dates.indexOf(shift(-4)),dates.indexOf(shift(-3))]])
+   if (period===7 && !chain){
+    await plot.press('Home');await plot.press('Shift+ArrowRight')
+    await expect(root.locator('.headline time')).toHaveAttribute('datetime',shift(-5))
+    await expect(root.locator('.headline')).toContainText('Bez Garminove procjene')
+    await expect(plot).toHaveAttribute('aria-valuetext',/bez Garminove procjene/)
+    await expect(root.locator('.inherited-note')).toHaveCount(0)
     await plot.press('ArrowRight')
     await expect(root.locator('.headline time')).toHaveAttribute('datetime',shift(-4))
-    await expect(root.locator('.inherited-note')).toHaveCount(0)
+   }
+   if (period===7 && chain){
+    // The old -7 source is outside the visible window. The axis now begins
+    // at the actual -4 record, not a local rest placeholder on -6/-5.
+    await plot.press('Home');await expect(root.locator('.headline time')).toHaveAttribute('datetime',shift(-4))
    }
   }
   expect(profile).toBe(1)
@@ -106,17 +107,20 @@ test('harmony: continuous fill, unknown and recorded-without-estimate do not bec
  })
  await page.goto('/#running-economy')
  const root=page.locator('#running-economy-root'),plot=root.locator('.plot'),picker=root.locator('[data-chart-day-activities]')
- await expect(plot.locator('i')).toHaveCount(5)
- await expect(plot.locator('polygon[data-economy-fill=carry]')).toHaveCount(1)
+ await expect(plot.locator('i')).toHaveCount(4)
+ await expect(plot.locator('polygon[data-economy-fill=carry]')).toHaveCount(0)
  await expect(plot.locator('polygon[data-economy-fill=measured]')).toHaveCount(1)
  const bridge=plot.locator('polygon[data-economy-fill=visual-gap]')
  await expect(bridge).toHaveCount(1)
  const xs=await bridge.evaluate(p=>p.getAttribute('points')!.split(/\s+/).map(v=>Number(v.split(',')[0])))
- expect(Math.min(...xs)).toBeCloseTo(100/3)
+ expect(Math.min(...xs)).toBeCloseTo(0)
  expect(Math.max(...xs)).toBeCloseTo(500/6)
  await expect(plot.locator('polyline.visual-gap-line')).toHaveCSS('stroke-dasharray','none')
- await plot.press('Home');await plot.press('ArrowRight')
+ expect(reads).toBe(0)
+ await plot.press('Home');await plot.press('Shift+ArrowRight')
  await expect(picker).toBeHidden()
+ await expect(root.locator('.headline time')).toHaveAttribute('datetime',rest)
+ await expect(root.locator('.headline')).toContainText('Bez Garminove procjene')
  await plot.press('ArrowRight')
  await expect(picker.getByRole('button',{name:/isti rezultat/})).toBeVisible()
  await expect(picker).not.toContainText('bicikl')
@@ -146,6 +150,6 @@ test('harmony: continuous fill, unknown and recorded-without-estimate do not bec
     await picker.screenshot({path:'qa-harmony-previews/economy-izbor-390.png',animations:'disabled',style})
   }finally{await outside.evaluate(nodes=>nodes.forEach(n=>n.removeAttribute('data-harmony-proof-hide')));await outside.dispose()}
  }
- await plot.press('ArrowLeft');await expect(picker).toBeHidden()
+ await plot.press('Shift+ArrowLeft');await expect(root.locator('.headline time')).toHaveAttribute('datetime',rest);await expect(picker).toBeHidden()
  expect(reads).toBe(1);await expect(page.locator('#date')).toHaveValue(day)
 })

@@ -2,19 +2,18 @@
   import { series, label, economyTone, type Point } from './model';
   import { dateText, numericDate, numberText, signed } from './format';
   import { economyCursor } from './profile';
-  import {restDisplay,type RestEvidence} from './restTrend';
+  import {restDisplay} from './restTrend';
   import {createChartDayActivities,type ChartDayPicker} from '../training/chartDayActivities.js';
   import Runner from './Runner.svelte';
   import Trend from './Trend.svelte';
   import Bands from './Bands.svelte';
 
-  let {points, status, target, source, daily=true, proof=null, today='', activityLinks=false}: {
-    points:Point[]; status:'ready'|'loading'|'error'; target:string; source:string; daily?:boolean; proof?:RestEvidence|null; today?:string; activityLinks?:boolean
+  let {points, status, target, source, daily=true, today='', activityLinks=false}: {
+    points:Point[]; status:'ready'|'loading'|'error'; target:string; source:string; daily?:boolean; today?:string; activityLinks?:boolean
   } = $props();
   const days = $derived($economyCursor.days);
   const rows = $derived(series({history:points},target,days));
-  const visible = $derived(proof && daily && today && status==='ready'
-    ? restDisplay(points,target,days,today,proof) : rows.map(row=>({...row,inheritedFrom:undefined})));
+  const visible = $derived(daily && today ? restDisplay(rows,target,days,today,null) : rows.map(row=>({...row,inheritedFrom:undefined})));
   const cursor = $derived($economyCursor.target===target ? $economyCursor : null);
   const found = $derived(visible.findIndex(p=>p.date===cursor?.date));
   const index = $derived(found<0 ? visible.length-1 : found);
@@ -138,7 +137,7 @@
         {:else}
           <p class="message">Za usporedbu treba još jedan zapis.</p>
         {/if}
-        <p class="hint">Niza vrijednost znaci ekonomicnije trcanje.{daily && visible.length>1?' Puna linija i ispuna povezuju dostupne vrijednosti. Dionica bez točke nije novo mjerenje.':''}{visible.some(r=>r.inheritedFrom)?' Za potvrđen dan bez trčanja točka prikazuje zadnju poznatu vrijednost, ne novo mjerenje.':''}</p>
+        <p class="hint">Niza vrijednost znaci ekonomicnije trcanje.{daily && visible.length>1?' Puna linija i ispuna povezuju dostupne vrijednosti. Dionica bez točke nije novo mjerenje.':''}</p>
         {#if daily && rows.length>1}
           <details class="milestones" open={changes.length<=7}>
             <summary>Prva procjena i promjene ({changes.length})</summary>
