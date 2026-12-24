@@ -17,6 +17,7 @@ from .run_history_native_guard import restored_hold, UNBOUNDED_HOLD
 from .run_purpose import _save
 from .run_queue import read_state
 from .run_review import execution
+from .mcp_activity_details import FIT_MAX_SECONDS, FIT_CHART_PARAMS, fit_args, fit_trace, fit_chart, sets_for
 
 NAME='mcp-activity-cadence.json'
 LIMIT=256
@@ -29,7 +30,8 @@ ID=re.compile(r'[1-9][0-9]{0,19}\Z')
 SPORT=re.compile(r'[A-Za-z0-9_]{1,60}\Z')
 TYPE=re.compile(r'[A-Z][A-Z0-9_]{0,59}\Z')
 TOOLS={'catalogue':'get_activities','summary':'get_activity','splits':'get_activity_splits',
-       'typed':'get_activity_typed_splits','gear':'get_activity_gear'}
+       'typed':'get_activity_typed_splits','gear':'get_activity_gear',
+       'fit':'get_activity_fit_messages','sets':'get_activity_exercise_sets'}
 
 
 def number(value,lo=0,hi=1200000):
@@ -267,13 +269,20 @@ def _missing(row,saved,scope,now):
     if new_run or entry.get('hasSplits') is True or (number(entry.get('lapCount'),1,1000) is not None):
         keys.append('splits')
     if new_run and entry.get('splits'):keys.append('typed')
+    # One original FIT download only for a recent, same-owner verified short
+    # running summary without existing saved trace/geometry. No fan-out,
+    # GPS/raw file, pagination loop, or bulk history scan.
+    if (new_run and number(row.get('durationSeconds'),1,FIT_MAX_SECONDS) is not None and
+            not saved.get('km') and not legacy.get('track')):keys.append('fit')
+    if (row.get('type')=='strength_training' and verdicts.get('summary',{}).get('state')=='verified' and
+            isinstance(entry.get('summaryDTO'),dict) and not legacy.get('sets')):keys.append('sets')
     # Gear endpoint is explicitly requested at this ID by the verified SDK
     # contract. The list itself may omit an activityId: never fabricate one.
     if row['isRun'] or (row['distanceMeters'] or 0)>0:keys.append('gear')
     for key in keys:
         status=verdicts.get(key,{}); due=status.get('retryAt',0)
         if number(due,0,2**53) is None:continue
-        if status.get('state')=='verified' or number(due,0,2**53) is not None and due>now:continue
+        if status.get('state') in ('verified','bounded') or number(due,0,2**53) is not None and due>now:continue
         # Already complete native measurements are retained, not re-downloaded.
         known=legacy.get(key)
         if (key=='summary' and isinstance(known,dict) and 'durationSeconds' in known and (row['distanceMeters'] is None or 'distanceMeters' in known)
@@ -301,7 +310,7 @@ def _save_catalogue(core,rows,stamp,mcp,marker,scope):
 
 
 def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
-    fields={};verified=True
+    fields={};verified=True;fit_summary=None
     if key=='summary':
         fields['summary'],fields['summaryDTO']=summary_for(row,raw)
         if type(raw.get('has_splits')) is bool:fields['hasSplits']=raw['has_splits']
@@ -315,6 +324,10 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
         fields['typedSplits'],fields['typedDTO'],fields['actualBlocks']=typed_for(row,raw)
         verified=bool(fields['actualBlocks'])  # raw segments remain partial if exact execution fails
     elif key=='gear':fields['gear']=gear_for(row,raw)
+    elif key=='sets':fields['sets'],verified=sets_for(row,raw)
+    elif key=='fit':
+        fit_summary=bound_record(store.read(row),scope).get('summaryDTO')
+        fields['fitTrace']=fit_trace(row,fit_summary,raw)
     else:raise ValueError('Unknown stage')
     with mcp.producer_lease(scope):
         if _ref(core.ARCHIVE_PATH)!=scope[0] or not mcp.marker_current(marker):raise ValueError('Retired producer')
@@ -325,7 +338,11 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
                 previous=store.read(row)
                 if store.path(row,'metrics').exists() and not previous:raise ValueError('Changed or unreadable local activity')
                 if 'mcpActivity' in previous and not bound_record(previous,scope):raise ValueError('Foreign local activity scope')
-                prior=(bound_record(previous,scope).get('attempts') or {}).get(key,{})
+                bound_previous=bound_record(previous,scope)
+                if key=='fit' and (not fit_summary or bound_previous.get('summaryDTO')!=fit_summary or
+                                  previous.get('km') or (previous.get('multisport') or {}).get('track')):
+                    raise ValueError('Activity summary/trace changed')
+                prior=(bound_previous.get('attempts') or {}).get(key,{})
                 from .health import instant
                 if prior.get('state') in ('verified','partial') and instant(prior.get('fetchedAt')) is not None:
                     if instant(at) is None or instant(at)<=instant(prior['fetchedAt']):raise ValueError('Older activity response')
@@ -348,6 +365,8 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
                 if store.path(row,'metrics').exists() and not saved:raise ValueError('Changed or unreadable local activity')
                 old=bound_record(saved,scope)
                 if 'mcpActivity' in saved and not old:raise ValueError('Foreign local activity scope')
+                if key=='fit' and (old.get('summaryDTO')!=fit_summary or saved.get('km') or (saved.get('multisport') or {}).get('track')):
+                    raise ValueError('Activity summary/trace changed')
                 entry=dict(old or {'schema':1,'scope':list(scope)}); attempts=dict(entry.get('attempts') or {})
                 attempts[key]={'state':'verified' if verified else 'partial','fetchedAt':at,'retryAt':0 if verified else clock()+DETAIL_RETRY}
                 if verified:entry.update(fields)
@@ -362,7 +381,7 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
     return verified
 
 
-def _defer(core,store,row,key,mcp,marker,scope,at,clock,confirmed_empty=False):
+def _defer(core,store,row,key,mcp,marker,scope,at,clock,confirmed_empty=False,bounded=False):
     # A returned incompatible shape never becomes a completed measurement.
     # Record only that this exact activity stage can wait while other stages progress.
     with mcp.producer_lease(scope):
@@ -376,7 +395,8 @@ def _defer(core,store,row,key,mcp,marker,scope,at,clock,confirmed_empty=False):
                 entry=dict(old or {'schema':1,'scope':list(scope)}); attempts=dict(entry.get('attempts') or {})
                 prior=attempts.get(key,{})
                 if prior.get('state')=='verified':return
-                attempts[key]={**prior,'state':prior.get('state','confirmed-absent' if confirmed_empty else 'deferred'),'checkedAt':at,'retryAt':clock()+DETAIL_RETRY}
+                attempts[key]={**prior,'state':'bounded' if bounded else prior.get('state','confirmed-absent' if confirmed_empty else 'deferred'),
+                               'checkedAt':at,'retryAt':0 if bounded else clock()+DETAIL_RETRY}
                 entry['attempts']=attempts
                 if mcp.marker_current(marker):store.update(row,mcpActivity=entry)
 
@@ -409,7 +429,7 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
             allowed,delay=cadence.reserve()
             if not allowed:return Outcome('deferred',delay)
             with mcp.refresh_permission():
-                args={'start':0,'limit':CATALOGUE_LIMIT} if row is None else {'activity_id':row['id']}
+                args={'start':0,'limit':CATALOGUE_LIMIT} if row is None else fit_args(row['id']) if key=='fit' else {'activity_id':row['id']}
                 raw=mcp.read_bound(tool,args,owner)
                 if raw is None:return Outcome('deferred')
                 mark,stamps=mcp.marker(),mcp.stamps()
@@ -423,12 +443,15 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                     empty=(isinstance(raw,dict) and raw=={'_studioConfirmedEmpty':True,'emptyTool':tool,'requestedActivityId':row['id']})
                     if key=='splits' and isinstance(raw,dict) and activity_id(raw.get('activity_id'))==row['id'] and raw.get('lap_count')==0 and raw.get('laps')==[]:empty=True
                     if key=='typed' and isinstance(raw,dict) and activity_id(raw.get('activityId'))==row['id'] and raw.get('splits')==[]:empty=True
+                    if key=='sets' and isinstance(raw,dict) and activity_id(raw.get('activityId'))==row['id'] and raw.get('exerciseSets')==[]:empty=True
                     if empty:
-                        _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock,confirmed_empty=True)
+                        _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock,confirmed_empty=True,bounded=key=='fit')
                         return Outcome('empty')
                     try:verified=_apply(core,store,row,key,raw,mcp,mark,owner,stamps[1],clock)
                     except ValueError:
-                        _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock)
+                        # A truncated/ambiguous original FIT is not repeatedly
+                        # re-downloaded. It is not a successful trace either.
+                        _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock,bounded=key=='fit')
                         return Outcome('deferred')
                     if not verified:return Outcome('deferred')
             return Outcome('received')
@@ -445,6 +468,16 @@ def read_record(core,aid,scope):
 
 
 def read_exact(core,path,params,scope):
+    details=re.fullmatch(r'activity-service/activity/([1-9][0-9]{0,19})/details',path)
+    if details and params==FIT_CHART_PARAMS:
+        entry=read_record(core,details[1],scope)
+        plot=fit_chart(entry.get('fitTrace'),details[1],params)
+        stamp=(entry.get('attempts') or {}).get('fit',{}).get('fetchedAt')
+        if plot is not None and stamp:
+            # Original FIT has actual measured selected records, not all edited
+            # Garmin chart/workout/map fields. Keep partial source contract.
+            return {'ok':True,'partial':True,'freshness':'local','_noSourceRead':True,'_fetchedAt':stamp,'data':plot}
+        return None
     matched=re.fullmatch(r'activity-service/activity/([1-9][0-9]{0,19})',path)
     if not matched or params:return None
     entry=read_record(core,matched[1],scope)
@@ -463,6 +496,15 @@ def _recorded(core,aid):
 
 
 def covered_exact(core,path,params):
+    details=re.fullmatch(r'activity-service/activity/([1-9][0-9]{0,19})/details',path)
+    if details and params==FIT_CHART_PARAMS:
+        with core.archive_connection() as db:row=_current(db,details[1])
+        if not row:return False
+        store=LocalRuns(core.ARCHIVE_PATH);saved=store.read(row);entry=saved.get('mcpActivity',{})
+        if 'mcpActivity' in saved and not isinstance(entry,dict):return True
+        attempts=entry.get('attempts',{})
+        if not isinstance(attempts,dict):return True
+        return bool(attempts.get('fit') or (not saved and store.path(row,'metrics').exists()))
     matched=re.fullmatch(r'activity-service/activity/([1-9][0-9]{0,19})',path)
     # A recorded slot with damaged or foreign binding remains local; never
     # retry the source just because a passive request cannot read its record.

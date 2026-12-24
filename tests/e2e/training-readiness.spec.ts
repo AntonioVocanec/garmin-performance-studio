@@ -207,3 +207,20 @@ test('Spremnost distinguishes empty, incomplete and unavailable readings',async(
   await expect(root.locator('.pr-days')).toContainText('0 / 90');
   await expect(root.locator('.pr-result')).not.toContainText(/NaN|Infinity/);
 });
+
+test('lost verified local scope removes the previously displayed legacy readiness snapshot',async({page})=>{
+  await mockDashboardApi(page);
+  let visible=true;
+  await page.route('**/api/analytics/training-readiness**',route=>route.fulfill({json:visible?{
+    ...response(53),snapshotSource:'legacy-local',scopeAvailable:true,_noSourceRead:true
+  }:{ok:true,snapshot:null,snapshotSource:null,scopeAvailable:false,localMeasurements:null,
+     _noSourceRead:true,refreshing:false,stale:true,retryAfter:0,message:'Lokalni profil nije potvrden.'}}));
+  await page.goto('/#training-readiness');
+  const root=page.locator('#training-readiness-root');
+  await expect(root.locator('.tr-summary svg .value')).toHaveText('53');
+  await expect(root.getByText('Ranije spremljeni izvjestaj (legacy)',{exact:false})).toBeVisible();
+  visible=false;
+  await root.locator('.readiness-sync button').click();
+  await expect(root.locator('.tr-summary svg .value')).toHaveCount(0);
+  await expect(root.getByText('Lokalni profil nije potvrden.')).toBeVisible();
+});

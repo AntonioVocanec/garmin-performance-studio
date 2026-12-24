@@ -5,9 +5,10 @@
   import { guardPress } from '../lib/runEvidence';
   import HealthStatus from './HealthStatus.svelte';
   import { ids, type Report } from './model';
+  import {metrics,fmt} from './demo';
   import Icon from './Icon.svelte';
 
-  type Snapshot = {through:string; fetchedAt:string; days:Report[]; stale:boolean};
+  type Snapshot = {through:string; fetchedAt:string; days:Report[]; stale:boolean; measuredOnly?:boolean; localMeasurements?:Snapshot | null};
   const interval = 300_000;
   let snapshot = $state.raw<Snapshot | null>(null);
   let busy = $state(false);
@@ -83,7 +84,13 @@
         if (pending!==controller) return;
         wait = Math.max(wait, (Number(data.retryAfter)||0)*1000);
         if (!data.ok) {
-          if (data.status===401) {
+          if (data._noSourceRead && !data.scopeAvailable) {
+            snapshot=null;
+            message='Lokalna mjerenja nisu dostupna za odabrani profil.';
+          } else if (data._noSourceRead) {
+            snapshot=null;
+            message='Za odabrano razdoblje jos nema lokalnih mjerenja.';
+          } else if (data.status===401) {
             snapshot=null;
             message='Potrebno je obnoviti Garmin Connect sesiju.';
           } else if (data.status===429) message='Garmin privremeno ograničava dohvat.';
@@ -91,7 +98,7 @@
         } else {
           if (!valid(data,target)) throw new Error();
           snapshot=data;
-          message=data.stale?'Dio povijesti nije osvježen. Prikazani su zadnji dostupni podaci.':'';
+          message=data.measuredOnly?'Garmin: spremljena nocna mjerenja, bez osobnih granica.':data.stale?'Dio povijesti nije osvježen. Prikazani su zadnji dostupni podaci.':'';
           if (!data.stale) wait=interval;
         }
       } catch {
@@ -127,14 +134,21 @@
     {#if message}<span class="hs-alert">{message}</span>{/if}
     {#if snapshot}
       <span>{message?'Zadnji dohvat':'Zadnja provjera'} · {new Date(snapshot.fetchedAt).toLocaleString('hr-HR',{timeZone:'Europe/Zagreb',dateStyle:'short',timeStyle:'short'})} · automatski svakih 5 min</span>
-      {#if !snapshot.days.some(d=>d.outliers!==null)}<span>Nema Garmin Health Status zapisa za odabrano razdoblje.</span>{/if}
+      {#if !snapshot.measuredOnly && !snapshot.days.some(d=>d.outliers!==null)}<span>Nema Garmin Health Status zapisa za odabrano razdoblje.</span>{/if}
     {/if}
   </div>
   <button class="btn" disabled={busy} onclick={refresh}><Icon name="reset" size={16}/> Osvježi Health Status</button>
 </div>
 {#if snapshot}
   {#key snapshot.through}
-    <HealthStatus history={snapshot.days}/>
+    <HealthStatus history={snapshot.days} measuredOnly={!!snapshot.measuredOnly}/>
+    {#if !snapshot.measuredOnly && snapshot.localMeasurements}
+      <details><summary>Dodatna lokalna Garmin mjerenja (bez osobnih granica)</summary>
+        {#each snapshot.localMeasurements.days.filter(d=>ids.some(id=>d.readings[id].value!==null)) as d}
+          <p>{d.date} ({d.producer==='mcp'?'MCP':'Personal API'}): {ids.filter(id=>d.readings[id].value!==null).map(id=>metrics[id].name+": "+fmt(id,d.readings[id].value)+" "+metrics[id].unit).join(" · ")}</p>
+        {/each}
+      </details>
+    {/if}
   {/key}
 {/if}
 

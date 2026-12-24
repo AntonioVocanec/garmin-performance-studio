@@ -16,6 +16,8 @@
   let failed = $state(false);
   let wait = $state(0);
   let timer: number;
+  let nextNativeAt=0;
+  let nativeDay='';
   let controller: AbortController | undefined;
   const stamp = new Intl.DateTimeFormat('hr-HR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Zagreb'});
   const pending = $derived(!failed && report?.refreshing);
@@ -52,6 +54,16 @@
     if (!visible() || busy) return;
     void readYear(snapshot?.end??zagrebToday(),force);
     clearTimeout(timer);
+    // Visibility/pageshow/navigation can fire sequentially after a fast
+    // response. Reuse the same native poll deadline rather than re-admitting
+    // a status read; local archive checks remain independent and force keeps
+    // the existing explicit user-action contract.
+    const requestDay=zagrebToday();
+    if (!force && nativeDay===requestDay && Date.now()<nextNativeAt) {
+      timer=window.setTimeout(()=>load(),Math.max(1,nextNativeAt-Date.now()));
+      return;
+    }
+    nativeDay=requestDay;
     busy = true;
     const request = controller = new AbortController();
     try {
@@ -70,7 +82,9 @@
     } finally {
       if (controller === request) {
         busy = false;
-        timer = window.setTimeout(()=>load(), pending ? 2400 : failed ? 30000 : 60000);
+        const delay=pending ? 2400 : failed ? 30000 : 60000;
+        nextNativeAt=Date.now()+delay;
+        timer = window.setTimeout(()=>load(),delay);
       }
     }
   }

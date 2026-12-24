@@ -6,7 +6,8 @@
   import type { Archive } from './readiness';
 
   type Result = {
-    snapshot: Archive|null, refreshing: boolean, stale: boolean, message: string|null, retryAfter:number
+    snapshot: Archive|null, refreshing: boolean, stale: boolean, message: string|null, retryAfter:number;
+    snapshotSource?:string; scopeAvailable?:boolean; _noSourceRead?:boolean; localMeasurements?:{data:Array<{date:string;producer?:string;readings:Array<{timestampLocal:string;context:string;score:number}>}>} | null
   };
   let report = $state.raw<Result>();
   let snapshot = $state.raw<Archive>();
@@ -16,6 +17,8 @@
   let timer: number;
   let controller: AbortController | undefined;
   const pending = $derived(!failed && report?.refreshing);
+  const localRows = $derived(report?.localMeasurements?.data??[]);
+  const contextName = (v:string)=>({AFTER_WAKEUP_RESET:'Budenje',AFTER_POST_EXERCISE_RESET:'Nakon aktivnosti',UPDATE_REALTIME_VARIABLES:'Tijekom dana'}[v]??v);
   const visible = () => !document.hidden && viewIsActive('performance') &&
     document.querySelector<HTMLDetailsElement>('#training-readiness-panel')?.open;
 
@@ -34,7 +37,8 @@
         failed = 'Snimka spremnosti nije potpuna.';
         return;
       }
-      if (result.snapshot && result.snapshot.syncedAt !== snapshot?.syncedAt) snapshot = result.snapshot;
+      if (result._noSourceRead && result.scopeAvailable===false) snapshot=undefined;
+      else if (result.snapshot && result.snapshot.syncedAt !== snapshot?.syncedAt) snapshot = result.snapshot;
       report = result;
       failed = '';
       wait = result.retryAfter;
@@ -86,7 +90,20 @@
     Osvježi spremnost{!pending && wait>0 ? ' ('+wait+' s)' : ''}
   </button>
 </div>
+{#if localRows.length}
+  <details open>
+    <summary>Garmin · lokalne ocjene spremnosti</summary>
+    <p>Izvorne lokalne ocjene; primarni tracker, UTC i puni faktori nisu potvrdeni.</p>
+    {#each [...localRows].reverse() as day}
+      <p><b>{day.date}</b> ({day.producer==='mcp'?'MCP':'Personal API'})
+      {#each day.readings as row}
+        · {row.timestampLocal.slice(11,16)} {contextName(row.context)}: {row.score} / 100
+      {/each}</p>
+    {/each}
+  </details>
+{/if}
 {#if snapshot}
+  {#if report?.snapshotSource==='legacy-local'}<p>Ranije spremljeni izvjestaj (legacy): odvojen od MCP ocjena; izvorni profil nije potvrden.</p>{/if}
   {#key snapshot.days[0].date}
     <TrainingReadiness archive={snapshot}/>
   {/key}

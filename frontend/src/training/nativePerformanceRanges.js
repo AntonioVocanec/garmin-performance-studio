@@ -12,7 +12,7 @@ const dateFmt = new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'long',year
 const scoreFmt = new Intl.NumberFormat('hr-HR',{maximumFractionDigits:0})
 const formatDay = day => dateFmt.format(new Date(day+'T00:00:00Z')).replace(/\.$/,'')
 const valuesFmt = new Intl.NumberFormat('hr-HR',{maximumFractionDigits:1})
-const tools = Object.fromEntries(Object.keys(names).map(k=>[k,{period:7,day:null,history:null,loading:false,error:false,paint:0,cursor:null,wantsRuns:false,rows:[],jump:null}]))
+const tools = Object.fromEntries(Object.keys(names).map(k=>[k,{period:7,day:null,history:null,loading:false,error:false,paint:0,cursor:null,wantsRuns:false,rows:[],jump:null,localReadAt:0}]))
 let current=null, nextDashboard=null, charts=null, chartImport=null
 const byId=id=>document.getElementById(id)
 const drawModules=()=>chartImport ||= import('../lib/charts').then(m=>charts=m).catch(error=>{chartImport=null;throw error})
@@ -84,6 +84,9 @@ function initialize(metric,host) {
   t.group=wrapper
   t.buttons=[...wrapper.querySelectorAll('[data-native-performance-period]')]
   t.coverage=wrapper.querySelector('[role=status]')
+  t.reported=document.createElement('div')
+  t.reported.className='native-performance-reported'
+  wrapper.append(t.reported)
   t.retry=wrapper.querySelector('.native-performance-retry')
   t.retry.onclick=()=>load(metric)
   for(const button of t.buttons)button.onclick=()=>{
@@ -98,7 +101,7 @@ function render(metric) {
   const mark=++t.paint, day=t.day, n=t.period
   initialize(metric,host)
   for(const button of t.buttons)button.setAttribute('aria-pressed',String(Number(button.dataset.nativePerformancePeriod)===n))
-  const live=nextDashboard?.day===day?nextDashboard[metric]:[]
+  const live=t.history?.scopeAvailable===false?[]:nextDashboard?.day===day?nextDashboard[metric]:[]
   const data=rangeModel(metric,day,n,t.history?.rows??[],live)
   t.rows=observedChartRows(data.rows,chartFields[metric])
   t.jump=null
@@ -111,7 +114,28 @@ function render(metric) {
   const snapshot=t.history?.snapshotThrough&&t.history.snapshotThrough<day
     ? ' Arhiva do '+formatDay(t.history.snapshotThrough)+'.':''
   const status=t.loading?' Provjeravam privatnu arhivu.':t.error?' Privatna arhiva nije dostupna.':''
-  t.coverage.textContent=context+partial+first+snapshot+status
+  t.coverage.textContent=context+partial+first+snapshot+status+(t.history?.legacySource==='legacy-local'?' Ranije spremljena izvorna arhiva (legacy); izvorni profil nije potvrden.':'')+(t.history?.scopeAvailable===false?' Lokalni profil nije potvrden.':'')
+  t.reported.replaceChildren()
+  if(metric==='tolerance'){
+    const local=t.history?.mcpReportedKm
+    if(local?.day===day && local.source==='garmin-mcp-running-tolerance-daily-reported-km' && local.unit==='km' && local.resolutionKm===0.01 && Array.isArray(local.rows)){
+      const rangeStart=data.rows[0]?.date??day
+      const rows=local.rows.filter(r=>civil(r.date)&&r.date>=rangeStart&&r.date<=day&&r.source===local.source)
+      if(rows.length){
+        const detail=document.createElement('details'), title=document.createElement('summary')
+        title.textContent='Garmin MCP · lokalni Running Tolerance (km)'
+        detail.append(title)
+        const format=new Intl.NumberFormat('hr-HR',{maximumFractionDigits:2})
+        for(const row of rows.slice().reverse()){
+          const p=document.createElement('p')
+          const value=k=>typeof row[k]==='number'&&Number.isFinite(row[k])?format.format(row[k])+' km':'bez zapisa'
+          p.textContent=formatDay(row.date)+' · Tolerancija '+value('acuteToleranceKm')+' · Akutni impact load '+value('acuteImpactLoadKm')+' · Udaljenost '+value('acuteDistanceKm')
+          detail.append(p)
+        }
+        t.reported.append(detail)
+      }
+    }
+  }
   t.retry.hidden=!t.error||t.loading
   if (!perLine.some(x=>x>0)) {
     t.steps.hide()
@@ -152,7 +176,7 @@ async function load(metric) {
     const data=await analytics('/native-performance-history?'+new URLSearchParams({metric,day}),controller.signal)
     if(controller.signal.aborted||t.day!==day)return
     if(!acceptsHistory(data,metric,day))throw new Error('Unconfirmed chart history')
-    t.history=data
+    t.history=data;t.localReadAt=Date.now()
   } catch {
     if(controller.signal.aborted||t.day!==day)return
     t.error=true
@@ -186,9 +210,9 @@ function open(tool,day) {
   if(t.day!==day){
     t.runs?.clear(true)
     t.controller?.abort()
-    t.controller=null;t.loading=false;t.error=false;t.history=null;t.day=day;t.cursor=null;t.wantsRuns=false;t.rows=[]
+    t.controller=null;t.loading=false;t.error=false;t.history=null;t.localReadAt=0;t.day=day;t.cursor=null;t.wantsRuns=false;t.rows=[]
   }
-  if(!t.history&&!t.error&&!t.loading)void load(metric)
+  if((!t.history||metric==='tolerance'&&entering&&Date.now()-t.localReadAt>=60000)&&!t.error&&!t.loading)void load(metric)
   else render(metric)
   // Start history before the slower, independent training archive. Both are
   // local-only and neither holds the readout or date controls.
@@ -206,7 +230,11 @@ function publish(day,data) {
     endurance:verified?data.enduranceScore?.history??[]:[],
     tolerance:verified?data.toleranceHistory??[]:[]
   }
-  if(current&&day===tools[current].day)render(current)
+  if(current&&day===tools[current].day){
+    const t=tools[current]
+    if(current==='tolerance'&&t.history&&!t.loading&&Date.now()-t.localReadAt>=60000)void load(current)
+    else render(current)
+  }
 }
 
 export const nativePerformanceRanges = {open,close,publish}

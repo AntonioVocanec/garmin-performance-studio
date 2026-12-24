@@ -290,8 +290,8 @@ class DailyRegistry(unittest.TestCase):
             with patch.object(r,'root',return_value=folder),patch.object(core,'ARCHIVE_PATH',db),patch.object(core,'iso_today',return_value=date.fromisoformat(day)),patch.object(core.garmin_mcp_source,'client',mcp),patch.object(core,'_json_request',side_effect=AssertionError('Network forbidden')):
                 core.initialize_archive()
                 service=create(core,mcp,enabled=True)
-                self.assertEqual(service.status()['registered'],13)
-                self.assertEqual(set(service.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance'})
+                self.assertEqual(service.status()['registered'],14)
+                self.assertEqual(set(service.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones'})
                 for key,tool in DAILY_TOOLS:
                     self.assertIn(daily_job(core,mcp,mcp.current_scope,key,tool).run().state,('received','empty'))
                 self.assertEqual(mcp.probes,1);self.assertEqual(mcp.calls,[tool for key,tool in DAILY_TOOLS])

@@ -37,9 +37,10 @@ _HASH = re.compile(r'[a-f0-9]{64}\Z')
 _NUMERIC_PROFILE = re.compile(r'[1-9][0-9]{0,19}\Z')
 READ_TOOLS=frozenset((
     'get_user_profile','get_sleep_data','get_heart_rates','get_daily_steps','get_stress_data',
-    'get_activity_exercise_sets','get_activity','get_activity_splits','get_activity_typed_splits',
+    'get_activity_exercise_sets','get_activity_fit_messages','get_activity','get_activity_splits','get_activity_typed_splits',
     'get_activity_gear','get_activities','get_user_summary','get_stats_range','get_spo2_data','get_vo2max_trend',
     'get_weigh_ins','get_hill_score','get_training_readiness','get_running_tolerance_trend',
+    'get_heart_rate_zones',
     'get_studio_dated_load_ratio',
 ))
 
@@ -183,10 +184,15 @@ def _error(text):
 def _confirmed_empty(tool, arguments, raw, *, bound, is_error):
     messages={'get_activity_splits':'No splits found for activity with ID ',
               'get_activity_typed_splits':'No typed splits found for activity with ID ',
-              'get_activity_gear':'No gear data found for activity with ID '}
+              'get_activity_gear':'No gear data found for activity with ID ',
+              'get_activity_exercise_sets':'No exercise sets found for activity with ID '}
     if not bound or is_error is not False or not isinstance(arguments,dict):return None
     date_messages={'get_spo2_data':'No SpO2 data found for ',
                    'get_training_readiness':'No training readiness data found for '}
+    if tool=='get_heart_rate_zones':
+        if (arguments!={'sport':'RUNNING'} or raw!='No configured heart-rate zones found for sport RUNNING.'):
+            return None
+        return {'_studioConfirmedEmpty':True,'emptyTool':tool,'requestedSport':'RUNNING'}
     if tool=='get_running_tolerance_trend':
         start,end=arguments.get('start_date'),arguments.get('end_date')
         if (set(arguments)!={'start_date','end_date','aggregation'} or arguments['aggregation']!='daily'
@@ -213,6 +219,12 @@ def _confirmed_empty(tool, arguments, raw, *, bound, is_error):
             if str(date.fromisoformat(day))!=day or raw!=date_messages[tool]+day:return None
         except ValueError:return None
         return {'_studioConfirmedEmpty':True,'emptyTool':tool,'requestedDate':day}
+    if tool=='get_activity_fit_messages':
+        from studio_analytics.mcp_activity_details import fit_args
+        aid=arguments.get('activity_id')
+        if (type(aid) is not str or not re.fullmatch(r'[1-9][0-9]{0,19}',aid) or arguments!=fit_args(aid)
+                or raw!=f'No FIT data returned for activity {aid}'):return None
+        return {'_studioConfirmedEmpty':True,'emptyTool':tool,'requestedActivityId':aid}
     prefix=messages.get(tool)
     if prefix is None or set(arguments)!={'activity_id'}:return None
     aid=arguments['activity_id']

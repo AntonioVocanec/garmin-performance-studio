@@ -153,9 +153,14 @@ class CombinedWiring(TestCase):
             'get_vo2max_trend':{'start_date':START,'end_date':DAY,'sport':'running','request_errors':[],
                 'trend':[{'date':PRIOR,'vo2_max':55.4,'source':'get_max_metrics','carried_forward':True,'source_date':START}]},
         }
+        from studio_analytics import mcp_overview_settings as zone_settings
+        config={'sport':'RUNNING','maxHeartRateUsed':185,'trainingMethod':'HR_MAX',
+                'zone1Floor':100,'zone2Floor':120,'zone3Floor':140,'zone4Floor':160,'zone5Floor':175}
+        mock_values[zone_settings.TOOL]=config
         calls=[]
         async def wire(tool,args):
             calls.append(tool)
+            if tool==zone_settings.TOOL:self.assertEqual(args,zone_settings.ARGS)
             if tool=='get_vo2max_trend':self.assertEqual(args,{'start_date':START,'end_date':DAY,'sport':'running'})
             if tool=='get_user_summary' and args.get('date')==PRIOR:
                 return reply({'calendarDate':PRIOR,'userProfileId':301,'activeKilocalories':200,
@@ -194,10 +199,10 @@ class CombinedWiring(TestCase):
             with TestClient(application.app) as http:
                 self.assertTrue(ready.wait(3))
                 service=application.app.state.mcp_refresh
-                self.assertTrue(service.enabled);self.assertEqual(service.status()['registered'],13)
-                self.assertEqual(set(service.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance'})
+                self.assertTrue(service.enabled);self.assertEqual(service.status()['registered'],14)
+                self.assertEqual(set(service.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones'})
                 self.assertGreater(service._next_local-service.monotonic(),590)
-                self.assertEqual(http.get('/api/source-refresh').json()['registered'],13)
+                self.assertEqual(http.get('/api/source-refresh').json()['registered'],14)
                 self.assertEqual(http.get('/api/source-refresh').headers['cache-control'],'private, no-store')
                 self.assertEqual(calls,[])
                 self.assertEqual(http.post('/api/source-refresh',headers={'Sec-Fetch-Site':'cross-site'},json={}).status_code,403)
@@ -210,9 +215,9 @@ class CombinedWiring(TestCase):
                     await asyncio.sleep(0)
                 service.sleep=advance
                 count=asyncio.run_coroutine_threadsafe(service.cycle(),self.client.loop).result(12)
-                self.assertEqual(count,13)
+                self.assertEqual(count,14)
                 self.assertEqual(calls,['get_user_profile','get_user_summary','get_heart_rates','get_hill_score','get_user_summary',
-                                         'get_spo2_data','get_training_readiness','get_activities','get_running_tolerance_trend','get_sleep_data','get_daily_steps','get_stress_data','get_vo2max_trend','get_weigh_ins'])
+                                         'get_spo2_data','get_training_readiness','get_activities','get_heart_rate_zones','get_running_tolerance_trend','get_sleep_data','get_daily_steps','get_stress_data','get_vo2max_trend','get_weigh_ins'])
                 self.assertEqual(hill_archive.read_window(self.folder/hill_archive.private_destination().name,DAY)['days'][-2]['score'],52)
                 self.assertEqual(special.pulse_ox_daily(core,DAY,DAY,self.scope,self.client.current_scope)['data'][0]['average'],96)
                 self.assertEqual(special.readiness_scores(core,DAY,DAY,self.scope,self.client.current_scope)['data'][0]['readings'][0]['score'],59)
@@ -234,7 +239,7 @@ class CombinedWiring(TestCase):
                 self.client.session=None
                 real_safe=core.safe_call
                 def isolated(path,params=None,force_refresh=False):
-                    if mcp_passive_daily.registered(path,params):return real_safe(path,params,force_refresh)
+                    if mcp_passive_daily.registered(path,params) or zone_settings.covered_exact(path,params):return real_safe(path,params,force_refresh)
                     return {'ok':False,'status':503,'_noSourceRead':True,'freshness':'unavailable'}
                 from garmin_reads import GarminReadPool
                 pool=GarminReadPool();self.addCleanup(pool.executor.shutdown)
@@ -245,6 +250,8 @@ class CombinedWiring(TestCase):
                     self.assertEqual(response.status_code,200)
                     doc=response.json()
                     self.assertTrue(doc['sources']['heartRate']['ok'])
+                    self.assertEqual(doc['normalized']['heartRateZones']['floors'],[100,120,140,160,175])
+                    self.assertEqual(doc['normalized']['heartRateZones']['method'],'HR_MAX')
                     self.assertEqual(doc['normalized']['recovery']['restingHeartRate'],42)
                     self.assertEqual(doc['normalized']['recovery']['hrvLastNight'],73.2)
                     self.assertEqual(doc['normalized']['recovery']['bodyBattery'],0)
@@ -257,5 +264,8 @@ class CombinedWiring(TestCase):
                     missing=http.get('/api/dashboard',params={'date':START,'force':'true'}).json()
                     self.assertIsNone(missing['normalized']['recovery']['hrvLastNight'])
                     self.assertIsNone(missing['normalized']['dailySummary']['activeCalories'])
-                self.assertEqual(len(calls),14)
+                    # Current configuration cannot impersonate the historically
+                    # configured thresholds for a selected older activity.
+                    self.assertEqual(missing['normalized']['heartRateZones'],{})
+                self.assertEqual(len(calls),15)
                 direct.assert_not_called();bearer.assert_not_called()

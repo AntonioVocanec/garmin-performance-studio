@@ -1,0 +1,155 @@
+"""Actual ASGI routes; isolated source shards, synthetic legacy data, no lifespan/network."""
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from hashlib import sha256
+from threading import RLock
+from types import SimpleNamespace
+from unittest.mock import patch, Mock
+from contextlib import closing
+from zoneinfo import ZoneInfo
+import sqlite3, json, unittest, time, socket, sys
+
+from fastapi.testclient import TestClient
+import server
+from app import app
+from garmin_mcp_source import GarminMcp
+from studio_analytics import daily_source_archive as archive, period_archive_retention as retention
+from studio_analytics import native_performance_history as native
+
+DAY=date(2025,10,26); TZ=ZoneInfo('Europe/Zagreb')
+
+class RichPassiveTests(unittest.TestCase):
+ def setUp(self):
+  tmp=TemporaryDirectory();self.addCleanup(tmp.cleanup);self.folder=Path(tmp.name)
+  self.db=self.folder/'synth.sqlite3'
+  with closing(sqlite3.connect(self.db)) as db:db.execute('CREATE TABLE fixture (value INT)');db.commit()
+  self.scope=(retention._ref(self.db),sha256(b'666').hexdigest());self.expected=self.scope
+  (self.folder/retention.BIND).write_bytes(retention._binding(self.db,self.scope[1]))
+  self.mcp=GarminMcp();self.mcp.configure(self.folder/'guard.json',lambda:self.expected);self.mcp.session=object();self.mcp.ratio_generation=1
+  self.mcp._owner=(self.mcp.session,1,self.scope);self.marker=(1,self.scope)
+  self.no_net=Mock(side_effect=AssertionError('Network prohibited'))
+  original_connect=socket.socket.connect
+  def connect(sock,address):
+   # Windows asyncio creates its private self-wake socketpair through
+   # the fallback implementation. Permit only this exact local call site.
+   if sys._getframe(1).f_code.co_name=='_fallback_socketpair' and isinstance(address,tuple) and address[0]=='127.0.0.1':
+    return original_connect(sock,address)
+   return self.no_net()
+  self.enterContext(patch('socket.socket.connect',connect))
+  for target in ('socket.socket.connect_ex','socket.create_connection','server._get_garmin_connect_client','server.garmin_get'):
+   self.enterContext(patch(target,self.no_net))
+  self.addCleanup(self.no_net.assert_not_called)
+  for name,value in [('ARCHIVE_PATH',self.db),('LOCAL_TZ',TZ),('GARMIN_MCP_EXECUTABLE','synthetic'),('_data_cache',{}),('iso_today',lambda:DAY),('ENV',{})]:
+   self.enterContext(patch.object(server,name,value))
+  self.enterContext(patch.object(server.garmin_mcp_source,'client',self.mcp))
+  self.enterContext(patch.object(retention,'root',return_value=self.folder))
+  self.enterContext(patch.object(self.mcp,'read',self.no_net))
+  self.enterContext(patch.object(self.mcp,'read_bound',self.no_net))
+  self.readiness=SimpleNamespace(lock=RLock(),data=None,running=False,error=None,read=self.no_net)
+  self.enterContext(patch.object(app.state,'readiness',self.readiness,create=True))
+  self.client=TestClient(app)
+  now=datetime.now(timezone.utc)-timedelta(minutes=30)
+  self.when=now.isoformat();self.fetched=(now+timedelta(milliseconds=5)).isoformat()
+
+ def save(self,source,values,day=DAY,producer='mcp'):
+  archive.save_day(self.folder,self.db,self.scope,day=str(day),source_date=str(day),source=source,
+                   producer=producer,values=values,requested_at=self.when,fetched_at=self.fetched,zone=TZ)
+
+ def get(self,path,force=False):
+  p=path+('&' if '?' in path else '?')+'force=true' if force else path
+  r=self.client.get(p);self.assertEqual(r.status_code,200);self.assertIn('no-store',r.headers['cache-control'])
+  return r.json()
+
+ def test_night_and_skin_exact_foreign_and_force_0_transport(self):
+  self.save('healthStatus',{'nightHeartRate':52,'nightHrv':42,'nightRespiration':14.2,'nightSpO2':95,'skinTemperatureDeviationC':0})
+  self.save('healthStatus',{'skinTemperatureDeviationC':-0.4},DAY-timedelta(days=1))
+  night=self.get('/api/health-status',True)
+  self.assertTrue(night['measuredOnly']);self.assertEqual(len(night['days']),56)
+  self.assertEqual(night['days'][-1]['readings']['temperature']['value'],0)
+  self.assertIsNone(night['days'][-1]['readings']['heart']['low'])
+  self.assertIsNone(night['days'][-3]['readings']['temperature']['value'])
+  skin=self.get('/api/skin-temperature',True)
+  self.assertTrue(skin['_noSourceRead']);self.assertEqual(skin['data']['currentDeviationC'],0)
+  self.assertEqual(skin['data']['nightsAvailable'],2);self.assertEqual(skin['data']['medianDeviationC'],-0.2)
+  self.assertIsNone(skin['data']['calibrationDays'])
+  self.expected=(self.scope[0],sha256(b'other').hexdigest())
+  for route in ('/api/health-status','/api/skin-temperature'):
+   val=self.get(route,True);self.assertFalse(val['ok']);self.assertNotIn('days',val);self.assertNotIn('data',val)
+
+ def test_missing_night_empty_is_explicit(self):
+  for route in ('/api/health-status','/api/skin-temperature','/api/pulse-ox'):
+   data=self.get(route,True); self.assertFalse(data['ok']);self.assertTrue(data['_noSourceRead'])
+  self.expected=None
+  for route in ('/api/health-status','/api/skin-temperature','/api/pulse-ox'):
+   self.assertFalse(self.get(route,True)['scopeAvailable'])
+
+ def test_personal_fallback_preserves_actual_source_label(self):
+  self.save('healthStatus',{'nightHeartRate':53},producer='personal')
+  owner_result=self.get('/api/health-status',True)
+  self.assertEqual(owner_result['days'][-1]['producer'],'personal')
+  self.assertEqual(owner_result['days'][-1]['readings']['heart']['value'],53)
+  self.save('pulseOxDaily',{'average':96},producer='personal')
+  self.assertEqual(self.get('/api/pulse-ox')['localMeasurements']['data'][0]['producer'],'personal')
+  self.save('healthStatus',{'nightHeartRate':51},producer='mcp')
+  self.assertEqual(self.get('/api/health-status')['days'][-1]['producer'],'mcp')
+  self.assertEqual(self.get('/api/health-status')['days'][-1]['readings']['heart']['value'],51)
+
+ def test_pulse_day_scalar_no_fabricated_hourly_altitude_or_latest_date(self):
+  self.save('pulseOxDaily',{'sleepAverage':94,'latest':{'value':97,'timestampLocal':str(DAY)+'T02:30:00'}})
+  payload=self.get('/api/pulse-ox',True);self.assertTrue(payload['measuredOnly']);self.assertEqual(payload['profiles'],[])
+  self.assertIsNone(payload['analysis']);rows=payload['localMeasurements']['data']
+  self.assertEqual(rows[0]['sleepAverage'],94);self.assertNotIn('average',rows[0]);self.assertEqual(rows[0]['latest']['timestampLocal'],str(DAY)+'T02:30:00')
+  self.assertFalse(payload['localMeasurements']['hourlyAvailable']);self.assertFalse(payload['localMeasurements']['altitudeAvailable'])
+  self.expected=None
+  self.assertFalse(self.get('/api/pulse-ox')['ok'])
+
+ def test_cache_unbound_rejected_and_bound_rich_preserved_separately(self):
+  self.save('pulseOxDaily',{'average':95})
+  old=dict(ok=True,analysis={'end':str(DAY),'earlier':[],'native':{'date':str(DAY),'meters':123}},profiles=[{'date':str(DAY),'hours':[{'hour':2,'spo2':98}],'average':98}])
+  key=f'pulse-ox:{DAY}';now=time.monotonic()
+  server._data_cache[key]=(now,old,now)
+  self.assertTrue(self.get('/api/pulse-ox')['measuredOnly'])  # RAM alone is not binding proof.
+  server._data_cache[key]=(now,{**old,'_mcpProducer':self.marker},now)
+  result=self.get('/api/pulse-ox',True)
+  self.assertEqual(result['analysis'],old['analysis']);self.assertEqual(result['profiles'],old['profiles'])
+  self.assertEqual(result['localMeasurements']['data'][0]['average'],95)
+  self.assertNotIn('_mcpProducer',result)
+  self.mcp.ratio_generation=2
+  self.assertTrue(self.get('/api/pulse-ox')['measuredOnly'])
+
+ def test_readiness_legacy_snapshot_preserved_no_native_get_and_no_cross_mix(self):
+  legacy={'syncedAt':self.when,'days':[{'date':str(DAY),'readings':[{'score':77}]}],'runna':{'upcoming':[]}}
+  self.readiness.data=legacy
+  self.save('readinessScores',{'readings':[{'timestampLocal':str(DAY)+'T06:31:00','context':'AFTER_WAKEUP_RESET','score':59}]})
+  payload=self.get('/api/analytics/training-readiness',True)
+  self.assertEqual(payload['snapshot'],legacy);self.assertEqual(payload['snapshotSource'],'legacy-local');self.assertTrue(payload['scopeAvailable'])
+  v=payload['localMeasurements'];self.assertFalse(v['utcTimestampsKnown']);self.assertFalse(v['primaryTrackerKnown'])
+  self.assertEqual(v['data'][0]['readings'][0]['score'],59);self.assertNotIn('recovery',v['data'][0]['readings'][0])
+  for scope in (None,(self.scope[0],sha256(b'other').hexdigest())):
+   self.expected=scope
+   other=self.get('/api/analytics/training-readiness',True)
+   self.assertIsNone(other['snapshot']);self.assertIsNone(other['snapshotSource']);self.assertIsNone(other['localMeasurements'])
+   self.assertFalse(other['scopeAvailable']);self.assertEqual(self.readiness.data,legacy)
+  with patch.object(server,'GARMIN_MCP_EXECUTABLE',''),patch.object(self.readiness,'read',return_value={'snapshot':legacy}):
+   self.assertEqual(self.get('/api/analytics/training-readiness',True)['snapshot'],legacy)
+
+ def test_tolerance_richer_native_exact_and_reported_separate(self):
+  self.save('runningToleranceReportedKm',{'acuteToleranceKm':12.35,'acuteImpactLoadKm':0,'acuteDistanceKm':9})
+  private=self.folder/'native.json'
+  private.write_text(json.dumps({'version':1,'source':native.SOURCE,'scope':'garmin-account','through':str(DAY),'metrics':{'endurance':{},'tolerance':{str(DAY):{'acuteTolerance':12345.678}}}}),encoding='utf-8')
+  with patch.dict('os.environ',{'GARMIN_STUDIO_NATIVE_PERFORMANCE_HISTORY_PATH':str(private),'GARMIN_STUDIO_NATIVE_PERFORMANCE_OBSERVE':'0'}):
+   url='/api/analytics/native-performance-history?metric=tolerance&day='+str(DAY)
+   original=private.read_bytes();data=self.get(url)
+   self.assertEqual(data['rows'][0]['acuteToleranceKm'],12.345678)
+   local=data['mcpReportedKm'];self.assertEqual(local['resolutionKm'],.01)
+   self.assertEqual(local['rows'][0]['acuteToleranceKm'],12.35);self.assertEqual(local['rows'][0]['acuteImpactLoadKm'],0)
+   self.assertNotIn('usedPercent',local['rows'][0]);self.assertEqual(private.read_bytes(),original)
+   self.assertEqual(data['legacySource'],'legacy-local');self.assertTrue(data['scopeAvailable'])
+   for scope in (None,(self.scope[0],sha256(b'other').hexdigest())):
+    self.expected=scope;hidden=self.get(url)
+    self.assertIsNone(hidden['mcpReportedKm']);self.assertEqual(hidden['rows'],[]);self.assertIsNone(hidden['snapshotThrough']);self.assertFalse(hidden['scopeAvailable']);self.assertEqual(private.read_bytes(),original)
+   with patch.object(server,'GARMIN_MCP_EXECUTABLE',''):
+    self.assertEqual(self.get(url)['rows'],data['rows'])
+
+if __name__=='__main__':unittest.main(verbosity=2)

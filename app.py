@@ -101,7 +101,10 @@ async def lifespan(_app: FastAPI):
     from studio_analytics import period_archive_retention as retention, daily_source_api, mcp_passive_daily
     from studio_analytics.run_archive import LocalRuns
     from studio_analytics import mcp_activity_refresh
+    from studio_analytics import mcp_overview_settings
     def read_bound_daily(path, params, scope):
+        if core.GARMIN_MCP_EXECUTABLE and mcp_overview_settings.covered_exact(path,params):
+            return mcp_overview_settings.read_exact(core,path,params,scope)
         if core.GARMIN_MCP_EXECUTABLE and mcp_passive_daily.registered(path,params):
             return mcp_passive_daily.read_registered(core,path,params,scope)
         return (mcp_passive_daily.read_exact(core,path,params,scope) or
@@ -109,7 +112,8 @@ async def lifespan(_app: FastAPI):
     def corrupt_bound_daily(path, params):
         # Configuration plus registered owner route prevents passive fetches,
         # even if a particular day/field is not yet locally available.
-        if core.GARMIN_MCP_EXECUTABLE and mcp_passive_daily.registered(path,params):
+        if core.GARMIN_MCP_EXECUTABLE and (mcp_passive_daily.registered(path,params) or
+                mcp_overview_settings.covered_exact(path,params)):
             return True
         return (mcp_passive_daily.corrupt_exact(core,path,params,mcp.current_scope()) or
                 mcp_activity_refresh.covered_exact(core,path,params))
@@ -708,6 +712,7 @@ def archived_activity(activity_id: str, response: Response):
     row = dict(id=activity_id, date=item[0], type=item[1], distanceMeters=item[2], durationSeconds=item[3])
     record = LocalRuns(core.ARCHIVE_PATH).read(row)
     from studio_analytics.mcp_activity_refresh import bound_record
+    from studio_analytics.mcp_activity_details import sets_projection
     current_scope = core.garmin_mcp_source.client.current_scope
     scope = current_scope()
     measured = bound_record(record,scope)
@@ -723,7 +728,7 @@ def archived_activity(activity_id: str, response: Response):
                 gear=measured.get("gear") or extra.get("gear"),
                 intervals=measured.get("actualBlocks") or record.get("actualBlocks"),
                 typedSplits=measured.get("typedSplits"),
-                track=record.get("multisport", {}).get("track"), sets=record.get("multisport", {}).get("sets"))
+                track=extra.get("track"), sets=sets_projection(measured.get("sets")) or extra.get("sets"))
 
 
 @app.get("/api/activities/{activity_id}/rpe", tags=["activities"])
@@ -757,6 +762,9 @@ def post_activity_rpe(activity_id: str, payload: ActivityRpeInput) -> dict[str, 
 @app.get("/api/analytics/training-readiness", tags=["analytics"])
 def get_training_readiness(request: Request, response: Response, force: bool = False):
     response.headers["Cache-Control"] = "private, no-store"
+    from studio_analytics import mcp_rich_passive as local
+    if local.enabled(core):
+        return local.readiness(core, request.app.state.readiness)
     return request.app.state.readiness.read(force)
 
 
@@ -833,6 +841,9 @@ def get_health_status(response: Response, date_query: Annotated[date | None, Que
     target = date_query or today
     if not date(2000, 1, 1) <= target <= today:
         raise HTTPException(400, "Odaberi prošli ili današnji datum.")
+    from studio_analytics import mcp_rich_passive as local
+    if local.enabled(core):
+        return local.health_status(core, target)
     return core.health_status(target, force_refresh=force)
 
 
@@ -843,6 +854,9 @@ def get_skin_temperature(
 ) -> dict[str, object]:
     try:
         target = core.parse_requested_date({"date": [date_query or ""]})
+        from studio_analytics import mcp_rich_passive as local
+        if local.enabled(core):
+            return local.skin_temperature(core, target)
         return core.safe_garmin_skin_temperature_call(target, force_refresh=force)
     except core.GarminError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -859,6 +873,9 @@ def get_pulse_ox(
         target = core.parse_requested_date({"date": [date_query or ""]})
         if target > core.iso_today() or target.year < 1970:
             raise HTTPException(status_code=400, detail="Datum je izvan raspona mjerenja.")
+        from studio_analytics import mcp_rich_passive as local
+        if local.enabled(core):
+            return local.pulse_ox(core, target)
         return core.safe_pulse_ox_call(target, force_refresh=force)
     except core.GarminError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

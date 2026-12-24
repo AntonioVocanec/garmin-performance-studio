@@ -2,7 +2,7 @@ export const ids = ['heart', 'hrv', 'respiration', 'temperature', 'oxygen'] as c
 export type Metric = (typeof ids)[number];
 export type Night = { date: string; values: Record<Metric, number | null> };
 export type Status = 'low' | 'high' | 'within' | 'missing' | 'calibrating' | 'unknown';
-export type Report = { date: string; readings: Record<Metric, Assessment>; outliers: number | null };
+export type Report = { date: string; readings: Record<Metric, Assessment>; outliers: number | null; producer?:string };
 export type Assessment = {
   value: number | null;
   low: number | null;

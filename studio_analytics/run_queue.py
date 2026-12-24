@@ -61,6 +61,7 @@ def backup_runs(db_path, destination, *, verify_snapshot=False, daily_zone=None)
         LOG.warning('Optional dated chart history omitted; regular run data will still be backed up.')
     daily_scope=None
     daily_namespaces=[]
+    settings_pack={}
     if daily_zone is not None:
         from . import period_archive_retention as retention, daily_source_archive as daily
         daily_directory=retention.root()
@@ -80,13 +81,18 @@ def backup_runs(db_path, destination, *, verify_snapshot=False, daily_zone=None)
             daily_scope=None
             LOG.warning('Optional daily source history omitted; binding unavailable.')
         if daily_scope is not None:
+            try:
+                from .mcp_overview_settings import backup_entries as settings_entries
+                settings_pack=settings_entries(daily_directory,db_path,daily_scope)
+            except (OSError,ValueError,TypeError):
+                LOG.warning('Optional current settings omitted; existing backup remains available.')
             for namespace in daily.backup_namespaces():
                 try:
                     if daily._scope(daily_directory,db_path,daily_scope,namespace).is_dir():
                         daily_namespaces.append(namespace)
                 except (OSError,ValueError,TypeError):
                     LOG.warning('Optional daily source archive namespace unavailable.')
-    if not folder or (not folder.exists() and not chart_pack and not daily_namespaces):
+    if not folder or (not folder.exists() and not chart_pack and not daily_namespaces and not settings_pack):
         return
     if folder.is_symlink():
         raise ValueError('storage')
@@ -122,6 +128,7 @@ def backup_runs(db_path, destination, *, verify_snapshot=False, daily_zone=None)
                         # LocalRuns.read still rejects a different complete identity.
                         z.writestr(p.name,raw)
             for name,raw in chart_pack.items():z.writestr(name,raw)
+            for name,raw in settings_pack.items():z.writestr(name,raw)
             for namespace in daily_namespaces:
                 entries=iter(daily.iter_backup_entries(daily_directory,db_path,daily_scope,
                                                          zone=daily_zone,namespace=namespace))

@@ -5164,7 +5164,10 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
                 }
                 for key, value in components.items() if isinstance(value, dict)
             }
-    raw_zones = results.get("heartRateZones", {}).get("data", [])
+    zone_source=results.get("heartRateZones", {})
+    # Retained current MCP configuration is not the selected historic date's
+    # zone policy. Keep the prior Personal route's established contract.
+    raw_zones=zone_source.get("data",[]) if not zone_source.get("currentSettingsOnly") or target==iso_today() else []
     running_zone_data = next(
         (item for item in raw_zones if isinstance(item, dict) and str(item.get("sport", "")).upper() == "RUNNING"),
         None,

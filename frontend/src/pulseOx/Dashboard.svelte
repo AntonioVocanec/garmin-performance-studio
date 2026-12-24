@@ -24,8 +24,13 @@
     pulse?.freshness === 'stale' ? 'Satni prikaz koristi ranije spremljene podatke.' :
     pulse?.ok === false ? 'Satni podaci trenutačno nisu dostupni.' : '');
 
-  type History = Pick<Series, 'analysis' | 'profiles'> & {ok:boolean; freshness?:string; partial?:boolean};
+  type ReportedDaily = {date:string; producer?:string; average?:number; minimum?:number; sleepAverage?:number;
+    latest?:{timestampLocal:string;value:number}};
+  type History = Pick<Series, 'analysis' | 'profiles'> & {ok:boolean; freshness?:string; partial?:boolean;
+    _noSourceRead?:boolean; measuredOnly?:boolean; localMeasurements?:{data:ReportedDaily[]} | null};
+  const pct=(v:number|undefined)=>typeof v==='number' && Number.isFinite(v) ? v+' %' : '–';
   let history = $state.raw<History | null>(null);
+  const reported = $derived((history?.localMeasurements?.data??[]).filter(r=>r.date<=end));
   let loading = $state(true);
   let personal = $derived.by(() => {
     const base = fromDashboard(current, end);
@@ -69,6 +74,15 @@
       if (response.status === 401 || response.status === 403) history = null;
       const data: History = await response.json();
       if (request !== controller) return;
+      if (data._noSourceRead && !data.ok) {
+        history=null;
+        return;
+      }
+      if (response.ok && !signal.aborted && data.ok && data.measuredOnly && data._noSourceRead &&
+          Array.isArray(data.localMeasurements?.data)) {
+        history=data;
+        return;
+      }
       if (!response.ok || signal.aborted || !data.ok || data.analysis?.end !== end ||
           !Array.isArray(data.analysis.earlier) || !Array.isArray(data.profiles) || !data.profiles.length) {
         throw new Error('Unavailable Pulse Ox history');
@@ -141,6 +155,16 @@
       history.freshness === 'stale' ? 'Prikazana je ranije spremljena analiza.' : 'Dostupan je dio Garminovih podataka.'}
       <button class="btn" onclick={() => load(true)}>Pokušaj ponovno</button>
     </p>
+  {/if}
+  {#if reported.length}
+    <details open>
+      <summary>Garmin · dnevni Pulse Ox (lokalna mjerenja)</summary>
+      <p>Prosjek dana, minimum i prosjek tijekom spavanja razliciti su pokazatelji. Satni profil i visina nisu ukljuceni.</p>
+      {#each [...reported].reverse() as row}
+        <p><b>{row.date}</b> ({row.producer==='mcp'?'MCP':'Personal API'}) · Dan {pct(row.average)} · Minimum {pct(row.minimum)} · San {pct(row.sleepAverage)}
+          {#if row.latest} · Zadnje {pct(row.latest.value)} ({row.latest.timestampLocal.slice(11,16)}){/if}</p>
+      {/each}
+    </details>
   {/if}
   {#key end + (history ? 'history' : personal.profiles?.length ? 'day' : 'summary')}
     <Views bind:showReadings {personal} note={history && pulse?.ok === false && source?.ok ? '' : note}/>

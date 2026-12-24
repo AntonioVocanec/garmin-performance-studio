@@ -138,7 +138,10 @@ def nightly_measurements(core, through, owner, current_scope, *, directory=None)
             measured += int(value is not None)
             readings[metric] = {'value': value,'low':None,'high':None,'count':None,
                                 'status':'unknown' if value is not None else 'missing'}
-        days.append({'date':key,'readings':readings,'outliers': None})
+        row={'date':key,'readings':readings,'outliers':None}
+        if any(r['value'] is not None for r in readings.values()):
+            row['producer']=fields.get('producer')
+        days.append(row)
     if not measured or current_scope()!=owner:
         return None
     return {'ok':True,'through':str(through),'days':days,'fetchedAt':stamp,'stale':True,

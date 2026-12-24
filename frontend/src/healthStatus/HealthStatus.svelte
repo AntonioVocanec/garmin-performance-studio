@@ -7,7 +7,7 @@
   import Outliers from './Outliers.svelte';
   import './health.css';
 
-  let {standalone = false, history:original, personal=true}: {standalone?: boolean; history: Report[]; personal?:boolean} = $props();
+  let {standalone = false, history:original, personal=true, measuredOnly=false}: {standalone?: boolean; history: Report[]; personal?:boolean; measuredOnly?:boolean} = $props();
   let selected = $state(untrack(()=>original.length-1));
   const last = $derived(original.length-1);
   let metric = $state<Metric>('heart');
@@ -108,11 +108,12 @@
       {:else}
         <h2>Noćna mjerenja</h2>
       {/if}
-      <p>{personal ? (standalone?'Garmin Connect · offline':'Garmin Connect') : 'Ogledni podaci · offline'} · {dateLabel(original[0].date,true)} – {dateLabel(original[last].date)}</p>
+      <p>{measuredOnly?'Garmin · lokalna mjerenja':personal ? (standalone?'Garmin Connect · offline':'Garmin Connect') : 'Ogledni podaci · offline'} · {dateLabel(original[0].date,true)} – {dateLabel(original[last].date)}</p>
     </div>
     <div class="hs-morning">
       <span>Jutro nakon spavanja</span>
       {@render nightNav(false)}
+        {#if measuredOnly && night.producer}<small>Izvor: {night.producer==='mcp'?'Garmin MCP':'Personal API'}</small>{/if}
     </div>
   </div>
 
@@ -120,7 +121,7 @@
     <strong class:flagged={compared>0 && !!count}><Icon name="moon" size={22}/>{summary}</strong>
     <span class:partial={measured<ids.length}>{measured<ids.length && measured>0?'Nepotpuno · ':''}{measured} od 5 mjerenja</span>
     {#if compared!==measured}<span>Uspoređeno {compared} od 5</span>{/if}
-    {#if personal}<button class="hs-jump" onclick={openLog}>Povijest odstupanja <Icon name="down" size={16}/></button>{/if}
+    {#if personal && !measuredOnly}<button class="hs-jump" onclick={openLog}>Povijest odstupanja <Icon name="down" size={16}/></button>{/if}
   </div>
 
   <div class="hs-layout">
@@ -152,7 +153,7 @@
           {/each}
         </div>
       </div>
-      {#if personal && !standalone && !periods.includes(365)}<p class="hs-baseline hs-history-coverage">Graf koristi Garminove noćne vrijednosti i granice. Prikaz za {periods.includes(90)?'365 dana još nije dostupan.':'90 i 365 dana još nije dostupan.'}</p>{/if}
+      {#if personal && !measuredOnly && !standalone && !periods.includes(365)}<p class="hs-baseline hs-history-coverage">Graf koristi Garminove noćne vrijednosti i granice. Prikaz za {periods.includes(90)?'365 dana još nije dostupan.':'90 i 365 dana još nije dostupan.'}</p>{/if}
       <div class="hs-values" aria-live="polite" aria-atomic="true">
         <span class="hs-hidden">{info.name}, {dateLabel(date)}</span>
         <div><strong>{fmt(metric,current.value)}</strong> {current.value===null?'':info.unit}</div>
@@ -163,6 +164,7 @@
           Osobni raspon <b>{rangeText(metric,current)}</b>
         {:else if !personal}
           Za raspon treba 21 mjerenje u prethodnih 28 noći. Dostupno je {current.count}.
+        {:else if measuredOnly}Osobni raspon nije dostupan.
         {:else if night.outliers===null}Nema Garminova zapisa za ovu noć.
         {:else if current.value===null}Osobni raspon nije dostupan.{/if}
         {#if current.value!==null}<span>Noćno mjerenje · točan sat nije dostupan</span>{/if}
@@ -200,12 +202,12 @@
     </section>
   </div>
 
-  {#if personal}
+  {#if personal && !measuredOnly}
     <details class="hs-help hs-log" bind:this={log}>
       <summary>Povijest odstupanja i nepotpuni podaci <Icon name="down" size={16}/></summary>
       <Outliers nights={original} {jump} {selected} {metric}/>
     </details>
-  {:else}
+  {:else if !personal}
     <div class="hs-examples" role="group" aria-label="Ogledne noći">
       <b>Primjeri</b>
       {#each examples as example}
@@ -219,7 +221,9 @@
     <summary><Icon name="info" size={18}/> Kako čitati Health Status?<Icon name="down" size={16}/></summary>
     <div>
       <p><b>{info.name}.</b> {info.note}</p>
-      {#if personal}
+      {#if measuredOnly}
+        <p>Lokalna Garmin mjerenja prenose potvrdene vrijednosti. Osobne granice i odstupanja nisu dostupni.</p>
+      {:else if personal}
         <p>Garmin Connect daje mjerenja, granice i odstupanja za svaku noć. {standalone?'Ova privatna snimka ne osvježava se automatski.':'Datum aplikacije određuje kraj razdoblja od 56 noći. Odabir jutra u alatu ostaje lokalan.'}</p>
       {:else}
         <p>Primjer koristi 56 izmišljenih noći. Raspon je lokalna procjena od 5. do 95. percentila najmanje 21 mjerenja u prethodnih 28 noći. Garminove osobne granice dostupne su u privatnom prikazu.</p>

@@ -211,6 +211,8 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None):
     registry += (activity_job(core,mcp,mcp.current_scope,history=history),)
     from .mcp_running_tolerance import make_job as tolerance_job
     registry += (tolerance_job(core,mcp,mcp.current_scope),)
+    from .mcp_overview_settings import make_job as running_zones_job
+    registry += (running_zones_job(core,mcp,mcp.current_scope),)
     return ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
                          registry if jobs is None else jobs,
                          enabled=enabled, available=available)
