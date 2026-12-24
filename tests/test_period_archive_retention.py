@@ -100,7 +100,7 @@ class PassiveRetention(unittest.TestCase):
             s._run()
         self.assertEqual(fetch.call_count,1);self.assertIsNone(s.error);self.assertFalse(s.running)
         self.assertEqual(len(h._load(self.hp)),91);self.assertEqual(len(v._load(self.vp)),91)
-        with patch('studio_analytics.hill_sync.fetch_snapshot',return_value=self.new),patch.object(r,'observe',side_effect=OSError()),self.assertLogs('studio_analytics.hill_sync',level='WARNING'):
+        with patch('studio_analytics.hill_sync.fetch_snapshot',return_value=self.new),patch.object(r,'root',return_value=self.store),patch.object(r,'observe',side_effect=OSError()),self.assertLogs('studio_analytics.hill_sync',level='WARNING'):
             s._run()
         self.assertIsNone(s.error)
 

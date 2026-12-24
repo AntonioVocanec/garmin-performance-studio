@@ -100,6 +100,7 @@ class ServerRefresh:
         self.available = available
         self.clock, self.monotonic, self.sleep = clock, monotonic, sleep
         self._running = self._pending = False
+        self._pause_requested = False
         # Initial production restart verification/rollback must precede any
         # automatic admission. An explicit user request may start earlier.
         self._next_local = self.monotonic() + _seconds(initial_delay)
@@ -114,25 +115,51 @@ class ServerRefresh:
         with self._guard:
             return dict(enabled=self.enabled, running=self._running, pending=self._pending,
                         state=self.last_state, completedCycles=self.completed_cycles,
+                        pauseRequested=self._pause_requested, paused=self._pause_requested and not self._running,
                         registered=len(self.jobs))
+
+    def _wake_locked(self):
+        if self._loop and self._event:
+            try:
+                self._loop.call_soon_threadsafe(self._event.set)
+            except RuntimeError:
+                pass
+
+    def request_pause(self):
+        """Internal maintenance admission gate. An admitted cycle drains; nothing
+        in the durable due ledger, provider guard, or manual queue is reset.
+        The caller must wait for status()['paused'] before maintenance and
+        restore the prior flag in finally. This is not a stop for other owners.
+        """
+        with self._guard:
+            self._pause_requested = True
+            self._wake_locked()
+            return not self._running
+
+    def resume(self):
+        """Resume the existing owned session without creating another cycle."""
+        with self._guard:
+            self._pause_requested = False
+            self._wake_locked()
 
     def request_refresh(self):
         """Explicit manual action only, never called by navigation or GETs.
         Threads may race; all callers share a single pending request.
         """
+        with self._guard:
+            if self._pause_requested:
+                return False
         if self.enabled and not self._available():
-            self.last_state = "blocked"
+            with self._guard:
+                if not self._pause_requested:
+                    self.last_state = "blocked"
             return False
         with self._guard:
-            if (not self.enabled or self._running or self._pending or
+            if (not self.enabled or self._pause_requested or self._running or self._pending or
                     self.monotonic() < self._next_manual):
                 return False
             self._pending = True
-            if self._loop and self._event:
-                try:
-                    self._loop.call_soon_threadsafe(self._event.set)
-                except RuntimeError:
-                    pass
+            self._wake_locked()
             return True
 
     def _read(self, now):
@@ -312,13 +339,20 @@ class ServerRefresh:
         except Exception:return False
 
     def _optional_tail(self,deadline):
+        # Admit no optional history once maintenance is requested. The same
+        # lock linearizes this admission with pause; a previously admitted tail
+        # remains part of the current draining cycle.
+        with self._guard:
+            if self._pause_requested:
+                return False
         try:self.idle_tail(deadline)
         except Exception:pass  # ordinary refresh result must remain independent
+        return True
 
     async def cycle(self, reconnect=None):
         with self._guard:
             manual = self._pending
-            if (not self.enabled or self._running or
+            if (not self.enabled or self._pause_requested or self._running or
                     (not manual and self.monotonic() < self._next_local)):
                 return 0
             self._running = True
@@ -389,8 +423,8 @@ class ServerRefresh:
                             try:await asyncio.wait_for(reconnect.wait(),timeout=gap)
                             except TimeoutError:pass
                     if (reconnect is None or not reconnect.is_set()) and self._available():
-                        await finish_local_thread(self._optional_tail,self._next_local)
-                        self._next_dispatch=max(self._next_dispatch,self.monotonic()+DISPATCH_GAP)
+                        if await finish_local_thread(self._optional_tail,self._next_local):
+                            self._next_dispatch=max(self._next_dispatch,self.monotonic()+DISPATCH_GAP)
             return count
         except (OSError, ValueError, TypeError, ArithmeticError):
             self.last_state = 'state_unavailable'
@@ -412,10 +446,15 @@ class ServerRefresh:
             self._loop, self._event = loop, event
         try:
             while not reconnect.is_set():
+                event.clear()
                 await self.cycle(reconnect)
                 if reconnect.is_set():
                     break
-                remaining = max(.01, self._next_local - self.monotonic())
+                with self._guard:
+                    paused = self._pause_requested
+                # Sleep until explicit resume/reconnect; do not spin against an
+                # elapsed ten-minute deadline during maintenance.
+                remaining = None if paused else max(.01, self._next_local - self.monotonic())
                 wakes = [asyncio.create_task(reconnect.wait()), asyncio.create_task(event.wait())]
                 try:
                     await asyncio.wait(wakes, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
@@ -423,7 +462,6 @@ class ServerRefresh:
                     for wake in wakes:
                         wake.cancel()
                     await asyncio.gather(*wakes, return_exceptions=True)
-                event.clear()
         finally:
             with self._guard:
                 self._loop = self._event = None

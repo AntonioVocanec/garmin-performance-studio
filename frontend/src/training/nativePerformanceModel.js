@@ -52,3 +52,21 @@ export function rangeModel(metric, day, span, snapshot=[], dashboard=[]) {
   return {rows,count:matching.length,counts,first:matching[0]?.date??null}
 }
 
+
+// Keep native rows and the exact-date current DTO in separate provider
+// contracts. Only the chart projection prefers an actual MCP score.
+export const enduranceMcpSource = 'garmin-mcp-endurance-current-dto'
+const enduranceReportSource = 'garmin-mcp-endurance-dated'
+const enduranceSourceRows = new Set([enduranceMcpSource,'garmin-mcp-endurance-daily','garmin-mcp-endurance-extended-dto'])
+export function mergeEnduranceReported(nativeRows, reported, day) {
+  if (!civil(day) || ![enduranceMcpSource,enduranceReportSource].includes(reported?.source) ||
+      reported.metric!=='endurance' || reported.day!==day ||
+      reported.from!==shift(day,-364) || reported.ok!==true ||
+      !Array.isArray(reported.rows) || reported.rows.length>365) return nativeRows
+  const exact=clean(reported.rows.filter(row=>enduranceSourceRows.has(row?.source)),
+                    ['score'],shift(day,-364),day)
+  const legacy=clean(nativeRows,['score'],shift(day,-364),day)
+  for(const [date,value] of exact)legacy.set(date,value)
+  return [...legacy.entries()].sort(([a],[b])=>a.localeCompare(b))
+    .map(([date,value])=>({date,...value}))
+}

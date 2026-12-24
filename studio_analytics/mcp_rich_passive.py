@@ -148,6 +148,13 @@ def health_status(core, through):
     return {**(local or _unavailable(scope)),**extra}
 
 
+def hrv_report(core, through, days=28):
+    """Passive exact-day source-reported HRV status/baseline projection."""
+    client,scope=context(core)
+    result=health.hrv_raw_report(core,through-timedelta(days=days-1),through,scope,client.current_scope)
+    return result if scope is not None and verified_scope(core,client)==scope else None
+
+
 def skin_temperature(core, through, days=28):
     client,scope=context(core)
     cached=certified_cache(core,f'garmin-connect-skin:{through}:{days}',client,scope)
@@ -173,15 +180,20 @@ def skin_temperature(core, through, days=28):
 def pulse_ox(core, through):
     client,scope=context(core)
     local=health.pulse_ox_daily(core,through-timedelta(days=27),through,scope,client.current_scope)
+    profiles=health.pulse_ox_profiles(core,through-timedelta(days=27),through,scope,client.current_scope)
     cached=certified_cache(core,f'pulse-ox:{through}',client,scope)
     if scope is None or client.current_scope()!=scope:
         return _unavailable(None)
     if cached and isinstance(cached.get('analysis'),dict) and cached['analysis'].get('end')==str(through):
         return {**cached,'localMeasurements':local,'_noSourceRead':True}
-    if not local:
+    if not local and not profiles:
         return _unavailable(scope)
-    return dict(ok=True,partial=True,freshness='stale',profiles=[],analysis=None,
-                localMeasurements=local,_noSourceRead=True,measuredOnly=True)
+    # The measured-only UI must select these same-date profiles without
+    # requiring invented altitude or range analysis. Scalar rows stay separate.
+    local={**(local or {'ok':True,'data':[], '_noSourceRead':True}),
+           'hourlyAvailable':bool(profiles),'altitudeAvailable':False}
+    return dict(ok=True,partial=True,freshness='stale',profiles=profiles,analysis=None,
+                measuredThrough=str(through),localMeasurements=local,_noSourceRead=True,measuredOnly=True)
 
 
 def readiness(core, service):

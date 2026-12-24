@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { dashboardSnapshot, selectedDate } from '../lib/analyticsApi';
   import type { DashboardSource } from '../lib/api';
-  import { fromDashboard, profileDays } from './model';
+  import { fromDashboard, profileDays, withMeasuredProfiles } from './model';
   import { viewIsActive } from '../lib/dashboardViews';
   import Views from './Views.svelte';
   import DailyArchive from './DailyArchive.svelte';
@@ -28,7 +28,8 @@
   type ReportedDaily = {date:string; producer?:string; average?:number; minimum?:number; sleepAverage?:number;
     latest?:{timestampLocal:string;value:number}};
   type History = Pick<Series, 'analysis' | 'profiles'> & {ok:boolean; freshness?:string; partial?:boolean;
-    _noSourceRead?:boolean; scopeAvailable?:boolean; measuredOnly?:boolean; localMeasurements?:{data:ReportedDaily[]} | null};
+    _noSourceRead?:boolean; scopeAvailable?:boolean; measuredOnly?:boolean; measuredThrough?:string;
+    localMeasurements?:{data:ReportedDaily[];hourlyAvailable?:boolean} | null};
   const pct=(v:number|undefined)=>typeof v==='number' && Number.isFinite(v) ? v+' %' : '–';
   let history = $state.raw<History | null>(null);
   const reported = $derived((history?.localMeasurements?.data??[]).filter(r=>r.date<=end));
@@ -36,6 +37,7 @@
   let personal = $derived.by(() => {
     if(scopeBlocked)return {end,days:[],hours:[]} as Series;
     const base = fromDashboard(current, end);
+    if(history?.measuredOnly)return withMeasuredProfiles(base,history,end);
     if (!history?.profiles || history.analysis?.end !== end) return base;
     return {...base, profiles:history.profiles, analysis:history.analysis, days:profileDays(base.days, history.profiles)};
   });
@@ -162,14 +164,14 @@
 {:else}
   {#if !history || history.partial || history.freshness === 'stale'}
     <p>{!history ? 'Osobna analiza trenutačno nije dostupna.' :
-      history.freshness === 'stale' ? 'Prikazana je ranije spremljena analiza.' : 'Dostupan je dio Garminovih podataka.'}
+      history.measuredOnly ? 'Prikazana su lokalno spremljena Garmin mjerenja.' : history.freshness === 'stale' ? 'Prikazana je ranije spremljena analiza.' : 'Dostupan je dio Garminovih podataka.'}
       <button class="btn" onclick={() => load(true)}>Pokušaj ponovno</button>
     </p>
   {/if}
   {#if reported.length}
     <details open>
       <summary>Garmin · dnevni Pulse Ox (lokalna mjerenja)</summary>
-      <p>Prosjek dana, minimum i prosjek tijekom spavanja razliciti su pokazatelji. Satni profil i visina nisu ukljuceni.</p>
+      <p>Prosjek dana, minimum i prosjek tijekom spavanja razliciti su pokazatelji. {history?.localMeasurements?.hourlyAvailable?'Dostupna satna mjerenja prikazana su odvojeno; visina nije potvrdena.':'Satni profil i visina nisu ukljuceni.'}</p>
       {#each [...reported].reverse() as row}
         <p><b>{row.date}</b> ({row.producer==='mcp'?'MCP':'Personal API'}) · Dan {pct(row.average)} · Minimum {pct(row.minimum)} · San {pct(row.sleepAverage)}
           {#if row.latest} · Zadnje {pct(row.latest.value)} ({row.latest.timestampLocal.slice(11,16)}){/if}</p>

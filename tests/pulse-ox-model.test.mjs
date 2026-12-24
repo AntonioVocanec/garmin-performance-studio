@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fromDashboard, profileDays, shift, summarize, windowPoints} from '../frontend/src/pulseOx/model.ts';
+import {fromDashboard, profileDays, shift, summarize, windowPoints, withMeasuredProfiles} from '../frontend/src/pulseOx/model.ts';
 
 const end = '2026-03-30';
 const point = (spo2, date = end, elevation = null) => ({date, spo2, elevation});
@@ -97,4 +97,20 @@ test('daily view retains elevation-only profiles and preserves dashboard average
   ];
   assert.deepEqual(profileDays(days,profiles), [point(97,day,120),point(null,end,0)]);
   assert.deepEqual(days,[point(97,day)]);
+});
+
+
+test('measured-only source profiles display without fabricated analysis or daily averages',()=>{
+  const day='2026-10-25';
+  const hours=Array.from({length:25},(_,i)=>({date:day,hour:i>2?i-1:i,spo2:i===2?95:i===3?96:null,
+    elevation:null,samples:[],zone:i<=2?'CEST':'CET'}));
+  const base={end:day,days:[point(97,'2026-10-24',100)],hours:[]};
+  const wire={ok:true,_noSourceRead:true,measuredOnly:true,measuredThrough:day,profiles:[{date:day,hours,average:null}]};
+  const result=withMeasuredProfiles(base,wire,day);
+  assert.deepEqual(result.profiles[0].hours,hours);assert.deepEqual(result.days,base.days);
+  assert.equal(result.analysis,undefined);
+  assert.equal(result.profiles[0].hours[2].hour,result.profiles[0].hours[3].hour);
+  assert.deepEqual(withMeasuredProfiles(base,{...wire,measuredThrough:'2026-10-24'},day),base);
+  assert.deepEqual(withMeasuredProfiles(base,{...wire,profiles:[{...wire.profiles[0],hours:[...hours.slice(0,24),{...hours[24],elevation:100}]}]},day),base);
+  assert.deepEqual(withMeasuredProfiles(base,{...wire,profiles:[wire.profiles[0],wire.profiles[0]]},day),base);
 });

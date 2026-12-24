@@ -4,9 +4,10 @@ This module never calls Garmin on a read, does not own another worker and does
 not synthesize a source baseline, UTC timestamp, waveform or hourly column.
 An optional job factory uses the already-owned, guarded MCP scheduler/session.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from math import isfinite
 from . import daily_source_archive as archive, period_archive_retention as retention
+from . import mcp_health_contracts as contracts, pulse_ox as pulse_model
 
 NIGHT_FIELDS = {
     'heart': 'nightHeartRate', 'hrv': 'nightHrv', 'respiration': 'nightRespiration',
@@ -35,6 +36,50 @@ def _pulse(raw, day, zone, fetched):
         else:
             values['latest'] = {'timestampLocal': stamp, 'value': raw['latest_spo2_percent']}
     return 'pulseOxDaily', values
+
+
+def _raw_pulse(raw, day, zone, fetched):
+    """Raw original descriptors identify hourly columns; no positional guess.
+
+    Return only confirmed hour-start oxygen measurements. We deliberately do
+    not project altitude until a distinct altitude source contract is approved.
+    Contradictory duplicates leave the earlier persisted series authoritative.
+    """
+    if not isinstance(raw,dict) or raw.get('calendarDate')!=day:
+        raise ValueError('Unverified Pulse Ox source date')
+    def scalar(*keys):
+        v=[raw[k] for k in keys if k in raw and raw[k] is not None]
+        return v[0] if v and all(x==v[0] and archive._number(x,(1,100)) for x in v) else None
+    summary={'date':day,'avg_spo2_percent':scalar('averageSpO2','averageSpo2'),
+             'lowest_spo2_percent':scalar('lowestSpO2','lowestSpo2'),
+             'avg_sleep_spo2_percent':scalar('avgSleepSpO2'),
+             'latest_spo2_percent':scalar('latestSpO2'),
+             'latest_reading_time':raw.get('latestSpO2TimestampLocal')}
+    _,scalars=_pulse(summary,day,zone,fetched)
+    columns=pulse_model._columns(raw,'spO2HourlyAveragesDescriptorList','spo2ValueDesc')
+    hours=raw.get('spO2HourlyAverages')
+    if 'timestamp' not in columns or 'spo2Level' not in columns or not isinstance(hours,list):
+        return scalars,{}  # preserving valid scalar readings is independent of series availability
+    if len(hours)>25:
+        raise ValueError('Overlarge hourly oxygen series')
+    ti,vi=columns['timestamp'],columns['spo2Level']
+    target=archive._day(day)
+    first=int(datetime.combine(target,time.min,zone).timestamp()*1000)
+    stop=int(datetime.combine(target+timedelta(days=1),time.min,zone).timestamp()*1000)
+    points={}
+    for row in hours:
+        if not isinstance(row,list) or len(row)<=max(ti,vi):
+            continue
+        stamp,value=row[ti],row[vi]
+        if not archive._number(value,(1,100)):
+            continue
+        if (type(stamp) is not int or not first<=stamp<stop or (stamp-first)%3600000
+                or stamp>int(fetched.timestamp()*1000)):
+            continue
+        if stamp in points and points[stamp]!=value:
+            raise ValueError('Contradictory same-hour oxygen values')
+        points[stamp]=value
+    return scalars,{'oxygen':[{'timestamp':t,'value':points[t]} for t in sorted(points)]} if points else {}
 
 
 def _readiness(raw, day, zone, fetched):
@@ -69,20 +114,34 @@ def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory
     mcp._validate_explicit_owner(raw, owner)
     if tool=='get_spo2_data':
         source, values = _pulse(raw, day, core.LOCAL_TZ, fetched)
+    elif tool=='get_studio_dated_spo2_raw':
+        scalars,hourly=_raw_pulse(raw,day,core.LOCAL_TZ,fetched)
+        captures=[('pulseOxDaily',scalars),('pulseOxHourly',hourly)]
+    elif tool=='get_studio_dated_hrv_raw':
+        hrv,extra=contracts.raw_hrv_report(raw,day,owner)
+        captures=[('hrv',hrv),('hrvRaw',extra)]
+    elif tool=='get_studio_dated_hydration_raw':
+        captures=[('dailySummaries',contracts.raw_hydration_fields(raw,day,owner))]
     elif tool=='get_training_readiness':
         source, values = _readiness(raw, day, core.LOCAL_TZ, fetched)
     else:
         raise ValueError('Unregistered source')
+    if tool in ('get_spo2_data','get_training_readiness'):
+        captures=[(source,values)]
     folder = retention.root() if directory is None else directory
     with mcp.producer_lease(owner):
         if mcp.current_scope()!=owner or not mcp.marker_current(marker):
             raise ValueError('Retired source producer')
-        saved = archive.save_day(folder, core.ARCHIVE_PATH, owner, day=day, source_date=day,
-            source=source, producer='mcp', values=values, requested_at=stamps[0],
-            fetched_at=stamps[1], zone=core.LOCAL_TZ)
+        saved = 0
+        for source,values in captures:
+            if not values:
+                continue
+            saved += archive.save_day(folder, core.ARCHIVE_PATH, owner, day=day, source_date=day,
+                source=source, producer='mcp', values=values, requested_at=stamps[0],
+                fetched_at=stamps[1], zone=core.LOCAL_TZ)
         if mcp.current_scope()!=owner or not mcp.marker_current(marker):
             raise ValueError('Retired source producer')
-    return {"observed":bool(values),"saved":saved}
+    return {"observed":any(bool(values) for _,values in captures),"saved":saved}
 
 
 def _local_range(core, first, last, source, owner, current_scope, directory=None):
@@ -159,6 +218,39 @@ def pulse_ox_daily(core, first, last, owner, current_scope, *, directory=None):
             'hourlyAvailable':False,'altitudeAvailable':False}
 
 
+def pulse_ox_profiles(core, first, last, owner, current_scope, *, directory=None):
+    """Owner-bound measured hours, explicitly no elevation or range analysis."""
+    result=_local_range(core,str(first),str(last),'pulseOxHourly',owner,current_scope,directory)
+    if result is None:
+        return []
+    rows,_=result
+    # Daily averages are separate bound observations; never calculate them from
+    # hourly means or attach them to a different producer's hourly report.
+    daily=_local_range(core,str(first),str(last),'pulseOxDaily',owner,current_scope,directory)
+    averages=daily[0] if daily else {}
+    profiles=[]
+    for key,fields in sorted(rows.items()):
+        target=archive._day(key)
+        scalars=averages.get(key,{})
+        average=scalars.get('average') if scalars.get('producer')==fields.get('producer') else None
+        data={'averageSpO2':average}
+        oxygen={p['timestamp']:p['value'] for p in fields.get('oxygen',[]) if p['value'] is not None}
+        profile=pulse_model._profile(target,core.LOCAL_TZ,data,(oxygen,{},{}))
+        if profile:
+            profiles.append(profile)
+    return profiles if current_scope()==owner else []
+
+
+def hrv_raw_report(core, first, last, owner, current_scope, *, directory=None):
+    """Original HRV baseline/status, not formal five-metric Health Status."""
+    result=_local_range(core,str(first),str(last),'hrvRaw',owner,current_scope,directory)
+    if result is None:
+        return None
+    rows,stamp=result
+    return {'ok':True,'data':[{'date':day,**fields} for day,fields in sorted(rows.items())],
+            '_noSourceRead':True,'partial':True,'freshness':'stale','fetchedAt':stamp}
+
+
 def readiness_scores(core, first, last, owner, current_scope, *, directory=None):
     """Source-reported local-time/context scores, not the 90-day native report.
 
@@ -177,25 +269,28 @@ def readiness_scores(core, first, last, owner, current_scope, *, directory=None)
 def make_job(core,mcp,scope,key,tool):
     """Optional registered slot, not a separate worker or automatic opt-in."""
     from .local_mcp_refresh import RefreshJob, Outcome
-    if tool not in ('get_spo2_data','get_training_readiness'):
+    if tool not in ('get_spo2_data','get_training_readiness','get_studio_dated_hrv_raw','get_studio_dated_hydration_raw'):
         raise ValueError('Unknown health job')
     def run():
-        if mcp.tools is None or tool not in mcp.tools:
+        # Use the richer tool in the very same Pulse Ox slot; never retry the
+        # old tool after a rejected/failed richer dispatch.
+        chosen='get_studio_dated_spo2_raw' if tool=='get_spo2_data' and mcp.tools and 'get_studio_dated_spo2_raw' in mcp.tools else tool
+        if mcp.tools is None or chosen not in mcp.tools:
             return Outcome('deferred')
         with mcp.refresh_permission():
             owner=scope()
             if owner is None or mcp.current_producer()!=owner:
                 return Outcome('blocked')
             day=str(core.iso_today())
-            raw=mcp.read_bound(tool,{'date':day},owner)
+            raw=mcp.read_bound(chosen,{'date':day},owner)
             if raw is None:
                 return Outcome('deferred')
             marker=mcp.marker()
             if isinstance(raw,dict) and raw.get('_studioConfirmedEmpty') is True:
-                expected={'_studioConfirmedEmpty':True,'emptyTool':tool,'requestedDate':day}
+                expected={'_studioConfirmedEmpty':True,'emptyTool':chosen,'requestedDate':day}
                 if raw!=expected or not mcp.marker_current(marker) or mcp.current_producer()!=owner:
                     raise ValueError('Unverified empty source outcome')
                 return Outcome('empty')  # exact known no-data; never delete existing shard
-            result=capture_bound(core,mcp,tool,day,raw,owner,marker,mcp.stamps())
+            result=capture_bound(core,mcp,chosen,day,raw,owner,marker,mcp.stamps())
             return Outcome('received' if result['observed'] else 'deferred')
     return RefreshJob(key,600,run,retry=1800)

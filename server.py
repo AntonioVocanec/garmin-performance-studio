@@ -101,14 +101,17 @@ GARMIN_CONNECT_TOKEN_PATH = (
 ).strip()
 
 GARMIN_MCP_EXECUTABLE = os.getenv("GARMIN_MCP_EXECUTABLE", ENV.get("GARMIN_MCP_EXECUTABLE", ""))
-def load_mcp_ratio_companion() -> tuple[str, str] | None:
+def load_mcp_ratio_companion() -> tuple[str, ...] | None:
     try:
         config = json.loads((ROOT / ".studio-load-ratio.json").read_text(encoding="utf-8"))
-        if set(config) != {"python", "launcher"}:
+        if set(config) not in ({"python", "launcher"}, {"python", "launcher", "contract"}):
             raise ValueError
         python, launcher = (Path(config[k]) for k in ("python", "launcher"))
         if any(not p.is_absolute() or not p.is_file() for p in (python, launcher)):
             raise ValueError
+        if 'contract' in config:
+            if config['contract']!='studio-mcp-direct-v1':raise ValueError
+            return str(python),str(launcher),config['contract']
         return str(python), str(launcher)
     except FileNotFoundError:
         return None
@@ -888,11 +891,31 @@ def _vo2_native_scope(profile):
 
 def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict[str, object]:
     cache_key = "garmin-connect-training:" + target.isoformat()
+    client=owner=None; selected={}; reported=None; skip_training=False
+    if GARMIN_MCP_EXECUTABLE:
+        from studio_analytics import mcp_rich_passive, mcp_training_archive, mcp_endurance, period_archive_retention as retention
+        try:
+            client,owner=mcp_rich_passive.context(sys.modules[__name__])
+            if owner is not None:
+                cache_key += ':'+owner[1]
+                selected=mcp_training_archive.selected(retention.root(),ARCHIVE_PATH,owner,target,client.current_scope)
+                reported=mcp_endurance.read_reported(sys.modules[__name__],target,owner,client.current_scope,days=28)
+                status=selected.get('trainingStatus',{}); focus=selected.get('loadFocus',{})
+                skip_training=(all(status.get(k) is not None for k in ('date','trainingStatus','sinceDate','sport','feedback','fitnessTrend','acuteLoad','chronicLoad','loadRatio','acwrPercent','acwrStatus','chronicLoadMin','chronicLoadMax'))
+                    and focus.get('date')==str(target) and focus.get('feedback') is not None and all(
+                        all((focus.get('bands',{}).get(b) or {}).get(k) is not None for k in ('load','targetMin','targetMax'))
+                        for b in ('aerobicLow','aerobicHigh','anaerobic')))
+        except (OSError,ValueError,TypeError,AttributeError,KeyError):
+            selected={};reported=None;skip_training=False
 
     def fetch() -> dict[str, object]:
         try:
             with _garmin_connect_api_lock:
                 api = _get_garmin_connect_client()
+                if GARMIN_MCP_EXECUTABLE:
+                    profile=getattr(api,'profile_id',None)
+                    if owner is None or type(profile) is not int or _vo2_native_scope(profile)!=owner or client.current_scope()!=owner:
+                        return {'ok':False,'message':'Garmin profil nije potvrđen.'}
                 end = target.isoformat()
                 start = (target - timedelta(days=27)).isoformat()
                 vo2_end = min(target, iso_today())
@@ -906,6 +929,8 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
                     ("endurance", lambda: api.get_endurance_score(start, end, aggregation="daily")),
                     ("vo2Max", lambda: api.get_max_metrics_range(vo2_start, vo2_end.isoformat(), aggregation="daily", sport="running")),
                 ):
+                    if key=='training' and skip_training:continue
+                    if GARMIN_MCP_EXECUTABLE and client.guard.blocked() is not None:break
                     try:
                         if key == "vo2Max":
                             from studio_analytics.hill_sync import owner_matches, SourceIdentityMismatch
@@ -927,9 +952,16 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
                             vo2_scope = before
                         else:
                             raw[key] = request()
+                        if GARMIN_MCP_EXECUTABLE:
+                            client._validate_explicit_owner(raw.get(key),owner)
                     except Exception as exc:
+                        raw.pop(key,None)
                         _native_limit(exc)
+                        if GARMIN_MCP_EXECUTABLE and isinstance(exc,garmin_mcp_source.SourceBlocked):
+                            return {'ok':False,'message':'Garmin profil ili izvor nije potvrđen.'}
                         errors.append(key)
+                if GARMIN_MCP_EXECUTABLE and (getattr(api,'profile_id',None)!=profile or _vo2_native_scope(profile)!=owner or client.current_scope()!=owner):
+                    return {'ok':False,'message':'Garmin profil promijenjen tijekom dohvata.'}
                 normalized = _normalize_garmin_training_metrics(
                     raw.get("training"), raw.get("tolerance"), raw.get("endurance"), raw.get("vo2Max"), target
                 )
@@ -977,7 +1009,51 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
             _native_limit(exc)
             return {"ok": False, "message": "Garmin Connect napredne metrike trenutačno nisu dostupne."}
 
-    return cached_call(cache_key, fetch, force_refresh)
+    if GARMIN_MCP_EXECUTABLE and (owner is None or client.guard.blocked() is not None):
+        result={'ok':False,'_noSourceRead':True,'message':'Garmin izvor trenutno nije dostupan.'}
+    else:
+        result = cached_call(cache_key, fetch, force_refresh)
+    if not GARMIN_MCP_EXECUTABLE:
+        return result
+    # Do not place an MCP overlay in the older provider's unbound cache.
+    # The existing native completeness fallback remains until live contract parity.
+    from studio_analytics import mcp_rich_passive, mcp_training_archive, mcp_endurance, period_archive_retention as retention
+    try:
+        this_core=sys.modules[__name__]
+        if owner is None or mcp_rich_passive.verified_scope(this_core,client)!=owner:return {'ok':False,'message':'Garmin profil nije potvrđen.'}
+        native_data=result.get('data') if isinstance(result,dict) and result.get('ok') else None
+        data=dict(native_data) if isinstance(native_data,dict) else _normalize_garmin_training_metrics(None,None,None,None,target)
+        # Whole exact-date source sections only. Preserve rich native fields if
+        # the candidate returns a partial section: never fabricate or mix them.
+        for name,value in selected.items():
+            previous=data.get(name)
+            if not isinstance(previous,dict) or previous.get('date')!=str(target):
+                data[name]=value
+            elif name=='trainingStatus' and all(v is None or k in value for k,v in previous.items()):
+                data[name]=value
+            elif name=='loadFocus' and all(all(v is None or value.get('bands',{}).get(b,{}).get(k) is not None for k,v in row.items())
+                           for b,row in previous.get('bands',{}).items()):
+                data[name]=value
+        if reported:
+            existing=data.get('enduranceScore')
+            history=(existing or {}).get('history',[])
+            merged=mcp_endurance.overlay(history,reported,str(target-timedelta(days=27)),str(target))
+            measured=reported.get('currentDto')
+            if not isinstance(measured,dict) or measured.get('date')!=str(target):measured=None
+            if measured:
+                match=isinstance(existing,dict) and existing.get('date')==str(target) and existing.get('score')==measured['score']
+                classification={2:('intermediate','Srednje utrenirano'),3:('trained','Utrenirano'),4:('wellTrained','Vrlo utrenirano'),5:('expert','Ekspert'),6:('superior','Superiorno'),7:('elite','Elitno')}.get(measured.get('classification'))
+                data['enduranceScore']={**(existing if match else {}),'date':str(target),'score':measured['score'],
+                                       'history':merged,'source':measured['source']}
+                if classification:data['enduranceScore']['classification']=dict(key=classification[0],label=classification[1])
+            elif existing:
+                data['enduranceScore']={**existing,'history':merged}
+        if mcp_rich_passive.verified_scope(this_core,client)!=owner:return {'ok':False,'message':'Garmin profil nije potvrđen.'}
+        if selected or reported:
+            return {**result,'ok':True,'partial':True,'data':data}
+    except (OSError,ValueError,TypeError,AttributeError,KeyError,ArithmeticError):
+        pass
+    return result
 
 
 def _health_status_week(through: date) -> dict:
@@ -1429,12 +1505,27 @@ def _normalize_ecg_readings(rows_raw: object, detail_raw: object, target: date) 
 
 def safe_garmin_ecg_detail_call(ecg_id: str, force_refresh: bool = False) -> dict[str, object]:
     cache_key = "garmin-connect-ecg:" + ecg_id
+    client=owner=None
+    if GARMIN_MCP_EXECUTABLE:
+        from studio_analytics import mcp_rich_passive
+        client,owner=mcp_rich_passive.context(sys.modules[__name__])
+        if owner is None or client.guard.blocked() is not None:
+            return {'ok':False,'_noSourceRead':True,'message':'Garmin profil ili izvor nije potvrđen.'}
+        cache_key += ':'+owner[1]
 
     def fetch() -> dict[str, object]:
         try:
             with _garmin_connect_api_lock:
                 api = _get_garmin_connect_client()
+                if GARMIN_MCP_EXECUTABLE:
+                    profile=getattr(api,'profile_id',None)
+                    if type(profile) is not int or _vo2_native_scope(profile)!=owner or client.current_scope()!=owner:
+                        return {'ok':False,'message':'Garmin profil nije potvrđen.'}
                 raw = api.get_ecg(ecg_id)
+                if GARMIN_MCP_EXECUTABLE:
+                    if getattr(api,'profile_id',None)!=profile or _vo2_native_scope(profile)!=owner or client.current_scope()!=owner:
+                        return {'ok':False,'message':'Garmin profil promijenjen tijekom dohvata.'}
+                    client._validate_explicit_owner(raw,owner)
             summary = _normalize_ecg_summary(raw)
             if not summary or (summary.get("id") and summary["id"] != ecg_id):
                 return {"ok": False, "message": "Garmin Connect nije vratio ovo ECG očitanje."}
@@ -1445,7 +1536,10 @@ def safe_garmin_ecg_detail_call(ecg_id: str, force_refresh: bool = False) -> dic
         except Exception:
             return {"ok": False, "message": "ECG očitanje trenutačno nije dostupno u Garmin Connectu."}
 
-    return cached_call(cache_key, fetch, force_refresh)
+    result=cached_call(cache_key, fetch, force_refresh)
+    if GARMIN_MCP_EXECUTABLE and mcp_rich_passive.verified_scope(sys.modules[__name__],client)!=owner:
+        return {'ok':False,'message':'Garmin profil nije potvrđen.'}
+    return result
 
 
 def _normalize_personal_records(rows_raw: object) -> list[dict[str, object]]:
@@ -1647,11 +1741,22 @@ def safe_pulse_ox_call(target: date, force_refresh: bool = False) -> dict[str, o
 
 def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) -> dict[str, object]:
     cache_key = "garmin-connect-profile:" + target.isoformat()
+    client=owner=None
+    if GARMIN_MCP_EXECUTABLE:
+        from studio_analytics import mcp_rich_passive
+        client,owner=mcp_rich_passive.context(sys.modules[__name__])
+        if owner is not None:
+            # Native fallback cache entries are scoped to this verified local owner.
+            cache_key += ':'+owner[1]
 
     def fetch() -> dict[str, object]:
         try:
             with _garmin_connect_api_lock:
                 api = _get_garmin_connect_client()
+                if GARMIN_MCP_EXECUTABLE:
+                    profile=getattr(api,'profile_id',None)
+                    if owner is None or type(profile) is not int or _vo2_native_scope(profile)!=owner or client.current_scope()!=owner:
+                        return {'ok':False,'message':'Garmin profil nije potvrđen.'}
                 end = min(target, iso_today())
                 start = end - timedelta(days=364)
                 raw: dict[str, object] = {}
@@ -1691,6 +1796,8 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
                     except Exception as exc:
                         _native_limit(exc)
                         errors.append("ecgDetail")
+                if GARMIN_MCP_EXECUTABLE and (getattr(api,'profile_id',None)!=profile or _vo2_native_scope(profile)!=owner or client.current_scope()!=owner):
+                    return {'ok':False,'message':'Garmin profil promijenjen tijekom dohvata.'}
                 data = {
                     "date": target.isoformat(),
                     "gear": normalize_garmin_gear_inventory(gear_rows, gear_defaults, raw.get("activityTypes")),
@@ -1722,7 +1829,57 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
             _native_limit(exc)
             return {"ok": False, "message": "Garmin Connect profil trenutačno nije dostupan."}
 
-    return cached_call(cache_key, fetch, force_refresh)
+    if GARMIN_MCP_EXECUTABLE and (owner is None or client.guard.blocked() is not None):
+        result={'ok':False,'_noSourceRead':True,'message':'Garmin izvor trenutno nije dostupan.'}
+    else:
+        result = cached_call(cache_key, fetch, force_refresh)
+    if GARMIN_MCP_EXECUTABLE and owner is not None:
+        from studio_analytics import mcp_rich_passive, mcp_running_economy, mcp_ecg
+        try:
+            this_core=sys.modules[__name__]
+            reported=mcp_running_economy.read_reported(this_core,target,owner,client.current_scope)
+            local_ecg=mcp_ecg.local_list(this_core,target,owner,client.current_scope)
+            if mcp_rich_passive.verified_scope(this_core,client)!=owner:
+                return {'ok':False,'message':'Garmin profil nije potvrđen.'}
+            if reported or local_ecg:
+                native_data=result.get('data') if result.get('ok') else None
+                data=dict(native_data) if isinstance(native_data,dict) else {
+                    'date':str(target),'gear':{'available':False,'items':[]},'racePredictions':None,
+                    'runningEconomy':None,'runningEconomyUnavailable':True,
+                    'ecg':{'readings':[],'latest':None,'waveform':None},'personalRecords':[],
+                    'personalRecordsUnavailable':True,'bodyComposition':{'history':[]}}
+                if reported:
+                    data['runningEconomy']=mcp_running_economy.merge_profile(data.get('runningEconomy'),reported,target)
+                    if data['runningEconomy'] is not None:data['runningEconomyUnavailable']=False
+                if local_ecg:
+                    known=local_ecg['data']; previous=data.get('ecg') or {}
+                    rows={r['id']:r for r in previous.get('readings',[]) if isinstance(r,dict) and r.get('id')}
+                    for row in known['readings']:
+                        prior=rows.get(row['id'])
+                        # Do not let a conflicting date be relabelled; prefer precisely
+                        # dated MCP observation only when its identity is consistent.
+                        if prior is None or prior.get('date')==row['date']:
+                            rows[row['id']]={**(prior or {}),**row}
+                    try:
+                        ordered=mcp_ecg._ordered({(row['date'],row['id']):row for row in rows.values()})
+                        merged=[row for _,row in ordered[:12]]
+                    except (ValueError,TypeError,KeyError,AttributeError):
+                        merged=sorted(rows.values(),key=lambda row:str(row.get('localTime') or ''),reverse=True)[:12]
+                    latest=merged[0] if merged else None
+                    waveform=None
+                    if latest and (known.get('latest') or {}).get('id')==latest.get('id') and (known.get('latest') or {}).get('date')==latest.get('date'):
+                        waveform=known.get('waveform')
+                    if not waveform and latest and (previous.get('latest') or {}).get('id')==latest.get('id') and (previous.get('latest') or {}).get('date')==latest.get('date'):
+                        waveform=previous.get('waveform')
+                    data['ecg']={'readings':merged,'latest':latest,'waveform':waveform}
+                if mcp_rich_passive.verified_scope(this_core,client)==owner:
+                    return {**result,'ok':True,'partial':True,'data':data}
+                return {'ok':False,'message':'Garmin profil nije potvrđen.'}
+        except (OSError,ValueError,TypeError,AttributeError,KeyError,ArithmeticError):
+            pass
+        if mcp_rich_passive.verified_scope(sys.modules[__name__],client)!=owner:
+            return {'ok':False,'message':'Garmin profil nije potvrđen.'}
+    return result
 
 
 def safe_garmin_activity_gear_call(activity_id: int | str, force_refresh: bool = False) -> dict[str, object]:
@@ -4991,7 +5148,13 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             if name == "activities":
                 result = cached_activity_history(target, result)
             elif name == "garminTraining":
-                result = _cached_snapshot(f"garmin-connect-training:{target}", result)
+                if GARMIN_MCP_EXECUTABLE:
+                    client,scope=local_rich.context(sys.modules[__name__])
+                    if scope is not None:
+                        scoped=_cached_snapshot(f"garmin-connect-training:{target}:{scope[1]}", result)
+                        if local_rich.verified_scope(sys.modules[__name__],client)==scope:result=scoped
+                else:
+                    result = _cached_snapshot(f"garmin-connect-training:{target}", result)
             elif isinstance(key, tuple) and isinstance(key[1], str):
                 result = _cached_snapshot(source_cache_key(key[0], json.loads(key[1])), result)
         if collected[(name, index)].get("_pending"):
@@ -5240,6 +5403,18 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             legacy_chart_allowed,legacy_chart_trends=legacy_chart_rows(sys.modules[__name__],start56,target)
         except sqlite3.Error:
             pass  # The existing archived evidence is optional; do not retry Garmin.
+    if GARMIN_MCP_EXECUTABLE:
+        try:
+            hrv=local_rich.hrv_report(sys.modules[__name__],target,days=1)
+            row=next((x for x in (hrv or {}).get('data',[]) if isinstance(x,dict) and x.get('date')==str(target) and x.get('producer')=='mcp'),None)
+            if row:
+                if 'status' in row:normalized_recovery['hrvStatus']=row['status']
+                low,upper=row.get('baselineBalancedLow'),row.get('baselineBalancedUpper')
+                if low is not None and upper is not None and low<=upper:
+                    normalized_recovery['garminHrvBaseline']={'date':str(target),'balancedLow':low,'balancedUpper':upper,
+                                                              'source':'garmin-mcp-hrv'}
+        except (OSError,ValueError,TypeError,AttributeError,KeyError):
+            pass
     return {
         "ok": True,
         "date": target.isoformat(),

@@ -2,7 +2,7 @@ import {observedChartRows} from './observedChartRows.js'
 import {createChartDateSteps} from './chartDateSteps.js'
 import {readChartArchive,peekChartArchive} from './chartDayArchive.js'
 import {analytics} from '../lib/analyticsApi'
-import {acceptsHistory,chartFields,civil,periods,rangeModel} from './nativePerformanceModel.js'
+import {acceptsHistory,chartFields,civil,periods,rangeModel,mergeEnduranceReported} from './nativePerformanceModel.js'
 import {archiveActivityKind,archiveActivityStart} from './activityArchiveRow.js'
 import {createToleranceRunChooser as createMeasuredRunChooser} from './nativeToleranceActivities.js'
 
@@ -102,7 +102,9 @@ function render(metric) {
   initialize(metric,host)
   for(const button of t.buttons)button.setAttribute('aria-pressed',String(Number(button.dataset.nativePerformancePeriod)===n))
   const live=t.history?.scopeAvailable===false?[]:nextDashboard?.day===day?nextDashboard[metric]:[]
-  const data=rangeModel(metric,day,n,t.history?.rows??[],live)
+  const rows=metric==='endurance' && t.history?.scopeAvailable===true
+    ? mergeEnduranceReported(t.history.rows??[],t.history.mcpReportedScore,day) : t.history?.rows??[]
+  const data=rangeModel(metric,day,n,rows,live)
   t.rows=observedChartRows(data.rows,chartFields[metric])
   t.jump=null
   t.runs.restrict(new Set(data.rows.filter(r=>hasPoint(metric,r)).map(r=>r.date)))
@@ -212,7 +214,7 @@ function open(tool,day) {
     t.controller?.abort()
     t.controller=null;t.loading=false;t.error=false;t.history=null;t.localReadAt=0;t.day=day;t.cursor=null;t.wantsRuns=false;t.rows=[]
   }
-  if((!t.history||metric==='tolerance'&&entering&&Date.now()-t.localReadAt>=60000)&&!t.error&&!t.loading)void load(metric)
+  if((!t.history||entering&&Date.now()-t.localReadAt>=60000)&&!t.error&&!t.loading)void load(metric)
   else render(metric)
   // Start history before the slower, independent training archive. Both are
   // local-only and neither holds the readout or date controls.
@@ -232,7 +234,7 @@ function publish(day,data) {
   }
   if(current&&day===tools[current].day){
     const t=tools[current]
-    if(current==='tolerance'&&t.history&&!t.loading&&Date.now()-t.localReadAt>=60000)void load(current)
+    if(t.history&&!t.loading&&Date.now()-t.localReadAt>=60000)void load(current)
     else render(current)
   }
 }

@@ -190,9 +190,15 @@ test('Partial and empty Hill Score archives use the snapshot end, not the global
   await expect(root.locator('.hill-hero time')).toHaveAttribute('datetime',days[87].date);
   await expect(root.locator('.hill-sync')).toContainText('Snimka do 1. 5. 2026.');
   await expect(root.locator('.hill-sync')).toContainText('Preuzeto');
-  await expect(root.locator('.hill-gap')).toHaveCount(2);
+  // Trailing unmeasured days are no longer charted.
+  await expect(root.locator('.hill-gap')).toHaveCount(0);
+  await expect(root.locator('.hill-plot input')).toHaveAttribute('max','4');
   result = {...response(50),snapshot:{...initial.snapshot,days:days.slice(0,40)}};
   await root.locator('.hill-sync button').click();
+  // Default seven-day window remains empty; explicit latest-reading action opens 90 days.
+  await expect(root.locator('.hill-trend')).toContainText('Nema mjerenja');
+  await expect(root.locator('.hill-plot input')).toHaveCount(0);
+  await root.getByRole('button',{name:/Zadnje mjerenje/}).click();
   await expect(root.locator('.hill-hero time')).toHaveAttribute('datetime',days[39].date);
   await expect(root.locator('.hill-plot input')).toHaveValue('39');
   result = {...response(52),snapshot:{...initial.snapshot,days:[],activities:[]}};

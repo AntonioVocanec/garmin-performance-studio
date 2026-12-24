@@ -18,6 +18,7 @@ from .run_purpose import _save
 from .run_queue import read_state
 from .run_review import execution
 from .mcp_activity_details import FIT_MAX_SECONDS, FIT_CHART_PARAMS, fit_args, fit_trace, fit_chart, sets_for
+from .mcp_activity_gear_companion_contract import TOOL as RICH_GEAR_TOOL, validate_envelope
 
 NAME='mcp-activity-cadence.json'
 LIMIT=256
@@ -323,7 +324,13 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
     elif key=='typed':
         fields['typedSplits'],fields['typedDTO'],fields['actualBlocks']=typed_for(row,raw)
         verified=bool(fields['actualBlocks'])  # raw segments remain partial if exact execution fails
-    elif key=='gear':fields['gear']=gear_for(row,raw)
+    elif key=='gear':
+        if isinstance(raw,dict):
+            rich=validate_envelope(raw,row['id'])
+            normalized=core.normalize_garmin_gear_inventory(rich)
+            fields['gearRich']=rich
+            fields['gear']=list(dict.fromkeys(item['name'] for item in normalized['items']))
+        else:fields['gear']=gear_for(row,raw)
     elif key=='sets':fields['sets'],verified=sets_for(row,raw)
     elif key=='fit':
         fit_summary=bound_record(store.read(row),scope).get('summaryDTO')
@@ -400,6 +407,11 @@ def _defer(core,store,row,key,mcp,marker,scope,at,clock,confirmed_empty=False,bo
                 entry['attempts']=attempts
                 if mcp.marker_current(marker):store.update(row,mcpActivity=entry)
 
+def tool_for(key,advertised):
+    # Select only before admission. Never fall back after a dispatch/rejection.
+    return RICH_GEAR_TOOL if key=='gear' and RICH_GEAR_TOOL in (advertised or ()) else TOOLS[key]
+
+
 def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.monotonic):
     store=LocalRuns(core.ARCHIVE_PATH);cadence=ActivityCadence(store,clock,monotonic)
     def run():
@@ -419,12 +431,12 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                     candidate=_current(db,aid)
                     if not activity_id(aid) or not candidate:continue
                     saved=store.read(candidate)
-                    needed=next((x for x in _missing(candidate,saved,owner,now) if TOOLS[x] in (mcp.tools or ())),None)
+                    needed=next((x for x in _missing(candidate,saved,owner,now) if tool_for(x,mcp.tools) in (mcp.tools or ())),None)
                     if needed:
                         key,row=needed,candidate;break
             if key=='catalogue' or now-state['lastCatalogue']>=CATALOGUE_WHEN_PENDING:
                 key,row='catalogue',None
-            tool=TOOLS[key]
+            tool=tool_for(key,mcp.tools)
             if tool not in (mcp.tools or ()):return Outcome('deferred')
             allowed,delay=cadence.reserve()
             if not allowed:return Outcome('deferred',delay)
@@ -447,7 +459,9 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                     if empty:
                         _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock,confirmed_empty=True,bounded=key=='fit')
                         return Outcome('empty')
-                    try:verified=_apply(core,store,row,key,raw,mcp,mark,owner,stamps[1],clock)
+                    try:
+                        if key=='gear' and (tool==RICH_GEAR_TOOL)!=isinstance(raw,dict):raise ValueError('Wrong gear transport contract')
+                        verified=_apply(core,store,row,key,raw,mcp,mark,owner,stamps[1],clock)
                     except ValueError:
                         # A truncated/ambiguous original FIT is not repeatedly
                         # re-downloaded. It is not a successful trace either.

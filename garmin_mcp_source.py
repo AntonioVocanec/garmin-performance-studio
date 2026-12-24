@@ -35,14 +35,15 @@ _DENIED = re.compile(r'\b403\b|\bforbidden\b',re.I)
 _TIMEOUT = re.compile(r'\btimeout\b|timed? out|did not return|abandoned',re.I)
 _HASH = re.compile(r'[a-f0-9]{64}\Z')
 _NUMERIC_PROFILE = re.compile(r'[1-9][0-9]{0,19}\Z')
+EXTENDED_READ_TOOLS=frozenset(('get_studio_running_economy_daily','get_studio_dated_spo2_raw','get_studio_dated_hrv_raw','get_studio_dated_hydration_raw','get_studio_ecg_list','get_studio_ecg_detail','get_studio_endurance_daily','get_studio_activity_gear_rich'))
 READ_TOOLS=frozenset((
     'get_user_profile','get_sleep_data','get_heart_rates','get_daily_steps','get_stress_data',
     'get_activity_exercise_sets','get_activity_fit_messages','get_activity','get_activity_splits','get_activity_typed_splits',
     'get_activity_gear','get_activities','get_user_summary','get_stats_range','get_spo2_data','get_vo2max_trend',
     'get_weigh_ins','get_hill_score','get_training_readiness','get_running_tolerance_trend',
-    'get_heart_rate_zones',
+    'get_heart_rate_zones','get_endurance_score',
     'get_studio_dated_load_ratio',
-))
+)) | EXTENDED_READ_TOOLS
 
 class SourceBlocked(Exception):
     """Current request must not be sent to a different provider."""
@@ -243,6 +244,7 @@ class GarminMcp:
         self.reconnect = None
         self.ratio_generation = 0
         self.ratio_capability = False
+        self.training_capability = False
         self.tools = None
         self.guard=ProviderGuard()
         self._lock=RLock()
@@ -369,7 +371,10 @@ class GarminMcp:
 
     async def serve(self, executable: str, tokens: str, *, load_ratio=False, companion=None, refresh=None):
         self.loop = asyncio.get_running_loop()
-        allowed=",".join(sorted(READ_TOOLS if load_ratio else READ_TOOLS-{"get_studio_dated_load_ratio"}))
+        allow=READ_TOOLS if load_ratio else READ_TOOLS-{"get_studio_dated_load_ratio"}
+        extended=load_ratio and companion and len(companion)==3 and companion[2]=='studio-mcp-direct-v1'
+        if not extended:allow=allow-EXTENDED_READ_TOOLS
+        allowed=",".join(sorted(allow))
         command, args = (companion[0], ["-I", "-B", companion[1]]) if companion else (executable, [])
         params = StdioServerParameters(command=command, args=args, env={
             "GARMINTOKENS": tokens,
@@ -386,7 +391,7 @@ class GarminMcp:
                         async with ClientSession(*streams) as session:
                             async with asyncio.timeout(15):
                                 await session.initialize()
-                            names=None;ratio=False
+                            names=None;ratio=False;training=False
                             try:
                                 async with asyncio.timeout(3):
                                     advertised = await session.list_tools()
@@ -394,6 +399,7 @@ class GarminMcp:
                                 if load_ratio:
                                     from studio_analytics.load_ratio_history import CATALOG
                                     ratio=any(tool.name=="get_studio_dated_load_ratio" and CATALOG in (tool.description or "") for tool in advertised.tools)
+                                    training=bool(extended and ratio and any(tool.name=="get_studio_dated_load_ratio" and "studio-dated-training-v1" in (tool.description or "") for tool in advertised.tools))
                             except Exception:
                                 # An unconfirmed catalogue does not authorize dispatch.
                                 names=set()
@@ -403,6 +409,7 @@ class GarminMcp:
                                 self.session = session
                                 self.tools=names
                                 self.ratio_capability=ratio
+                                self.training_capability=training
                                 self._owner=None
                                 self._unsupported_generation=None
                                 self._contract_faults.clear()
@@ -419,6 +426,7 @@ class GarminMcp:
                                     self.session = None
                                     self.reconnect = None
                                     self.ratio_capability = False
+                                    self.training_capability = False
                                     self.tools=None
                                     self._owner=None
                                     self._unsupported_generation=None
@@ -532,7 +540,7 @@ class GarminMcp:
             records.append(obj['userData'])
         values=[]
         for record in records:
-            for field in ('profileId','userProfileId','userProfilePK','ownerId'):
+            for field in ('profileId','userProfileId','userProfilePK','userProfilePk','ownerId'):
                 value=record.get(field)
                 if value is not None:
                     if type(value) not in (str,int) or not _NUMERIC_PROFILE.fullmatch(str(value)):
@@ -549,7 +557,7 @@ class GarminMcp:
             if isinstance(v,str):return 'string'
             return 'other'
         with self._lock:
-            for key in ('profileId','userProfileId','userProfilePK','ownerId'):
+            for key in ('profileId','userProfileId','userProfilePK','userProfilePk','ownerId'):
                 self._profile_fields[prefix+key]=shape(obj.get(key))
                 if not prefix:self._profile_fields['userData.'+key]=shape(user.get(key))
 
@@ -625,7 +633,7 @@ class GarminMcp:
             item=pending.pop()
             if isinstance(item,dict):
                 for key,value in item.items():
-                    if key in ('ownerId','userProfilePK','userProfileId','profileId') and value is not None:
+                    if key in ('ownerId','userProfilePK','userProfilePk','userProfileId','profileId') and value is not None:
                         if type(value) not in (str,int) or not _NUMERIC_PROFILE.fullmatch(str(value)) or sha256(str(value).encode()).hexdigest()!=scope[1]:
                             raise SourceBlocked(403,'identity')
                     if isinstance(value,(dict,list)):pending.append(value)

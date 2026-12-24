@@ -80,6 +80,27 @@ TOLERANCE_FIELDS = {
 }
 
 
+ENDURANCE_FOLDER = 'daily-source-endurance-v1'
+ENDURANCE_PREFIX = 'daily-source-endurance/'
+# Source-reported exact current score; no averaged weekly data.
+ENDURANCE_FIELDS = {'enduranceCurrentScore': {'score': (0, 1_000_000_000)},
+                    'enduranceDailyScore': {'score': (0,1e9)},
+                    'enduranceExtendedDto': {'reading': 'enduranceCurrentDto'}}
+ECONOMY_FOLDER = 'daily-source-running-economy-v1'
+ECONOMY_PREFIX = 'daily-source-running-economy/'
+ECONOMY_FIELDS = {'runningEconomyDaily': {'reading': 'runningEconomyReading'}}
+HEALTH_EXTENDED_FOLDER = 'daily-source-health-extended-v1'
+HEALTH_EXTENDED_PREFIX = 'daily-source-health-extended/'
+HEALTH_EXTENDED_FIELDS = {'pulseOxHourly': {'oxygen': ('series',(1,100))},
+                         'hrvRaw': {'baselineBalancedLow': (1,1000), 'baselineBalancedUpper': (1,1000),
+                                    'baselineLowUpper': (1,1000), 'status': 'hrvStatus'}}
+
+
+ECG_FOLDER = 'daily-source-ecg-v1'
+ECG_PREFIX = 'daily-source-ecg/'
+ECG_FIELDS = {'ecgReadings': {'summaries':'ecgSummaries','details':'ecgDetails'}}
+
+
 def _contract(source):
     if source in FIELDS:
         return FOLDER, FIELDS
@@ -89,6 +110,14 @@ def _contract(source):
         return SPECIAL_FOLDER, SPECIAL_FIELDS
     if source in TOLERANCE_FIELDS:
         return TOLERANCE_FOLDER, TOLERANCE_FIELDS
+    if source in ENDURANCE_FIELDS:
+        return ENDURANCE_FOLDER, ENDURANCE_FIELDS
+    if source in ECONOMY_FIELDS:
+        return ECONOMY_FOLDER, ECONOMY_FIELDS
+    if source in HEALTH_EXTENDED_FIELDS:
+        return HEALTH_EXTENDED_FOLDER, HEALTH_EXTENDED_FIELDS
+    if source in ECG_FIELDS:
+        return ECG_FOLDER, ECG_FIELDS
     raise ValueError('Unsupported source')
 
 
@@ -176,6 +205,26 @@ def _local_scores(value, day, zone, fetched):
 def _field(value, spec, day, zone, fetched):
     if value is None:
         return None
+    if spec in ('ecgSummaries','ecgDetails'):
+        from . import mcp_ecg
+        return mcp_ecg.validate_field(value,spec,day,zone,fetched)
+    if spec == 'enduranceCurrentDto':
+        if not isinstance(value,dict) or set(value)!={'score','classification'} or not _number(value['score'],(0,1e9)):
+            raise ValueError('Invalid dated endurance DTO')
+        label=value['classification']
+        if label is not None and (type(label) is not int or not 1<=label<=7):raise ValueError('Invalid endurace classification')
+        return dict(value)
+    if spec == 'runningEconomyReading':
+        if not isinstance(value,dict) or set(value)!={'score','classification'} or not _number(value['score'],(0,1e9)) or value['score']<=0:
+            raise ValueError('Invalid dated economy score')
+        label=value['classification']
+        if label is not None and (not isinstance(label,str) or not re.fullmatch(r'[A-Za-z0-9_ -]{1,100}',label)):
+            raise ValueError('Invalid economy classification')
+        return dict(value)
+    if spec == 'hrvStatus':
+        if not isinstance(value,str) or value not in ('BALANCED','UNBALANCED','LOW','POOR','STRAINED','UNBALANCED_LOW','UNBALANCED_HIGH','NO_STATUS'):
+            raise ValueError('Invalid HRV source status')
+        return value
     if spec == 'weightSamples':
         if not isinstance(value, list) or len(value) > 256:
             raise ValueError('Invalid dated scale samples')
@@ -243,7 +292,7 @@ def _scope(directory, db, scope, namespace=FOLDER, *, source=None):
         if namespace != FOLDER:
             raise ValueError('Ambiguous source namespace')
         namespace,_ = _contract(source)
-    if namespace not in (FOLDER, WEIGHT_FOLDER, SPECIAL_FOLDER, TOLERANCE_FOLDER):
+    if namespace not in backup_namespaces():
         raise ValueError('Unsupported source namespace')
     if not isinstance(scope, tuple) or len(scope) != 2 or not all(
             isinstance(part, str) and _HASH.fullmatch(part) for part in scope):
@@ -394,6 +443,9 @@ def save_day(directory, db, scope, *, day, source_date, source, producer,
             if previous and started <= _instant(previous['requestedAt']):
                 continue
             spec = fields_map[source][key]
+            if previous and spec in ('ecgSummaries','ecgDetails'):
+                from . import mcp_ecg
+                value=mcp_ecg.combine_field(previous['value'],value,spec,target,zone,fetched)
             if previous and spec[0] == 'series':
                 value = _combine_series(previous['value'], value)
             if previous and spec == 'weightSamples':
@@ -516,14 +568,18 @@ def _iter_pack(directory, db, scope, *, zone, namespace, prefix, fields_map):
 
 
 def backup_namespaces():
-    return (FOLDER, WEIGHT_FOLDER, SPECIAL_FOLDER, TOLERANCE_FOLDER)
+    return (FOLDER, WEIGHT_FOLDER, SPECIAL_FOLDER, TOLERANCE_FOLDER, ENDURANCE_FOLDER, ECONOMY_FOLDER, HEALTH_EXTENDED_FOLDER, ECG_FOLDER)
 
 
 def iter_backup_entries(directory, db, scope, *, zone, namespace=None):
     """Each namespace gets its own trailing manifest; v1 readers ignore extras."""
     packs = ((FOLDER,PREFIX,FIELDS), (WEIGHT_FOLDER,WEIGHT_PREFIX,WEIGHT_FIELDS),
              (SPECIAL_FOLDER,SPECIAL_PREFIX,SPECIAL_FIELDS),
-             (TOLERANCE_FOLDER,TOLERANCE_PREFIX,TOLERANCE_FIELDS))
+             (TOLERANCE_FOLDER,TOLERANCE_PREFIX,TOLERANCE_FIELDS),
+             (ENDURANCE_FOLDER,ENDURANCE_PREFIX,ENDURANCE_FIELDS),
+             (ECONOMY_FOLDER,ECONOMY_PREFIX,ECONOMY_FIELDS),
+             (HEALTH_EXTENDED_FOLDER,HEALTH_EXTENDED_PREFIX,HEALTH_EXTENDED_FIELDS),
+             (ECG_FOLDER,ECG_PREFIX,ECG_FIELDS))
     if namespace is not None and namespace not in backup_namespaces():
         raise ValueError('Unsupported source namespace')
     for folder,prefix,fields_map in packs:
@@ -619,3 +675,23 @@ def restore_tolerance_entries(zippath, directory, db, scope, *, zone):
     return _restore_pack(zippath, directory, db, scope, zone=zone,
                          namespace=TOLERANCE_FOLDER, prefix=TOLERANCE_PREFIX,
                          fields_map=TOLERANCE_FIELDS)
+
+
+def restore_endurance_entries(zippath, directory, db, scope, *, zone):
+    return _restore_pack(zippath, directory, db, scope, zone=zone,
+                         namespace=ENDURANCE_FOLDER, prefix=ENDURANCE_PREFIX,
+                         fields_map=ENDURANCE_FIELDS)
+
+
+def restore_economy_entries(zippath, directory, db, scope, *, zone):
+    return _restore_pack(zippath, directory, db, scope, zone=zone,
+                         namespace=ECONOMY_FOLDER, prefix=ECONOMY_PREFIX, fields_map=ECONOMY_FIELDS)
+
+
+def restore_health_extended_entries(zippath, directory, db, scope, *, zone):
+    return _restore_pack(zippath, directory, db, scope, zone=zone,
+                         namespace=HEALTH_EXTENDED_FOLDER, prefix=HEALTH_EXTENDED_PREFIX, fields_map=HEALTH_EXTENDED_FIELDS)
+
+
+def restore_ecg_entries(zippath, directory, db, scope, *, zone):
+    return _restore_pack(zippath,directory,db,scope,zone=zone,namespace=ECG_FOLDER,prefix=ECG_PREFIX,fields_map=ECG_FIELDS)

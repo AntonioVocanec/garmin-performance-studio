@@ -5,7 +5,7 @@ import asyncio
 import logging
 from itertools import count
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 import threading
 from typing import Annotated, Literal
@@ -122,10 +122,13 @@ async def lifespan(_app: FastAPI):
     mcp.configure(LocalRuns(core.ARCHIVE_PATH).folder/core.garmin_mcp_source.GUARD_NAME,
                   lambda: retention.bound_scope(retention.root(),core.ARCHIVE_PATH,hill.data),
                   local_loader=read_bound_daily,local_writer=capture_bound_daily,local_covered=corrupt_bound_daily)
+    from studio_analytics import mcp_training_archive
     _app.state.load_ratio_history = LoadRatioHistory(core.ARCHIVE_PATH, core.iso_today, mcp.ratio_status,
         enabled=core.GARMIN_MCP_RATIO_HISTORY, available=lambda: mcp.session is not None,
         contract_available=lambda: mcp.ratio_capability, generation=lambda: mcp.ratio_generation,
-        producer_lease=mcp.producer_lease, marker_current=mcp.marker_current)
+        producer_lease=mcp.producer_lease, marker_current=mcp.marker_current,
+        capture_training=lambda raw, day, today, owner: mcp_training_archive.save(
+            retention.root(),core.ARCHIVE_PATH,owner,raw,day,today,current_scope=mcp.current_scope))
     with core.archive_connection() as db:
         db.execute("UPDATE nutrition_ai_requests SET state='interrupted',error='Prethodni proces je prekinut; provjeri ishod prije novog zahtjeva.' WHERE state='running'")
     try:
@@ -142,7 +145,10 @@ async def lifespan(_app: FastAPI):
     # Existing configured server owns this gated registry automatically; source
     # registration/identity/holds still gate each dispatch. No user setting,
     # global local-only switch or separate provider session is introduced.
-    _app.state.mcp_refresh = create_mcp_refresh(core, mcp, enabled=bool(core.GARMIN_MCP_EXECUTABLE), history=history)
+    companion=core.GARMIN_MCP_RATIO_COMPANION
+    extended=bool(core.GARMIN_MCP_RATIO_HISTORY and companion and len(companion)==3 and companion[2]=='studio-mcp-direct-v1')
+    _app.state.mcp_refresh = create_mcp_refresh(core, mcp, enabled=bool(core.GARMIN_MCP_EXECUTABLE), history=history,
+                                               ratio_service=_app.state.load_ratio_history if extended else None)
     tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
              history_task,
              asyncio.create_task(_app.state.readiness.serve()),
@@ -153,7 +159,7 @@ async def lifespan(_app: FastAPI):
             companion=core.GARMIN_MCP_RATIO_COMPANION if core.GARMIN_MCP_RATIO_HISTORY else None,
             refresh=_app.state.mcp_refresh,
         )))
-    if core.GARMIN_MCP_RATIO_HISTORY:
+    if core.GARMIN_MCP_RATIO_HISTORY and not extended:
         tasks.append(asyncio.create_task(_app.state.load_ratio_history.serve(), name="garmin-ratio-today"))
     try:
         yield
@@ -584,7 +590,19 @@ def get_training_status_history(day: date, response: Response, days: int = Query
         raise HTTPException(422, "Odaberi ispravan datum.")
     response.headers["Cache-Control"] = "private, no-store"
     try:
-        return {"ok": True, "date": str(day), "observations": window(core.ARCHIVE_PATH, day, core.iso_today(), days)}
+        rows = window(core.ARCHIVE_PATH, day, core.iso_today(), days)
+        if core.GARMIN_MCP_EXECUTABLE:
+            from studio_analytics import mcp_rich_passive, mcp_training_archive, period_archive_retention as retention
+            client,owner=mcp_rich_passive.context(core)
+            if owner is not None:
+                observed=mcp_training_archive.read_range(retention.root(),core.ARCHIVE_PATH,owner,
+                    first=day-timedelta(days=days-1),end=min(day,core.iso_today()),current_scope=client.current_scope)
+                if mcp_rich_passive.verified_scope(core,client)==owner:
+                    merged={r['date']:r for r in rows}
+                    for r in mcp_training_archive.status_rows(observed):
+                        merged[r['date']]=r
+                    rows=[merged[d] for d in sorted(merged)]
+        return {"ok": True, "date": str(day), "observations": rows}
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "Povijest statusa treninga trenutačno nije dostupna.",
                             headers={"Cache-Control": "private, no-store"}) from exc
@@ -701,6 +719,18 @@ def get_training_log(day: date, request: Request, calendarGoalStart: bool = Fals
         if daily:
             merged = {row['date']: row for row in chronic['chronicObservations'] + daily}
             chronic['chronicObservations'] = [merged[d] for d in sorted(merged)]
+    if core.GARMIN_MCP_EXECUTABLE:
+        from studio_analytics import mcp_rich_passive, mcp_training_archive, period_archive_retention as retention
+        client,owner=mcp_rich_passive.context(core)
+        if owner is not None:
+            observed=mcp_training_archive.read_range(retention.root(),core.ARCHIVE_PATH,owner,
+                first=day-timedelta(days=364),end=min(day,today),current_scope=client.current_scope)
+            if mcp_rich_passive.verified_scope(core,client)==owner:
+                # Preserve native readiness-derived acute readings; fill only gaps.
+                merged={r['date']:r for r in data['history']}
+                for r in mcp_training_archive.acute_rows(observed):
+                    merged.setdefault(r['date'],dict(r,source='garmin-mcp-dated-training-v1'))
+                data['history']=[merged[d] for d in sorted(merged)]
     return JSONResponse({**data, **chronic}, headers={"Cache-Control": "private, no-store"})
 
 
@@ -941,6 +971,16 @@ def get_garmin_profile(
 def get_ecg_detail(ecg_id: str, force: bool = False) -> dict[str, object]:
     if not ecg_id or len(ecg_id) > 128 or not ecg_id.isascii() or not all(char.isalnum() or char in "-_" for char in ecg_id):
         raise HTTPException(status_code=400, detail="ID ECG očitanja nije valjan.")
+    if core.GARMIN_MCP_EXECUTABLE:
+        from studio_analytics import mcp_rich_passive, mcp_ecg
+        try:
+            client,owner=mcp_rich_passive.context(core)
+            if owner is not None:
+                local=mcp_ecg.local_detail(core,ecg_id,owner,client.current_scope)
+                if local is not None and mcp_rich_passive.verified_scope(core,client)==owner:
+                    return local
+        except (OSError,ValueError,TypeError,AttributeError):
+            pass
     return core.safe_garmin_ecg_detail_call(ecg_id, force_refresh=force)
 
 
@@ -1096,7 +1136,12 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
     summary_data = results["summary"].get("data") if results["summary"].get("ok") else {}
     chart_data = results["chart"].get("data") if results["chart"].get("ok") else {}
     workouts_data = results["workouts"].get("data") if results["workouts"].get("ok") else []
-    gear_result = core.safe_garmin_activity_gear_call(activity_id, force_refresh=force)
+    from studio_analytics.mcp_activity_gear import activity_gear_response
+    if core.GARMIN_MCP_EXECUTABLE:
+        gear_result = activity_gear_response(core,activity_id,core.garmin_mcp_source.client.current_scope(),
+                lambda: core.safe_garmin_activity_gear_call(activity_id, force_refresh=force))
+    else:
+        gear_result = core.safe_garmin_activity_gear_call(activity_id, force_refresh=force)
     chart_result = results["chart"]
     chart_status = ("unavailable" if not chart_result.get("ok") else "stale" if chart_result.get("freshness") == "stale"
                     else "partial" if chart_result.get("partial") else "available")

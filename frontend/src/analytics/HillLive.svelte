@@ -52,7 +52,7 @@
   }
   async function load(force=false) {
     if (!visible() || busy) return;
-    void readYear(snapshot?.end??zagrebToday(),force);
+    void readYear(zagrebToday(),force);
     clearTimeout(timer);
     // Visibility/pageshow/navigation can fire sequentially after a fast
     // response. Reuse the same native poll deadline rather than re-admitting
@@ -73,7 +73,6 @@
       if (result.snapshot && (!Array.isArray(result.snapshot.days) || !result.snapshot.end || !Array.isArray(result.snapshot.activities)))
         throw new Error('Invalid Hill Score response');
       if (result.snapshot && (!snapshot || result.updated !== report?.updated)) snapshot = result.snapshot;
-      if(result.snapshot)void readYear(result.snapshot.end);
       report = result;
       failed = false;
       wait = result.retryAfter;
@@ -134,7 +133,7 @@
 </div>
 {#if active}
   {#if localOnly}<p>Prikazujem spremljenu povijest. Profili pojedinih aktivnosti nisu ucitani.</p>{/if}
-  <HillScore snapshot={active} archiveOnly={localOnly} yearHistory={annual?.end===active.end?annual.days:null}/>
+  <HillScore snapshot={active} archiveOnly={localOnly} yearHistory={annual?.days??null}/>
 {/if}
 
 <style>

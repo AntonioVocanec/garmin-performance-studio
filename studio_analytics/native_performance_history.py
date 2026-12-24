@@ -184,11 +184,11 @@ def register_native_performance_history(router, core):
         configured = os.environ.get(setting) or getattr(core, "ENV", {}).get(setting)
         try:
             from . import mcp_rich_passive as local
-            guarded = metric == "tolerance" and local.enabled(core)
+            guarded = metric in ("tolerance", "endurance") and local.enabled(core)
             if guarded:
                 client,owner=local.context(core)
                 if owner is None:
-                    return {**window(None,metric,day),"legacySource":None,"scopeAvailable":False,"mcpReportedKm":None}
+                    return {**window(None,metric,day),"legacySource":None,"scopeAvailable":False,"mcpReportedKm":None,"mcpReportedScore":None}
             snapshot, stamp = read_snapshot(configured, checkout=core.ROOT)
             if snapshot and exact_day(snapshot["through"]) > core.iso_today():
                 raise ValueError("Future snapshot")
@@ -200,11 +200,15 @@ def register_native_performance_history(router, core):
                 pass
             result = window(snapshot, metric, day)
             if guarded:
-                reported=local.tolerance_reported(core,day)
+                if metric == "tolerance":
+                    reported=local.tolerance_reported(core,day)
+                else:
+                    from . import mcp_endurance
+                    reported = mcp_endurance.read_reported(core, day, owner, client.current_scope)
                 if local.verified_scope(core,client)!=owner:
-                    return {**window(None,metric,day),"legacySource":None,"scopeAvailable":False,"mcpReportedKm":None}
+                    return {**window(None,metric,day),"legacySource":None,"scopeAvailable":False,"mcpReportedKm":None,"mcpReportedScore":None}
                 result.update(legacySource="legacy-local" if result["rows"] else None,
-                              scopeAvailable=True,mcpReportedKm=reported)
+                              scopeAvailable=True,**({"mcpReportedKm":reported} if metric=="tolerance" else {"mcpReportedScore":reported}))
             return result
         except (OSError, ValueError, UnicodeError):
             raise HTTPException(503, "Arhiva Garminove povijesti nije dostupna.", headers=PRIVATE) from None

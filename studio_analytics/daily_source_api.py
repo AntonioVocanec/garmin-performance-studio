@@ -7,6 +7,7 @@ Caller owns the bound source lease; this module never obtains one or calls Garmi
 from datetime import timedelta
 import re
 from . import daily_source_archive as archive, period_archive_retention as retention
+from . import mcp_health_contracts as health_contracts
 
 # Existing DTO names; no new API contract or renamed fields required.
 _SUMMARY = {
@@ -77,6 +78,9 @@ def mcp_summary_row(raw, day, owner):
         value = raw.get(wire)
         if archive._number(value, archive.FIELDS['dailySummaries'][field]):
             row.setdefault(group,{})[key]=value
+    # Consume only the existing exact summary DTO units if present in the
+    # already validated response. No guessing alternate Garmin field names.
+    row.update(health_contracts.summary_health(raw, day, owner))
     return row
 
 
@@ -107,6 +111,10 @@ def capture_mcp_observation(core,tool,day,path,params,data,raw,scope,requested,f
     if tool == 'get_sleep_data':
         sleep = _projection(core,'sleep',row,archive._day(day))
         extras['hrv'] = {'hrvLastNight':raw.get('avgOvernightHrv')}
+        # If the raw sleep response carries an original, explicitly dated
+        # HRV summary, preserve its weekly metric without replacing the
+        # separately sourced nightly HRV. Curated/fallback dates do not qualify.
+        extras['hrv']['hrvWeeklyAvg'] = health_contracts.raw_hrv_fields(raw, day, scope).get('hrvWeeklyAvg')
         extras['healthStatus'] = {
             'nightHeartRate':sleep.get('averageHeartRate'),
             'nightHrv':raw.get('avgOvernightHrv'),
@@ -114,11 +122,13 @@ def capture_mcp_observation(core,tool,day,path,params,data,raw,scope,requested,f
             'nightSpO2':sleep.get('averageSpO2'),
             'skinTemperatureDeviationC':raw.get('avgSkinTempDeviationC') if raw.get('skinTempDataExists') is not False else None}
     elif tool == 'get_user_summary':
-        extras['stress']={'stressLevel':raw.get('averageStressLevel')}
+        extras['stress']={'stressLevel':raw.get('averageStressLevel'),
+                          'restStressSeconds':health_contracts.stress_duration(raw, day)}
         extras['bodyBattery']={'bodyBatteryCharged':raw.get('bodyBatteryChargedValue'),
                                'bodyBatteryDrained':raw.get('bodyBatteryDrainedValue')}
     elif tool == 'get_stress_data':
-        extras['stress']={'stressLevel':raw.get('avgStressLevel')}
+        extras['stress']={'stressLevel':raw.get('avgStressLevel'),
+                          'restStressSeconds':health_contracts.stress_duration(raw, day)}
     for source,fields in extras.items():
         values = {k:v for k,v in fields.items() if archive._number(v,archive.FIELDS[source][k])}
         if values:

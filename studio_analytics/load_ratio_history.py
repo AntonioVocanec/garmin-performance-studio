@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+import threading
 
 from . import chronic_snapshot as chronic
 
@@ -172,7 +173,7 @@ class RatioArchive:
 class LoadRatioHistory:
     def __init__(self, path, today, read_mcp, *, enabled=False, available=lambda: True,
                  contract_available=lambda: True, generation=lambda: 0, clock=time.time, sleep=asyncio.sleep,
-                 producer_lease=None, marker_current=None):
+                 producer_lease=None, marker_current=None, capture_training=None):
         self.archive = RatioArchive(path)
         self.today = today
         self.read_mcp = read_mcp
@@ -183,10 +184,13 @@ class LoadRatioHistory:
         if (producer_lease is None) != (marker_current is None):
             raise ValueError("Incomplete history producer guard")
         self.producer_lease, self.marker_current = producer_lease, marker_current
+        self.capture_training = capture_training
         self.failed_generation = None
         self.clock = clock
         self.sleep = sleep
         self.task = None
+        self._admission_guard = threading.RLock()
+        self._scheduled_active = False
         self.retry_at = 0
         self.request_after = 0
         self.recheck = {}
@@ -204,7 +208,8 @@ class LoadRatioHistory:
         return [stop-timedelta(days=i) for i in range((stop-start).days+1)]
 
     def running(self):
-        return self.task is not None and not self.task.done()
+        with self._admission_guard:
+            return self._scheduled_active or self.task is not None and not self.task.done()
 
     def selected(self, day):
         """One local point from the same Studio archive as the chart, without starting a job."""
@@ -289,16 +294,19 @@ class LoadRatioHistory:
         return self.result(end)
 
     def _start(self, days):
-        try:
-            if not days:
+        with self._admission_guard:
+            if self.running():
                 return
-            todo = list(self.pending(days, self.archive.read(), self.archive.chronic_rows(days[0], self.today())))
-        except (OSError,ValueError,TypeError):
-            return
-        if todo:
-            # This check and task creation share one event loop, with no await in between.
-            self.fill = {"attempted": 0, "outcomes": {}}
-            self.task = asyncio.create_task(self._run(todo), name="garmin-native-ratio-window")
+            try:
+                if not days:
+                    return
+                todo = list(self.pending(days, self.archive.read(), self.archive.chronic_rows(days[0], self.today())))
+            except (OSError,ValueError,TypeError):
+                return
+            if todo:
+                # This check and task creation share one event loop, with no await in between.
+                self.fill = {"attempted": 0, "outcomes": {}}
+                self.task = asyncio.create_task(self._run(todo), name="garmin-native-ratio-window")
 
     async def _run(self, todo):
         self.state = "idle"
@@ -311,44 +319,7 @@ class LoadRatioHistory:
             try:
                 generation = self.generation()
                 response = await self.read_mcp(day)
-                if self.generation() != generation:
-                    raise SourceUnavailable("MCP generation changed")
-                reason, ratio = checked_ratio(response, day)
-                now = self.clock()
-                if reason == "verified":
-                    # Local file is tiny (at most one year) and written atomically, on the same writer.
-                    today = self.today()
-                    marker = response.get("_mcpProducer")
-                    if self.producer_lease is not None:
-                        if (not isinstance(marker, tuple) or len(marker) != 2 or
-                                marker[0] != generation or not self.marker_current(marker)):
-                            raise SourceUnavailable("MCP producer changed")
-                        lease = self.producer_lease(marker[1])
-                    else:
-                        # Standalone synthetic/legacy fixture only. Production
-                        # supplies both callbacks before its session starts.
-                        lease = nullcontext()
-                    try:
-                        with lease:
-                            if self.marker_current is not None and not self.marker_current(marker):
-                                raise SourceUnavailable("MCP producer changed")
-                            self.archive.add(day, ratio, today, now)
-                            self.archive.add_chronic(day, response.get("chronic_load"), today, now)
-                    except Exception as exc:
-                        import garmin_mcp_source
-                        if isinstance(exc, getattr(garmin_mcp_source, "SourceBlocked", ())):
-                            raise SourceUnavailable("MCP producer unavailable") from None
-                        raise
-                    self.note("native_ratio_unavailable" if ratio is None else "verified")
-                else:
-                    # Whitelist only anonymous finite categories; diagnostic text remains private.
-                    diagnostic = response.get("verification_reason")
-                    source_reasons = ("no_dated_status_record", "primary_training_device_unavailable",
-                        "contradictory_primary_device", "ambiguous_status_device", "conflicting_status_device",
-                        "date_not_verified")
-                    self.note(diagnostic if type(diagnostic) is str and diagnostic in source_reasons else reason)
-                # Suppress duplicate admissions even if a stale row or null did not replace old data.
-                self.recheck[day] = now + self.recheck_after(day)
+                self._commit_response(response, day, generation)
             except NoMeasurement:
                 self.note("no_dated_status_record")
                 self.recheck[day] = self.clock() + self.recheck_after(day)
@@ -373,8 +344,133 @@ class LoadRatioHistory:
                 self.retry_at = self.clock()+FAILED_RETRY
                 return
 
+    def refresh_today_sync(self, read_mcp):
+        """One scheduler-owned today admission; never walks historical dates.
+
+        The caller already owns the scheduler's durable ledger and pacing. The
+        same thread performs the source request and commit; never re-enter the
+        asyncio manual task (which would lose its thread-local pacing marker).
+        """
+        from .local_mcp_refresh import Outcome
+        with self._admission_guard:
+            if (self.running() or self.capture_training is None or not self.enabled or
+                    not self.available() or not self.contract_available()):
+                return Outcome('deferred')
+            now=self.clock()
+            if now<max(self.retry_at,self.request_after):
+                return Outcome('deferred', max(self.retry_at,self.request_after)-now)
+            if self.state=='contract_missing' and self.failed_generation==self.generation():
+                return Outcome('deferred')
+            self._scheduled_active=True
+            self.fill={'attempted':1,'outcomes':{}}
+            self.request_after=now+REQUEST_INTERVAL
+            self.state='idle'
+        try:
+            day=self.today(); generation=self.generation()
+            response=read_mcp(day)
+            if not isinstance(response,dict) or response.get('training_contract')!='studio-dated-training-v1':
+                raise ContractMissing
+            usable=self._commit_response(response,day,generation)
+            if self.fill['outcomes'].get('training_archive_error'):
+                return Outcome('deferred')
+            return Outcome('received' if usable else 'empty')
+        except NoMeasurement:
+            self.note('no_dated_status_record')
+            self.recheck[day]=self.clock()+self.recheck_after(day)
+            return Outcome('empty')
+        except ContractMissing:
+            self.note('contract_missing');self.failed_generation=generation;self.state='contract_missing'
+            return Outcome('deferred')
+        except RateLimited:
+            self.note('rate_limited');self.state='rate_limited';self.retry_at=self.clock()+LIMIT_RETRY
+            return Outcome('blocked',LIMIT_RETRY)
+        except (SourceUnavailable,TimeoutError) as exc:
+            self.note('auth_unavailable' if isinstance(exc,SourceAuthentication) else 'source_unavailable')
+            self.state='backoff';self.retry_at=self.clock()+FAILED_RETRY
+            return Outcome('blocked' if isinstance(exc,SourceAuthentication) else 'failed',FAILED_RETRY)
+        except (OSError,ValueError,TypeError):
+            self.note('archive_error');self.state='archive_error';self.retry_at=self.clock()+FAILED_RETRY
+            return Outcome('deferred',FAILED_RETRY)
+        finally:
+            with self._admission_guard:
+                self._scheduled_active=False
+
+    def _commit_response(self, response, day, generation):
+        if self.generation() != generation:
+            raise SourceUnavailable("MCP generation changed")
+        # Explicit source account evidence (hashed, no raw IDs) must
+        # match the verified producer before any legacy or new writes.
+        if isinstance(response,dict) and response.get('training_contract')=='studio-dated-training-v1':
+            account = response.get('source_account')
+            if account is not None:
+                marker = response.get('_mcpProducer')
+                if (not isinstance(marker,tuple) or len(marker)!=2 or not isinstance(marker[1],tuple)
+                        or len(marker[1])!=2 or account!=marker[1][1] or marker[0]!=generation
+                        or self.marker_current is None or not self.marker_current(marker)):
+                    raise SourceAuthentication('Source owner mismatch')
+        reason, ratio = checked_ratio(response, day)
+        # The candidate extension carries independently dated status/focus.
+        # Never invoke the callback for an old companion or a retired owner.
+        if self.capture_training is not None and response.get('training_contract') == 'studio-dated-training-v1':
+            marker = response.get('_mcpProducer')
+            if (self.producer_lease is None or not isinstance(marker, tuple) or len(marker) != 2 or
+                    marker[0] != generation or not self.marker_current(marker)):
+                raise SourceUnavailable('MCP producer changed')
+            try:
+                with self.producer_lease(marker[1]):
+                    if not self.marker_current(marker):
+                        raise SourceUnavailable('MCP producer changed')
+                    self.capture_training(response, day, self.today(), marker[1])
+            except (OSError, ValueError, TypeError):
+                # Optional training archive failure cannot corrupt or erase
+                # the existing independently validated ratio and chronic data.
+                self.note('training_archive_error')
+            except Exception as exc:
+                import garmin_mcp_source
+                if isinstance(exc, getattr(garmin_mcp_source, 'SourceBlocked', ())):
+                    raise SourceUnavailable('MCP producer unavailable') from None
+                raise
+        now = self.clock()
+        if reason == "verified":
+            # Local file is tiny (at most one year) and written atomically, on the same writer.
+            today = self.today()
+            marker = response.get("_mcpProducer")
+            if self.producer_lease is not None:
+                if (not isinstance(marker, tuple) or len(marker) != 2 or
+                        marker[0] != generation or not self.marker_current(marker)):
+                    raise SourceUnavailable("MCP producer changed")
+                lease = self.producer_lease(marker[1])
+            else:
+                # Standalone synthetic/legacy fixture only. Production
+                # supplies both callbacks before its session starts.
+                lease = nullcontext()
+            try:
+                with lease:
+                    if self.marker_current is not None and not self.marker_current(marker):
+                        raise SourceUnavailable("MCP producer changed")
+                    self.archive.add(day, ratio, today, now)
+                    self.archive.add_chronic(day, response.get("chronic_load"), today, now)
+            except Exception as exc:
+                import garmin_mcp_source
+                if isinstance(exc, getattr(garmin_mcp_source, "SourceBlocked", ())):
+                    raise SourceUnavailable("MCP producer unavailable") from None
+                raise
+            self.note("native_ratio_unavailable" if ratio is None else "verified")
+        else:
+            # Whitelist only anonymous finite categories; diagnostic text remains private.
+            diagnostic = response.get("verification_reason")
+            source_reasons = ("no_dated_status_record", "primary_training_device_unavailable",
+                "contradictory_primary_device", "ambiguous_status_device", "conflicting_status_device",
+                "date_not_verified")
+            self.note(diagnostic if type(diagnostic) is str and diagnostic in source_reasons else reason)
+        # Suppress duplicate admissions even if a stale row or null did not replace old data.
+        self.recheck[day] = now + self.recheck_after(day)
+        from .mcp_training_archive import observation
+        return ((reason == "verified" and (ratio is not None or chronic.native_number(response.get("chronic_load"))))
+                or bool(observation(response, str(day))))
+
     async def close(self):
-        if self.running():
+        # Scheduler owns and joins the synchronous worker; cancel only manual history.
+        if self.task is not None and not self.task.done():
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
-

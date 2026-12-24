@@ -104,6 +104,19 @@ class RichPassiveTests(unittest.TestCase):
   self.expected=None
   self.assertFalse(self.get('/api/pulse-ox')['ok'])
 
+ def test_raw_hourly_passive_route_preserves_dst_without_analysis(self):
+  first=int(datetime(2025,10,26,2,0,tzinfo=TZ,fold=0).timestamp()*1000)
+  second=int(datetime(2025,10,26,2,0,tzinfo=TZ,fold=1).timestamp()*1000)
+  self.save('pulseOxHourly',{'oxygen':[{'timestamp':first,'value':93},{'timestamp':second,'value':96}]})
+  data=self.get('/api/pulse-ox',True)
+  self.assertTrue(data['measuredOnly']);self.assertEqual(data['measuredThrough'],str(DAY));self.assertIsNone(data['analysis'])
+  self.assertTrue(data['localMeasurements']['hourlyAvailable']);self.assertFalse(data['localMeasurements']['altitudeAvailable'])
+  self.assertEqual(len(data['profiles'][0]['hours']),25)
+  self.assertEqual([x['spo2'] for x in data['profiles'][0]['hours'] if x['spo2'] is not None],[93,96])
+  self.assertIsNone(data['profiles'][0]['average']);self.assertTrue(all(x['elevation'] is None for x in data['profiles'][0]['hours']))
+  self.expected=None
+  self.assertFalse(self.get('/api/pulse-ox',True)['ok'])
+
  def test_cache_unbound_rejected_and_bound_rich_preserved_separately(self):
   self.save('pulseOxDaily',{'average':95})
   old=dict(ok=True,analysis={'end':str(DAY),'earlier':[],'native':{'date':str(DAY),'meters':123}},profiles=[{'date':str(DAY),'hours':[{'hour':2,'spo2':98}],'average':98}])

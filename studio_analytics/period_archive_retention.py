@@ -146,6 +146,11 @@ def backup_entries(db,directory=None):
                 reported.load(extra,pin['account']);pack[reported.BACKUP]=_get(extra)
         except (OSError,ValueError,TypeError):
             logging.getLogger(__name__).warning('MCP display archive unavailable for backup; preserved native chart history.')
+        try:
+            from . import mcp_training_archive as training
+            pack.update(training.backup_entry_locked(folder,db,(pin['archive'],pin['account'])))
+        except (OSError,ValueError,TypeError):
+            logging.getLogger(__name__).warning('Optional dated MCP training archive unavailable; native pack preserved.')
         return pack
 def restore_entries(zippath,directory,db,snapshot):
     """Explicit offline operation only. No overwrite; never use extractall; bind to a matching verified owner."""
@@ -160,17 +165,26 @@ def restore_entries(zippath,directory,db,snapshot):
         if extras:
             if [i.filename for i in extras]!=[reported.BACKUP]:raise ValueError('Invalid MCP display backup')
             names=[*names,reported.FILE]
-        for i in [*infos,*extras]:
-            name=reported.FILE if i.filename==reported.BACKUP else i.filename[len(PREFIX):];cap=2048 if name==BIND else MAX
+        from . import mcp_training_archive as training
+        training_extras=[i for i in z.infolist() if i.filename.startswith('mcp-training-history/')]
+        if training_extras:
+            if [i.filename for i in training_extras]!=[training.BACKUP]:raise ValueError('Invalid MCP training backup')
+            names=[*names,training.FILE]
+        for i in [*infos,*extras,*training_extras]:
+            name=(reported.FILE if i.filename==reported.BACKUP else training.FILE if i.filename==training.BACKUP else i.filename[len(PREFIX):]);cap=2048 if name==BIND else MAX
             if (i.is_dir() or i.file_size>cap or i.compress_size>MAX or i.flag_bits & 1):raise ValueError('Unsafe backup entry')
             buf=z.read(i)
             if len(buf)>cap:raise ValueError('Backup size limit')
             (stage/name).write_bytes(buf)
-        if _pin(_get(stage/BIND,2048))['account']!=owner:raise ValueError('Different Garmin account')
+        old_pin=_pin(_get(stage/BIND,2048))
+        if old_pin['account']!=owner:raise ValueError('Different Garmin account')
         for m in STORE:m._load(stage/m.private_destination().name)
         if extras:reported.load(stage/reported.FILE,owner)
+        if training_extras:
+            p=stage/training.FILE
+            p.write_bytes(training.restored_bytes(_get(p),(old_pin['archive'],owner),(_ref(db),owner)))
         (stage/BIND).write_bytes(_binding(db,owner))
-        if any(_plain(folder/n).exists() for n in {*names,reported.FILE}):raise ValueError('Destination already initialized')
+        if any(_plain(folder/n).exists() for n in {*names,reported.FILE,training.FILE}):raise ValueError('Destination already initialized')
         added=[]
         try:
             for n in [*names[1:],BIND]: # binding last: no partial pack is usable

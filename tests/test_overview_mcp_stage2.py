@@ -67,6 +67,35 @@ class OverviewMcpStage2(TestCase):
         self.assertEqual(adapter.read_local_api(core,STRESS+PRIOR+'/'+DAY,None,self.scope)['data'][0]['overallStressLevel'],0)
         self.assertNotIn('unknownPrivate',str(local))
 
+    def test_health_fields_existing_calls_save_exact_date_and_keep_history(self):
+        raw={'calendarDate':DAY,'userProfileId':301,
+             'hydration':{'consumedInMl':0,'goalInMl':2200},
+             'respiration':{'avgValue':13.5},'restStressDuration':600}
+        self.capture('get_user_summary',raw)
+        values=core.normalize_daily_summary(self.range(SUMMARY)['data'],date.fromisoformat(DAY))
+        self.assertEqual((values['hydrationMl'],values['hydrationGoalMl'],values['dayRespiration']),(0,2200,13.5))
+        stress=adapter.read_local_api(core,STRESS+PRIOR+'/'+DAY,None,self.scope)
+        self.assertEqual(stress['data'][0]['restStressDuration'],600)
+        later=tuple((datetime.fromisoformat(x)+timedelta(minutes=1)).isoformat() for x in self.stamps)
+        self.capture('get_user_summary',{'calendarDate':DAY,'userProfileId':301,
+                     'avgWakingRespirationValue':19,'hydration':{'calendarDate':PRIOR,'consumedInMl':300}},stamps=later)
+        self.capture('get_stress_data',{'calendarDate':DAY,'avgStressLevel':18},stamps=later)
+        values=core.normalize_daily_summary(self.range(SUMMARY)['data'],date.fromisoformat(DAY))
+        self.assertEqual((values['hydrationMl'],values['hydrationGoalMl'],values['dayRespiration']),(0,2200,13.5))
+        stress=adapter.read_local_api(core,STRESS+PRIOR+'/'+DAY,None,self.scope)
+        self.assertEqual(stress['data'][0]['restStressDuration'],600)
+
+    def test_original_dated_hrv_summary_only_when_present_in_sleep_response(self):
+        raw={'dailySleepDTO':{'calendarDate':DAY,'sleepTimeSeconds':23000},
+             'avgOvernightHrv':60, 'hrvSummary':{'calendarDate':DAY,'weeklyAvg':50,'lastNightAvg':70}}
+        self.capture('get_sleep_data',raw)
+        dto=adapter.read_local_api(core,HRV+PRIOR+'/'+DAY,None,self.scope)
+        self.assertEqual(dto['data'][0],{'calendarDate':DAY,'lastNightAvg':60,'weeklyAvg':50})
+        later=tuple((datetime.fromisoformat(x)+timedelta(minutes=1)).isoformat() for x in self.stamps)
+        self.capture('get_sleep_data',{**raw,'hrvSummary':{'calendarDate':PRIOR,'weeklyAvg':80}},stamps=later)
+        dto=adapter.read_local_api(core,HRV+PRIOR+'/'+DAY,None,self.scope)
+        self.assertEqual(dto['data'][0]['weeklyAvg'],50)
+
     def test_sleep_real_fields_and_known_night_extras(self):
         raw={'dailySleepDTO':{'calendarDate':DAY,'sleepTimeSeconds':23000,'awakeSleepSeconds':0,
             'sleepScores':{'overall':{'value':90}},'averageRespirationValue':14.2},

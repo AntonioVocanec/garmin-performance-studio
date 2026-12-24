@@ -118,6 +118,60 @@ class HealthArchiveTests(unittest.TestCase):
   with self.assertRaises(ValueError):self.cap(READY,[{**READINESS[0],'timestamp':'2025-10-25T06:31:00'}],offset=20)
   self.assertEqual(self.read('readinessScores'),prior)
 
+ def raw_pulse(self, points=None):
+  first=int(datetime(2025,10,26,2,0,tzinfo=TZ,fold=0).timestamp()*1000)
+  second=int(datetime(2025,10,26,2,0,tzinfo=TZ,fold=1).timestamp()*1000)
+  return {'calendarDate':DAY,'userProfilePK':666,'averageSpO2':95,
+          'spO2HourlyAveragesDescriptorList':[{'spo2ValueDescKey':key,'spo2ValueDescIndex':idx} for idx,key in enumerate(('spo2Level','timestamp','monitoringEnvironmentLevel'))],
+          'spO2HourlyAverages':points if points is not None else [[95,first,30],[96,second,40]]}
+
+ def test_raw_hourly_capture_dst_and_no_altitude_inference(self):
+  raw=self.raw_pulse();self.assertEqual(self.cap('get_studio_dated_spo2_raw',raw)['saved'],2)
+  profiles=health.pulse_ox_profiles(self.core,DAY,DAY,self.scope,self.mcp.current_scope,directory=self.folder)
+  self.assertEqual(len(profiles[0]['hours']),25)
+  matches=[(r['hour'],r.get('zone'),r['spo2'],r['elevation']) for r in profiles[0]['hours'] if r['spo2'] is not None]
+  self.assertEqual(matches,[(2,'CEST',95,None),(2,'CET',96,None)])
+  self.assertEqual(profiles[0]['average'],95)
+  self.cap('get_studio_dated_spo2_raw',{**raw,'spO2HourlyAverages':[]},offset=10)
+  self.assertEqual(health.pulse_ox_profiles(self.core,DAY,DAY,self.scope,self.mcp.current_scope,directory=self.folder),profiles)
+  self.assertTrue(self.read('pulseOxHourly'))
+  self.expected=None
+  self.assertEqual(health.pulse_ox_profiles(self.core,DAY,DAY,self.scope,self.mcp.current_scope,directory=self.folder),[])
+
+ def test_raw_hourly_requires_descriptor_and_refuses_conflict(self):
+  raw=self.raw_pulse();self.cap('get_studio_dated_spo2_raw',{k:v for k,v in raw.items() if k!='spO2HourlyAveragesDescriptorList'})
+  self.assertEqual(self.read('pulseOxHourly'),{})
+  self.cap('get_studio_dated_spo2_raw',raw,offset=1);prior=self.read('pulseOxHourly')
+  row=raw['spO2HourlyAverages'][0];bad={**raw,'spO2HourlyAverages':[row,[98,*row[1:]]]}
+  with self.assertRaises(ValueError):self.cap('get_studio_dated_spo2_raw',bad,offset=2)
+  self.assertEqual(self.read('pulseOxHourly'),prior)
+
+ def test_raw_hrv_and_hydration_explicit_day_owner(self):
+  hrv={'userProfilePk':666,'hrvSummary':{'calendarDate':DAY,'lastNightAvg':60,'weeklyAvg':50,
+       'status':'BALANCED','baseline':{'balancedLow':40,'balancedUpper':55,'lowUpper':35}}}
+  value=self.cap('get_studio_dated_hrv_raw',hrv)
+  self.assertEqual(value['saved'],6)
+  self.assertEqual(self.read('hrv')['mcp']['hrvWeeklyAvg']['value'],50)
+  status=health.hrv_raw_report(self.core,DAY,DAY,self.scope,self.mcp.current_scope,directory=self.folder)
+  self.assertEqual(status['data'][0]['status'],'BALANCED')
+  self.assertEqual(status['data'][0]['baselineBalancedUpper'],55)
+  self.cap('get_studio_dated_hrv_raw',{'hrvSummary':{'calendarDate':DAY,'baseline':{'balancedLow':70}}},offset=1)
+  self.assertEqual(self.read('hrvRaw')['mcp']['baselineBalancedLow']['value'],40)
+  with self.assertRaises(ValueError):self.cap('get_studio_dated_hrv_raw',{'hrvSummary':{'weeklyAvg':70}},offset=2)
+  self.cap('get_studio_dated_hydration_raw',{'calendarDate':DAY,'valueInML':0,'goalInML':2500},offset=3)
+  self.assertEqual(self.read('dailySummaries')['mcp']['hydrationMl']['value'],0)
+  with self.assertRaises(ValueError):self.cap('get_studio_dated_hydration_raw',{'valueInML':1000,'goalInML':2500},offset=4)
+  self.assertEqual(self.read('dailySummaries')['mcp']['hydrationMl']['value'],0)
+
+ def test_raw_pulse_replaces_stock_slot_no_fallback_after_dispatch(self):
+  raw_tool='get_studio_dated_spo2_raw';self.mcp.tools={TOOL,raw_tool};self.mcp._local.marker=self.marker;self.mcp._local.stamps=self.stamps(1)
+  job=health.make_job(self.core,self.mcp,self.mcp.current_scope,'pulse_ox',TOOL)
+  with patch.object(self.mcp,'read_bound',return_value=self.raw_pulse()) as call:
+   self.assertEqual(job.run().state,'received');call.assert_called_once_with(raw_tool,{'date':DAY},self.scope)
+  with patch.object(self.mcp,'read_bound',side_effect=SourceLimited()) as call:
+   with self.assertRaises(SourceLimited):job.run()
+   call.assert_called_once_with(raw_tool,{'date':DAY},self.scope)
+
  def test_no_proven_score_not_zero_nor_morning_inference(self):
   result=self.cap(READY,[{**READINESS[0],'score':0},{**READINESS[1],'context':'UNKNOWN_CONTEXT'}]);self.assertEqual(result,{'observed':False,'saved':0})
   self.assertIsNone(self.local_readiness())
@@ -146,6 +200,22 @@ class HealthArchiveTests(unittest.TestCase):
   archive.restore_special_entries(zpath,dest,db2,scope2,zone=TZ)
   rows=archive.read_day(dest,db2,scope2,day=DAY,source='pulseOxDaily',zone=TZ)
   self.assertEqual(rows['mcp']['average']['value'],96)
+
+ def test_extended_health_pack_backup_restore_and_old_shards_separate(self):
+  raw=self.raw_pulse();self.cap('get_studio_dated_spo2_raw',raw)
+  self.cap('get_studio_dated_hrv_raw',{'hrvSummary':{'calendarDate':DAY,'weeklyAvg':50,'status':'BALANCED'}})
+  bundle=self.folder/'extended.zip'
+  with ZipFile(bundle,'w') as z:
+   for name,data in archive.iter_backup_entries(self.folder,self.db,self.scope,zone=TZ):z.writestr(name,data)
+  dest=self.folder/'extended-restore';dest.mkdir();db2=dest/'new.sqlite3'
+  with closing(sqlite3.connect(db2)) as db:db.execute('CREATE TABLE fixture (value INT)');db.commit()
+  scoped=(retention._ref(db2),self.scope[1]);(dest/retention.BIND).write_bytes(retention._binding(db2,scoped[1]))
+  archive.restore_entries(bundle,dest,db2,scoped,zone=TZ)
+  archive.restore_special_entries(bundle,dest,db2,scoped,zone=TZ)
+  archive.restore_health_extended_entries(bundle,dest,db2,scoped,zone=TZ)
+  self.assertEqual(archive.read_day(dest,db2,scoped,day=DAY,source='hrv',zone=TZ)['mcp']['hrvWeeklyAvg']['value'],50)
+  self.assertEqual(archive.read_day(dest,db2,scoped,day=DAY,source='hrvRaw',zone=TZ)['mcp']['status']['value'],'BALANCED')
+  self.assertEqual(len(archive.read_day(dest,db2,scoped,day=DAY,source='pulseOxHourly',zone=TZ)['mcp']['oxygen']['value']),2)
 
  def test_prior_strict_validator_reads_original_shard_on_rollback(self):
   self.save_night({'nightHeartRate':52})

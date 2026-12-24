@@ -44,3 +44,19 @@ test('Rapid sequential pageshow and navigation reuse scheduled Hill poll, explic
  await page.evaluate(()=>window.dispatchEvent(new Event('dashboard:navigation')));
  await expect.poll(()=>nativeCalls).toBe(before+2);
 });
+
+for(const newest of [false,true]) test('Dated VO2 overrides native snapshot and only real newer measurements extend the chart: '+newest,async({page})=>{
+ const end='2026-12-24';const day=(n:number)=>new Date(Date.parse(end)-n*86400000).toISOString().slice(0,10);
+ await page.clock.install({time:new Date(end+'T10:00:00Z')});
+ await page.route('**/api/**',r=>r.fulfill({json:{ok:false}}));await mockDashboardApi(page);
+ const native=Array.from({length:90},(_,i)=>({date:day(90-i),score:i===89?47:null,strength:null,endurance:null,vo2:i===89?59:null}));
+ let localCalls=0;
+ await page.route('**/api/analytics/hill-score**',r=>r.fulfill({json:{ok:true,updated:day(1)+'T08:00:00+01:00',refreshing:false,progress:null,retryAfter:0,issues:[],message:null,stale:false,snapshot:{start:day(90),end:day(1),days:native,activities:[]}}}));
+ await page.route('**/api/analytics/hill-history?**',r=>{localCalls++;expect(new URL(r.request().url()).searchParams.get('day')).toBe(end);return r.fulfill({json:{ok:true,contract:'hill-dated-v1',scope:'account',initialized:true,end,days:Array.from({length:365},(_,i)=>({date:day(364-i),score:null,strength:null,endurance:null,vo2:i===363?61:i===364&&newest?62:null}))}});});
+ await page.goto('/#hill-score');const root=page.locator('#hill-score-root');await expect.poll(()=>localCalls).toBe(1);
+ await root.locator('.hill-part').last().click();const slider=root.getByRole('slider',{name:'Odaberi dan na grafu'});
+ await slider.press('End');await expect(root.locator('.hill-hero time')).toHaveAttribute('datetime',newest?end:day(1));
+ await expect(slider).toHaveAttribute('aria-valuetext',new RegExp(newest?'62':'61'));
+ if(newest){await slider.press('ArrowLeft');await expect(root.locator('.hill-hero time')).toHaveAttribute('datetime',day(1));await expect(slider).toHaveAttribute('aria-valuetext',/61/);}
+ await expect(root.locator('.hill-day-dot')).toHaveCount(newest?2:1);
+});

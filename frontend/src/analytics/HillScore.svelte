@@ -18,11 +18,17 @@
     const rows=new Map(yearHistory.map(r=>[r.date,{...r}]));
     for(const r of snapshot?.days??[]){
       const old=rows.get(r.date);rows.set(r.date,{date:r.date,
-        score:r.score??old?.score??null,strength:r.strength??old?.strength??null,endurance:r.endurance??old?.endurance??null,vo2:r.vo2??old?.vo2??null});
+        score:r.score??old?.score??null,strength:r.strength??old?.strength??null,endurance:r.endurance??old?.endurance??null,vo2:old?.vo2??r.vo2??null});
     }
     return [...rows.values()].sort((a,b)=>a.date.localeCompare(b.date));
   });
-  const sourceEnd = $derived(snapshot?.end ?? source.at(-1)!.date);
+  // Dated VO2 is authoritative when present; don't prefer stale native snapshots.
+  // Extend the chart window only when the verified archive contains an actual
+  // newer measurement. A missing current day must never create a new point.
+  const sourceEnd = $derived.by(()=>{
+    const latestLocal=yearHistory?.filter(r=>r.score!=null || r.strength!=null || r.endurance!=null || r.vo2!=null).at(-1)?.date;
+    return snapshot ? (latestLocal && latestLocal>snapshot.end ? latestLocal : snapshot.end) : source.at(-1)!.date;
+  });
   const latest = $derived(source.filter(d => d.score != null).at(-1));
   const stamp = new Intl.DateTimeFormat('hr-HR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Zagreb'});
   const parts: Metric[] = ['strength', 'endurance', 'vo2'];

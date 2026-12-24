@@ -109,6 +109,37 @@ export function fromDashboard(payload: unknown, end: string): Series {
   return series;
 }
 
+/** Owner-gated passive route's measured-only profile. No altitude analysis is inferred. */
+export function withMeasuredProfiles(base:Series, payload:unknown, end:string):Series {
+  const data=row(payload);
+  if(base.end!==end || !isoDay(end) || data.ok!==true || data._noSourceRead!==true ||
+      data.measuredOnly!==true || data.measuredThrough!==end || !Array.isArray(data.profiles))return base;
+  const first=shift(end,-27), byDate=new Map<string,Profile>();
+  const conflicted=new Set<string>();
+  for(const item of data.profiles) {
+    const p=row(item);
+    if(!isoDay(p.date) || p.date<first || p.date>end || !Array.isArray(p.hours) ||
+        ![23,24,25].includes(p.hours.length) || (p.average!==null && percent(p.average)===null))continue;
+    if(!p.hours.every(value=>{const h=row(value);return h.date===p.date && Number.isInteger(h.hour) &&
+      Number(h.hour)>=0 && Number(h.hour)<24 && (h.spo2===null || percent(h.spo2)!==null) &&
+      h.elevation===null && Array.isArray(h.samples) && h.samples.length===0;}) ||
+      !p.hours.some(value=>percent(row(value).spo2)!==null))continue;
+    if(byDate.has(p.date)){conflicted.add(p.date);continue;}
+    byDate.set(p.date,item as Profile);
+  }
+  for(const day of conflicted)byDate.delete(day);
+  const profiles=[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  if(!profiles.length)return base;
+  const days=new Map(base.days.map(d=>[d.date,d]));
+  for(const p of profiles) {
+    // Existing independent daily values (including elevation) remain intact;
+    // an hourly-only day must not be made into a daily average.
+    if(p.average!==null)days.set(p.date,{date:p.date,spo2:days.get(p.date)?.spo2??p.average,
+      elevation:days.get(p.date)?.elevation??null});
+  }
+  return {...base,profiles,days:[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)),analysis:undefined};
+}
+
 export function windowPoints(series: Series, span: 7 | 28 | 24): Point[] {
   if (!isoDay(series.end)) return [];
   const hourly = span === 24;

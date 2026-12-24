@@ -216,7 +216,7 @@ def _pacing_snapshot(mcp,reset=False):
     return generation,producer,count,fresh
 
 
-def create(core, mcp, *, enabled=False, jobs=None, history=None):
+def create(core, mcp, *, enabled=False, jobs=None, history=None, ratio_service=None):
     """The local installed MCP is this process's existing session, not chat.
     No opt-in inferred from the presence of the executable alone.
     """
@@ -241,6 +241,21 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None):
     registry += (tolerance_job(core,mcp,mcp.current_scope),)
     from .mcp_overview_settings import make_job as running_zones_job
     registry += (running_zones_job(core,mcp,mcp.current_scope),)
+    from .mcp_endurance import make_job as endurance_job
+    registry += (endurance_job(core,mcp,mcp.current_scope),)
+    companion=getattr(core,'GARMIN_MCP_RATIO_COMPANION',None)
+    extended=bool(getattr(core,'GARMIN_MCP_RATIO_HISTORY',False) and companion and len(companion)==3 and companion[2]=='studio-mcp-direct-v1')
+    if extended:
+        from .mcp_running_economy import make_job as economy_job
+        registry += (economy_job(core,mcp,mcp.current_scope),
+                     mcp_health_metrics.make_job(core,mcp,mcp.current_scope,'hrv_raw','get_studio_dated_hrv_raw'),
+                     mcp_health_metrics.make_job(core,mcp,mcp.current_scope,'hydration_raw','get_studio_dated_hydration_raw'))
+        from . import mcp_ecg
+        registry += (mcp_ecg.make_job(core,mcp,mcp.current_scope,'ecg_listing',mcp_ecg.LIST_TOOL),
+                     mcp_ecg.make_job(core,mcp,mcp.current_scope,'ecg_waveform',mcp_ecg.DETAIL_TOOL))
+        if ratio_service is not None:
+            from .mcp_training_refresh import make_job as training_job
+            registry += (training_job(core,mcp,mcp.current_scope,ratio_service),)
     selected = registry if jobs is None else tuple(jobs)
     binding_keys = {key for key, _ in DAILY_TOOLS} & {job.key for job in selected}
     def binding_ready():
@@ -250,7 +265,7 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None):
     return ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
                          selected,
                          enabled=enabled, available=available,
-                         fast_keys=FAST_SINGLE_READS if jobs is None else (),
+                         fast_keys=(FAST_SINGLE_READS | ({'running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform'} if extended else set())) if jobs is None else (),
                          pacing_snapshot=(lambda reset: _pacing_snapshot(mcp,reset)) if jobs is None else None,
                          binding_ready=binding_ready if binding_keys else None,
                          binding_keys=binding_keys,

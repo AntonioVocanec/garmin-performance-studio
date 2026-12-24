@@ -150,6 +150,61 @@ class Schedule(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(job.done());release.set()
         with self.assertRaises(asyncio.CancelledError):await job
         self.assertEqual(json.loads(self.path.read_text())['jobs']['slow']['state'],'received')
+    async def test_pause_idle_preserves_accepted_manual_and_disabled(self):
+        refresh=self.service(initial_delay=600)
+        self.assertTrue(refresh.request_refresh())
+        self.assertTrue(refresh.request_pause());self.assertTrue(refresh.request_pause())
+        self.assertTrue(refresh.status()['paused']);self.assertTrue(refresh.status()['pending'])
+        self.assertFalse(refresh.request_refresh());self.assertEqual(await refresh.cycle(),0)
+        self.assertFalse(self.path.exists());self.assertEqual(self.calls,[])
+        refresh.resume();refresh.resume()
+        self.assertFalse(refresh.status()['paused']);self.assertEqual(await refresh.cycle(),3)
+        self.assertEqual(await refresh.cycle(),0)
+        disabled=self.service(enabled=False)
+        disabled.request_pause();disabled.resume()
+        self.assertFalse(disabled.status()['enabled']);self.assertEqual(await disabled.cycle(),0)
+
+    async def test_pause_drains_admitted_cycle_without_optional_history(self):
+        entered=threading.Event();release=threading.Event();self.addCleanup(release.set)
+        def slow():
+            entered.set();release.wait(5);return self.record('slow')
+        tail=[]
+        jobs=(RefreshJob('a_slow',600,slow),RefreshJob('b_current',600,lambda:self.record('current')))
+        refresh=self.service(jobs,idle_tail_ready=lambda:True,idle_tail=lambda deadline:tail.append(deadline))
+        task=asyncio.create_task(refresh.cycle())
+        self.assertTrue(await asyncio.to_thread(entered.wait,3))
+        self.assertFalse(refresh.request_pause());self.assertTrue(refresh.status()['pauseRequested'])
+        self.assertFalse(refresh.status()['paused']);self.assertFalse(refresh.request_refresh())
+        release.set();self.assertEqual(await task,2)
+        self.assertTrue(refresh.status()['paused']);self.assertEqual(tail,[])
+        self.assertEqual([x[0] for x in self.calls],['slow','current'])
+        before=self.path.read_bytes();self.clock.advance(1200)
+        self.assertEqual(await refresh.cycle(),0);self.assertEqual(self.path.read_bytes(),before)
+        refresh.resume();self.assertEqual(await refresh.cycle(),2)
+        self.assertEqual(await refresh.cycle(),0) # no catch-up batch
+
+    async def test_pause_resume_does_not_override_provider_hold(self):
+        refresh=self.service((RefreshJob('held',600,lambda:(self.record('held'),Outcome('blocked',7200))[1]),))
+        self.assertEqual(await refresh.cycle(),1);before=self.path.read_bytes()
+        self.assertTrue(refresh.request_pause());self.clock.advance(600)
+        self.assertEqual(await refresh.cycle(),0);self.assertEqual(self.path.read_bytes(),before)
+        refresh.resume();self.assertTrue(refresh.request_refresh())
+        self.assertEqual(await refresh.cycle(),0);self.assertEqual(len(self.calls),1)
+        restarted=self.service((RefreshJob('held',600,lambda:self.record('held')),))
+        self.assertTrue(restarted.request_refresh());self.assertEqual(await restarted.cycle(),0)
+        self.assertEqual(len(self.calls),1)
+
+    async def test_paused_lifecycle_waits_without_polling_and_resumes(self):
+        ran=threading.Event();closed=asyncio.Event();refresh=self.service((RefreshJob('only',600,
+            lambda:(ran.set(),Outcome('received'))[1]),))
+        refresh.request_pause();task=asyncio.create_task(refresh.serve_until(closed))
+        with patch.object(refresh,'cycle',wraps=refresh.cycle) as cycle:
+            await asyncio.sleep(.06);self.assertLessEqual(cycle.await_count,1)
+        self.assertFalse(ran.is_set());self.assertTrue(refresh.status()['paused'])
+        refresh.resume();self.assertTrue(await asyncio.to_thread(ran.wait,3))
+        closed.set();await asyncio.wait_for(task,2)
+        self.assertFalse(refresh.status()['running'])
+
     async def test_initial_startup_waits_600_or_one_explicit_manual(self):
         refresh=self.service(initial_delay=600)
         self.assertEqual(await refresh.cycle(),0)
@@ -290,8 +345,8 @@ class DailyRegistry(unittest.TestCase):
             with patch.object(r,'root',return_value=folder),patch.object(core,'ARCHIVE_PATH',db),patch.object(core,'iso_today',return_value=date.fromisoformat(day)),patch.object(core.garmin_mcp_source,'client',mcp),patch.object(core,'_json_request',side_effect=AssertionError('Network forbidden')):
                 core.initialize_archive()
                 service=create(core,mcp,enabled=True)
-                self.assertEqual(service.status()['registered'],14)
-                self.assertEqual(set(service.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones'})
+                self.assertEqual(service.status()['registered'],15)
+                self.assertEqual(set(service.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones','endurance_score'})
                 for key,tool in DAILY_TOOLS:
                     self.assertIn(daily_job(core,mcp,mcp.current_scope,key,tool).run().state,('received','empty'))
                 self.assertEqual(mcp.probes,1);self.assertEqual(mcp.calls,[tool for key,tool in DAILY_TOOLS])

@@ -125,6 +125,12 @@ class CombinedWiring(TestCase):
         self.assertFalse(mcp_passive_daily.corrupt_exact(core,SUMMARY,{'startDate':DAY,'endDate':DAY},self.scope))
 
     def test_actual_lifespan_manual_cycle_persists_and_dashboard_vo2_passive(self):
+        self._extended_cycle(False)
+
+    def test_extended_companion_single_cycle_and_local_ecg(self):
+        self._extended_cycle(True)
+
+    def _extended_cycle(self,extended):
         from studio_analytics import hill_dated_archive as hill_archive
         from studio_analytics import mcp_health_metrics as special, mcp_running_tolerance as tolerance
         from nutrition import local_garmin as nutrition_local
@@ -137,6 +143,7 @@ class CombinedWiring(TestCase):
             'get_hill_score':{'start_date':START,'end_date':DAY,'daily_scores':[{'date':PRIOR,'overall':52,'strength':0,'endurance':None}]},
             'get_spo2_data':{'date':DAY,'avg_spo2_percent':96,'lowest_spo2_percent':90,'avg_sleep_spo2_percent':94},
             'get_training_readiness':[{'date':DAY,'timestamp':DAY+'T06:31:00','context':'AFTER_WAKEUP_RESET','score':59}],
+            'get_endurance_score':{'start_date':START,'end_date':DAY,'current_date':DAY,'current_score':7123,'weekly_breakdown':[{'week_start':START,'avg_score':6999}]},
             'get_running_tolerance_trend':{'start_date':START,'end_date':DAY,'aggregation':'daily','data_points':1,'trend':[{'date':PRIOR,'tolerance_km':12.35,'acute_load_km':11.11,'distance_km':9.0}]},
             'get_user_profile':{'profileId':301},
             'get_user_summary':{'calendarDate':DAY,'userProfileId':301,'activeKilocalories':0,
@@ -157,6 +164,23 @@ class CombinedWiring(TestCase):
         config={'sport':'RUNNING','maxHeartRateUsed':185,'trainingMethod':'HR_MAX',
                 'zone1Floor':100,'zone2Floor':120,'zone3Floor':140,'zone4Floor':160,'zone5Floor':175}
         mock_values[zone_settings.TOOL]=config
+        if extended:
+            from studio_analytics import mcp_running_economy, mcp_endurance, mcp_ecg
+            summary={'detailId':'synthetic-ecg','startTimeLocal':DAY+'T06:00:00','userProfilePK':301}
+            mock_values.update({
+                'get_studio_dated_spo2_raw':{'calendarDate':DAY,'averageSpO2':96,'lowestSpO2':90,'avgSleepSpO2':94,
+                    'spO2HourlyAveragesDescriptorList':[{'spo2ValueDescKey':key,'spo2ValueDescIndex':idx} for idx,key in enumerate(('spo2Level','timestamp'))],
+                    'spO2HourlyAverages':[[96,self.point]]},
+                'get_studio_dated_hrv_raw':{'hrvSummary':{'calendarDate':DAY,'lastNightAvg':73.2,'weeklyAvg':75,'status':'BALANCED','baseline':{'balancedLow':68,'balancedUpper':82}}},
+                'get_studio_dated_hydration_raw':{'calendarDate':DAY,'valueInML':1000,'goalInML':2500},
+                mcp_running_economy.TOOL:{'contract':mcp_running_economy.CONTRACT,'start_date':START,'end_date':DAY,'aggregation':'daily','rows':[{'calendarDate':DAY,'score':201,'classification':'WELL_TRAINED'}]},
+                mcp_endurance.DAILY_TOOL:{'contract':mcp_endurance.DAILY_CONTRACT,'start_date':START,'end_date':DAY,'aggregation':'daily','rows':[{'date':DAY,'score':7123}],'current':{'date':DAY,'score':7130,'classification':5}},
+                mcp_ecg.LIST_TOOL:{'content':[summary]},mcp_ecg.DETAIL_TOOL:{'summary':summary,'reading':{'samples':[42,None,0,-1],'sampleRate':100}},
+                'get_studio_dated_load_ratio':{'training_contract':'studio-dated-training-v1','source_account':self.owner,'load_ratio_provenance':'garmin-primary-load-ratio-v1',
+                    'source_calendar_date':DAY,'source_primary_tracker_verified':True,'load_ratio':1.1,'chronic_load':500,
+                    'training_status':{'date':DAY,'acuteLoad':550,'chronicLoad':500,'loadRatio':1.1,'feedback':'PRODUCTIVE'},'load_focus':None},
+                'get_studio_activity_gear_rich':{},
+            })
         calls=[]
         async def wire(tool,args):
             calls.append(tool)
@@ -176,6 +200,7 @@ class CombinedWiring(TestCase):
             self.client.loop=asyncio.get_running_loop()
             self.client.ratio_generation=1
             self.client.tools=set(mock_values)
+            self.client.training_capability=extended;self.client.ratio_capability=extended
             self.client.session=SimpleNamespace(call_tool=wire)
             self.assertIs(refresh,application.app.state.mcp_refresh)
             ready.set()
@@ -185,7 +210,8 @@ class CombinedWiring(TestCase):
         history=SimpleNamespace(restore_retired_activity_holds=Mock(),serve=no_worker,busy=Lock())
         with ExitStack() as stack:
             stack.enter_context(patch.object(core,'GARMIN_MCP_EXECUTABLE','synthetic'))
-            stack.enter_context(patch.object(core,'GARMIN_MCP_RATIO_HISTORY',False))
+            stack.enter_context(patch.object(core,'GARMIN_MCP_RATIO_HISTORY',extended))
+            stack.enter_context(patch.object(core,'GARMIN_MCP_RATIO_COMPANION',('synthetic-python','synthetic-launcher','studio-mcp-direct-v1') if extended else None))
             stack.enter_context(patch.object(core,'backup_archive',return_value=self.folder/'fixture.zip'))
             stack.enter_context(patch.object(application,'HillSync',return_value=hill))
             stack.enter_context(patch.object(application,'ReadinessSync',return_value=readiness))
@@ -199,10 +225,12 @@ class CombinedWiring(TestCase):
             with TestClient(application.app) as http:
                 self.assertTrue(ready.wait(3))
                 service=application.app.state.mcp_refresh
-                self.assertTrue(service.enabled);self.assertEqual(service.status()['registered'],14)
-                self.assertEqual(set(service.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones'})
+                jobs={'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones','endurance_score'}
+                if extended:jobs.update({'training_status_load','running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform'})
+                self.assertTrue(service.enabled);self.assertEqual(service.status()['registered'],len(jobs))
+                self.assertEqual(set(service.jobs),jobs)
                 self.assertGreater(service._next_local-service.monotonic(),590)
-                self.assertEqual(http.get('/api/source-refresh').json()['registered'],14)
+                self.assertEqual(http.get('/api/source-refresh').json()['registered'],len(jobs))
                 self.assertEqual(http.get('/api/source-refresh').headers['cache-control'],'private, no-store')
                 self.assertEqual(calls,[])
                 self.assertEqual(http.post('/api/source-refresh',headers={'Sec-Fetch-Site':'cross-site'},json={}).status_code,403)
@@ -215,13 +243,27 @@ class CombinedWiring(TestCase):
                     await asyncio.sleep(0)
                 service.sleep=advance
                 count=asyncio.run_coroutine_threadsafe(service.cycle(),self.client.loop).result(12)
-                self.assertEqual(count,14)
-                self.assertEqual(calls,['get_user_profile','get_user_summary','get_heart_rates','get_hill_score','get_user_summary',
-                                         'get_spo2_data','get_training_readiness','get_activities','get_heart_rate_zones','get_running_tolerance_trend','get_sleep_data','get_daily_steps','get_stress_data','get_vo2max_trend','get_weigh_ins'])
+                self.assertEqual(count,len(jobs))
+                expected=['get_user_profile','get_user_summary','get_endurance_score','get_heart_rates','get_hill_score','get_user_summary',
+                          'get_spo2_data','get_training_readiness','get_activities','get_heart_rate_zones','get_running_tolerance_trend','get_sleep_data','get_daily_steps','get_stress_data','get_vo2max_trend','get_weigh_ins']
+                if extended:
+                    expected=['get_user_profile','get_user_summary',mcp_ecg.LIST_TOOL,mcp_ecg.DETAIL_TOOL,mcp_endurance.DAILY_TOOL,'get_heart_rates','get_hill_score',
+                              'get_studio_dated_hrv_raw','get_studio_dated_hydration_raw','get_user_summary','get_studio_dated_spo2_raw','get_training_readiness','get_activities',mcp_running_economy.TOOL,'get_heart_rate_zones','get_running_tolerance_trend','get_sleep_data','get_daily_steps','get_stress_data','get_studio_dated_load_ratio','get_vo2max_trend','get_weigh_ins']
+                self.assertEqual(calls,expected)
                 self.assertEqual(hill_archive.read_window(self.folder/hill_archive.private_destination().name,DAY)['days'][-2]['score'],52)
                 self.assertEqual(special.pulse_ox_daily(core,DAY,DAY,self.scope,self.client.current_scope)['data'][0]['average'],96)
                 self.assertEqual(special.readiness_scores(core,DAY,DAY,self.scope,self.client.current_scope)['data'][0]['readings'][0]['score'],59)
                 self.assertEqual(tolerance.read_reported(core,date.fromisoformat(DAY),self.scope,self.client.current_scope)['rows'][0]['acuteToleranceKm'],12.35)
+                from studio_analytics import mcp_endurance
+                self.assertEqual(mcp_endurance.read_reported(core,date.fromisoformat(DAY),self.scope,self.client.current_scope)['rows'][0]['score'],7123)
+                if extended:
+                    self.assertEqual(application.app.state.load_ratio_history.archive.read()[DAY]['ratio'],1.1)
+                    self.assertEqual(mcp_running_economy.read_reported(core,date.fromisoformat(DAY),self.scope,self.client.current_scope)['rows'][0]['score'],201)
+                    self.assertEqual(special.hrv_raw_report(core,DAY,DAY,self.scope,self.client.current_scope)['data'][0]['status'],'BALANCED')
+                    self.assertEqual(special.pulse_ox_profiles(core,DAY,DAY,self.scope,self.client.current_scope)[0]['date'],DAY)
+                    with patch.object(core,'safe_garmin_ecg_detail_call',side_effect=AssertionError('No native detail')):
+                        ecg_detail=http.get('/api/ecg/synthetic-ecg').json()
+                    self.assertEqual(ecg_detail['data']['waveform']['samples'],[42,None,0,-1])
                 self.assertEqual(nutrition_local.weight_history(core,date.fromisoformat(PRIOR),date.fromisoformat(DAY))['data'][0]['weightKg'],71.333)
                 self.assertEqual(http.get('/api/activities/321/archive').status_code,200)
                 self.assertEqual(service.status()['completedCycles'],1)
@@ -267,5 +309,5 @@ class CombinedWiring(TestCase):
                     # Current configuration cannot impersonate the historically
                     # configured thresholds for a selected older activity.
                     self.assertEqual(missing['normalized']['heartRateZones'],{})
-                self.assertEqual(len(calls),15)
+                self.assertEqual(len(calls),len(expected))
                 direct.assert_not_called();bearer.assert_not_called()
