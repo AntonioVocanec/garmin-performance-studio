@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from threading import Lock
 from datetime import date, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -29,7 +30,25 @@ class SleepOnce(TestCase):
         for i in range(10):self.run_one()
         self.assertEqual(self.calls,list(once.days(self.today)));self.assertEqual(set(self.receipts().values()),{'received'});self.assertFalse(once.ready(self.core,self.mcp))
     def test_hold_margin_idle(self):
-        self.provision();self.run_one(100);self.run_one(gate=False);self.hold=100;self.run_one();self.assertEqual(self.calls,[])
+        self.provision();self.run_one(once.IDLE_MARGIN-1);self.run_one(gate=False);self.hold=100;self.run_one();self.assertEqual(self.calls,[])
+    def test_sleep_can_use_free_serial_tail_after_recent_activity(self):
+        self.provision()
+        self.core._cooldown=lambda key:False
+        history=SimpleNamespace(busy=Lock())
+        once.run(self.core,self.mcp,history,100,monotonic=lambda:0)
+        self.assertEqual(self.calls,[once.days(self.today)[0]])
+        self.assertFalse(history.busy.locked())
+    def test_real_gate_respects_running_activity_and_auth_hold(self):
+        self.provision()
+        self.core._cooldown=lambda key:False
+        history=SimpleNamespace(busy=Lock())
+        history.busy.acquire()
+        once.run(self.core,self.mcp,history,600,monotonic=lambda:0)
+        history.busy.release()
+        self.core._cooldown=lambda key:key=='garmin-auth'
+        once.run(self.core,self.mcp,history,600,monotonic=lambda:0)
+        self.assertEqual(self.calls,[])
+        self.assertFalse(history.busy.locked())
     def test_preserve_skip_complete(self):
         self.provision();d=once.days(self.today)[0];self.saved[d]={'totalSeconds':{'value':1},'sleepTargetMinutes':{'value':2}};self.run_one();self.assertEqual(self.receipts()[d],'skipped');self.assertEqual(self.saved[d]['totalSeconds']['value'],1);self.assertEqual(self.calls,[once.days(self.today)[1]])
     def test_partial_preserved(self):
@@ -46,6 +65,16 @@ class TailSchedule(Schedule):
         q=self.service((RefreshJob('sleep',600,lambda:self.record('sleep')),),idle_tail=lambda deadline:self.calls.append(('tail',self.clock.mono)),idle_tail_ready=lambda:True)
         self.assertEqual(await q.cycle(),1);self.assertEqual(self.calls,[('sleep',0),('tail',30)]);self.assertEqual(q.status()['registered'],1)
         self.clock.advance(90);self.assertTrue(q.request_refresh());self.assertEqual(await q.cycle(),1);self.assertEqual(self.calls[-1][0],'sleep')
+
+    async def test_realistic_full_cycle_has_serial_tail_without_changing_normal_jobs(self):
+        jobs=tuple(RefreshJob(f'source_{i:02}',600,lambda i=i:self.record(i)) for i in range(12))
+        q=self.service(jobs,idle_tail=lambda deadline:self.calls.append(('tail',self.clock.mono)),idle_tail_ready=lambda:True)
+        self.assertEqual(await q.cycle(),12)
+        self.assertEqual(self.calls,[(i,i*30) for i in range(12)]+[('tail',360)])
+        self.assertEqual(q.status()['registered'],12)
+        self.clock.advance(600-self.clock.mono)
+        self.assertEqual(await q.cycle(),12)
+        self.assertEqual(self.calls[-1],('tail',960))
 
 class RealArchive(TestCase):
     def test_six_dated_calls_persist_and_passive_debt_reader(self):

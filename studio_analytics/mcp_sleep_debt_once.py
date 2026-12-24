@@ -8,13 +8,12 @@ import time
 import sqlite3
 from . import daily_source_archive as archive, daily_source_api as adapter
 from . import period_archive_retention as retention
-from .local_mcp_refresh import _state_lock
-from .mcp_activity_refresh import SPACING
+from .local_mcp_refresh import _state_lock, DISPATCH_GAP
 from .native_performance_history import _unique
 from .run_purpose import _save
 
 NAME = 'mcp-sleep-debt-once-v1.json'
-IDLE_MARGIN = SPACING + 17 + 30
+IDLE_MARGIN = 17 + DISPATCH_GAP  # existing MCP response bound plus ordinary dispatch gap
 TOOL = 'get_sleep_data'
 FIELDS = ('totalSeconds', 'sleepTargetMinutes', 'napSeconds')
 STATES = {'admitted', 'received', 'partial', 'empty', 'skipped', 'uncertain'}
@@ -53,40 +52,23 @@ def complete(fields):
 
 
 @contextmanager
-def recent_idle(core,mcp,history,*,clock=time.time,monotonic=time.monotonic):
-    """Reuse local activity state only; no activity reservation or source read.
+def recent_idle(core,mcp,history):
+    """Exclusive optional sleep tail, not an activity reservation.
 
-    No recent queue proof or catalogue older than one cadence => no admission.
-    A future/held activity slot is not a free slot for history.
-    Caller holds the established History.busy lock from check through dispatch.
+    The activity-only cadence is preserved by its own job. An explicitly
+    approved sleep read is non-activity traffic, so its serial slot need not
+    wait for all catalogue/detail obligations to drain. Never overlap native
+    history or ignore its pending authentication/cooldown; the MCP provider
+    guard and 17-second response bound also remain in force.
     """
-    from .mcp_activity_refresh import ActivityCadence,LocalRuns,CATALOGUE_DAYS,CATALOGUE_LIMIT,_current,_missing,activity_id
     if history is None or not history.busy.acquire(False):
         yield False;return
     try:
         try:
-            now=clock();owner=mcp.current_producer()
-            store=LocalRuns(core.ARCHIVE_PATH);cadence=ActivityCadence(store,clock,monotonic)
-            state,wait=cadence.inspect()
-            # At most the existing 20 recent activities. A truncated queue or
-            # unreadable measured record cannot establish safe inactivity.
-            safe=bool(owner and owner==mcp.current_scope() and state and wait==0
-                and 0<state['lastCatalogue']<=now and now-state['lastCatalogue']<=600
+            owner=mcp.current_producer()
+            safe=bool(owner and owner==mcp.current_scope()
                 and not core._cooldown('garmin:activity-service') and not core._cooldown('garmin-auth'))
-            if safe:
-                until=core.iso_today()
-                with core.archive_connection() as db:
-                    ids=db.execute('SELECT activity_id FROM activities WHERE activity_date BETWEEN ? AND ? ORDER BY activity_date DESC,activity_id DESC LIMIT ?',
-                                   (str(until-timedelta(days=CATALOGUE_DAYS-1)),str(until),CATALOGUE_LIMIT+1)).fetchall()
-                    if len(ids)>=CATALOGUE_LIMIT:safe=False
-                    for (aid,) in ids:
-                        if not safe:break
-                        current=_current(db,aid)
-                        if not activity_id(aid) or current is None:safe=False;break
-                        saved=store.read(current)
-                        if not saved and store.path(current,'metrics').exists():safe=False;break
-                        if any(_missing(current,saved,owner,now)):safe=False;break
-        except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error):
+        except (OSError,ValueError,TypeError,KeyError,AttributeError):
             safe=False
         yield safe is True
     finally:
