@@ -15,10 +15,11 @@ if (clock.dateTime !== date) {
   clock.textContent = new Intl.DateTimeFormat('hr-HR', {dateStyle:'full', timeZone:'Europe/Zagreb'}).format(new Date(date+'T12:00:00Z'));
 }
 const daily = document.documentElement.hasAttribute("data-daily-entry");
+const profileEntry=document.documentElement.hasAttribute("data-profile-entry");
 const status = document.getElementById("startup-status")!;
 const controller = new AbortController();
 const labEntry = !daily && ["#blood-labs", "#view-lab"].includes(location.hash);
-const response = daily || labEntry ? null : getDashboard(date, false, controller.signal);
+const response = daily || labEntry || profileEntry ? null : getDashboard(date, false, controller.signal);
 if (response) status.dataset.waiting = "Učitavam pregled…";
 // The response may reject before the renderer is mounted.
 void response?.catch(() => {});
@@ -35,7 +36,7 @@ const firstView = {
   overview: !daily && ['', '#overview-today', '#view-overview'].includes(location.hash)
     ? import('./overview/mount') : null,
   lab: labEntry ? import('./legacy/lab') : null,
-  dashboard: daily ? null : import("./legacy/dashboard"),
+  dashboard: daily || profileEntry ? null : import("./legacy/dashboard"),
   diary: daily && ["#nutrition-overview", "#nutrition-diary", "#view-nutrition"].includes(location.hash)
     ? Promise.resolve().then(() => prepareDiary(date, controller))
     : null,
@@ -46,5 +47,5 @@ export type FirstView = typeof firstView;
 for (const pending of Object.values(firstView)) void pending?.catch(() => {});
 void main.then(({ mountDashboard }) => mountDashboard(initial, firstView)).catch(() => {
   controller.abort();
-  window.dispatchEvent(new Event(daily ? "nutrition:initial-error" : "dashboard:initial-error"));
+  window.dispatchEvent(new Event(profileEntry ? "profile:initial-error" : daily ? "nutrition:initial-error" : "dashboard:initial-error"));
 });

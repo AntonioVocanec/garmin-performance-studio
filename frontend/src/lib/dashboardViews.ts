@@ -10,7 +10,7 @@ import {cards,catalog} from '../overview/presentation';
 import { nutritionGroups, nutritionGroupFor, nutritionSectionIds } from "./nutritionViews";
 import "./overviewDetails.css";
 
-export type ViewId = "overview" | "performance" | "nutrition" | "lab";
+export type ViewId = "overview" | "performance" | "nutrition" | "lab" | "profile";
 
 export function viewIsActive(view: ViewId): boolean {
   return document.querySelector<HTMLElement>("main.shell")?.dataset.activeView === view;
@@ -109,6 +109,7 @@ const views: Array<{
       { id: "blood-labs", label: "Nalazi" },
     ],
   },
+  {id:"profile",label:"Moj profil",title:"Moj profil",description:"Osobni podaci, tjelesna masa i ciljevi.",links:[{id:"user-profile",label:"Moj profil"}]},
 ];
 
 const sectionIds: Record<string, string> = {
@@ -121,6 +122,7 @@ const sectionIds: Record<string, string> = {
 };
 
 const sectionViews: Record<string, ViewId> = {
+  "user-profile":"profile",
   ...Object.fromEntries(nutritionSectionIds.map(id => [id, "nutrition" as const])),
   "daily-signals": "overview",
   "health-overview": "overview",
@@ -550,6 +552,7 @@ export function initializeDashboardViews(): void {
   initializeOverviewDetails();
   if (!v1) arrangeGroups("overview");
   arrangeGroups("lab");
+  arrangeGroups("profile");
   for (const view of views) {
     const panel = panels.get(view.id);
     if (panel) main.append(panel);
@@ -624,7 +627,7 @@ export function initializeDashboardViews(): void {
   const lastSection = new Map<ViewId, string>();
   let activeView: ViewId = "overview";
   const viewFromHash = (hash: string): ViewId | null => {
-    const match = hash.match(/^#view-(overview|performance|nutrition|lab)$/);
+    const match = hash.match(/^#view-(overview|performance|nutrition|lab|profile)$/);
     return match ? match[1] as ViewId : null;
   };
   const updateEdges = () => {
@@ -954,6 +957,7 @@ export function initializeDashboardViews(): void {
     if (activeView !== viewId && main.dataset.activeView) positions.set(activeView, scrollRoot.scrollTop);
     userScrollIntent = false;
     activeView = viewId;
+    quickNav.hidden = viewId === "profile";
     quickNav.toggleAttribute('data-v1',v1&&viewId==='overview');
     if (viewId === "performance") initializeDetailViews();
     dockTabs.select(viewId);

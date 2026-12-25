@@ -195,10 +195,18 @@ def attach_energy_routes(router,core,service,run):
             through = trend_bounds(start, end)
             result = local_garmin.weight_history(core, start, through) if through >= start else {'ok': True, 'data': []}
             history = result.get('data', []) if result.get('ok') else []
+            from studio_analytics.user_profile import load as load_user_profile, manual_rows, merge_weight
+            profile=load_user_profile(core)
+            if manual_rows(core,start,through,profile):
+                history=merge_weight(core,start,through,result,profile)
             if history:
-                return {'status': 'partial' if result.get('partial') else 'available', 'history': history, **({'stale': True} if stale(result) else {})}
+                return {'status': 'partial' if result.get('partial') or not result.get('ok') else 'available', 'history': history, **({'stale': True} if stale(result) else {})}
             fallback = local_garmin.latest_weight(core, through)
             latest = fallback.get('data') if fallback.get('ok') else None
+            year_first=through-timedelta(days=min(365,through.toordinal()-1))
+            if manual_rows(core,year_first,through,profile):
+                merged=merge_weight(core,year_first,through,{'ok':bool(latest),'data':[latest] if latest else []},profile)
+                latest=merged[-1] if merged else latest
             if result.get('ok') and not result.get('partial') and fallback.get('ok') and not fallback.get('partial'):
                 status = 'available'
             elif result.get('coveredDays') or latest:

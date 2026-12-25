@@ -29,44 +29,11 @@ async function setup(page:any, options:{rating?:boolean,value?:number,profile?:{
 }
 for(const width of [390,1366])test.describe('profile '+width,()=>{
   test.use({viewport:{width,height:900},hasTouch:width===390});
-  test('reference preview is not a profile; save, persist, edit and remove only the two allowed fields',async({page})=>{
-    page.setDefaultTimeout(7500); const saved=await setup(page);
-    await page.goto('/#vo2-max');
-    const root=page.locator('#vo2-max-root'), aside=root.locator('.vo-ratings');
-    const line=root.locator('line[data-join]').first(), area=root.locator('polygon[data-vo-area]').first();
-    await expect(aside.locator('[data-actual-class]')).toHaveCount(0);
-    await expect(line).toHaveAttribute('stroke','#9bb7c8');
-    await aside.getByRole('slider').press('Home');
-    await expect(aside.locator('.sample-grade')).toHaveText('Slabo');
-    expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
-    const profile=aside.locator('.device-reference'),submit=profile.locator('button[type=submit]');
-    expect(saved()).toBeNull();
-    await profile.getByRole('combobox').selectOption('male');
-    await profile.getByRole('spinbutton').fill('34');
-    await submit.click();
-    await expect(aside.locator('[data-actual-class]')).toHaveAttribute('data-actual-class','superior');
-    await expect(aside.locator('.sample-grade')).toHaveText('Slabo');
-    await expect(line).toHaveAttribute('stroke','#c4a0ff');
-    await expect(area).toHaveAttribute('fill','#c4a0ff');
-    expect(saved()).toEqual({sex:'male',band:30});
-    expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
-    await page.reload({waitUntil:'domcontentloaded'});
-    await expect(aside.locator('[data-actual-class]')).toHaveAttribute('data-actual-class','superior');
-    const edit=profile.getByRole('button',{name:'Uredi profil'});
-    await edit.click();
-    await profile.getByRole('combobox').selectOption('female');
-    await profile.getByRole('spinbutton').fill('71');
-    expect(saved()).toEqual({sex:'male',band:30});
-    expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
-    await submit.click();
-    await expect(profile.locator('.shared-current')).toContainText('70–79');
-    expect(saved()).toEqual({sex:'female',band:70});
-    await edit.click();
-    await profile.locator('.device-remove').click();
-    await expect(submit).toBeVisible();
-    expect(saved()).toBeNull();
-    await expect(aside.locator('[data-actual-class]')).toHaveCount(0);
-    await expect(line).toHaveAttribute('stroke','#9bb7c8');
+  test('reference preview remains separate and directs to the shared profile',async({page})=>{
+    const saved=await setup(page);await page.goto('/#vo2-max');const root=page.locator('#vo2-max-root'),aside=root.locator('.vo-ratings');
+    const line=root.locator('line[data-join]').first();await expect(aside.locator('[data-actual-class]')).toHaveCount(0);await expect(line).toHaveAttribute('stroke','#9bb7c8');
+    await aside.getByRole('slider').press('Home');await expect(aside.locator('.sample-grade')).toHaveText('Slabo');expect(saved()).toBeNull();
+    await expect(aside.locator('.device-reference').locator('form')).toHaveCount(0);await aside.getByRole('link',{name:'Otvori profil'}).click();await expect(page.locator('#dashboard-tab-profile')).toHaveAttribute('aria-selected','true');
     expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
   });
   test('fresh Garmin classification outranks a local profile',async({page})=>{
@@ -103,7 +70,8 @@ test.describe("Zagreb midnight",()=>{
     await page.goto("/#vo2-max");
     const root=page.locator("#vo2-max-root"),aside=root.locator(".vo-ratings");
     await expect(page.locator("#date")).toHaveValue("2026-12-21");
-    await expect(aside.locator("[data-actual-class]")).toHaveAttribute("data-actual-class","superior");
+    // Last actual sample is 20 Dec, not the current Zagreb day; a legacy group cannot date it.
+    await expect(aside.locator("[data-actual-class]")).toHaveCount(0);
     await page.locator("#ps-prev").click();
     await expect(page.locator("#date")).toHaveValue("2026-12-20");
     await expect(root.locator("line[data-join]").first()).toHaveAttribute("stroke","#9bb7c8");

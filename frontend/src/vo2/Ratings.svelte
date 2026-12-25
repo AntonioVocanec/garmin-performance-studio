@@ -1,23 +1,13 @@
 <script lang="ts">
-  import { tick } from 'svelte';
   import {ages,levels,cutoff,classify,neutral,SOURCE,type Sex,type Band,type ReferenceKind} from './ratings';
-  import {validAge,type ReferenceInput} from './sharedReference';
-  let {value,actualOwner:own,rating,source,sharedReference,sharedStatus,sharedSaving,oldDeviceReference,allowSave,onSave,onRetry}:{
+  import type {ReferenceInput} from './sharedReference';
+  let {value,actualOwner:own,rating}:{
     value:number|null;actualOwner:ReferenceKind|null;rating:ReturnType<typeof classify>;source:'garmin'|'shared'|null;
     sharedReference:ReferenceKind|null;sharedStatus:'loading'|'ready'|'error';sharedSaving:boolean;
     oldDeviceReference:ReferenceKind|null;allowSave:boolean;
     onSave:(choice:ReferenceInput|null)=>Promise<'saved'|'conflict'|'error'>;onRetry:()=>void;
   }=$props();
   let customSex=$state<Sex|null>(null), customBand=$state<Band|null>(null), example=$state<number|null>(null);
-  let storageMessage=$state<string|null>(null);
-  let quietMessage=$state(false);
-  let editing=$state(false);
-  let editTrigger=$state<HTMLButtonElement>();
-  let tableField=$state<HTMLSelectElement>();
-  const showEditor=$derived(allowSave&&(!sharedReference||editing));
-  let formSex=$state<Sex|null>(null);
-  let formAge=$state<number>();
-  const chosenTable=$derived(formSex??sharedReference?.sex??oldDeviceReference?.sex??null);
   const sex=$derived(customSex??own?.sex??'male'), band=$derived(customBand??own?.band??30);
   const personal=$derived(rating);
   const shown=$derived(example??value??45), grade=$derived(classify(shown,sex,band));
@@ -26,37 +16,6 @@
   const fmt=(n:number)=>n.toLocaleString('hr-HR',{maximumFractionDigits:2});
   const threshold=(i:number)=>(i===4?'< ':'≥ ')+fmt(cutoff(sex,band,i));
   function reset(){customSex=null;customBand=null;example=null;}
-  function clearDraft(){editing=false;formAge=undefined;formSex=null;}
-  async function openEditor(){
-    editing=true;storageMessage=null;
-    await tick();tableField?.focus();
-  }
-  async function cancelEditor(){
-    clearDraft();storageMessage=null;
-    await tick();editTrigger?.focus();
-  }
-  async function saveShared(event:SubmitEvent){
-    event.preventDefault();
-    if(!showEditor||sharedSaving||!chosenTable||!validAge(formAge))return;
-    const result=await onSave({sex:chosenTable,age:formAge});
-    if(result==='saved'){
-      clearDraft();
-      customSex=null;customBand=null;
-    }
-    quietMessage=result==='saved';
-    storageMessage=result==='saved'?'Profil je spremljen za sve uređaje.':result==='conflict'?
-      'Profil je u međuvremenu izmijenjen na drugom uređaju. Provjeri novi odabir prije spremanja.':'Spremanje profila nije potvrđeno.';
-    if(result==='saved'){await tick();editTrigger?.focus();}
-  }
-  async function removeShared(){
-    if(!showEditor||!sharedReference||sharedSaving)return;
-    const result=await onSave(null);
-    if(result==='saved')clearDraft();
-    quietMessage=result==='saved';
-    storageMessage=result==='saved'?'Zajednički profil je uklonjen.':result==='conflict'?
-      'Profil je u međuvremenu izmijenjen na drugom uređaju. Provjeri ga prije uklanjanja.':'Uklanjanje profila nije potvrđeno.';
-    if(result==='saved'){await tick();tableField?.focus();}
-  }
 </script>
 
 <aside class="vo-ratings" aria-label="Garminovi razredi" style:--tone={personal?.tone??neutral}>
@@ -72,48 +31,11 @@
     {:else}
       <p>Osobni razred nije potvrđen. Za osobni razred unesi dob od 20 do 79 godina; tablica i klizač služe za usporedbu.</p>
     {/if}
-    {#if allowSave||sharedReference}
-      <section class="device-reference" class:profile-summary={!!sharedReference&&!showEditor} aria-label="Moj VO₂ profil">
-        <div class="profile-heading">
-          <div>
-            <h3>Moj VO₂ profil</h3>
-            {#if sharedReference}
-              <p class="shared-current">{sharedReference.sex==='male'?'Muškarci':'Žene'} · {sharedReference.band}–{sharedReference.band+9} god.{#if !showEditor&&source==='shared'&&personal}
-                <strong class="profile-grade">{personal.label}</strong>{/if}
-              </p>
-            {/if}
-          </div>
-          {#if sharedReference&&allowSave&&!showEditor&&sharedStatus==='ready'}
-            <button type="button" class="profile-edit" bind:this={editTrigger} onclick={openEditor}>Uredi profil</button>
-          {/if}
-        </div>
-        {#if sharedStatus==='loading'}<small role="status">Učitavam profil Studija…</small>
-        {:else if sharedStatus==='error'}<button type="button" class="device-remove" onclick={onRetry}>Ponovno učitaj profil</button>
-        {:else if showEditor}
-          <p>Postavka za sve uređaje. Spremaju se tablica i dobna skupina, ne točna dob. Vrijedi za današnji prikaz; Garminov potvrđeni profil ima prednost.</p>
-          {#if !sharedReference&&oldDeviceReference}<p>Stara lokalna postavka nije prenesena. Za sinkronizaciju potvrdi tablicu i svoju dob.</p>{/if}
-          <form onsubmit={saveShared} class="device-actions" autocomplete="off">
-            <label><span>Tablica</span>
-              <select aria-label="Tablica za moj profil" bind:this={tableField} value={chosenTable??''}
-                onchange={e=>{const v=e.currentTarget.value;editing=true;formSex=v==='male'||v==='female'?v:null;}} required>
-                <option value="">Odaberi tablicu</option><option value="male">Muškarci</option><option value="female">Žene</option>
-              </select>
-            </label>
-            <label><span>Tvoja dob</span>
-              <input aria-label="Tvoja dob u godinama" type="number" min="20" max="79" step="1" inputmode="numeric" autocomplete="off" bind:value={formAge} oninput={()=>editing=true} required/>
-            </label>
-            <button type="submit" disabled={sharedSaving||!chosenTable||!validAge(formAge)}>Spremi za sve uređaje</button>
-          </form>
-          {#if sharedReference}
-            <div class="profile-options">
-              <button type="button" class="profile-edit" onclick={cancelEditor} disabled={sharedSaving}>Odustani</button>
-              <button type="button" class="device-remove" onclick={removeShared} disabled={sharedSaving}>Ukloni zajednički profil</button>
-            </div>
-          {/if}
-        {/if}
-        {#if storageMessage}<small role="status" class:profile-announcement={quietMessage}>{storageMessage}</small>{/if}
-      </section>
-    {/if}
+    <section class="device-reference profile-summary" aria-label="Moj profil">
+      <div class="profile-heading"><div><h3>Moj profil</h3>
+        {#if own}<p class="shared-current">{own.sex==='male'?'Muškarci':'Žene'} · {own.band}–{own.band+9} god.</p>{:else}<p class="shared-current">Osobni podaci nisu potvrđeni.</p>{/if}
+      </div><a class="profile-edit" href="#user-profile">Otvori profil</a></div>
+    </section>
     <div class="reference-tools">
       <div class="rating-thresholds">
         <div class="controls">
@@ -176,28 +98,12 @@
     inline-size:min(100%,36rem);margin:0 0 12px;padding:10px;border:1px solid #2e4654;border-radius:var(--studio-ui-radius-card,14px);background:#122832}
   .device-reference h3{margin:0;font-size:.95rem;line-height:1.28}
   .device-reference p{margin:0;line-height:1.35}
-  .profile-heading,.profile-options{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;min-inline-size:0}
+  .profile-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;min-inline-size:0}
   .profile-heading>div{min-inline-size:0}
   .profile-summary{container-type:normal;box-sizing:border-box;inline-size:fit-content;max-inline-size:100%;padding:4px 8px;background:transparent}
   .profile-summary .profile-heading{justify-content:flex-start;gap:2px 8px}
   .profile-edit{min-block-size:44px;max-inline-size:100%;padding-inline:6px;border-color:transparent;background:transparent;color:#a1cfff;line-height:1.2}
-  .profile-grade{color:var(--tone);margin-inline-start:.35em}
-  .profile-announcement{position:absolute;inline-size:1px;block-size:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .shared-current{color:#e4edf4;font-weight:600}
-  .device-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,6rem);gap:6px 8px;align-items:end;min-inline-size:0}
-  .device-actions label{display:grid;min-inline-size:0;gap:3px;line-height:1.25}
-  .device-actions select,.device-actions input,.device-actions button,.device-remove{box-sizing:border-box;min-inline-size:0;max-inline-size:100%;min-block-size:44px}
-  .device-actions select,.device-actions input{inline-size:100%;font-size:1rem}
-  .device-actions input{border:1px solid #405662;border-radius:var(--studio-ui-radius-control,10px);background:#142933;color:#e4edf4;padding:4px 8px;font-family:inherit}
-  .device-actions button{grid-column:1/-1;background:#24424f;border-color:#516e80;font-weight:620;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
-  .device-remove{justify-self:start;white-space:normal;overflow-wrap:anywhere}
-  @container vo-profile (min-width:28rem){
-    .device-actions{grid-template-columns:minmax(0,1fr) minmax(0,7rem) minmax(0,12rem)}
-    .device-actions button{grid-column:auto}
-  }
-  @container vo-profile (max-width:12rem){
-    .device-actions{grid-template-columns:minmax(0,1fr)}
-  }
   a{display:inline-block;margin-top:8px;font-size:.8rem;color:#a1cfff} :focus-visible{outline:2px solid #cce5ff;outline-offset:2px}
   @container vo-ratings (max-width:480px){.controls{gap:4px}.switch button,select{padding-inline:6px;min-height:var(--studio-ui-touch,44px)}.sample-footer button{min-block-size:44px}}
 </style>

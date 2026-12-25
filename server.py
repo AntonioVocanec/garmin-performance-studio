@@ -2745,6 +2745,12 @@ def backup_archive() -> Path:
         import warnings
         warnings.warn("SQLite kopija spremljena je bez postavki ciljeva treninga.",
                       RuntimeWarning, stacklevel=2)
+    try:
+        from studio_analytics.user_profile import backup_user_profile
+        backup_user_profile(sys.modules[__name__], destination)
+    except Exception:
+        import warnings
+        warnings.warn("SQLite kopija spremljena je bez korisnickog profila.", RuntimeWarning, stacklevel=2)
     diag.observe("database backup", time.monotonic()-started)
     return destination
 

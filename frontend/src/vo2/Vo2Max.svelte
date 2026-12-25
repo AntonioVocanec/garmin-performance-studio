@@ -83,6 +83,24 @@
   });
   let oldDeviceReference=$state.raw<ReferenceKind|null>(null);
   let shared=$state.raw<SharedState|null>(null);
+  let unified=$state.raw<unknown>(null),unifiedConfigured=$state(false);
+  $effect(()=>{
+    const day=snapshot.windowEnd;
+    const controller=new AbortController();let generation=0;
+    const read=async()=>{
+      const token=++generation;
+      try{const response=await fetch('/api/analytics/user-profile/reference?date='+encodeURIComponent(day),{cache:'no-store',signal:controller.signal});
+        if(!response.ok)throw Error('Profil');const data=await response.json();
+        if(!controller.signal.aborted&&token===generation){unified=data.profile??null;unifiedConfigured=data.configured===true;}
+      }catch{if(!controller.signal.aborted&&token===generation){unified=null;unifiedConfigured=false;}}
+    };
+    unified=null;unifiedConfigured=false;void read();
+    const revalidate=()=>{if(document.querySelector('main.shell')?.getAttribute('data-active-view')==='performance')void read();};
+    window.addEventListener('dashboard:navigation',revalidate);window.addEventListener('studio:profile-changed',revalidate);
+    window.addEventListener('focus',revalidate);
+    return()=>{controller.abort();window.removeEventListener('dashboard:navigation',revalidate);window.removeEventListener('studio:profile-changed',revalidate);window.removeEventListener('focus',revalidate);};
+  });
+
   let sharedStatus=$state<'loading'|'ready'|'error'>('loading');
   let sharedSaving=$state(false);
   let refreshStarted=0;
@@ -116,9 +134,11 @@
     };
   });
   const currentDashboard=$derived(snapshot.windowEnd===zagrebToday());
-  const garminReference=$derived(profileBand(profile,snapshot.windowEnd));
-  const resultReference=$derived(garminReference??(currentDashboard?shared?.reference??null:null));
-  const ratingSource=$derived(garminReference?'garmin':resultReference?'shared':null);
+  const referenceDay=$derived(head.last?.date??snapshot.windowEnd);
+  const garminReference=$derived(profileBand(profile,referenceDay));
+  const manualReference=$derived(profileBand(unified,referenceDay));
+  const resultReference=$derived(unifiedConfigured?manualReference:garminReference??(currentDashboard&&referenceDay===snapshot.windowEnd?shared?.reference??null:null));
+  const ratingSource=$derived(manualReference?'shared':!unifiedConfigured&&garminReference?'garmin':resultReference?'shared':null);
   const chartRating=$derived(classify(head.last?.value,resultReference?.sex,resultReference?.band));
   async function saveSharedReference(choice:ReferenceInput|null):Promise<'saved'|'conflict'|'error'>{
     const revision=shared?.revision;
@@ -134,7 +154,7 @@
   }
   const chartTone=$derived(chartRating?.tone??neutral);
   const entry=$derived(clipRangeEntry(snapshot,s.first,length));
-  const selectedRating=$derived(actualRating(profile,current.date,current.value));
+  const selectedRating=$derived(unifiedConfigured?actualRating(unified,current.date,current.value):actualRating(profile,current.date,current.value));
   const stroke=$derived(selectedRating?.tone??neutral);
   let prev = $derived(s.days[current.index-1]);
   let next = $derived(s.chartDays[current.index+1]);
@@ -161,7 +181,7 @@
 </script>
 
 {#snippet ratingCard()}
-  {#key snapshot.windowEnd}<Ratings value={head.last?.value??null} actualOwner={resultReference} rating={chartRating} source={ratingSource} sharedReference={shared?.reference??null} {sharedStatus} {sharedSaving} {oldDeviceReference} allowSave={currentDashboard} onSave={saveSharedReference} onRetry={()=>void refreshReference(true)}/>{/key}
+  {#key snapshot.windowEnd}<Ratings value={head.last?.value??null} actualOwner={resultReference} rating={chartRating} source={ratingSource} sharedReference={manualReference??shared?.reference??null} {sharedStatus} {sharedSaving} {oldDeviceReference} allowSave={false} onSave={saveSharedReference} onRetry={()=>void refreshReference(true)}/>{/key}
 {/snippet}
 
 <section class="vo" aria-label="VO₂ Max za trčanje">

@@ -208,7 +208,7 @@
 .dashboard-view .weekly-review-panel{margin-top:12px}
 @media(max-width:1000px){.today-hero-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.today-training-card{grid-column:1/-1}}
 @media(max-width:600px){.hero-main{padding:18px}.hero-main h1{font-size:28px}.today-hero-grid{grid-template-columns:1fr}.today-training-card{grid-column:auto}.today-hero-card{padding:13px}.secondary-disclosure[open]>.overview,.secondary-disclosure[open]>.layout-3{padding:9px}.secondary-disclosure[open]>.overview{grid-template-columns:1fr 1fr}.health-deep-summary{align-items:flex-start!important;padding:12px!important}.health-deep-summary .health-overview-coverage{padding:7px}.health-deep-summary .health-overview-coverage b{font-size:19px}}
-    .dashboard-tabs{position:sticky;top:0;z-index:42;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0;padding:5px;border:1px solid rgba(148,169,174,.16);border-radius:var(--studio-ui-radius-card,14px);background:rgba(10,17,21,.94);box-shadow:0 10px 28px rgba(0,0,0,.2);backdrop-filter:blur(18px)}
+    .dashboard-tabs{position:sticky;top:0;z-index:42;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:8px 0;padding:5px;border:1px solid rgba(148,169,174,.16);border-radius:var(--studio-ui-radius-card,14px);background:rgba(10,17,21,.94);box-shadow:0 10px 28px rgba(0,0,0,.2);backdrop-filter:blur(18px)}
 .dashboard-tab{min-height:40px;padding:8px 13px;border:1px solid transparent;border-radius:var(--studio-ui-radius-control,10px);background:transparent;color:#aebfc1;font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:750;transition:background .16s ease,border-color .16s ease,color .16s ease}
 .dashboard-tab:hover{background:rgba(255,255,255,.045);color:var(--text)}
 .dashboard-tab[aria-selected="true"]{border-color:rgba(105,215,239,.25);background:linear-gradient(140deg,rgba(105,215,239,.14),rgba(105,215,239,.045));color:#d9f8fc}
@@ -619,7 +619,7 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
   position:relative; inset:auto; z-index:auto; width:min(100%,46rem); min-width:0; margin:0;
   border:0; border-radius:0; background:transparent; box-shadow:none; backdrop-filter:none;
 }
-.navigation-dock .dashboard-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; padding:3px 4px; }
+.navigation-dock .dashboard-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; padding:3px 4px; }
 .navigation-dock .dashboard-tab {
   min-width:0; min-height:58px; display:grid; align-content:center; justify-items:center;
   gap:3px; padding:3px 1px; color:var(--muted); line-height:1.16; white-space:normal;
@@ -706,3 +706,7 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
 
 /* Independent window for the three timeline views. */
 .timeline-window-switch{justify-content:flex-start;margin:8px 0 10px}.timeline-window-switch button{min-height:var(--studio-ui-touch,44px)}
+
+.shell[data-active-view="profile"] .dashboard-day-feedback{display:none}
+
+.navigation-dock .quick-nav[hidden]{display:none}

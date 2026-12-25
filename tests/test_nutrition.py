@@ -733,6 +733,7 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(server.garmin_latest_weight(end),{'ok':False})
             reading.pop('calendarDate')
             core = SimpleNamespace(archive_connection=self.connection,iso_today=lambda:end,
+                                   ARCHIVE_PATH=self.path,ROOT=self.path.parent,LOCAL_TZ=timezone.utc,
                                    initialize_archive=lambda:None,ENV={},OPENAI_LAB_MODEL='test',
                                    garmin_weight_history=lambda *_:{'ok':True,'data':[]},
                                    garmin_latest_weight=server.garmin_latest_weight)
@@ -745,11 +746,31 @@ class NutritionTests(unittest.TestCase):
             response = trend(date(2026,11,8),end)['data']
             self.assertEqual(response,{'status':'partial','history':[],'latest':expected,'historyAvailable':False})
 
+    def test_shared_profile_summary_reads_existing_automatic_goal_without_writing(self):
+        from nutrition.routes import create_router
+        from fastapi import Response
+        day=date(2026,11,14)
+        core=SimpleNamespace(archive_connection=self.connection,iso_today=lambda:day,
+            initialize_archive=lambda:None,ENV={},OPENAI_LAB_MODEL='test',ARCHIVE_PATH=self.path,ROOT=self.path.parent,LOCAL_TZ=timezone.utc)
+        self.service.save_profile(Profile(effectiveDate='2026-11-01',calories=2200,calorieGoalMode='garmin',
+            macroShares={'protein':20,'fat':30,'carbs':50}).model_dump())
+        with patch('nutrition.garmin_adapter.garmin_calorie_goals',return_value={day:{'targetCalories':2400,'status':'available','provisional':True}}) as source:
+            routes={route.name:route.endpoint for route in create_router(core).routes}
+            headers=Response();result=routes['profile_summary'](headers,day)['data']
+            self.assertEqual(headers.headers['cache-control'],'private, no-store')
+            self.assertEqual(result['targets']['calorieGoalMode'],'garmin');self.assertEqual(float(result['targets']['calories']),2400)
+            self.assertEqual(float(result['targets']['protein']),120);self.assertEqual(float(result['targets']['carbs']),300)
+            self.assertTrue(result['provisional']);source.assert_called_once()
+        with self.connection() as db:
+            self.assertEqual(self.service.profile(db)['version'],1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_final_garmin_targets').fetchone()[0],0)
+
     def test_run_context_distinguishes_stale_garmin_snapshots(self):
         from nutrition.routes import create_router
         day = date(2026, 11, 14)
         item = {'date': str(day), 'weightKg': 70}
         core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda: day,
+                               ARCHIVE_PATH=self.path,ROOT=self.path.parent,LOCAL_TZ=timezone.utc,
                                initialize_archive=lambda: None, ENV={}, OPENAI_LAB_MODEL='test',
                                as_number=lambda x:x, records=lambda x:x,
                                garmin_weight_history=lambda *_: {'ok': True, 'data': [item], 'freshness':'stale'},

@@ -28,6 +28,7 @@
  import SupplementMeal from './SupplementMeal.svelte';
  import MealPhotoDialog from './MealPhotoDialog.svelte';
  import NutritionProfile from './NutritionProfile.svelte';
+ import {takeNutritionSettings} from '../profile/navigation';
  import PreviousMeals from './PreviousMeals.svelte';
  import {recipeIngredientName} from '../lib/nutritionApi';
  import RecipeProgress from './RecipeProgress.svelte';
@@ -213,7 +214,8 @@
  let mealReturnFocus:HTMLButtonElement|undefined;
   let keyboardMealReturn: {button:HTMLButtonElement,day:string,hash:string}|null=null;
   let keyboardMealDismissed=false;
- let profileEditor:{closeSettings:()=>void}|undefined=$state();
+ let profileEditor:{closeSettings:()=>void;openFromProfile:()=>void}|undefined=$state();
+ $effect(()=>{if(active&&isDailyView&&profileReady&&profileEditor&&takeNutritionSettings())profileEditor.openFromProfile();});
  let logError=$state('');
  let editingEntry=$state<Entry|null>(null);
  let logEntryUnit=$state<PieceQuantityUnit>('piece');

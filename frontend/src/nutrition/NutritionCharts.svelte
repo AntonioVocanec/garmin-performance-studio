@@ -13,7 +13,7 @@
  import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
  import {RecipeShelf} from '../lib/recipeShelf.svelte';
 
- type Weight={date:string;weightKg:number};
+ type Weight={date:string;weightKg:number;source?:string;measuredAtMs?:number|null};
  type TrendSource<T>={status:'available'|'partial'|'unavailable';history:T[]};
  type WeightSource=TrendSource<Weight>&{latest?:Weight|null;historyAvailable?:boolean};
  const periods=[{label:'7 dana',days:7,months:0},{label:'1 mjesec',months:1},
@@ -176,7 +176,7 @@
      baseline:chartGoal.startedOn>=start?Number(chartGoal.startKg):undefined,
    }:undefined;
    charts?.renderNutritionSeries('nutrition-weight-chart',filteredWeight,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
-     'kg','Garminova vaganja','records',{allowSingle:true,weightRange,weightGoal});
+     'kg','Vaganja','records',{allowSingle:true,weightRange,weightGoal});
  });
  $effect(()=>{
    if(!mounted)return;
@@ -406,9 +406,9 @@
      <span class="context-n">{fmt(latest?.weightKg,1)} <small>kg</small></span>{@render arrow(detail==='mass'?'up':'down')}
     </button>
    <div hidden={detail!=='mass'} class="reveal weight">
-    <div class="line"><h3>Vaganja · {period.label}</h3>{#if latest}<span class="quiet">Garmin · <time datetime={latest.date}>{formatDate(latest.date)}</time></span>{/if}</div>
+    <div class="line"><h3>Vaganja · {period.label}</h3>{#if latest}<span class="quiet">{latest.source==='manual'?'Ručni unos':latest.source?.startsWith('legacy:')?'Spremljeno mjerenje':'Garmin'} · <time datetime={latest.date}>{formatDate(latest.date)}</time></span>{/if}</div>
     {#if !weight}<p role="status">Učitavam Garminova vaganja…</p>
-    {:else if !latest}<p>{weight.status==='available'?'Nema spremljenih Garminovih vaganja do odabranog datuma.':'Garminova vaganja trenutačno nisu dostupna.'}</p>
+    {:else if !latest}<p>{weight.status==='available'?'Nema spremljenih vaganja do odabranog datuma.':'Garminova vaganja trenutačno nisu dostupna.'}</p>
     {:else if weight.historyAvailable===false}<p><b>{fmt(latest.weightKg,1)} kg</b> · Povijest za odabrano razdoblje trenutačno nije dostupna.</p>
     {:else if showSingleReference}
      <p>Nema vaganja u odabranom razdoblju. Posljednja izmjerena masa iznosila je <b>{fmt(latest?.weightKg,1)} kg</b>.</p>

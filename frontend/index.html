@@ -20,6 +20,8 @@
         hash = '#run-analysis';
         history.replaceState(history.state, '', hash);
       }
+      const profile = ['#user-profile','#view-profile'].includes(hash);
+      document.documentElement.toggleAttribute('data-profile-entry',profile);
       const daily = hash.startsWith('#nutrition-') || hash === '#view-nutrition';
       document.documentElement.toggleAttribute('data-daily-entry', daily);
       // Start only the selected view's stylesheet. Vite still applies it in order.
@@ -108,6 +110,7 @@
       // the gate for the view that actually owns the screen when it reports ready.
       function owner() {
         const view = document.querySelector('main.shell')?.dataset.activeView;
+        if(view==='profile'||!view&&document.documentElement.hasAttribute('data-profile-entry'))return 'profile';
         return (view ? view === 'nutrition' : daily) ? 'nutrition' : 'dashboard';
       }
       function clearTimers() { timers.forEach(clearTimeout); }
@@ -125,7 +128,7 @@
       after(150, reveal);
       after(3000, () => { note.textContent = gate.dataset.waiting || 'Učitavamo aplikaciju…'; });
       after(45000, failed);
-      for (const scope of ['dashboard', 'nutrition']) {
+      for (const scope of ['dashboard', 'nutrition','profile']) {
         window.addEventListener(scope + ':initial-ready', () => {
           if (owner() !== scope) return;
           clearTimers();
@@ -152,6 +155,7 @@
   </header>
 
   <section class="section" id="nutrition-overview"><div id="nutrition-root"></div></section>
+  <section class="section" id="user-profile"><div id="user-profile-root"></div></section>
   <section class="hero">
     <div class="hero-main">
       <div class="eyebrow">Pregled dana</div>

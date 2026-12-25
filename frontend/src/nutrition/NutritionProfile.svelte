@@ -137,6 +137,7 @@
    await tick();
    if(dialog.open)heading?.focus({preventScroll:true});
  }
+ export function openFromProfile(){if(profileTrigger)void openSettings(profileTrigger);}
  export function closeSettings(){
    if(dialog?.open){
      dialog.close();

@@ -57,6 +57,8 @@ def create_router(core,detail_loader=None,detail_paths=None,*,local_comparison_d
     register_summary_goals(router, core)
     from .vo2_profile import register_vo2_profile
     register_vo2_profile(router, core)
+    from .user_profile import register_user_profile
+    register_user_profile(router, core)
     register_native_performance_history(router, core)
     sections = SectionReader(core.safe_call, detail_paths,
                              lambda key, params: connect_chart(core, key, params)) if detail_paths else None

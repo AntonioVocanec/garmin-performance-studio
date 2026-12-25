@@ -69,7 +69,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
 
   function showModuleFailure(target: HTMLElement, anchor?: string) {
     if (document.getElementById('startup-status') && !viewIsActive('nutrition')) {
-      window.dispatchEvent(new Event('dashboard:initial-error'));
+      window.dispatchEvent(new Event(viewIsActive('profile')?'profile:initial-error':'dashboard:initial-error'));
       return;
     }
     const holder = document.createElement('div');
@@ -80,7 +80,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   let loading = false;
   let opening = initial;
   async function openDashboard() {
-    if (shell.dataset.activeView === 'nutrition' || loading) return;
+    if (['nutrition','profile'].includes(shell.dataset.activeView??'') || loading) return;
     loading = true;
     let changed = false;
     const requestedView = shell.dataset.activeView;
@@ -100,7 +100,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
         viewIsActive('overview') ? (first.overview ??= import('./overview/mount')) : null,
         viewIsActive('lab') ? (first.lab ??= import('./legacy/lab')) : null,
       ]);
-      if (shell.dataset.activeView === 'nutrition' || opening.date !== date.value) {
+      if (['nutrition','profile'].includes(shell.dataset.activeView??'') || opening.date !== date.value) {
         changed = opening.date !== date.value;
         opening.controller.abort();
         opening = {...opening, response:null};
@@ -205,6 +205,10 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     });
   }
 
+  mountOnOpen('profile','user-profile-root',async()=>{
+    const {default:component}=await import('./profile/UserProfile.svelte');
+    return target=>{mount(component,{target});window.dispatchEvent(new Event('profile:initial-ready'));};
+  });
   mountOnOpen('nutrition', 'nutrition-root', async () => {
     const {default: component} = await (first.nutrition ??= import('./nutrition/NutritionShell.svelte'));
     const openingDay = await first.diary;

@@ -122,6 +122,20 @@ def create_router(core):
     @router.get('/profile', response_model=Response)
     def profile(): return read(service.profile)
 
+    @router.get('/profile/summary', response_model=Response)
+    def profile_summary(response: RawResponse, date: date):
+        if date > core.iso_today(): raise HTTPException(422, 'Odaberi valjani datum.')
+        response.headers['Cache-Control']='private, no-store'
+        def work(db, garmin):
+            target=service.resolve_targets(db, dict(service.target_periods(db,date,date)), garmin)[str(date)]
+            profile=service.profile(db)
+            from .weight_goals import active, serialize
+            row=active(db);goal=serialize(row) if row else None
+            return {'date':str(date),'targets':{k:target.get(k) for k in ('calories','protein','carbs','fat','calorieGoalMode','macroShares')},
+                    'preferences':{k:profile.get(k,[]) for k in ('restrictions','allergens','excludedFoods')},
+                    'weightGoal':goal,'provisional':date==core.iso_today() and target.get('calorieGoalMode')=='garmin'}
+        return read_with_goals(date,date,work)
+
     @router.put('/profile', response_model=Response)
     def save_profile(body: m.Profile):
         data = body.model_dump(exclude=(set(LABEL_KEYS) | {'calorieGoalMode', 'macroShares', 'micronutrientGoals'}) - body.model_fields_set)

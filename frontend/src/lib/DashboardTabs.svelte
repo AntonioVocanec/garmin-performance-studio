@@ -11,6 +11,7 @@
     overview: 'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
     performance: 'M2 12h5l3-9 4 18 3-9h5',
     nutrition: 'M4 3v5a3 3 0 0 0 6 0V3 M7 3v18 M20 21V3c-3 1-5 5-5 10h5',
+    profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-1a8 8 0 0 1 16 0v1',
     lab: 'M9 3h6 M10 3v6L3.8 19a1.4 1.4 0 0 0 1.2 2h14a1.4 1.4 0 0 0 1.2-2L14 9V3 M7 15h10',
   };
 
