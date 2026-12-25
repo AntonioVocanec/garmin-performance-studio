@@ -639,6 +639,10 @@ class NutritionService:
                     raise DomainError('Izvor varijante nije moguće promijeniti.')
                 version = data['expectedVersion'] + 1
                 preserved = {'variantOf', *RECIPE_DETAIL_FIELDS} - {'stepIngredients', 'stepMinutes'}
+                # Older editors may change a portion count without sending portion metadata.
+                # Never carry forward a mass ratio that no longer describes the recipe.
+                if 'portionMode' not in data and Decimal(str(data['portions'])) != Decimal(str(saved['portions'])):
+                    data.update(portionMode='count', cookedMassGrams=None, portionMassGrams=None)
                 data.update({key: saved[key] for key in preserved - data.keys() if key in saved})
             elif data.get('variantOf'):
                 self.require_active_recipe(db, data['variantOf'], current=True)

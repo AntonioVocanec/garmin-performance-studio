@@ -1,7 +1,7 @@
 from pydantic_core import PydanticCustomError
 from .ai_preferences import CATALOG as AI_PREFERENCES, validate_preferences
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, HttpUrl, field_validator, model_validator
 
@@ -247,13 +247,31 @@ class RecipeNutritionPreview(Input):
     ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
 
 
-RECIPE_DETAIL_FIELDS = ('author', 'website', 'iconId', 'stepIngredients', 'stepMinutes', 'aiReviewNotes')
+RECIPE_DETAIL_FIELDS = ('author', 'website', 'iconId', 'stepIngredients', 'stepMinutes', 'aiReviewNotes', 'portionMode', 'cookedMassGrams', 'portionMassGrams')
 
 
 RECIPE_NAME_MAX = 150
 
 
 class Recipe(Input):
+    portionMode: Literal['count','mass','ai'] | None = None
+    cookedMassGrams: Positive | None = None
+    portionMassGrams: Positive | None = None
+
+    @model_validator(mode='after')
+    def validate_portion_mass(self):
+        if self.portionMode == 'mass':
+            if self.cookedMassGrams is None or self.portionMassGrams is None:
+                raise ValueError('Unesi masu gotovog jela i jedne porcije.')
+            if self.portionMassGrams > self.cookedMassGrams:
+                raise ValueError('Masa porcije ne moze biti veca od mase gotovog jela.')
+            calculated = (self.cookedMassGrams / self.portionMassGrams).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+            if calculated != self.portions:
+                raise ValueError('Broj porcija ne odgovara omjeru mase gotovog jela i porcije.')
+        elif self.cookedMassGrams is not None or self.portionMassGrams is not None:
+            raise ValueError('Mase su dostupne samo za porcioniranje prema masi.')
+        return self
+
     aiReviewNotes: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)] | None = None
     author: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)] | None = None
     website: str | None = Field(default=None, max_length=2083)
@@ -524,7 +542,23 @@ class FoodImport(Input):
 
 
 class AICreativeBrief(Input):
-    portions: Positive
+    portions: Positive | None = None
+    portionMode: Literal['count','mass','ai'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    cookedMassGrams: Positive | None = Field(default=None, exclude_if=lambda value: value is None)
+    portionMassGrams: Positive | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def validate_portions(self):
+        if (self.portionMode != 'ai') != (self.portions is not None):
+            raise ValueError('Odaberi zadani broj porcija ili AI prijedlog.')
+        if self.portionMode == 'mass':
+            if self.cookedMassGrams is None or self.portionMassGrams is None or self.portionMassGrams > self.cookedMassGrams:
+                raise ValueError('Provjeri masu gotovog jela i mase porcije.')
+            if (self.cookedMassGrams / self.portionMassGrams).quantize(Decimal('0.001'), rounding=ROUND_HALF_UP) != self.portions:
+                raise ValueError('Broj porcija ne odgovara zadanim masama.')
+        elif self.cookedMassGrams is not None or self.portionMassGrams is not None:
+            raise ValueError('Mase su dostupne samo za porcioniranje prema masi.')
+        return self
     kcalPerPortion: int | None = Field(default=None, gt=0, le=10000)
     maxMinutes: int | None = Field(default=None, ge=0, le=2880)
     budget: Money | None = None
@@ -735,6 +769,9 @@ class IngredientSource(BaseModel):
 
 
 class RecipeResponse(BaseModel):
+    portionMode: Literal['count','mass','ai'] | None = None
+    cookedMassGrams: Decimal | None = None
+    portionMassGrams: Decimal | None = None
     variantSourceName: str | None = Field(default=None, exclude_if=lambda value: value is None)
     variantOf: str | None = Field(default=None, exclude_if=lambda value: value is None)
     aiReviewNotes: str | None = None

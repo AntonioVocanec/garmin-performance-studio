@@ -15,6 +15,7 @@
  import {DashboardApiError, refreshSources, zagrebToday as receiptToday} from '../lib/api';
  import SupplementDialog from './SupplementDialog.svelte';
  import {recipeIcon} from './recipeIcons';
+ import {massPortions} from '../lib/recipePortions';
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type FoodSearchDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
@@ -183,6 +184,9 @@
  let consumptionList=$state<{id:string;focus:boolean}|null>(null);
  let scheduleId=$state<string|null>(null),plannedPrepDate=$state('');
  let aiRetry=$state(false);
+ let aiPortionMode=$state<'count'|'mass'|'ai'>('count');
+ let aiCookedMass=$state(''),aiServingMass=$state('');
+ const aiMassResult=$derived(massPortions(aiCookedMass,aiServingMass));
  let aiPortions=$state('2'),aiMeal=$state('lunch'),aiNotes=$state('');
  let aiPreferences=$state<string[]>([]),aiStockOnly=$state(false);
  const aiPreferenceConflict=$derived(aiPreferenceCatalog.conflicts.find(pair=>pair.every(id=>aiPreferences.includes(id))));
@@ -812,7 +816,7 @@
    const captureNutrition = () => active ? {
      view, nutrientTab, search, recipeFilter, recipeOpen:newRecipeDetails?.open??recipeOpen,
      recipeDraft:view==='recipes' && !savingRecipe ? recipeDraft : null,
-     ai:view==='ai-recipes' ? {aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
+     ai:view==='ai-recipes' ? {aiPortions,aiPortionMode,aiCookedMass,aiServingMass,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
      edit:view==='recipes' && recipeDialog?.open && !savingRecipe ? recipeEdit : null,
    } : null;
    const captureMeal = () => active && isDailyView && date===input.value ? {
@@ -828,6 +832,7 @@
      if(dailyDraft?.gallery&&isDailyView){photoMeal=dailyDraft.gallery.meal;selectedPhoto=dailyDraft.gallery.selected;}
      if(saved.ai){
        ({aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo}=saved.ai);
+       aiPortionMode=saved.ai.aiPortionMode??'count';aiCookedMass=saved.ai.aiCookedMass??'';aiServingMass=saved.ai.aiServingMass??'';
      }
      if(view==='recipes'){
        search=saved.search;recipeFilter=saved.recipeFilter;recipeDraft=saved.recipeDraft;recipeOpen=saved.recipeOpen;
@@ -1448,10 +1453,10 @@
  }
  async function previewAi(event:SubmitEvent){
   event.preventDefault();
-  if(busy||aiPreferenceConflict||aiHeatingConflict)return;
+  if(busy||aiPreferenceConflict||aiHeatingConflict||(aiPortionMode==='mass'&&!aiMassResult))return;
   resetAi();
   const revision=aiRevision;
-  const brief:AiRecipeBrief={portions:aiPortions.trim(),kcalPerPortion:aiCalories,maxMinutes:aiMinutes,
+  const brief:AiRecipeBrief={...(aiPortionMode==='count'?{portions:aiPortions.trim()}:aiPortionMode==='mass'?{portionMode:'mass' as const,portions:aiMassResult!.count,cookedMassGrams:aiCookedMass.trim().replace(',','.'),portionMassGrams:aiServingMass.trim().replace(',','.') }:{portionMode:'ai' as const}),kcalPerPortion:aiCalories,maxMinutes:aiMinutes,
     method:aiMethod||undefined,category:aiMeal,
     notes:aiNotes.trim(),
     preferences:aiPreferences.length?aiPreferences:undefined,stockOnly:aiStockOnly?true:undefined};
@@ -1651,7 +1656,8 @@
    <h3>AI recepti</h3>
    <form class="nutrition-form" onsubmit={previewAi} oninput={resetAi}>
      <div class="nutrition-fields">
-       <label>Broj porcija<input required inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} bind:value={aiPortions}/></label>
+       <label>Način određivanja porcija<select bind:value={aiPortionMode}><option value="count">Zadani broj porcija</option><option value="mass">Prema masi gotovog jela</option><option value="ai">AI prijedlog</option></select></label>
+       {#if aiPortionMode==='count'}<label>Broj porcija<input required inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} bind:value={aiPortions}/></label>{:else if aiPortionMode==='mass'}<label>Masa gotovog jela (g)<input required inputmode="decimal" bind:value={aiCookedMass}/></label><label>Masa jedne porcije (g)<input required inputmode="decimal" bind:value={aiServingMass}/></label>{#if aiMassResult}<p>{aiMassResult.whole} punih porcija{#if aiMassResult.remainder} + {fmt(aiMassResult.remainder,3)} g ostatka{/if}</p>{/if}{:else}<p class="quiet">AI predlaže porcije prema sastojcima i vrsti jela. Nakon pripreme možeš ih izračunati iz stvarne mase.</p>{/if}
        <label>Cilj kcal po porciji<input type="number" min="1" max="10000" bind:value={aiCalories}/></label>
        <label>Najdulje vrijeme pripreme · min<input type="number" min="0" max="2880" bind:value={aiMinutes}/></label>
        <label>Način pripreme<select bind:value={aiMethod}><option value="">Svejedno</option>
@@ -1672,13 +1678,14 @@
      {/if}
      <label>Naputci za AI<textarea rows="3" maxlength="1500" bind:value={aiNotes}
        placeholder="Iskoristi baby mrkvu za ručak. Potroši najviše 10 EUR za cijeli recept."></textarea></label>
-     <div class="nutrition-actions"><button class="btn" disabled={busy||Boolean(aiPreferenceConflict)||aiHeatingConflict}>{aiRetry?'Novi pregled za slanje':'Prikaži sadržaj za slanje'}</button></div>
+     <div class="nutrition-actions"><button class="btn" disabled={busy||Boolean(aiPreferenceConflict)||aiHeatingConflict||(aiPortionMode==='mass'&&!aiMassResult)}>{aiRetry?'Novi pregled za slanje':'Prikaži sadržaj za slanje'}</button></div>
    </form>
    {#if aiPreview}
      {@const brief=aiPreview.brief}
      <div class="nutrition-notice">
        <h4>OpenAI-ju se šalje</h4>
-       <p>{mealLabels[brief.category]??brief.category} · {fmt(brief.portions,3)} porcija
+       <p>{mealLabels[brief.category]??brief.category} · {brief.portionMode==='ai'?'AI prijedlog porcija':fmt(brief.portions??'',3)+' porcija'}
+         {#if brief.portionMode==='mass'} · {fmt(brief.cookedMassGrams??'',3)} g ukupno / {fmt(brief.portionMassGrams??'',3)} g po porciji{/if}
          {#if brief.kcalPerPortion!=null} · {fmt(brief.kcalPerPortion)} kcal po porciji{/if}
          {#if brief.maxMinutes!=null} · do {brief.maxMinutes} min{/if}
          {#if brief.method} · {recipeMethodLabels[brief.method]}{/if}</p>
@@ -1705,6 +1712,9 @@
    {#each aiDrafts as draft (draft.id)}
      <article class="nutrition-notice">
        <h4>{draft.recipe.name}</h4>
+       <p>{draft.recipe.portionMode==='ai'?'AI prijedlog: ':''}{fmt(draft.recipe.portions,3)} porcija</p>
+       {#if draft.recipe.reviewWarning}<p class="error" role="status">AI provjera: {draft.recipe.reviewWarning}. Prvi valjani prijedlog je sačuvan.</p>{/if}
+       {#if draft.recipe.constraintIssues?.length}<p class="error" role="status">Prijedlog ima odstupanja od naputaka. Otvori ga za ispravak bez novog AI poziva.</p>{/if}
        {#if draft.recipe.review}
          {@const review=draft.recipe.review}
          <p>{review.linkedCount} od {draft.recipe.ingredients.length} sastojaka povezano s deklaracijom.</p>
@@ -1718,7 +1728,7 @@
                <div class="nutrition-actions">
                  {#if review.stock.maxPortions}
                    <button type="button" class="btn" onclick={()=>{
-                     aiPortions=review.stock?.maxPortions??aiPortions;resetAi();
+                     aiPortionMode='count';aiPortions=review.stock?.maxPortions??aiPortions;resetAi();
                    }}>Pripremi novi upit za {fmt(review.stock.maxPortions,3)} porcija</button>
                  {/if}
                  <button type="button" class="btn" onclick={()=>{aiStockOnly=false;resetAi()}}>Ukloni ograničenje zaliha</button>

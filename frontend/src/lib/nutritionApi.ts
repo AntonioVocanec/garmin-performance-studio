@@ -63,7 +63,10 @@ export interface Food extends NutritionComparison {
   nutritionData?:NutritionData;id:string;name:string;state:string;unit:string;version:number;gramsPerUnit:string|null;minimumQuantity:string;nutrients:Nutrients;source:string;sourceId:string|null;retrievedAt?:string|null;allergens:string[];allergensKnown:boolean;dietaryTags:string[];micronutrients?:Record<string,{value:string;unit:string}>}
 export const recipeMethodLabels = { other:'Ostalo',instant_pot:'Instant Pot',one_pot:'One-pot',oven:'Pećnica',air_fryer:'Air fryer' };
 export interface AiRecipeBrief {
-  portions:string;
+  portions?:string;
+  portionMode?:'count'|'mass'|'ai';
+  cookedMassGrams?:string;
+  portionMassGrams?:string;
   kcalPerPortion?:number;
   maxMinutes?:number;
   budget?:string;
@@ -135,6 +138,11 @@ export interface AiRecipeDraft {
     name:string;
     author:string;
     portions:string;
+    portionMode?:'count'|'mass'|'ai';
+    cookedMassGrams?:string|null;
+    portionMassGrams?:string|null;
+    reviewWarning?:string|null;
+    constraintIssues?:{field:'portions'|'category'|'minutes'|'method';expected:string;actual:string}[];
     minutes:number;
     method:keyof typeof recipeMethodLabels;
     category:string;
@@ -157,7 +165,7 @@ export function recipeIngredientName(english:string|null|undefined,croatian:stri
   if(english&&croatian&&english.toLowerCase()!==croatian.toLowerCase())return english+' ('+croatian+')';
   return croatian||english||'';
 }
-export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;author?:string|null;website?:string|null;iconId?:string|null;perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;quantityInputUnit?:'g';optional:boolean;nameEn?:string|null;nameHr?:string|null}[];steps:string[];stepIngredients?:number[][]|null;stepMinutes?:(number|null)[]|null;tags:string[];nutrients:Nutrients;perPortion:Nutrients;nutritionPerPortion?:RecipeNutrition; cookingIngredients?:CookingIngredient[];cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
+export interface Recipe extends NutritionComparison {portionMode?:'count'|'mass'|'ai'|null;cookedMassGrams?:string|null;portionMassGrams?:string|null;aiReviewNotes?:string|null;author?:string|null;website?:string|null;iconId?:string|null;perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;quantityInputUnit?:'g';optional:boolean;nameEn?:string|null;nameHr?:string|null}[];steps:string[];stepIngredients?:number[][]|null;stepMinutes?:(number|null)[]|null;tags:string[];nutrients:Nutrients;perPortion:Nutrients;nutritionPerPortion?:RecipeNutrition; cookingIngredients?:CookingIngredient[];cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
 export interface Lot {availableQuantity?:string;receivedOn?:string|null;dateKnown?:boolean;id:string;food_id:string|null;batch_id:string|null;name:string;quantity:string;unit:string;location:string;version:number}
 export interface DiaryPlan {version:number;recipeVersionId:string;status:'planned'|'prepared'|'consumed'|'skipped';linkedToShopping:boolean}
 export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:string;plan:DiaryPlan}

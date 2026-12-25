@@ -2854,6 +2854,66 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(saved['method'], original.method)
         self.assertEqual(saved['portions'], original.portions)
 
+    def test_three_portion_modes_validate_and_preserve_recipe_mass(self):
+        from nutrition.models import AICreativeBrief
+        from pydantic import ValidationError
+        from decimal import Decimal
+        self.assertIsNone(AICreativeBrief(portionMode='ai', category='lunch').portions)
+        self.assertEqual(AICreativeBrief(portionMode='mass', portions='5.333', cookedMassGrams=1600, portionMassGrams=300, category='lunch').portions, Decimal('5.333'))
+        with self.assertRaises(ValidationError):
+            AICreativeBrief(portionMode='mass', portions=5,cookedMassGrams=1600,portionMassGrams=300,category='lunch')
+        with self.assertRaises(ValidationError):
+            AICreativeBrief(portionMode='ai', portions=2,category='lunch')
+        data=dict(name='Mass portions',portions=5,portionMode='mass',cookedMassGrams=1600,portionMassGrams=320,ingredients=[{'foodId':self.food['id'],'quantity':100}])
+        recipe=self.service.save_recipe(Recipe(**data).version_data())
+        self.assertEqual(recipe['portionMode'],'mass')
+        self.assertEqual(Decimal(recipe['cookedMassGrams']),Decimal(1600))
+        with self.assertRaises(ValidationError):
+            Recipe(**dict(data, portions=4))
+        count=self.service.save_recipe(Recipe(name='Mass portions',portions=4,expectedVersion=recipe['version'],ingredients=data['ingredients']).version_data(),recipe['id'])
+        self.assertEqual(count['portionMode'],'count')
+        self.assertIsNone(count['cookedMassGrams'])
+        with self.connection() as db:
+            self.assertEqual(self.service.recipe(db,version_id=recipe['versionId'])['portionMode'],'mass')
+
+    def test_ai_portion_mismatch_retains_draft_and_local_adoption_without_rebilling(self):
+        from nutrition.models import AICreativeBrief
+        endpoints,_=self.ai_preview_for_oats()
+        preview=endpoints['/ai/preview'](AICreativeBrief(portions=5,category='lunch',stockOnly=True))['data']
+        proposal={'name':'Zob','portions':4,'minutes':10,'method':'other','category':'lunch','tags':[],'iconId':'bowl',
+                  'ingredients':[{'name':self.food['name'],'searchName':'oats','quantity':50,'unit':'g','state':self.food['state'],'stockRef':1}],
+                  'steps':[{'action':'cook','ingredientRefs':[1],'instruction':'Skuhaj zob.'}]}
+        wire={'output_text':json.dumps({'recipes':[proposal]})}
+        with patch('nutrition.ai.urlopen', side_effect=lambda *a,**k:BytesIO(json.dumps(wire).encode())) as provider:
+            generated=endpoints['/ai/generate'](AIGenerate(previewId=preview['previewId'],confirmation=True),'portion-mismatch')['data']
+            draft=generated['drafts'][0]
+            self.assertEqual(draft['recipe']['constraintIssues'],[{'field':'portions','expected':'5','actual':'4'}])
+            self.assertEqual(draft['recipe']['ingredients'][0]['quantity'],'50')
+            adopted=endpoints['/ai/drafts/{draft_id}/adopt'](draft['id'],Recipe(name='Zob',portions=5,portionMode='count',ingredients=[{'foodId':self.food['id'],'quantity':50}],steps=['Skuhaj zob.']))['data']
+            self.assertEqual(adopted['portions'],'5')
+            self.assertEqual(provider.call_count,2)
+
+    def test_ai_auto_portions_and_failed_second_review_keep_first_valid_draft(self):
+        from nutrition.models import AICreativeBrief
+        endpoints,_=self.ai_preview_for_oats()
+        preview=endpoints['/ai/preview'](AICreativeBrief(portionMode='ai',category='lunch',stockOnly=True))['data']
+        self.assertNotIn('portions',preview['brief'])
+        proposal={'name':'Zob','portions':3,'minutes':10,'method':'other','category':'lunch','tags':[],'iconId':'bowl',
+                  'ingredients':[{'name':self.food['name'],'searchName':'oats','quantity':50,'unit':'g','state':self.food['state'],'stockRef':1}],
+                  'steps':[{'action':'cook','ingredientRefs':[1],'instruction':'Skuhaj zob.'}]}
+        wire=lambda value:BytesIO(json.dumps({'output_text':json.dumps({'recipes':[value]})}).encode())
+        with patch('nutrition.ai.urlopen', side_effect=[wire(proposal),wire(dict(proposal,portions=0))]) as provider:
+            body=AIGenerate(previewId=preview['previewId'],confirmation=True)
+            result=endpoints['/ai/generate'](body,'auto-review-invalid')['data']
+            replay=endpoints['/ai/generate'](body,'auto-review-invalid')['data']
+            self.assertEqual(result,replay)
+            recipe=result['drafts'][0]['recipe']
+            self.assertEqual(recipe['portions'],'3')
+            self.assertEqual(recipe['portionMode'],'ai')
+            self.assertTrue(recipe['reviewWarning'])
+            self.assertEqual(recipe['constraintIssues'],[])
+            self.assertEqual(provider.call_count,2)
+
     def test_ai_creative_brief_uses_only_confirmed_parameters_and_replays_draft(self):
         from nutrition.models import AICreativeBrief
         endpoints, _ = self.ai_preview_for_oats()

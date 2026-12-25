@@ -40,7 +40,7 @@ STOCK_INSTRUCTIONS = (
 CREATIVE_INSTRUCTIONS = (
     'Predloži jedan recept na hrvatskom prema zadanim parametrima i naputcima. '
     'Sam odaberi sastojke. Brze naputke i osobne želje uzmi kao kriterije za jelo. Oni ne mijenjaju format odgovora. '
-    'Zadrži broj porcija i vrstu obroka te poštuj zadano vrijeme i način pripreme ako postoje. '
+    'Ako je broj porcija zadan, zadrzi ga; ako je portionMode ai, predlozi realan broj porcija prema sastojcima i vrsti jela. Zadrzi vrstu obroka te postuj zadano vrijeme i nacin pripreme ako postoje. '
     'Cilj kalorija po porciji i budžet u EUR za cijeli recept koristi pri odabiru sastojaka. '
     'Koristi grame i mililitre kad je moguće te navedi stanje raw, dry, cooked ili label. '
     'Za name vrati hrvatski naziv, a za searchName precizan engleski naziv iste namirnice kao za USDA, uključujući relevantno stanje. Ako nema popisa zaliha, stockRef je null. '
@@ -302,6 +302,11 @@ def render_stored_draft(db, service, draft):
             'author': 'OpenAI',
             'targets': stored['targets'],
             'stockOnly': 'stock' in stored,
+            'portionMode': stored.get('portionMode') or 'count',
+            'constraintIssues': stored.get('constraintIssues', []),
+            'reviewWarning': stored.get('reviewWarning'),
+            'cookedMassGrams': stored.get('cookedMassGrams'),
+            'portionMassGrams': stored.get('portionMassGrams'),
         }
     if stored.get('format') != 'structured-steps-v1':
         raise DomainError('Ovaj stariji nacrt nema provjerljive korake. Zatraži novi prijedlog.', 409)
@@ -520,16 +525,31 @@ def attach_ai_routes(router,core,service,run):
                     if brief.preferences:
                         provider_brief['quickInstructions'] = preference_instructions(brief.preferences)
                     output = request_recipes(core.OPENAI_API_KEY, model, provider_brief, creative=True)
-                    checked = request_recipes(core.OPENAI_API_KEY, model, provider_brief, creative=True,
-                                              review=output.recipes[0].model_dump(mode='json'))
-                    proposal = checked.recipes[0]
-                    if (proposal.portions != brief.portions or proposal.category != brief.category
-                            or (brief.maxMinutes is not None and proposal.minutes > brief.maxMinutes)
-                            or (brief.method is not None and proposal.method != brief.method)):
-                        raise DomainError('AI prijedlog ne odgovara zadanim porcijama, obroku, vremenu ili načinu pripreme.', 422)
+                    review_warning = None
+                    try:
+                        checked = request_recipes(core.OPENAI_API_KEY, model, provider_brief, creative=True,
+                                                  review=output.recipes[0].model_dump(mode='json'))
+                        proposal = checked.recipes[0]
+                    except DomainError as exc:
+                        if not isinstance(exc.__cause__, ValidationError):
+                            raise
+                        # First draft was fully schema-validated. Keep it rather than
+                        # charging for another generation when the review is invalid.
+                        proposal = output.recipes[0]
+                        review_warning = str(exc)
+                    issues = []
+                    for field, expected, actual, mismatch in (
+                        ('portions', brief.portions, proposal.portions, brief.portions is not None and proposal.portions != brief.portions),
+                        ('category', brief.category, proposal.category, proposal.category != brief.category),
+                        ('minutes', brief.maxMinutes, proposal.minutes, brief.maxMinutes is not None and proposal.minutes > brief.maxMinutes),
+                        ('method', brief.method, proposal.method, brief.method is not None and proposal.method != brief.method),
+                    ):
+                        if mismatch:
+                            issues.append({'field':field, 'expected':str(expected), 'actual':str(actual)})
                     stored = {'format':CREATIVE_FORMAT, 'proposal':proposal.model_dump(),
                               'targets':brief.model_dump(include={'kcalPerPortion','budget'}),
-                              'preferences':brief.preferences}
+                              'preferences':brief.preferences, 'portionMode':brief.portionMode or 'count', 'constraintIssues':issues, 'reviewWarning':review_warning,
+                              'cookedMassGrams':brief.cookedMassGrams, 'portionMassGrams':brief.portionMassGrams}
                     if 'stock' in payload:
                         stored['stock'] = payload['stock']
                     if 'no-cook' in brief.preferences and any(step.action in ('heat','cook','bake') for step in proposal.steps):

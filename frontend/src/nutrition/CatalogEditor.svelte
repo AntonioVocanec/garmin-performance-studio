@@ -16,6 +16,7 @@
  import RecipeIngredientPicker from './RecipeIngredientPicker.svelte';
  import RecipeIconPicker from './RecipeIconPicker.svelte';
  import RecipePortionSummary from './RecipePortionSummary.svelte';
+ import {massPortions} from '../lib/recipePortions';
  import FoodSearchPicker from './UsdaFoodPicker.svelte';
  import {DashboardApiError} from '../lib/api';
  import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type FoodSearchDraft,type UsdaDraft,foodDraftName,type BarcodeProduct,type ScannedNutritionLabel,type AiRecipeDraft,type AiRecipeIngredient,type AiSubstitutionRecipe,type AiSubstitutionOption,recipeMethodLabels,substitutionMinutes,substitutionSteps,recipeIngredientName} from '../lib/nutritionApi';
@@ -54,20 +55,32 @@
  let portionDialog=$state<HTMLDialogElement>();
  let portionInput=$state<HTMLInputElement>();
  let portionDialogOpen=$state(false),draftPortions=$state('1');
+ type PortionMode='count'|'mass'|'ai';
+ let portionMode=$state<PortionMode>('count'),draftMode=$state<PortionMode>('count');
+ let cookedMass=$state(''),servingMass=$state(''),draftCookedMass=$state(''),draftServingMass=$state('');
+ const massResult=$derived(massPortions(draftCookedMass,draftServingMass));
+ const previewPortions=$derived(draftMode==='mass'?(massResult?.count??''):draftMode==='ai'?(recipeDraft?.recipe.portions??draftPortions):draftPortions);
+ const constraintLabels={portions:'Broj porcija',category:'Obrok',minutes:'Vrijeme pripreme',method:'Način pripreme'};
+ const constraintValue=(field:string,value:string)=>field==='category'?(mealLabels[value]??value):field==='method'?(recipeMethodLabels[value as keyof typeof recipeMethodLabels]??value):field==='minutes'?value+' min':value;
+ const remainingConstraints=$derived((recipeDraft?.recipe.constraintIssues??[]).filter(issue=>issue.field==='portions'?numericQuantity(portions)!==Number(issue.expected):issue.field==='category'?category!==issue.expected:issue.field==='method'?method!==issue.expected:!minutes.trim()||Number(minutes)>Number(issue.expected)));
+ let acceptConstraints=$state(false);
+
  const validAmount=(value:string)=>/^\d+(?:[.,]\d{1,3})?$/.test(value.trim())&&numericQuantity(value)>0&&numericQuantity(value)<1e9;
  async function openPortions(event:MouseEvent){
    // Let the native dialog remember its actual launcher, including on WebKit
    // where a primary click does not itself focus a button. No focus on close.
    if(event.currentTarget instanceof HTMLButtonElement)event.currentTarget.focus({preventScroll:true});
-   draftPortions=portions;
+   draftPortions=portions;draftMode=portionMode;draftCookedMass=cookedMass;draftServingMass=servingMass;
    portionDialogOpen=true;
    portionDialog?.showModal();
    await tick();
    if(portionDialog?.open)portionInput?.focus();
  }
  function applyPortions(){
-   if(!validAmount(draftPortions))return;
-   portions=draftPortions.trim();
+   if(!validAmount(previewPortions))return;
+   portions=previewPortions.trim().replace(',','.');portionMode=draftMode;
+   cookedMass=draftMode==='mass'?draftCookedMass.trim().replace(',','.'):'';
+   servingMass=draftMode==='mass'?draftServingMass.trim().replace(',','.'):'';
    portionDialog?.close();
  }
  const ingredientEnergy=$derived(ingredients.map(item=>foodEnergyForQuantity((foods.find(food=>food.id===item.foodId)??item.proposal?.declaration),item.quantity)));
@@ -376,9 +389,9 @@
   return {basis,carbDefinition,energyMethod,openFoodFacts:provenance?.openFoodFacts,
     originalValues:provenance?.openFoodFacts||preserve?food?.nutritionData?.originalValues??[]:[]};
  }
- $effect(()=>{if(recipe){name=recipe.name;author=recipe.author??'';aiReviewNotes=recipe.aiReviewNotes??'';website=recipe.website??'';iconId=recipe.iconId??null;portions=recipe.portions;minutes=recipe.minutes==null?'':String(recipe.minutes);method=recipe.method;category=recipe.category;steps=recipe.steps.join('\n');tags=recipe.tags.join(', ');ingredients=recipe.ingredients.map(i=>({...i}))}else if(recipeDraft){
+ $effect(()=>{if(recipe){name=recipe.name;author=recipe.author??'';aiReviewNotes=recipe.aiReviewNotes??'';website=recipe.website??'';iconId=recipe.iconId??null;portions=recipe.portions;portionMode=recipe.portionMode??'count';cookedMass=recipe.cookedMassGrams??'';servingMass=recipe.portionMassGrams??'';minutes=recipe.minutes==null?'':String(recipe.minutes);method=recipe.method;category=recipe.category;steps=recipe.steps.join('\n');tags=recipe.tags.join(', ');ingredients=recipe.ingredients.map(i=>({...i}))}else if(recipeDraft){
    const proposal=recipeDraft.recipe;
-   name=proposal.name;author=proposal.author;iconId=proposal.iconId;portions=proposal.portions;
+   name=proposal.name;author=proposal.author;iconId=proposal.iconId;portions=proposal.portions;portionMode=proposal.portionMode??'count';cookedMass=proposal.cookedMassGrams??'';servingMass=proposal.portionMassGrams??'';if(proposal.portionMode==='mass'&&massPortions(proposal.cookedMassGrams??'',proposal.portionMassGrams??'')?.count!==String(Number(proposal.portions))){portionMode='count';}
    minutes=String(proposal.minutes);method=proposal.method;category=proposal.category;
    steps=proposal.steps.join('\n');tags=proposal.tags.join(', ');
    ingredients=proposal.ingredients.map(item=>({foodId:item.foodId??'',quantity:item.quantity,optional:false,proposal:item}));
@@ -400,11 +413,12 @@
    if(mode!=='recipe')return;
    const key=editorKey;
    const capture=()=>saving ? null : ({name,author,website,iconId,aiReviewNotes,portions,minutes,method,category,
-     steps,tags,ingredients,replacementTiming,substitutionUndo,portionDialogOpen,draftPortions});
+     steps,tags,ingredients,replacementTiming,substitutionUndo,portionDialogOpen,draftPortions,portionMode,cookedMass,servingMass,draftMode,draftCookedMass,draftServingMass});
    const saved=takeCheckpoint<ReturnType<typeof capture>>(key);
    if(saved){
      ({name,author,website,iconId,aiReviewNotes,portions,minutes,method,category,steps,tags,ingredients,
        replacementTiming,substitutionUndo,draftPortions}=saved);
+     portionMode=saved.portionMode??'count';cookedMass=saved.cookedMass??'';servingMass=saved.servingMass??'';draftMode=saved.draftMode??portionMode;draftCookedMass=saved.draftCookedMass??cookedMass;draftServingMass=saved.draftServingMass??servingMass;
      if(saved.portionDialogOpen){
        portionDialogOpen=true;
        void tick().then(()=>{if(portionDialog?.isConnected && !portionDialog.open)portionDialog.showModal()});
@@ -413,6 +427,7 @@
    return captureOnBackground(key,capture);
  });
  async function save(e:SubmitEvent){e.preventDefault();if(conflicts.length||(scannedLabel&&food&&!confirmed)||saving || selectingUsda || (matches.length && !allowDuplicate))return;
+ if(mode==='recipe'&&(!validAmount(portions)||(remainingConstraints.length&&!acceptConstraints))){error='Provjeri broj porcija i označena polja AI prijedloga prije spremanja.';return;}
  if(invalidWeighed){error='Provjeri kolicine izvaganih sastojaka prije spremanja.';return;}
  if(mode==='recipe'&&(!ingredients.length||unresolved)){
    error=unresolved?'Poveži deklaracije za sve sastojke ili ukloni sastojke koje ne želiš.':'Dodaj barem jedan sastojak.';
@@ -448,7 +463,7 @@
    const instructions=stepLines(steps);
    const references=sameSequence&&proposal?.steps.join('\n')===instructions.join('\n')?proposal.stepIngredients:null;
    const saved=await nutritionApi<Recipe>(path,'POST',{
-     name,author:author.trim()||null,website:website.trim()||null,iconId,portions,minutes:minutes.trim()?Number(minutes):null,method,category,
+     name,author:author.trim()||null,website:website.trim()||null,iconId,portions,portionMode,cookedMassGrams:portionMode==='mass'?cookedMass:null,portionMassGrams:portionMode==='mass'?servingMass:null,minutes:minutes.trim()?Number(minutes):null,method,category,
      steps:instructions,stepMinutes:minutesFor(instructions),stepIngredients:references??null,ingredients:linkedIngredients,
      ...(reviewRecipe?{aiReviewNotes:aiReviewNotes.trim()||null}:{}),
      ...(recipe&&substitutionPositions.length?{substitutionPositions}:{}),
@@ -723,16 +738,16 @@
    <div class="recipe-detail-fields">
      <label class="recipe-name-field">Naziv<input required maxlength="150" value={name}
         oninput={event=>{name=event.currentTarget.value;checkpointTab()}}/></label>
-     <label>Vrijeme pripreme · min<input inputmode="numeric" pattern="[0-9]+" bind:value={minutes}/></label>
-     <label>Način pripreme<select bind:value={method}>{#each Object.entries(recipeMethodLabels) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
+     <label>Vrijeme pripreme · min<input inputmode="numeric" pattern="[0-9]+" bind:value={minutes} aria-invalid={remainingConstraints.some(i=>i.field==='minutes')}/></label>
+     <label>Način pripreme<select bind:value={method} aria-invalid={remainingConstraints.some(i=>i.field==='method')} >{#each Object.entries(recipeMethodLabels) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
      <label>Prehrambena oznaka<input bind:value={tags} placeholder="vegetarijansko, bez jaja"/></label>
-     <label><span id={editorId+'-meal'}>Obrok</span><select aria-labelledby={editorId+'-meal'} bind:value={category}>{#each Object.entries(categories) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
+     <label><span id={editorId+'-meal'}>Obrok</span><select aria-labelledby={editorId+'-meal'} bind:value={category} aria-invalid={remainingConstraints.some(i=>i.field==='category')}>{#each Object.entries(categories) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
      <label>Autor <input maxlength="150" bind:value={author}/></label>
      <label>Poveznica na recept <input type="url" maxlength="2083" bind:value={website} placeholder="https://…"/></label>
      <RecipeIconPicker resumeKey={editorKey} bind:iconId/>
      <div class="recipe-portion-field">
        <span>Broj porcija</span>
-       <button type="button" class="btn" aria-haspopup="dialog" aria-label={`Broj porcija · ${fmt(numericQuantity(portions),3)}`} onclick={openPortions}>
+       <button type="button" class="btn" aria-haspopup="dialog" aria-describedby={remainingConstraints.some(i=>i.field==='portions')?editorId+'-constraint-issues':undefined} aria-label={`Broj porcija · ${fmt(numericQuantity(portions),3)}`} onclick={openPortions}>
          {fmt(numericQuantity(portions),3)} · Uredi porcije
        </button>
      </div>
@@ -745,14 +760,28 @@
        <h3 id={editorId+'-portion-title'}>Broj porcija</h3>
        <button type="button" class="btn" onclick={()=>portionDialog?.close()}>Odustani</button>
      </div>
+     <label>Način određivanja porcija<select bind:value={draftMode}>
+       <option value="count">Zadani broj porcija</option>
+       <option value="mass">Prema masi gotovog jela</option>
+       {#if recipeDraft || portionMode==='ai'}<option value="ai">AI prijedlog</option>{/if}
+     </select></label>
+     {#if draftMode==='mass'}
+       <label>Masa gotovog jela (g)<input inputmode="decimal" bind:this={portionInput} bind:value={draftCookedMass}/></label>
+       <label>Masa jedne porcije (g)<input inputmode="decimal" bind:value={draftServingMass}/></label>
+       {#if massResult}<p>{massResult.whole} punih porcija{#if massResult.remainder} + {fmt(massResult.remainder,3)} g ostatka{/if}. Ukupno {massResult.approximate?'približno ':''}{fmt(massResult.count,3)} porcija.</p>
+       {:else}<p class="quiet">Unesi stvarnu masu gotovog jela i pozitivnu masu porcije koja je manja ili jednaka ukupnoj.</p>{/if}
+     {:else if draftMode==='ai'}
+       <p>AI prijedlog: {fmt(previewPortions,3)} porcija. Za izmjenu odaberi zadani broj ili masu.</p>
+     {:else}
      <label>Broj porcija<input inputmode="decimal" bind:this={portionInput} bind:value={draftPortions}
        aria-describedby={editorId+'-portion-hint'}
        onkeydown={event=>{if(event.key==='Enter'){event.preventDefault();applyPortions()}}}/></label>
      <p id={editorId+'-portion-hint'} class="quiet">Na koliko porcija dijeliš navedene količine sastojaka?</p>
+     {/if}
      {#if hasEnergy}<p>Cijeli recept · {partialEnergy?'najmanje ':''}{fmt(knownEnergy)} kcal</p>{/if}
-     <button type="button" class="btn nutrition-primary" disabled={!validAmount(draftPortions)} onclick={applyPortions}>Primijeni broj porcija</button>
+     <button type="button" class="btn nutrition-primary" disabled={!validAmount(previewPortions)} onclick={applyPortions}>Primijeni broj porcija</button>
      <!-- The live preview may grow during a pointer gesture. Keep actions above it. -->
-     <RecipePortionSummary draftId={recipeDraft?.id} ingredients={linkedIngredients} portions={draftPortions} incomplete={unresolved>0}/>
+     <RecipePortionSummary draftId={recipeDraft?.id} ingredients={linkedIngredients} portions={previewPortions} incomplete={unresolved>0}/>
    {/if}
  </dialog>
  {/if}
@@ -823,7 +852,15 @@
        {:else}Energija sastojaka nije dostupna.{/if}
      </p>
    {/if}
-   {#if recipeDraft?.recipe.targets.kcalPerPortion!=null}
+   {#if recipeDraft?.recipe.reviewWarning}<p class="error" role="status">AI provjera: {recipeDraft.recipe.reviewWarning}. Uredi spremljeni prijedlog bez novog AI poziva.</p>{/if}
+ {#if remainingConstraints.length}
+   <div class="nutrition-notice" role="status" id={editorId+'-constraint-issues'}><h4>Provjeri AI prijedlog</h4>
+     <ul>{#each remainingConstraints as issue}<li>{constraintLabels[issue.field]}: zadano {constraintValue(issue.field,issue.expected)}, prijedlog {constraintValue(issue.field,issue.actual)}.</li>{/each}</ul>
+     <p>Ispravi označena polja u obrascu. Sastojci i upute ostaju sačuvani.</p>
+     <label><input type="checkbox" bind:checked={acceptConstraints}/> Prihvaćam odstupanja u prijedlogu</label>
+   </div>
+ {/if}
+ {#if recipeDraft?.recipe.targets.kcalPerPortion!=null}
      <p class="quiet">Cilj iz AI naputaka · {fmt(recipeDraft.recipe.targets.kcalPerPortion)} kcal po porciji</p>
    {/if}
    <label>Upute za pripremu · svaki korak u novom retku<textarea class="recipe-instructions" rows="7" bind:value={steps}></textarea></label>

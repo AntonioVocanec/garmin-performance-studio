@@ -119,3 +119,6 @@ Metode i potvrda MCP-07 (Wiki `gps-mcp07-overview-health-20261224`), 24.12.2026.
 Jednokratna dopuna samo sest odobrenih nocnih zapisa, bez trajnog radnika. Aktivacija potvrdena, naknadni završetak evidentiran u arhivi za 24. prosinca. Metoda, testovi i ogranicenja: MCP-08 (Wiki `gps-mcp08-sleep-debt-once-20261224`).
 
 2026-12-25: Objedinjena Prehrana, kontrolirani MCP oporavak i migracija 22 (Wiki `gps-nutrition-midnight-goal-20261225`).
+
+### 2026-12-25 | Prehrana | Tri nacina porcioniranja
+Kandidat na frontend-02: zadani broj, masa, AI prijedlog; validacija i ocuvanje AI nacrta s konkretnim odstupanjem, lokalni ispravak. 162/162 Python, 11/11 Chromium, Svelte 0/0, build. Neobjavljen; aktivna produkcija vracena, MCP-12 neizmijenjen. Wiki gps-recipe-portions-20261225.
