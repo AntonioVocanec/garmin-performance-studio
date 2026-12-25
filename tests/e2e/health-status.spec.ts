@@ -65,6 +65,7 @@ test('standalone Health Status works offline and keeps simulated changes local t
   const slider = page.getByRole('slider');
   const date = page.getByRole('combobox');
   await page.locator('.hs-row').filter({hasText:'HRV'}).click();
+  await page.getByRole('button',{name:'28 noći'}).click();
   await date.selectOption('46');
   const last = page.locator('.hs-point').last();
   const original = await last.getAttribute('aria-label');
@@ -255,7 +256,8 @@ test('direct link, keyboard, return from Overview and changed global date',async
   const date=root.getByRole('combobox');
   await root.locator('.hs-row').nth(3).press('Enter');
   await expect(root.locator('.hs-values strong')).toHaveText('0,0');
-  for(const period of [7,14,28]){
+  await expect(root.getByRole('button',{name:/^\d+ noći$/})).toHaveText(['7 noći','28 noći']);
+  for(const period of [7,28]){
     await root.getByRole('button',{name:period+' noći'}).press('Enter');
     await expect(root.locator('.hs-point')).toHaveCount(period);
   }

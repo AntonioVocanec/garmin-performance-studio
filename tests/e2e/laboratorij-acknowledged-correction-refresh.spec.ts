@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {test,expect, removeTestReport} from './laboratorij-fixture';import {mockDashboardApi} from './fixtures';
 for(const w of [390,1366])for(const mode of ['uninterrupted','retry','retry-with-new-edit'] as const)
 test('R21 own acknowledged correction status after '+mode+' '+w,async({page,request,baseURL},info)=>{
  const u=new URL(String(baseURL)),n=Number(u.port);if(u.hostname!=='127.0.0.1'||!(n===8878||(n>=18101&&n<=18236)))throw Error('Requires isolated localhost QA');const input=w===390?'wheel':'keyboard', ep='/api/lab-reports',traffic:any[]=[],trace:any[]=[],ids:string[]=[];
@@ -38,5 +38,5 @@ test('R21 own acknowledged correction status after '+mode+' '+w,async({page,requ
  const actual=await db(),rest=(await(await request.get(ep)).json()).reports.find((r:any)=>r.id===ids[0]).analysis.results;expect(rest).toEqual(actual);expect(rest.map((z:any)=>[z.valueText,z.rowRevision??0,z.userVerified])).toEqual([['11',1,false],['0',0,false]]);
  expect(traffic.filter(q=>q[0]!=='GET')).toEqual([['PUT',200]]);const result={notice:await notice.innerText(),classes:await notice.getAttribute('class'),sibling:await f(1).inputValue(),stored:actual,traffic};trace.push({after:result});
  if(mode==='retry-with-new-edit'){await expect(f(0)).toBeVisible();await expect(f(0)).toHaveValue('12')}expect(result.notice,'Own acknowledged correction is not a lost draft').not.toMatch(/nespremljen|nije spremljen/i)
- }finally{await info.attach('first fresh owner control',{body:JSON.stringify({traffic,trace,moves}),contentType:'application/json'});for(const id of ids)await request.delete(ep+'/'+id)}
+ }finally{await info.attach('first fresh owner control',{body:JSON.stringify({traffic,trace,moves}),contentType:'application/json'});for(const id of ids)await removeTestReport(request,ep+'/'+id)}
 });

@@ -41,7 +41,9 @@ test('overview presents daily signals once and opens visual ranges on demand',as
  });
  await page.goto('/');
  const overview=page.locator('#dashboard-view-overview');
- await expect(overview.locator('.v1-metrics [data-health]:visible')).toHaveCount(4);
+ const measures=overview.locator('.v1-metrics [data-health]:visible');
+ await expect(measures).toHaveCount(6);
+ expect(await measures.evaluateAll(nodes=>new Set(nodes.map(n=>n.getAttribute('data-health'))).size)).toBe(6);
  await expect(overview.locator('#daily-signals,#recovery-contributions')).toHaveCount(0);
  await expect(overview.locator('.v1-metrics [data-health="hrv"]')).toHaveCount(1);
  expect(calls).toBe(0);
@@ -513,7 +515,7 @@ test('R53 confirmed zero weeks stay distinct from gaps and an ordinary percentag
   });
   await page.goto('/#training-load');const note=page.locator('#ps-summary .load-summary-week-note');
   await expect(note).toContainText(/oba.{0,30}0 km/i);await expect(note).not.toContainText('%');
-  mode='missing';await page.reload();await expect(note).toContainText(/Nema potpune usporedbe/i);
+  mode='missing';await page.reload();await expect(note).toContainText('Usporedba kilometraže nije dostupna.');await expect(note).not.toContainText('%');
   mode='positive';await page.reload();await expect(note).toContainText(/\+20(?:,0)?\s*%/);
 });
 

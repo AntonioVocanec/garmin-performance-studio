@@ -243,6 +243,9 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None, ratio_service=N
     registry += (running_zones_job(core,mcp,mcp.current_scope),)
     from .mcp_endurance import make_job as endurance_job
     registry += (endurance_job(core,mcp,mcp.current_scope),)
+    if enabled and jobs is None:
+        from . import mcp_profile_refresh
+        registry += mcp_profile_refresh.jobs(core,mcp,mcp.current_scope)
     companion=getattr(core,'GARMIN_MCP_RATIO_COMPANION',None)
     extended=bool(getattr(core,'GARMIN_MCP_RATIO_HISTORY',False) and companion and len(companion)==3 and companion[2]=='studio-mcp-direct-v1')
     if extended:

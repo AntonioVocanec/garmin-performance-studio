@@ -1,0 +1,46 @@
+"""Passive hints for the existing MCP worker. No separate polling of Garmin."""
+from __future__ import annotations
+
+# These names match the registered jobs, never arbitrary client-supplied tools.
+TOOLS = {
+    'overview': ('daily_summary', 'sleep', 'heart_rate', 'stress_battery', 'steps',
+                 'hrv_raw', 'hydration_raw', 'prior_summary', 'recent_activity', 'settings_profile'),
+    'nutrition': ('daily_summary', 'weight', 'recent_activity', 'hydration_raw'),
+    'training': ('training_status_load', 'recent_activity', 'readiness_scores', 'running_hr_zones'),
+    'activity': ('recent_activity', 'running_hr_zones'),
+    'readiness': ('readiness_scores', 'sleep', 'hrv_raw', 'stress_battery'),
+    'health': ('heart_rate', 'pulse_ox', 'hrv_raw', 'sleep', 'stress_battery'),
+    'ecg': ('ecg_listing', 'ecg_waveform'),
+    'hill': ('hill_score',),
+    'endurance': ('endurance_score',),
+    'tolerance': ('running_tolerance',),
+    'economy': ('running_economy', 'weight', 'profile_body'),
+    'vo2': ('vo2max', 'settings_profile'),
+    'profile': ('weight', 'recent_activity', 'vo2max', 'profile_body', 'profile_race', 'settings_profile'),
+}
+
+
+class ToolFreshness:
+    """Stamp the *start* of a local read so concurrent publication isn't lost."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope['type'] != 'http' or scope['method'] != 'GET'
+                or not scope['path'].startswith('/api/')):
+            return await self.app(scope, receive, send)
+        headers = dict(scope['headers'])
+        tool = headers.get(b'x-studio-tool', b'').decode('latin-1')
+        if tool not in TOOLS or headers.get(b'sec-fetch-site', b'same-origin') != b'same-origin':
+            return await self.app(scope, receive, send)
+        worker = getattr(scope['app'].state, 'mcp_refresh', None)
+        stamp = worker.observe(TOOLS[tool]) if worker else None
+        if stamp is None:
+            return await self.app(scope, receive, send)
+
+        async def marked(message):
+            if message['type'] == 'http.response.start':
+                message.setdefault('headers', []).append(
+                    (b'x-studio-revision', ('%d/%d/%d' % stamp).encode('ascii')))
+            await send(message)
+        return await self.app(scope, receive, marked)

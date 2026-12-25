@@ -7,6 +7,7 @@
  import {normalizeSearchText} from '../lib/foodSearch';
  import CatalogActions,{catalogTrigger} from './CatalogActions.svelte';
  import CatalogSearch from './CatalogSearch.svelte';
+ import {catalogRows,observeRows} from './catalogRows.svelte';
  import {catalogPress} from './catalogPress';
  import './stock.css';
  import StockSection from './StockSection.svelte';
@@ -64,6 +65,7 @@
   const terms=search.split(' ');
   return bottles.filter((_,index)=>terms.every(term=>searchable[index].includes(term)));
  });
+ const rows=$derived(catalogRows(visible.length));
  function choose(next:typeof side,raw=false){
   side=next;original=raw;zoom=100;failed=false;
   frame?.scrollTo(0,0);
@@ -147,10 +149,12 @@
  {:else if !bottles.length}<p class="quiet stock-empty">Nema spremljenih dodataka.</p>
  {:else if !visible.length}<p role="status" class="quiet stock-empty">Nema dodataka za tu pretragu.</p>
  {:else}
-  <ul class="stock-cards bottles" aria-label="Spremljeni dodaci">
-   {#each visible as bottle (bottle.id)}
-    <li class:expanded={expanded===bottle.id}>
+  <ul class="stock-cards bottles" aria-label="Spremljeni dodaci" use:observeRows={rows}>
+   {#each visible as bottle,index (bottle.id)}
+    {@const ready=expanded===bottle.id||rows.ready(index)}
+    <li class:expanded={expanded===bottle.id} data-catalog-pending={ready?undefined:index}>
      <div class="stock-product">
+      {#if ready}
       {#if bottle.hasFront || bottle.hasLabel}
        <button class="stock-image preview" type="button" aria-haspopup="dialog" aria-label={'Fotografije · '+bottle.declaration.name}
          onclick={()=>{choose(bottle.hasFront?'front':'label');photo=bottle}}>
@@ -163,17 +167,20 @@
         </svg>
        </span>
       {/if}
-      <button type="button" class="stock-identity supplement-identity" aria-label={'Detalji dodatka: '+bottle.declaration.name}
+      {/if}
+      <button type="button" onfocusin={()=>rows.show(index)} class="stock-identity supplement-identity" aria-label={'Detalji dodatka: '+bottle.declaration.name}
         aria-expanded={expanded===bottle.id} aria-keyshortcuts="Shift+F10" title="Dugi pritisak za radnje"
         onpointerdown={e=>press.down(e,bottle)} onpointermove={press.move} onpointerup={press.cancel}
         oncontextmenu={e=>press.context(e,bottle)} onkeydown={e=>press.key(e,bottle)}
         onclick={e=>{if(press.toggle(e,bottle))expanded=expanded===bottle.id?'':bottle.id}}>
        <strong title={bottle.declaration.name}>{bottle.declaration.name}</strong>
+       {#if ready}
        {#if bottle.declaration.brand}<small>{bottle.declaration.brand}</small>{/if}
       <span class="balance" class:untracked={bottle.stock===null} class:depleted={bottle.stock!==null&&Number(bottle.stock)===0}>{bottle.stock===null?'Zaliha se ne prati':fmt(bottle.stock,3)+' '+supplementUnits[bottle.declaration.unit]}</span>
       <small class="stock-note">{supplementStrength(bottle.declaration)}</small>
+       {/if}
       </button>
-      {@render catalogTrigger('Radnje dodatka: '+bottle.declaration.name,'supplement-actions-trigger',busy||loading,()=>openActions(bottle))}
+      {@render catalogTrigger('Radnje dodatka: '+bottle.declaration.name,'supplement-actions-trigger',busy||loading,()=>openActions(bottle),ready)}
      </div>
      {#if expanded===bottle.id}<div class="supplement-info">
       <strong>Porcija i sastojci</strong>
@@ -249,6 +256,7 @@
 
  .bottles{display:grid;grid-template-columns:minmax(0,1fr);gap:0;max-height:none;overflow:visible}
  .bottles>li{padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;gap:var(--nutrition-space-2,8px)}
+ .bottles>li[data-catalog-pending] .supplement-identity{grid-column:2;min-height:87px}
  .stock-product{grid-template-columns:44px minmax(0,1fr) 44px;column-gap:var(--nutrition-space-3,12px);align-items:center}
  .stock-product .stock-image{grid-row:auto;width:44px;height:44px;border-radius:var(--nutrition-radius-control,10px)}
  .stock-product .balance{background:none;padding:0;font-size:var(--nutrition-text-detail,var(--text-detail));color:var(--cyan);font-weight:650}

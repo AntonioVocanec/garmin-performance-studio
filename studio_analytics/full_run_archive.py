@@ -282,6 +282,9 @@ class FullRunArchive:
                 item.update(track='existing',expected=n,metrics=c)
                 item.pop('nativeSummary',None);self._save(state)
                 return True
+            # Never spend this retired reader's budget or retries without a permitted transport.
+            if getattr(self.core,'mcp_only',lambda:False)():
+                return False
             # Reserve before touching the provider (including failures/restarts).
             state['dayBudget']={today:state['dayBudget'].get(today,0)+1}
             state['notBefore']=now+CALL_SPACING_SECONDS

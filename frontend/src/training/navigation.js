@@ -268,7 +268,6 @@ function navigate({detail:{view,hash}}){
     nativePerformanceRanges.close()
     loadFocusPanel.checkRatioVisibility()
   }
-  document.body.dataset.ps=view
   if(view==='performance'&&!initialized)createLayout()
   if(!initialized)return
   if(view!=='performance'){
@@ -670,6 +669,11 @@ window.addEventListener('pagehide',e=>{
   vo2Mount=undefined
 })
 
+// Direct nutrition entry defers this module until the first dashboard visit.
+// Consume the current route once if navigation completed while we were loading.
+export function syncTrainingNavigation(){
+  if(activeView===undefined)navigate({detail:{view:document.querySelector('main.shell').dataset.activeView,hash:location.hash}})
+}
 window.addEventListener('dashboard:navigation',navigate,true)
 window.addEventListener('analytics:dashboard',e=>{failedDay=null;statusPanel.publish(e.detail);updateVo2(e.detail);update(e.detail)})
 window.addEventListener('dashboard:scroll-activity',()=>{

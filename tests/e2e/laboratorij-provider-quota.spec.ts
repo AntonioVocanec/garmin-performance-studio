@@ -20,7 +20,7 @@ for(const kind of ['CREDIT','SPENDING','RATE'] as const){
    const target=kind==='CREDIT'?/kredit/i:kind==='SPENDING'?/potro[sš]nj|kvot/i:/ponov|kasnij/i;
    await expect(page.locator('#blood-lab-status')).not.toContainText('Šaljem'); const before=await page.locator('#blood-lab-status').innerText();expect.soft(before).toMatch(target);
    page.once('dialog',dialog=>dialog.accept()); const reload=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/lab-reports'&&r.request().method()==='GET',{timeout:30000});await page.reload();const report=await (await reload).json();expect(report.aiStatus.state).toBe(state);expect(report.aiStatus.message).toBe(msg);expect(report.reports).toEqual([]);
-   await expect(page.locator('#blood-lab-availability')).not.toContainText('Ucitavam');const after=await page.locator('#blood-lab-availability').innerText();expect.soft(after).toMatch(target);
+   await expect(page.locator('#blood-lab-availability')).toContainText(target);const after=await page.locator('#blood-lab-availability').innerText();expect.soft(after).toMatch(target);
    if(kind==='RATE'){expect(before).not.toMatch(/kredit|kvot|potro[sš]nj/i);expect(after).not.toMatch(/kredit|kvot|potro[sš]nj/i)};expect(attempts).toBe(1);await info.attach('underlying reason and UI',{body:JSON.stringify({kind,before,after,attempts,server:msg}),contentType:'application/json'});
  });
 }

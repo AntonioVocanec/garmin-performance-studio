@@ -1,10 +1,11 @@
 import {test,expect} from '@playwright/test';
-import {mockDashboardApi,dashboardPayload} from './fixtures';
+import {mockDashboardApi,dashboardPayload,mockVerifiedPulseArchive} from './fixtures';
 test.use({serviceWorkers:'block'});
 for(const variant of ['valid','missing-average','wrong-date','failed-source','summary-wins'] as const)test('Pulse Ox detailed fallback: '+variant,async({page})=>{
   const date='2026-12-19';
   await page.clock.setFixedTime(new Date(date+'T15:00:00+01:00'));
   await mockDashboardApi(page);
+  await mockVerifiedPulseArchive(page);
   await page.route('**/api/dashboard?**',r=>{const p=dashboardPayload(date);
     const profile={date:variant==='wrong-date'?'2026-12-18':date,average:variant==='missing-average'?null:96,
        hours:Array.from({length:24},(_,hour)=>({date,hour,spo2:hour===4?95:null,elevation:null,samples:[]}))};

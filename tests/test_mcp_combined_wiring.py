@@ -130,6 +130,99 @@ class CombinedWiring(TestCase):
     def test_extended_companion_single_cycle_and_local_ecg(self):
         self._extended_cycle(True)
 
+    def test_disabled_mcp_no_direct_fallback_local_pin_required(self):
+        from garmin_reads import GarminReadPool
+        pool=GarminReadPool();self.addCleanup(pool.executor.shutdown)
+        self.save('heartRate',{'restingHeartRate':42,'points':[{'timestamp':self.point,'value':58}]})
+        self.enterContext(patch.multiple(core,GARMIN_MCP_EXECUTABLE='',GARMIN_MCP_RATIO_HISTORY=False,
+                                        dashboard_reads=pool,backup_archive=lambda:self.folder/'fixture.zip',
+                                        cached_runna_schedule=lambda *a,**k:dict(ok=True,configured=False)))
+        self.enterContext(patch.object(core.diag.history,'flush'))
+        async def idle():
+            await asyncio.Event().wait()
+        history=SimpleNamespace(restore_retired_activity_holds=Mock(),serve=idle,busy=Lock())
+        self.enterContext(patch.object(application._analytics_router,'run_history',history))
+        self.enterContext(patch.object(application,'_periodic_backups',idle))
+        self.enterContext(patch.object(application,'_report_diagnostics',idle))
+        self.enterContext(patch.object(application,'HillSync',return_value=SimpleNamespace(
+            data={'account':self.owner},stopping=Mock(),serve=idle,close=AsyncMock())))
+        self.enterContext(patch.object(application,'ReadinessSync',return_value=SimpleNamespace(
+            stopping=Mock(),serve=idle,close=AsyncMock())))
+        direct=self.enterContext(patch.object(core,'_raw_request',side_effect=AssertionError('No provider')))
+        auth=self.enterContext(patch.object(core,'obtain_bearer_token',side_effect=AssertionError('No key')))
+        source=self.enterContext(patch.object(self.client,'serve',side_effect=AssertionError('MCP disabled')))
+        with TestClient(application.app) as http:
+            self.assertFalse(http.get('/api/health').json()['ok'])
+            status=http.get('/api/source-refresh').json()
+            self.assertFalse(status['enabled'])
+            self.assertEqual(status['registered'],15)
+            self.assertFalse(http.post('/api/source-refresh',json={}).json()['accepted'])
+            with self.client.refresh_permission():
+                with self.assertRaises(core.GarminError):core.garmin_get('synthetic')
+                with self.assertRaises(core.GarminError):core._get_garmin_connect_client()
+                self.assertFalse(core.safe_call('synthetic',None,True)['ok'])
+            result=http.get('/api/dashboard',params={'date':DAY,'force':'true'}).json()
+            self.assertTrue(result['sources']['heartRate']['ok'])
+            self.assertEqual(result['normalized']['recovery']['restingHeartRate'],42)
+            token=pool.retain((core.iso_today(),result['normalized']['overviewIntradayScope']),{})
+            with patch.object(self.client,'current_scope',return_value=None):
+                self.assertFalse(core.safe_call(HEART,{'date':DAY},True)['ok'])
+                self.assertEqual(http.get('/api/dashboard',params={'date':DAY,'continuation':token}).status_code,410)
+            source.assert_not_called();direct.assert_not_called();auth.assert_not_called()
+        self.assertIsNone(self.client.current_scope())
+
+    def test_profile_refresh_rejects_foreign_late_or_corrupt_observations(self):
+        from studio_analytics import mcp_profile_refresh as source
+        self.client.configure(self.folder/'fixture-guard.json',lambda:self.scope,local_only=True)
+        self.client.session=Mock()
+        self.client._owner=(self.client.session,self.client.ratio_generation,self.scope)
+        self.client.tools={name for name,_ in source.SOURCES.values()}
+        jobs={job.key:job for job in source.jobs(core,self.client,self.client.current_scope)}
+        stamp=datetime.now(timezone.utc)-timedelta(seconds=30)
+        value={'dateWeightList':[{'calendarDate':PRIOR,'weight':71000,'extra':'do-not-store'}]}
+        def read(tool,arguments,owner):
+            self.assertFalse(self.client.passive_only())
+            self.assertEqual(tool,'get_body_composition')
+            self.assertEqual(arguments,{'start_date':str(core.iso_today()-timedelta(days=364)),'end_date':DAY})
+            self.client._local.marker=(self.client.ratio_generation,owner)
+            self.client._local.stamps=(stamp.isoformat(),(stamp+timedelta(seconds=1)).isoformat())
+            return value
+        fetch=self.enterContext(patch.object(self.client,'read_bound',side_effect=read))
+        job=jobs['profile_body']
+        self.assertEqual(job.run().state,'received')
+        path=source._path(core,self.scope,'profile_body')
+        original=path.read_bytes()
+        self.assertNotIn(b'do-not-store',original)
+        stamp-=timedelta(seconds=5)
+        value['dateWeightList'][0]['weight']=69000
+        self.assertEqual(job.run().state,'deferred')
+        stamp+=timedelta(seconds=10)
+        value['dateWeightList'][0]['calendarDate']='2099-12-29'
+        self.assertEqual(job.run().state,'deferred')
+        value['dateWeightList'][0].update(calendarDate=DAY,ownerId=999)
+        with self.assertRaises(transport.SourceBlocked):job.run()
+        self.assertEqual(path.read_bytes(),original)
+        fetch.reset_mock()
+        self.client.tools.clear()
+        for item in jobs.values():self.assertEqual(item.run().state,'deferred')
+        fetch.assert_not_called()
+        self.assertEqual(source.read(core,self.scope,'profile_body'),[{'calendarDate':PRIOR,'weight':71000}])
+        path.write_text('broken',encoding='utf-8')
+        self.assertIsNone(source.read(core,self.scope,'profile_body'))
+
+    def test_profile_empty_contracts_are_tool_and_date_specific(self):
+        end=core.iso_today()
+        start=end-timedelta(days=364)
+        args=dict(start_date=str(start),end_date=str(end))
+        for tool,parameters,message in [
+            ('get_userprofile_settings',{},'No user profile settings found.'),
+            ('get_race_predictions',{},'No race predictions found.'),
+            ('get_body_composition',args,f'No body composition data found between {start} and {end}')]:
+            self.assertEqual(transport._confirmed_empty(tool,parameters,message,bound=True,is_error=False)['emptyTool'],tool)
+            for raw,bound,error in [(message,False,False),(message,True,True),(message+' denied',True,False)]:
+                self.assertIsNone(transport._confirmed_empty(tool,parameters,raw,bound=bound,is_error=error))
+        self.assertIsNone(transport._confirmed_empty(tool,{**args,'end_date':str(start)},message,bound=True,is_error=False))
+
     def _extended_cycle(self,extended):
         from studio_analytics import hill_dated_archive as hill_archive
         from studio_analytics import mcp_health_metrics as special, mcp_running_tolerance as tolerance
@@ -146,6 +239,10 @@ class CombinedWiring(TestCase):
             'get_endurance_score':{'start_date':START,'end_date':DAY,'current_date':DAY,'current_score':7123,'weekly_breakdown':[{'week_start':START,'avg_score':6999}]},
             'get_running_tolerance_trend':{'start_date':START,'end_date':DAY,'aggregation':'daily','data_points':1,'trend':[{'date':PRIOR,'tolerance_km':12.35,'acute_load_km':11.11,'distance_km':9.0}]},
             'get_user_profile':{'profileId':301},
+            'get_userprofile_settings':{'profileId':301,'displayName':'synthetic-display-id','extra':'do-not-store',
+                                        'userData':{'gender':'female','birthDate':'1990-01-01'}},
+            'get_race_predictions':{'prediction_date':PRIOR,'predictions':{'5K':{'time_seconds':1317}}},
+            'get_body_composition':{'dateWeightList':[{'calendarDate':PRIOR,'weight':71333,'bodyFat':17.2}]},
             'get_user_summary':{'calendarDate':DAY,'userProfileId':301,'activeKilocalories':0,
                                 'bmrKilocalories':1800,'totalKilocalories':1800},
             'get_sleep_data':{'dailySleepDTO':{'calendarDate':DAY,'sleepTimeSeconds':23000,
@@ -222,17 +319,32 @@ class CombinedWiring(TestCase):
             stack.enter_context(patch.object(self.client,'serve',fake_serve))
             direct=stack.enter_context(patch.object(core,'_raw_request',side_effect=AssertionError('No live source')))
             bearer=stack.enter_context(patch.object(core,'obtain_bearer_token',side_effect=AssertionError('No live authentication')))
+            native=stack.enter_context(patch.object(core,'_get_garmin_connect_client',side_effect=AssertionError('No native session')))
+            personal=stack.enter_context(patch.object(core,'garmin_get',side_effect=AssertionError('No personal API')))
             with TestClient(application.app) as http:
                 self.assertTrue(ready.wait(3))
                 service=application.app.state.mcp_refresh
                 jobs={'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones','endurance_score'}
                 if extended:jobs.update({'training_status_load','running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform'})
+                self.assertEqual(len(jobs),21 if extended else 15)
+                jobs.update({'settings_profile','profile_race','profile_body'})
                 self.assertTrue(service.enabled);self.assertEqual(service.status()['registered'],len(jobs))
                 self.assertEqual(set(service.jobs),jobs)
                 self.assertGreater(service._next_local-service.monotonic(),590)
                 self.assertEqual(http.get('/api/source-refresh').json()['registered'],len(jobs))
                 self.assertEqual(http.get('/api/source-refresh').headers['cache-control'],'private, no-store')
                 self.assertEqual(calls,[])
+                self.assertTrue(self.client.local_only)
+                # A connected MCP and a configured legacy key must not turn a cold
+                # page load into source calls, even with a forced GET.
+                with patch.object(core,'cached_runna_schedule',return_value=dict(ok=True,configured=False)):
+                    for force in ('false','true'):
+                        args={'date':DAY,'force':force}
+                        self.assertEqual(http.get('/api/dashboard',params=args).status_code,200)
+                        self.assertFalse(http.get('/api/garmin-profile',params=args).json()['ok'])
+                        self.assertFalse(http.get('/api/ecg/unknown',params=args).json()['ok'])
+                self.assertEqual(calls,[])
+                native.assert_not_called();personal.assert_not_called()
                 self.assertEqual(http.post('/api/source-refresh',headers={'Sec-Fetch-Site':'cross-site'},json={}).status_code,403)
                 self.assertTrue(http.post('/api/source-refresh',json={}).json()['accepted'])
                 self.assertFalse(http.post('/api/source-refresh',json={}).json()['accepted'])
@@ -249,7 +361,12 @@ class CombinedWiring(TestCase):
                 if extended:
                     expected=['get_user_profile','get_user_summary',mcp_ecg.LIST_TOOL,mcp_ecg.DETAIL_TOOL,mcp_endurance.DAILY_TOOL,'get_heart_rates','get_hill_score',
                               'get_studio_dated_hrv_raw','get_studio_dated_hydration_raw','get_user_summary','get_studio_dated_spo2_raw','get_training_readiness','get_activities',mcp_running_economy.TOOL,'get_heart_rate_zones','get_running_tolerance_trend','get_sleep_data','get_daily_steps','get_stress_data','get_studio_dated_load_ratio','get_vo2max_trend','get_weigh_ins']
+                before=expected.index('get_studio_dated_spo2_raw' if extended else 'get_spo2_data')
+                expected[before:before]=['get_body_composition','get_race_predictions']
+                expected.insert(expected.index('get_sleep_data'),'get_userprofile_settings')
                 self.assertEqual(calls,expected)
+                for key, interval in [('settings_profile',86400),('profile_race',3600),('profile_body',3600)]:
+                    self.assertEqual((service.jobs[key].interval,service.jobs[key].manual_interval),(interval,interval))
                 self.assertEqual(hill_archive.read_window(self.folder/hill_archive.private_destination().name,DAY)['days'][-2]['score'],52)
                 self.assertEqual(special.pulse_ox_daily(core,DAY,DAY,self.scope,self.client.current_scope)['data'][0]['average'],96)
                 self.assertEqual(special.readiness_scores(core,DAY,DAY,self.scope,self.client.current_scope)['data'][0]['readings'][0]['score'],59)
@@ -263,9 +380,14 @@ class CombinedWiring(TestCase):
                     self.assertEqual(special.pulse_ox_profiles(core,DAY,DAY,self.scope,self.client.current_scope)[0]['date'],DAY)
                     with patch.object(core,'safe_garmin_ecg_detail_call',side_effect=AssertionError('No native detail')):
                         ecg_detail=http.get('/api/ecg/synthetic-ecg').json()
+                    self.assertEqual(ecg_detail['representationScope'],retention.representation_scope(self.scope))
                     self.assertEqual(ecg_detail['data']['waveform']['samples'],[42,None,0,-1])
                 self.assertEqual(nutrition_local.weight_history(core,date.fromisoformat(PRIOR),date.fromisoformat(DAY))['data'][0]['weightKg'],71.333)
                 self.assertEqual(http.get('/api/activities/321/archive').status_code,200)
+                with patch.object(core,'API_KEY',''):
+                    self.assertTrue(http.get('/api/health').json()['ok'])
+                    self.assertTrue(http.get('/api/activities/321',params={'force':'1'}).json()['ok'])
+                    self.assertTrue(core.run_intervals('321',True)['_noSourceRead'])
                 self.assertEqual(service.status()['completedCycles'],1)
                 self.assertEqual(core.safe_call(HEART,{'date':DAY},True)['data']['restingHeartRate'],42)
                 self.assertEqual(core.safe_call(STEPS+DAY+'/'+DAY,None,True)['data'][0]['totalSteps'],0)
@@ -275,23 +397,38 @@ class CombinedWiring(TestCase):
                 self.assertEqual(chart.status_code,200);data=chart.json()
                 self.assertEqual(data['date'],PRIOR);self.assertEqual(data['history'][-2]['value'],55.4)
                 self.assertTrue(data['history'][-2]['carriedForward']);self.assertIsNone(data['history'][-1]['value'])
-                # Simulate cold passive reads after session/RAM loss; all other
-                # unimplemented dashboard families deliberately stay unavailable
-                # in this fixture, not real provider calls.
+                from studio_analytics import mcp_profile_refresh as source
+                self.assertEqual(source.rating_bands(core,core.iso_today())['bands'][-1]['band'],30)
+                self.assertIsNone(source.rating_bands(core,date.fromisoformat(PRIOR)))
+                # Real passive routes, including uncovered families, after loss of session and RAM.
                 self.client.session=None
-                real_safe=core.safe_call
-                def isolated(path,params=None,force_refresh=False):
-                    if mcp_passive_daily.registered(path,params) or zone_settings.covered_exact(path,params):return real_safe(path,params,force_refresh)
-                    return {'ok':False,'status':503,'_noSourceRead':True,'freshness':'unavailable'}
                 from garmin_reads import GarminReadPool
                 pool=GarminReadPool();self.addCleanup(pool.executor.shutdown)
-                with patch.multiple(core,safe_call=isolated,dashboard_reads=pool,_data_cache={},
-                        safe_garmin_training_call=lambda *a,**k:dict(ok=False,status=503,_noSourceRead=True),
+                with patch.multiple(core,dashboard_reads=pool,_data_cache={},API_KEY='',
                         cached_runna_schedule=lambda *a,**k:dict(ok=True,configured=False)):
+                    profile=http.get('/api/garmin-profile',params={'date':DAY,'force':'true'}).json()
+                    self.assertTrue(profile['_noSourceRead'])
+                    self.assertEqual(profile['representationScope'],retention.representation_scope(self.scope))
+                    self.assertEqual(profile['data']['bodyComposition']['latest']['weightKg'],71.333)
+                    self.assertEqual(profile['data']['bodyComposition']['latest']['components']['bodyFat'],17.2)
+                    self.assertEqual(profile['data']['racePredictions']['predictions'][0]['timeSeconds'],1317)
+                    if extended:
+                        self.assertEqual(profile['data']['ecg']['waveform']['samples'],[42,None,0,-1])
+                        self.assertEqual(profile['data']['runningEconomy']['score'],201)
                     response=http.get('/api/dashboard',params={'date':DAY,'force':'true'})
                     self.assertEqual(response.status_code,200)
                     doc=response.json()
                     self.assertTrue(doc['sources']['heartRate']['ok'])
+                    self.assertNotIn('nativeDailyHistoryVersion',doc['normalized']['garminTraining'])
+                    self.assertIn('321',[str(item['id']) for item in doc['normalized']['activities']])
+                    self.assertTrue(doc['sources']['activities']['partial'])
+                    from studio_analytics.overview_archive import profile_scope
+                    self.assertEqual(doc['normalized']['overviewScope'],profile_scope({'ok':True,'data':mock_values['get_userprofile_settings']},self.db))
+                    self.assertIsNone(doc['normalized']['vo2RatingProfile'])
+                    self.assertNotIn('synthetic-display-id',response.text)
+                    self.assertNotIn('do-not-store',response.text)
+                    if extended:
+                        self.assertEqual(doc['normalized']['garminTraining']['enduranceScore']['score'],7130)
                     self.assertEqual(doc['normalized']['heartRateZones']['floors'],[100,120,140,160,175])
                     self.assertEqual(doc['normalized']['heartRateZones']['method'],'HR_MAX')
                     self.assertEqual(doc['normalized']['recovery']['restingHeartRate'],42)
@@ -309,5 +446,17 @@ class CombinedWiring(TestCase):
                     # Current configuration cannot impersonate the historically
                     # configured thresholds for a selected older activity.
                     self.assertEqual(missing['normalized']['heartRateZones'],{})
+                # Only the existing digest is persisted. Loss of owner proof
+                # suppresses even an already-read settings/profile projection.
+                persisted=source._path(core,self.scope,'settings_profile').read_text(encoding='utf-8')
+                self.assertNotIn('synthetic-display-id',persisted)
+                self.assertNotIn('do-not-store',persisted)
+                self.assertNotIn('displayName',persisted)
+                self.assertNotIn('female',persisted)
+                self.assertNotIn('1990-01-01',persisted)
+                with patch.object(self.client,'current_scope',return_value=None):
+                    self.assertIsNone(source.read(core,self.scope,'settings_profile'))
+                    self.assertFalse(http.get('/api/garmin-profile',params={'date':DAY}).json()['ok'])
                 self.assertEqual(len(calls),len(expected))
                 direct.assert_not_called();bearer.assert_not_called()
+                native.assert_not_called();personal.assert_not_called()

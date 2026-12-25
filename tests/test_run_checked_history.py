@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from datetime import date
 from types import SimpleNamespace
 from unittest import TestCase
@@ -92,7 +93,7 @@ class CheckedHistory(TestCase):
     def test_previous_week_distinguishes_recorded_zero_missing_and_rest(self):
         from datetime import date
         from studio_analytics.run_week import week
-        with sqlite3.connect(':memory:') as db:
+        with closing(sqlite3.connect(':memory:')) as db:
             db.execute('create table health_observations(observation_date text, metric text, value real)')
             d='2026-03-19'
             for distances,covered,count,expected in [([5000,0],True,2,5),([0],True,1,0),([None,5000],True,2,None),([-1,5000],True,2,None),([5000],False,1,None),([],True,0,0)]:

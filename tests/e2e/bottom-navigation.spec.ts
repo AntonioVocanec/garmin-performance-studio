@@ -43,6 +43,10 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   await expect(page).toHaveURL(new RegExp(hash+'$'));
   await expect(dock.getByRole('link',{name:'Trening',exact:true})).toHaveAttribute('aria-current','location');
   expect(new URL(page.url()).searchParams.get('navigation')).toBe('test');
+  // A restored hash can precede the day content and its final scroll height.
+  await expect(page.locator('#startup-status')).toHaveCount(0);
+  await expect(heading).toBeVisible();
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state','ready');
   await page.locator('#app-content').focus();
   await page.keyboard.press('Control+End');
   await expect.poll(()=>page.locator('#app-content').evaluate(e=>e.scrollHeight-e.scrollTop-e.clientHeight)).toBeLessThan(2);

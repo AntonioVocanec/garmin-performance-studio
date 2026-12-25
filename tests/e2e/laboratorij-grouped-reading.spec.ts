@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 // No production reads or writes: native SQLite in an isolated synthetic QA server only.
@@ -43,5 +43,5 @@ for(const width of [390,1366]) test('Lab grouped readings: preserve raw, require
   const bad=groups.filter({has:page.locator('summary strong',{hasText:new RegExp('^'+names[0]+' · QA lab$')})});await expect(bad).toHaveCount(0);
   const grp=groups.filter({has:page.locator('summary strong',{hasText:new RegExp('^'+names[14]+' · QA lab$')})});await grp.locator('summary').click();await expect(grp).toContainText('1 234,5 u');
   const earlier=page.locator('.blood-report[data-report-id="'+old+'"]');await earlier.locator('> summary').click();const row=earlier.locator('.saved-blood-result').first();await row.locator('[data-edit-blood-result]').click();await row.locator('[data-saved-blood-field="valueText"]').fill('4 7');await row.getByRole('button',{name:'Spremi ispravak'}).click();await expect(page.locator('#blood-lab-status')).toContainText('Ispravak je spremljen');const updated=(await get()).find((v:any)=>v.id===old).analysis.results[0];expect(updated).toMatchObject({valueText:'4 7',numericValue:null});
- }finally{for(const id of ids){expect((await request.delete('/api/lab-reports/'+id)).ok()).toBe(true)}}
+ }finally{for(const id of ids){expect((await removeTestReport(request,'/api/lab-reports/'+id)).ok()).toBe(true)}}
 });

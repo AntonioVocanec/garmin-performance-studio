@@ -14,6 +14,14 @@ function syntheticProfiles(end:string,oxygen=97) {
 
 test.beforeEach(async ({page}) => {
   await mockDashboardApi(page);
+  await page.route('**/api/analytics/health?**',r=>{
+    const q=new URL(r.request().url()).searchParams;
+    const start=q.get('start')!,end=q.get('end')!;
+    const expectedDays=1+(Date.parse(end)-Date.parse(start))/86400000;
+    return r.fulfill({json:{ok:true,start,end,rows:[],coverage:{
+      daySpO2:{source:'dailySummaries',scopeAvailable:true,expectedDays,missingDates:[]}
+    }}});
+  });
   await page.route('**/api/pulse-ox**', route => route.fulfill({json:{ok:false}}));
   await page.route('**/api/dashboard**', route => {
     const date = new URL(route.request().url()).searchParams.get('date')!;
@@ -59,7 +67,7 @@ test('direct link uses the selected dashboard date and clears unavailable data',
   await expect(panel.getByRole('slider')).toHaveCount(0);
 });
 
-test('hourly source works independently and preserves altitude through oxygen gaps', async ({page}) => {
+for (const average of [96,null]) test('hourly source works independently and preserves altitude through oxygen gaps, average '+average, async ({page}) => {
   await page.route('**/api/dashboard**', route => {
     const date = new URL(route.request().url()).searchParams.get('date')!;
     const payload = dashboardPayload(date);
@@ -67,19 +75,24 @@ test('hourly source works independently and preserves altitude through oxygen ga
     const hours = Array.from({length:24}, (_, hour) => ({
       date, hour, spo2:hour === 4 ? 96 : null, elevation:100+hour, samples:[[0,100+hour]]
     }));
-    Object.assign(payload.normalized,{pulseOx:{date,hours,average:96}});
+    Object.assign(payload.normalized,{pulseOx:{date,hours,average}});
     return route.fulfill({json:payload});
   });
   await page.goto('/#pulse-ox-acclimation');
   const panel = page.locator('#pulse-ox-panel');
+  await panel.getByRole('button',{name:'Po satu',exact:true}).click();
   await expect(panel.locator('.reading')).toContainText('96 %');
-  await panel.getByRole('slider').press('ArrowRight');
+  await panel.locator('.ox').getByRole('slider').press('ArrowRight');
   await expect(panel.locator('.reading')).toContainText('Nema mjerenja SpO₂');
   await expect(panel.locator('.reading')).toContainText('105 m');
   await panel.locator('.samples summary').click();
   await expect(panel.locator('.samples b')).toHaveText('105 m');
-  await panel.getByText('7 dana',{exact:true}).click();
-  await expect(panel.locator('.empty')).toBeVisible();
+  await panel.locator('.ox .periods').getByText('7 dana',{exact:true}).click();
+  if(average===null)await expect(panel.locator('.empty')).toBeVisible();
+  else{
+    await expect(panel.locator('.reading')).toContainText('96 %');
+    await expect(panel.locator('.stats strong').nth(2)).toHaveText(/1\s*\/\s*7/);
+  }
 });
 
 test('does not round a small change down to no change', async ({page}) => {
@@ -95,7 +108,7 @@ test('does not round a small change down to no change', async ({page}) => {
   });
   await page.goto('/#pulse-ox-acclimation');
   const panel = page.locator('#pulse-ox-panel');
-  await panel.getByText('28 dana',{exact:true}).click();
+  await panel.locator('.ox .periods').getByText('28 dana',{exact:true}).click();
   await expect(panel.locator('.change')).toContainText('Porast manji od 0,1 postotnog boda');
 });
 
@@ -122,7 +135,7 @@ test('opens on demand and keeps simulated readings separate on mobile', async ({
   await panel.getByText('Moji podaci').click();
   await expect(panel.locator('.reading')).toContainText('96 %');
   await expect(panel.locator('.alt')).toHaveCount(0);
-  await panel.getByText('28 dana',{exact:true}).click();
+  await panel.locator('.ox .periods').getByText('28 dana',{exact:true}).click();
   await expect(panel.locator('tbody tr').first()).not.toBeVisible();
   await panel.getByText('Tablica mjerenja').click();
   await expect(panel.locator('tbody tr')).toHaveCount(28);
@@ -142,12 +155,15 @@ test('personal analysis is loaded only on demand and is scoped to the current da
   await expect(panel).toBeAttached();
   expect(reads).toBe(0);
   await page.locator('.quick-nav a[href="#pulse-ox-acclimation"]').click();
+  await expect(panel.getByRole('button',{name:'7 noći',exact:true})).toHaveAttribute('aria-pressed','true');
+  await panel.getByRole('button',{name:'Sve dostupne'}).click();
   await expect(panel.locator('.metrics strong').last()).toHaveText(/27\s*\/\s*27/);
   await expect(panel.locator('.metrics strong').first()).toHaveText(/97\s*%/);
   await panel.getByRole('checkbox').check();
   await page.setViewportSize({width:360,height:800});
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await panel.getByRole('button',{name:'Mjerenja',exact:true}).click();
+  await panel.getByRole('button',{name:'Po satu',exact:true}).click();
   await expect(panel.locator('.date-picker option')).toHaveCount(28);
   await panel.getByText('Osobna analiza',{exact:true}).click();
   await expect(panel.getByRole('checkbox')).toBeChecked();
@@ -168,7 +184,7 @@ test('restores personal range, day, hour, height visibility and filters independ
   });
   await page.goto('/#pulse-ox-acclimation');
   const panel = page.locator('#pulse-ox-panel');
-  const button = (name:string) => panel.getByRole('button',{name,exact:true});
+  const button = (name:string) => (name.endsWith(' dana') ? panel.locator('.ox') : panel).getByRole('button',{name,exact:true});
   const ox = panel.locator('.ox');
   const graph = ox.getByRole('slider');
   const visibility = ox.locator('.legend button');
@@ -236,6 +252,7 @@ test('restores personal range, day, hour, height visibility and filters independ
   await page.getByRole('tab',{name:'Trening & Load'}).click();
   await page.locator('.quick-nav a[href="#pulse-ox-acclimation"]').click();
   await expect(button('Moji podaci')).toHaveAttribute('aria-pressed','true');
+  await button('Po satu').click();
   await expect(day).toHaveValue('27');
   await expect(reading).toContainText('93 %');
   expect(requests).toHaveLength(2);
@@ -257,6 +274,7 @@ test('personal metrics fill the summary and keep numbers and units together', as
   });
   await page.goto('/#pulse-ox-acclimation');
   const metrics = page.locator('#pulse-ox-root .metrics');
+  await page.locator('#pulse-ox-root').getByRole('button',{name:'Sve dostupne'}).click();
   await expect(metrics.locator('strong').last()).toHaveText(/137\s*\/\s*137/);
   for (const width of [320,390,400,768,864,1197,1366,1920]) {
     await page.setViewportSize({width,height:900});
@@ -295,7 +313,8 @@ test.describe('Pulse Ox container and navigation', () => {
       await page.locator('.quick-nav a[href="#pulse-ox-acclimation"]').tap();
       await expect(panel).toHaveAttribute('open','');
       await panel.getByRole('button',{name:'Mjerenja',exact:true}).press('Enter');
-      await expect(panel.locator('.ox [role=status]')).toContainText('nema satnih mjerenja');
+      await panel.getByRole('button',{name:'Po satu',exact:true}).tap();
+      await expect(panel.locator('.ox [role=status]').filter({hasText:'nema satnih mjerenja'})).toBeVisible();
       const plot = panel.locator('.ox .plot');
       await plot.press('Home');
       await expect(plot).toHaveAttribute('aria-valuenow','1');
@@ -325,6 +344,7 @@ test('refreshes visible Pulse Ox with the same day and hour, pauses when closed'
   await page.goto('/#pulse-ox-acclimation');
   const panel=page.locator('#pulse-ox-panel');
   await panel.locator('nav button').last().click();
+  await panel.getByRole('button',{name:'Po satu',exact:true}).click();
   const day=panel.locator('.date-picker select');
   await day.selectOption('4');
   const initialDay=await day.locator('option:checked').textContent();
@@ -385,9 +405,11 @@ for (const width of [390,1366,1920]) {
     await expect(report.locator('.hs-row')).toHaveCount(5);
     const before = await shape();
     await nav('pulse-ox-acclimation');
+    await panel.getByRole('button',{name:'28 noći'}).click();
     await expect(panel.locator('.metrics strong').last()).toHaveText(/28\s*\/\s*28/);
     await panel.getByRole('checkbox').check();
     await panel.locator('nav button').last().click();
+    await panel.getByRole('button',{name:'Po satu',exact:true}).click();
     await expect(panel.locator('.date-picker option')).toHaveCount(28);
     await expect(panel.locator('.reading')).toContainText('97 %');
     await nav('health-status');

@@ -40,9 +40,9 @@ for(const width of [320,390,1366])test.describe('VO₂ Max chart date controls �
     }
     await expect(prev).toHaveCount(1);await expect(next).toHaveCount(1);
     await selected(17,true);
-    await step(next);await selected(18);await expect(picker).toBeHidden();
-    await step(next);await selected(19);await expect(next).toBeDisabled();await expect(picker).toBeHidden();
-    await step(prev);await selected(18);await expect(picker).toBeHidden();
+    // No trailing empty date is selectable even if the global anchor is later.
+    await expect(next).toBeDisabled();
+    await step(prev);await selected(16);await expect(picker).toBeHidden();
     expect(requests).toBe(0);
     if(width===390)await root.locator('.vo-layout article').screenshot({path:info.outputPath('vo2-dan-bez-zapisa-390.png')});
 
@@ -63,16 +63,13 @@ for(const width of [320,390,1366])test.describe('VO₂ Max chart date controls �
     await expect(page).toHaveURL(/#vo2-max$/);
     await root.getByRole('button',{name:'90 dana',exact:true}).click();
     const stats=root.getByRole('region',{name:'Osobna statistika',exact:true});
-    await expect(stats).toHaveCount(1);
-    await expect(stats).toContainText('3/90 dana s procjenom');
-    const labels=stats.locator('dt');
-    await expect(labels).toHaveCount(4);
-    await expect(labels.nth(0)).toContainText('Prosjek');
-    await expect(labels.nth(1)).toContainText('Najviša');
-    await expect(labels.nth(2)).toContainText('Najniža');
-    await expect(labels.nth(3)).toContainText('Od prethodnog zapisa');
-    await expect(stats).toContainText('Odstupanje zadnje procjene od prosjeka za 90 dana');
-    await expect(stats).toContainText('Promjena kroz 7 dana');
+    // Personal statistics are no longer part of this screen. Assert the real
+    // period selection, exact stored dates, and absence of trailing chart dates.
+    await expect(stats).toHaveCount(0);
+    await expect(root.getByRole('button',{name:'90 dana',exact:true})).toHaveAttribute('aria-pressed','true');
+    await expect(root.locator('svg.vo-data [data-observed]')).toHaveCount(3);
+    await expect(root.locator('svg.vo-data [data-observed="'+latest+'"]')).toHaveAttribute('cx','100%');
+    await selected(17,true);await expect(next).toBeDisabled();
     expect(requests).toBe(1);
   });
 });
@@ -119,4 +116,3 @@ test('7-day chart clips an earlier recorded edge without adding a Dec 14 measure
   await slider.blur();
   await root.locator('.vo-layout article').screenshot({path:info.outputPath('vo2-srce-grafa-390.png')});
 });
-

@@ -16,6 +16,7 @@ test('reuses the corrected portion and retries a committed diary write once', as
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#nutrition-overview');
   const date = page.locator('#date');
+  await expect(date).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day = await date.inputValue();
   const yesterdayDate = new Date(day + 'T12:00:00Z');
   yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);

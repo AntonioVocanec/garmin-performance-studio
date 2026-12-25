@@ -121,7 +121,7 @@ class RetiredWorkerTests(TestCase):
         hill=SimpleNamespace(stopping=Mock(),serve=lambda:running('hill'),close=AsyncMock())
         readiness=SimpleNamespace(stopping=Mock(),serve=lambda:running('readiness'),close=AsyncMock())
         ratio=SimpleNamespace(serve=lambda:running('ratio'),close=AsyncMock())
-        mcp=SimpleNamespace(configure=Mock(),ratio_status=Mock(),session=None,ratio_capability=False,ratio_generation=0,
+        mcp=SimpleNamespace(configure=Mock(),detach_archive=Mock(),ratio_status=Mock(),session=None,ratio_capability=False,ratio_generation=0,
                             producer_lease=Mock(),marker_current=Mock(),current_scope=Mock(return_value=None),
                             serve=lambda *a,**k:running('mcp'))
         instance=SimpleNamespace(state=SimpleNamespace())
@@ -145,8 +145,9 @@ class RetiredWorkerTests(TestCase):
                     await asyncio.sleep(.01)
                     self.assertFalse(hasattr(instance.state,'activity_sync'))
                     self.assertTrue(instance.state.mcp_refresh.enabled)
-                    self.assertEqual(instance.state.mcp_refresh.status()['registered'],14)
-                    self.assertEqual(set(instance.state.mcp_refresh.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones'})
+                    self.assertEqual(instance.state.mcp_refresh.status()['registered'],18)
+                    self.assertEqual(set(instance.state.mcp_refresh.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones','endurance_score','settings_profile','profile_race','profile_body'})
+                    self.assertTrue(mcp.configure.call_args.kwargs['local_only'])
                     self.assertEqual(observed[0],'guard')
                     self.assertCountEqual(observed[1:],['ordinary','hill','readiness','ratio','mcp','backup','diagnostics'])
                     self.assertFalse(any('studio-v2' in t.get_name() for t in asyncio.all_tasks()))

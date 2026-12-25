@@ -400,7 +400,8 @@ def read_history(core, start, end, metrics):
     # The existing Pulse Ox daily chart is permitted to read old private
     # scalar data only for the current valid installation pin. This does not
     # relabel a legacy row as owner-bound or infer a nightly/hourly profile.
-    guarded_oxygen='daySpO2' in metrics and bool(getattr(core,'GARMIN_MCP_EXECUTABLE',None))
+    from .mcp_rich_passive import enabled
+    guarded_oxygen='daySpO2' in metrics and enabled(core)
     oxygen_scope=None
     if guarded_oxygen:
         from .mcp_rich_passive import verified_scope
@@ -466,7 +467,7 @@ def fetch_chunk(core,start,end,metrics):
         if source == 'skinTemperature':
             result = core.safe_garmin_skin_temperature_call(end,days=(end-start).days+1)
             for row in (result.get('data') or {}).get('history',[]):
-                if str(start)<=str(row.get('date'))<=str(end):
+                if not result.get('_noSourceRead') and str(start)<=str(row.get('date'))<=str(end):
                     store_observations(core,row['date'],{'skinTemperature':row.get('deviationC')},source,result.get('_fetchedAt') or datetime.now(timezone.utc).isoformat())
         else:
             paths = {

@@ -1,13 +1,13 @@
+import {mockLoadHistory} from './load-focus-history'
 import {expect,test} from '@playwright/test'
 import {mockDashboardApi,dashboardPayload} from './fixtures'
 const day='2026-12-19'
-const passivePaths=new Set(['/api/analytics/training-log','/api/analytics/garmin-load-ratio-history','/api/analytics/run-history-full'])
 const urlOf=(s:string)=>new URL(s)
 for(const width of [320,390,1366]){
-test('production Load Focus days and no obsolete header at '+width,async({context,page,baseURL})=>{
+test('synthetic Load Focus days and no obsolete header at '+width,async({context,page,baseURL})=>{
  const origin=urlOf(baseURL!).origin
  await context.route('**/*',r=>{const q=r.request(),u=urlOf(q.url())
-  return u.origin===origin&&q.method()==='GET'&&(!u.pathname.startsWith('/api/')||passivePaths.has(u.pathname))?r.continue():r.abort()})
+  return u.origin===origin&&q.method()==='GET'&&!u.pathname.startsWith('/api/')?r.continue():r.abort()})
  await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date(day+'T15:00:00+01:00'))
  await page.route('**/api/**',r=>r.fulfill({json:{ok:false}}))
  await mockDashboardApi(page)
@@ -18,10 +18,7 @@ test('production Load Focus days and no obsolete header at '+width,async({contex
    payload.normalized.garminTraining.trainingStatus.loadRatio=null as never
    return r.fulfill({json:payload})
  })
- await page.route(/\/api\/analytics\/(training-log|garmin-load-ratio-history)\?/u,r=>{
-   const q=r.request(),u=urlOf(q.url())
-   return q.method()==='GET'&&u.origin===origin&&passivePaths.has(u.pathname)&&/^2026-12-(19|18)$/.test(u.searchParams.get('day')||'')?r.continue():r.abort()
- })
+ await mockLoadHistory(page,origin,day,365)
  await page.goto('/#lf-panel-training')
  await expect(page.locator('#date')).toHaveValue(day)
  const panel=page.locator('#lf-panel-training')
@@ -43,7 +40,7 @@ test('production Load Focus days and no obsolete header at '+width,async({contex
  await expect(page.locator('#history-window-control')).toHaveCount(0)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
 })
-test('production agenda unchanged and one-time archive idle at '+width,async({context,page,request,baseURL})=>{
+test('isolated agenda unchanged and one-time archive idle at '+width,async({context,page,request,baseURL})=>{
  const origin=urlOf(baseURL!).origin, path='/api/analytics/run-history-full'
  const before=await request.get(path)
  expect(before.status()).toBe(200)

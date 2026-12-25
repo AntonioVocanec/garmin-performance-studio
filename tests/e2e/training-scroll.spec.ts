@@ -10,7 +10,7 @@ for (const [width,height] of [[390,844],[1366,768]]) {
     await page.goto('/#vo2-max');
     const root=page.locator('#app-content');
     const active=page.locator('.quick-nav-links a[aria-current="location"]');
-    const tabs=['Opterećenje','Plan','Oprema','Aktivnosti','Analiza trčanja','VO₂ Max','Running Economy','Hill Score','Moja izvedba','Usporedbe','Trendovi','Spremnost','Health Status','Pulse Ox','ECG očitanja'];
+    const tabs=['Sažetak','Plan','Oprema','Aktivnosti','Analiza trčanja','Training Status','VO₂ Max','Endurance Score','Running Tolerance','Load Focus','Running Economy','Hill Score','Moja izvedba','Usporedbe','Trendovi','Spremnost','Health Status','Pulse Ox','ECG očitanja'];
     const chart=page.locator('.vo-plot').first();
     await chart.scrollIntoViewIfNeeded();
     await chart.hover();

@@ -1,4 +1,4 @@
-import {test, expect, type APIRequestContext} from '@playwright/test';
+import {test, expect, type APIRequestContext, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 const path='/api/lab-reports';
@@ -42,7 +42,7 @@ for(const mode of ['late-success','late-error','newest-fails'])test('Lab archive
   if(mode!=='newest-fails'){await expect(draft).toBeFocused();expect(await draft.evaluate(el=>(el as HTMLInputElement).selectionStart)).toBe(2)}
   const rows=(await(await request.get(path)).json()).reports.find((r:{id:string})=>r.id===id).analysis.results;
   expect(writes).toBe(2);expect(rows.slice(0,2).map((r:any)=>[r.userVerified,r.rowRevision])).toEqual([[true,1],[true,1]]);expect(rows[2].valueText).toBe('0');
- }finally{release.done();expect((await request.delete(path+'/'+id)).ok()).toBe(true)}
+ }finally{release.done();expect((await removeTestReport(request,path+'/'+id)).ok()).toBe(true)}
 });
 for(const initialReject of [false,true])test('Lab archive ownership: in-flight correction '+initialReject,async({page,request,baseURL})=>{
  isolated(baseURL);const id=await seed(request),held=gate(),release=gate();let writes=0;
@@ -66,5 +66,5 @@ for(const initialReject of [false,true])test('Lab archive ownership: in-flight c
   const expected=initialReject?'2,2':'1,1';await expect(row.locator('.blood-result-value')).toContainText(expected);await expect(draft).toHaveValue('3,3');
   expect(writes).toBe(initialReject?2:1);const rows=(await(await request.get(path)).json()).reports.find((r:{id:string})=>r.id===id).analysis.results;
   expect(rows[0].rowRevision).toBe(1);expect(rows[0].valueText).toBe(expected);expect(rows[2].valueText).toBe('0');
- }finally{release.done();expect((await request.delete(path+'/'+id)).ok()).toBe(true)}
+ }finally{release.done();expect((await removeTestReport(request,path+'/'+id)).ok()).toBe(true)}
 });

@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 test('Lab: identically displayed categories with transcription padding share one filter and disclosure',async({page,request,baseURL,hasTouch},info)=>{
@@ -21,5 +21,5 @@ test('Lab: identically displayed categories with transcription padding share one
   const after=await snapshot();expect(after).toEqual(before);expect(writes).toEqual([]);
   await info.attach('category-proof',{body:JSON.stringify({labels,nativeLabels,originalGroups,selected,neutral,originalCategories:categories,rawTextUnchanged:true,writes}),contentType:'application/json'});
   expect(labels.filter(x=>x.normalize('NFC').trim()===key)).toEqual([key]);expect(originalGroups.sort()).toEqual([key,other,'Ostalo'].sort());expect(selected).toEqual(['QA-0','QA-1']);expect(neutral).toEqual(['QA-3','QA-4']);
- }finally{expect((await request.delete(ep+'/'+rid)).status()).toBe(200)}
+ }finally{expect((await removeTestReport(request,ep+'/'+rid)).status()).toBe(200)}
 });

@@ -202,6 +202,8 @@
    'inventory-history':'Primitci, potrošnja i premještanja. Promjene se mogu poništiti.',
  };
  let mealDialog: HTMLDialogElement;
+ // The closed dialog must not duplicate the whole food catalogue as hidden options.
+ let mealFormMounted=$state(false);
  let completionSummary=$state<DiaryCompletionSummary|null>(null);
  let completionTrigger:HTMLElement|null=null;
  let mealReturnFocus:HTMLButtonElement|undefined;
@@ -1091,6 +1093,7 @@
      logQuery=searchToResume.text;
    }
    const revision=contextRevision;
+   mealFormMounted=true;
    await tick();
    if(active&&isDailyView&&revision===contextRevision&&!mealDialog.open){
      // Some browsers do not focus a button when clicked. Establish the modal's return target.
@@ -1104,7 +1107,7 @@
        mealDialog.querySelector<HTMLButtonElement>('[role=tab][aria-selected=true]')?.focus({preventScroll:true});
        void loadMealSource();
      }
-   }
+   }else if(!mealDialog.open)mealFormMounted=false;
  }
  function openLinkedMeal(source:{portionId?:string;recipe?:Recipe;quantity?:number},selectedMeal?:string){
    // The dashboard handles the anchor at document level before opening the form.
@@ -1115,6 +1118,7 @@
  }
  function mealClosed(){
    if(mealDialog.open)return;
+   mealFormMounted=false;
    mealSourceController?.abort();
    mealSourcesLoading=false;
    savePhotoDraft(null);
@@ -2135,7 +2139,8 @@
      if(busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal)event.preventDefault();
      else if(confirmEntryDelete){event.preventDefault();cancelEntryDelete()}
       else keyboardMealDismissed=event.isTrusted;
-   }} aria-labelledby="nutrition-meal-dialog-title">
+   }} aria-labelledby={mealFormMounted?'nutrition-meal-dialog-title':undefined}>
+   {#if mealFormMounted}
    <div class="meal-dialog-top">
    <header class="meal-dialog-header">
      <div class="meal-dialog-title">
@@ -2407,6 +2412,7 @@
      {/if}
    </footer>
  {/if}
+   {/if}
  </dialog>
 </div>
 

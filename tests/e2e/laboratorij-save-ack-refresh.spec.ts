@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 const ep='/api/lab-reports';
 for(const mode of ['empty-then-503','sibling-then-503','healthy','newer-archive-after-delete'] as const){
@@ -30,13 +30,13 @@ for(const mode of ['empty-then-503','sibling-then-503','healthy','newer-archive-
     await expect(page.locator('#blood-lab-status')).toContainText('Usporedba s izvornikom spremljena');release();
    }
    expect((await stamp).status()).toBe(200);
-   await expect(page.locator('#blood-lab-review')).toBeHidden();if(!race)await expect(page.locator('#blood-lab-status')).toContainText('spremljena je');if(mode!=='healthy')await expect(retry).toBeVisible();
+   await expect(page.locator('#blood-lab-review')).toBeHidden();if(!race)await expect(page.locator('#blood-lab-status')).toHaveText('Analiza je spremljena bez izvornih PDF-ova.');if(mode!=='healthy')await expect(retry).toBeVisible();
    const persisted=await ownRows();expect(persisted).toHaveLength(count);if(!race)expect(persisted.find((x:any)=>x.id===id).analysis.results[0].testName).toBe('QA acknowledged save');else expect(persisted[0].analysis.results[0].userVerified).toBe(true);
    const observed={mode,initial,expected:initial+(race?0:1),badge:(await expected.innerText()).trim(),exactReportVisible:await report(id).count(),siblingDraft:field?await field.inputValue():null,uiPosts,failedGET:fail,dbCount:persisted.length};
    await info.attach('save-reconciliation',{body:JSON.stringify(observed),contentType:'application/json'});
    if(fail){await act(retry);await expect(retry).toBeHidden()}
    await expect(expected).toHaveText((initial+(race?0:1))+' analiza');await expect(report(id)).toHaveCount(race?0:1);expect(await ownRows()).toEqual(persisted);if(field)await expect(field).toHaveValue('12,7');
    expect(uiPosts).toBe(1);expect(observed.badge).toBe((initial+(race?0:1))+' analiza');expect(observed.exactReportVisible).toBe(race?0:1);if(field)expect(observed.siblingDraft).toBe('12,7');
-  }finally{release();for(const r of await ownRows())expect((await request.delete(ep+'/'+r.id)).ok()).toBe(true)}
+  }finally{release();for(const r of await ownRows())expect((await removeTestReport(request,ep+'/'+r.id)).ok()).toBe(true)}
  });
 }

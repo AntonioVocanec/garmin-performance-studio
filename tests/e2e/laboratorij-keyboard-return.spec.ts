@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 const ep='/api/lab-reports';
 const reading=(name:string)=>({testName:name,category:'QA',valueText:'7',numericValue:7,unit:'u',referenceRange:'4-9',labFlag:null,sourceDocument:1,pageNumber:1,interpretation:'QA',confidence:'high',needsReview:true});
@@ -20,5 +20,5 @@ for(const action of ['cancel','unchanged'] as const) test('Lab: keyboard closes 
     const snapshot=(await(await request.get(ep)).json()).reports.find((r:any)=>r.id===id);expect(snapshot.analysis.results[0].valueText).toBe('7');
     await expect(confirm).toBeFocused({timeout:800});const ack=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname===ep+'/'+id+'/results/0');await page.keyboard.press('Enter');expect((await ack).status()).toBe(200);
     const now=(await(await request.get(ep)).json()).reports.find((r:any)=>r.id===id);expect(now.analysis.results[0].userVerified).toBe(true);expect(now.analysis.results[1].userVerified).not.toBe(true);expect(writes).toBe(1);
-  }finally{if(id)expect((await request.delete(ep+'/'+id)).status()).toBe(200);}
+  }finally{if(id)expect((await removeTestReport(request,ep+'/'+id)).status()).toBe(200);}
 });

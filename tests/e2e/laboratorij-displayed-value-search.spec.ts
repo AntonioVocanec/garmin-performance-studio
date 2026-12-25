@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 const ep='/api/lab-reports';
 for(const mode of ['padded','source-nbsp','ordinary'] as const) test('Lab search: displayed reading with unit remains findable: '+mode,async({page,request,baseURL,hasTouch},info)=>{
@@ -23,5 +23,5 @@ for(const mode of ['padded','source-nbsp','ordinary'] as const) test('Lab search
     await info.attach('displayed-vs-filtered-reading',{body:JSON.stringify({shown,observed,counts,writes}),contentType:'application/json'});
     expect(writes).toBe(0);
     const after=(await(await request.get(ep)).json()).reports.find((r:any)=>r.id===id);expect(after).toEqual(initial);expect(after.analysis.results[0].valueText).toBe(a.valueText);expect(after.analysis.results[0].unit).toBe(a.unit);
-  }finally{expect((await request.delete(ep+'/'+id)).status()).toBe(200);}
+  }finally{expect((await removeTestReport(request,ep+'/'+id)).status()).toBe(200);}
 });

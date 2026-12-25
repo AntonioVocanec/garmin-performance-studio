@@ -1,4 +1,5 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {isolatedTest as test} from './isolated-api';
+import {expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
 test('the calendar does not claim an empty diary while its monthly read is pending or unavailable',async({page,request},info)=>{
  test.setTimeout(80000);const api='/api/nutrition/',date='2025-03-11',zero='2025-03-12',seed=crypto.randomUUID();
  const post=async(path:string,data:object)=>{const r=await request.post(api+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});expect(r.status(),await r.text()).toBe(200);return(await r.json()).data;};
@@ -14,4 +15,26 @@ test('the calendar does not claim an empty diary while its monthly read is pendi
  pending=false;await cal.getByRole('button',{name:'Zatvori',exact:true}).press('Enter');await launch.press('Enter');await expect(cell(11).locator('.kcal')).toHaveText('47');await expect(cal.getByRole('status').filter({hasText:/Garminova potro/i})).toBeVisible();await expect(cell(12)).toHaveAccessibleName(/, 0 kcal/);await expect(cell(13)).toHaveAccessibleName(/nema unosa/i);await expect(cell(14)).toHaveAccessibleName(/nema unosa/i);await expect(cell(14)).not.toHaveAccessibleName(/100 kcal/i);await cell(11).press('Enter');await expect(launch.locator('time')).toHaveAttribute('datetime',date);
  const saved=(await(await request.get(api+'plan?week=2025-03-14&days=1')).json()).data;expect(saved.map((v:any)=>v.status)).toEqual(['planned']);
  const row=(await(await request.get(api+'diary?date='+date)).json()).data;expect(row.entries).toHaveLength(1);expect(row.nutrients.kcal).toBe('47');
+});
+
+test('reopening the calendar before its previous close event keeps the new month interactive',async({page})=>{
+  await mockDashboardApi(page);
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('button',{name:/Otvori kalendar/}).click();
+  const dialog=page.locator('dialog.calorie-calendar');
+  await expect(dialog.getByRole('button',{name:'Prethodni mjesec'})).toBeEnabled();
+  // Native close fires in a later task. Reopen after the DOM update but before that event.
+  await dialog.evaluate(async node=>{
+    const closed=new Promise<void>(resolve=>node.addEventListener('close',()=>resolve(),{once:true}));
+    node.querySelector<HTMLButtonElement>('header button')!.click();
+    await Promise.resolve();
+    document.querySelector<HTMLButtonElement>('button.date-trigger')!.click();
+    await closed;
+  });
+  await expect(dialog).toHaveAttribute('open','');
+  await expect(dialog).toHaveAccessibleName('Kalendar kalorija');
+  await dialog.getByRole('button',{name:'Prethodni mjesec'}).click();
+  await expect(dialog.getByRole('button',{name:'Sljedeći mjesec'})).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
 });

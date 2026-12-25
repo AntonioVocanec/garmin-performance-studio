@@ -14,11 +14,11 @@
     : (confirm?'Obriši dodatak':'Radnje dodatka'));
 </script>
 
-{#snippet catalogTrigger(label:string,css:string,inactive:boolean,open:()=>void)}
+{#snippet catalogTrigger(label:string,css:string,inactive:boolean,open:()=>void,ready:boolean)}
   <button type="button" class={'btn '+css} disabled={inactive} aria-haspopup="dialog"
     aria-label={label} title="Dopuni, Uredi, Obriši"
     onclick={event=>{event.currentTarget.focus({preventScroll:true});open()}}>
-    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+    {#if ready}<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>{/if}
   </button>
 {/snippet}
 

@@ -32,7 +32,8 @@ for(const width of [320,390,1366])test('fixed Garmin ratio range preserves bound
   await pane.getByRole('button',{name:'28 dana',exact:true}).click()
   const label=pane.locator('.lf-ratio-reference'), chart=pane.locator('[data-plot=lf-ratio-chart]')
   await expect(label).toContainText('Garminov referentni raspon · 0,8–1,5')
-  await expect(label).toContainText('Nije procjena Studija')
+  await expect(label).toContainText('Unutar Garminova raspona')
+  await expect(label).not.toContainText('Studio')
   await expect(chart.locator('.tl-range-area')).toHaveCount(1)
   await expect(chart.locator('.tl-day-dot')).toHaveCount(27)
   const extract=()=>chart.evaluate(e=>{const p=JSON.parse((e as HTMLElement).dataset.chart!);
@@ -68,9 +69,9 @@ for(const width of [320,390,1366])test('fixed Garmin ratio range preserves bound
   mode='missing'
   await page.locator('#ps-prev').click()
   await expect(label).toContainText('Za odabrani dan nema očitanja')
-  await expect(chart.locator('.tl-range-area')).toHaveCount(1)
-  await expect(chart.locator('.tl-day-dot')).toHaveCount(0)
-  expect((await extract()).values.every((n:unknown)=>n===null)).toBe(true)
+  await expect(pane).toContainText('Nema datiranog očitanja za ovo razdoblje.')
+  await expect(label).toContainText('Garminov referentni raspon · 0,8–1,5')
+  await expect(chart).toHaveCount(0) // No empty reference days beyond the final real measurement.
   expect(posts).toBe(0)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
 })

@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 const ep='/api/lab-reports',day='2015-03-19',lab='QA izvor',nd='Datum nije naveden',nl='Laboratorij nije naveden';
 type Source={documentNumber:number,reportDate:string|null,laboratory:string|null};
@@ -42,5 +42,5 @@ for(const mode of ['single','partial','controls'] as const) test('Lab saved repo
       await expect.soft(title(0)).toContainText('2015',{timeout:1500});await expect.soft(title(0)).toContainText(lab,{timeout:1500});
       expect((await(await request.get(ep)).json()).reports[0].analysis).toEqual(payload);
     }
-  }finally{for(const id of ids)expect((await request.delete(ep+'/'+id)).status()).toBe(200);}
+  }finally{for(const id of ids)expect((await removeTestReport(request,ep+'/'+id)).status()).toBe(200);}
 });

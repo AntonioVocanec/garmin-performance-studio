@@ -153,8 +153,9 @@ def fetch_snapshot(call, today, previous, pause, progress, *, on_completed_list=
 
 
 class HillSync:
-    def __init__(self, core):
+    def __init__(self, core, *, passive=False):
         self.core = core
+        self.passive = passive
         self.path = Path(str(core.ARCHIVE_PATH) + "-hill.json")
         self.lock = threading.RLock()
         self.stopping = threading.Event()
@@ -312,7 +313,7 @@ class HillSync:
                    or d["end"] != self.core.iso_today().isoformat())
             wait = max(0, self.core._cooldown("garmin-connect-hill"),
                        self.attempt + MIN_MANUAL - now if self.attempt else 0)
-            if (not self.running and not self.stopping.is_set() and not wait
+            if (not self.passive and not self.running and not self.stopping.is_set() and not wait
                     and (force or (due and now >= self.retry))):
                 self.attempt = now
                 wait = MIN_MANUAL
@@ -359,6 +360,8 @@ class HillSync:
             await await_local_completion(self._closing_task)
 
     async def serve(self):
+        if self.passive:
+            return  # The registered MCP job owns new observations.
         # The initial request opts the local archive in. Resume persisted accounts on restart.
         try:
             while True:

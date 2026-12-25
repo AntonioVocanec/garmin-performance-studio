@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 for(const mode of ['restored','partial','lost-receipt','kept'] as const){
  test('PDF preview retry starts with the extraction: '+mode,async({page,request,baseURL,hasTouch},info)=>{
@@ -36,6 +36,6 @@ for(const mode of ['restored','partial','lost-receipt','kept'] as const){
    expect(final).toHaveLength(1);const [a,b]=final[0].analysis.results;expect.soft(a.valueText).toBe(mode==='kept'?'+7,5':'5');
    expect.soft(a.numericValue??null).toBe(mode==='kept'?7.5:null);expect.soft(!!a.interpretationStale).toBe(mode==='kept');expect.soft(!!a.needsReview).toBe(mode==='kept');
    expect.soft(b.numericValue).toBe(mode==='partial'?4:3);expect.soft(!!b.interpretationStale).toBe(mode==='partial');expect.soft(!!final[0].analysis.overviewStale).toBe(mode==='kept'||mode==='partial');
-  }finally{for(const r of await owned())expect((await request.delete(path+'/'+r.id)).ok()).toBe(true)}
+  }finally{for(const r of await owned())expect((await removeTestReport(request,path+'/'+r.id)).ok()).toBe(true)}
  });
 }

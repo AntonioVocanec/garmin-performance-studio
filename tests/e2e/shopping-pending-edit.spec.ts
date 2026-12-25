@@ -13,7 +13,14 @@ test('a later unsaved shopping quantity and pack size survive the older saved re
  await page.route('**/api/nutrition/shopping/items/*',async r=>{count++;const res=await r.fetch();expect(res.status()).toBe(200);if(count===1){applied();await gate}await r.fulfill({response:res})});
  await save.click();await persisted;await expect(qty).toBeEditable();await qty.fill('32');await size.fill('8');
  const refresh=page.waitForResponse(r=>r.request().method()==='GET'&&r.url().includes('/shopping/lists'));release();await refresh;
- await expect(item.locator(':scope > summary')).toContainText('24 g');const stored=async()=>((await(await request.get('/api/nutrition/shopping/lists')).json()).data[0].items[0]);
+ await expect(item.locator(':scope > summary')).toContainText('24 g');
+ const stored=async()=>{
+  // Other scenarios can create a newer list while this one's PUT is held.
+  const lists=(await(await request.get('/api/nutrition/shopping/lists')).json()).data;
+  const matches=lists.flatMap((list:any)=>list.items).filter((row:any)=>row.name===name);
+  expect(matches).toHaveLength(1);
+  return matches[0];
+ };
  expect(await stored()).toMatchObject({quantity:'24',packageSize:'6',version:2});
  await expect(qty).toHaveValue('32');await expect(size).toHaveValue('8');expect(count).toBe(1);
  await save.click();await expect(item.locator(':scope > summary')).toContainText('32 g');
@@ -38,7 +45,10 @@ test('shopping edit retry clears accepted fields and never transfers another row
  await expect(qty(a)).toHaveValue('24');await expect(size(a)).toHaveValue('6');await expect(qty(b)).toHaveValue('31');await expect(size(b)).toHaveValue('4');
  await expect(b.locator(':scope > summary')).toContainText('20 g');await b.locator('input[name=checked]').check();await save(b).click();
  await expect(b.locator(':scope > summary')).toContainText('31 g');await expect(a.locator('input[name=checked]')).not.toBeChecked();
- const rows=(await(await request.get('/api/nutrition/shopping/lists')).json()).data[0].items;
+ const lists=(await(await request.get('/api/nutrition/shopping/lists')).json()).data;
+ const matching=lists.filter((l:any)=>l.items.some((i:any)=>i.name===names[0]));
+ expect(matching).toHaveLength(1);
+ const rows=matching[0].items;
  expect(rows.find((i:any)=>i.name===names[0])).toMatchObject({quantity:'24',packageSize:'6',checked:0,version:2});
  expect(rows.find((i:any)=>i.name===names[1])).toMatchObject({quantity:'31',packageSize:'4',checked:1,version:2});
  expect(requests).toBe(3);

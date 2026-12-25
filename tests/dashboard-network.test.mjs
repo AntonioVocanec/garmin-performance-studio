@@ -7,7 +7,10 @@ const ts=req('typescript');
 const mod=name=>ts.transpileModule(fs.readFileSync('frontend/src/lib/'+name+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 const asModule=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const cacheUrl=asModule(mod('dailyNutritionCache'));
-const {getDashboard,requestJson,DashboardApiError,getBloodLabReports,refreshSources,zagrebToday}=await import(asModule(mod('api').replace("'./dailyNutritionCache'","'"+cacheUrl+"'").replace('"./dailyNutritionCache"','"'+cacheUrl+'"')));
+const linkCache=name=>mod(name).replace(/['"]\.\/dailyNutritionCache['"]/g,()=>JSON.stringify(cacheUrl));
+const toolUrl=asModule(linkCache('toolFreshness'));
+const {getDashboard,requestJson,DashboardApiError,getBloodLabReports,refreshSources,zagrebToday}=
+  await import(asModule(linkCache('api').replace(/['"]\.\/toolFreshness['"]/g,()=>JSON.stringify(toolUrl))));
 const {freshDaily,forgetDailyReads,dailyRead}=await import(cacheUrl);
 const ok=(d,tag='ok')=>({ok:true,date:d,generatedAt:d+'T08:00:00+01:00',sources:{activities:{ok:true,count:1}},normalized:{tag}});
 const response=(data,code=200,headers={})=>Response.json(data,{status:code,headers});

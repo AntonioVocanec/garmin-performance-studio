@@ -115,6 +115,8 @@ class ArchiveBoundary(TestCase):
 
     def test_optional_404_short_cache_is_scoped_and_can_be_refreshed(self):
         path='wellness-service/wellness/dailyStress/2026-12-13'
+        self.enterContext(patch.object(server.garmin_mcp_source,'client',server.garmin_mcp_source.GarminMcp()))
+        self.enterContext(patch.object(server,'GARMIN_MCP_EXECUTABLE',''))
         with patch.object(server,'_missing_intraday',{}), patch.object(server,'cached_call',return_value={'ok':False,'status':404}) as read:
             server.safe_call(path)
             self.assertTrue(server.safe_call(path)['_noSourceRead'])

@@ -198,6 +198,7 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
   await page.reload();
   await expect(trigger).toContainText('Danas, subota, 5. prosinca 2026.');
   await page.locator('#date').fill('2026-12-01');
+  await page.locator('#date').press('Tab');
   await expect(trigger).toContainText('1. prosinca 2026.');
   await profile.click();
   await expect(reference).toHaveValue('budget');

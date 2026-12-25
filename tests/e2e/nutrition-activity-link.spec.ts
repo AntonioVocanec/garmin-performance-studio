@@ -36,11 +36,7 @@ test('a direct run analysis visit opens the linked reference, then the selected 
     workouts:[{run,groups:[pace,pulse],mixed:false,verdict:'inconclusive'}],
   }}));
   const requests:string[] = [];
-  const conditions:string[] = [];
-  await page.route('**/api/activities/*/conditions', route => {
-    conditions.push(new URL(route.request().url()).pathname.split('/')[3]);
-    return route.fallback();
-  });
+  const analysisLink=page.locator('#activity-conditions-root').getByRole('link',{name:'Otvori analizu trčanja'});
   await page.route('**/api/activities/*', route => {
     const id = new URL(route.request().url()).pathname.split('/').pop()!;
     requests.push(id);
@@ -56,7 +52,7 @@ test('a direct run analysis visit opens the linked reference, then the selected 
   await panel.getByRole('link',{name:prior.name}).click();
   await expect(page).toHaveURL(/#activity-details$/);
   await expect(page.locator('#activity-name')).toHaveText('Detalji · '+prior.name);
-  await expect.poll(()=>conditions.at(-1)).toBe(prior.id);
+  await expect(analysisLink).toHaveAttribute('href','#run-analysis');
   await expect(page.locator('#activity-date')).toContainText(/24\.\s*10/);
   await expect(page.locator('#date')).toHaveValue(day);
 
@@ -64,7 +60,8 @@ test('a direct run analysis visit opens the linked reference, then the selected 
   await expect(page).toHaveURL(/#run-analysis$/);
   await panel.getByRole('link',{name:'Otvori detalje aktivnosti'}).click();
   await expect(page.locator('#activity-name')).toHaveText('Detalji · '+run.name);
-  await expect.poll(()=>conditions.at(-1)).toBe(run.id);
+  await expect(analysisLink).toBeVisible();
+  await expect(page.locator('#activity-date')).toContainText(/31\.\s*10/);
   await expect(page.locator('.activity-select[aria-pressed="true"]')).toHaveAttribute('data-activity-id',run.id);
   expect(requests).toEqual([prior.id,run.id]);
 });

@@ -1,4 +1,6 @@
 import {test,expect} from '@playwright/test';
+// The POST must be held by the test until Back, including during initial worker activation.
+test.use({serviceWorkers:'block'});
 const gate=()=>{let go!:()=>void;const wait=new Promise<void>(r=>go=r);return {go,wait}};
 type Lot={food_id:string,quantity:number|string};
 for(const width of [390,1366])for(const mode of ['after-return','commit-before-return','older-read-last','retry','leave-during-read'] as const){
@@ -16,9 +18,6 @@ for(const width of [390,1366])for(const mode of ['after-return','commit-before-r
   const sent=gate(),send=gate(),returnRead=gate(),releaseOld=gate(),freshHeld=gate(),releaseFresh=gate();
   let writes=0,after=false,returned=false,freshReads=0,beforeQty=-1;
   try{
-   await page.goto(base+'#nutrition-catalog');await expect(filter).toBeVisible();await filter.fill(title);await expect(rows).toHaveCount(1);await expect(rows).toContainText('150 g');
-   await page.goto(base+'#nutrition-prep');await page.getByRole('combobox',{name:'Recept',exact:true}).selectOption(recipe.versionId);
-   await page.getByLabel('Porcije',{exact:true}).fill('1');await page.getByRole('button',{name:'Provjeri pripremu',exact:true}).click();
    await page.route('**/api/nutrition/prep/batches',async r=>{
     if(r.request().method()!=='POST')return r.continue();writes++;
     if(mode!=='commit-before-return'){sent.go();await send.wait;}const res=await r.fetch();
@@ -32,6 +31,9 @@ for(const width of [390,1366])for(const mode of ['after-return','commit-before-r
     else{beforeQty=q;returnRead.go();if(mode==='older-read-last')await releaseOld.wait;}
     await r.fulfill({response:res}).catch(()=>{});
    });
+   await page.goto(base+'#nutrition-catalog');await expect(filter).toBeVisible();await filter.fill(title);await expect(rows).toHaveCount(1);await expect(rows).toContainText('150 g');
+   await page.goto(base+'#nutrition-prep');await page.getByRole('combobox',{name:'Recept',exact:true}).selectOption(recipe.versionId);
+   await page.getByLabel('Porcije',{exact:true}).fill('1');await page.getByRole('button',{name:'Provjeri pripremu',exact:true}).click();
    await page.getByRole('button',{name:/Potvrdi kuhanje/}).click();await sent.wait;returned=true;
    await page.goBack({waitUntil:'commit'});await expect(filter).toBeVisible();await returnRead.wait;
    expect(beforeQty).toBe(mode==='commit-before-return'?140:150);

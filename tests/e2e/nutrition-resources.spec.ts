@@ -41,7 +41,7 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
   }
 });
 
-test('back navigation loads each list once and a manual refresh bypasses the shared profile',async({page})=>{
+test('back navigation loads each list once and a local manual refresh bypasses the shared profile',async({page})=>{
   await mockDashboardApi(page);
   const calls:string[]=[];
   await page.route('**/api/nutrition/**',route=>{
@@ -67,9 +67,10 @@ test('back navigation loads each list once and a manual refresh bypasses the sha
   await ready('AI recepti');
   expect(calls.filter(path=>path==='profile')).toHaveLength(1);
   await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(0);
+  await page.route('**/api/source-refresh',route=>route.fulfill({json:{ok:true,enabled:false}}));
   await page.locator('#refresh').click();
+  await expect.poll(()=>calls.filter(path=>path==='profile')).toHaveLength(2);
   await ready('AI recepti');
-  expect(calls.filter(path=>path==='profile')).toHaveLength(2);
 });
 
 test('stock thresholds use exact thousandths today and portions use the selected date',async({page})=>{

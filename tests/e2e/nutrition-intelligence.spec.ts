@@ -1,5 +1,6 @@
+import {isolatedTest} from './isolated-api';
 import {test,expect} from '@playwright/test';
-import {mockDashboardApi} from './fixtures';
+import {selectedStudioDay, mockDashboardApi} from './fixtures';
 import {context,portionChoice,project,ranked,patterns,covered,values} from '../../frontend/src/lib/nutritionIntelligence';
 import type {Diary,Recipe,Lot} from '../../frontend/src/lib/nutritionApi';
 
@@ -153,7 +154,7 @@ test('NI: stale responses, missing stock, changed recipe version and closed sect
  await expect(page.locator('.recipe-card-name').first()).toContainText(recipe.name);
  expect(errors).toEqual([]);
 });
-for(const gesture of ['click','Enter']) test('NI: QA serving travels from stored recipe to one confirmed diary entry with exact inventory change · '+gesture,async({page,request})=>{
+for(const gesture of ['click','Enter']) isolatedTest('NI: QA serving travels from stored recipe to one confirmed diary entry with exact inventory change · '+gesture,async({page,request})=>{
  const suffix=crypto.randomUUID();
  const post=async(path:string,data:object)=>{
   const res=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
@@ -168,7 +169,7 @@ for(const gesture of ['click','Enter']) test('NI: QA serving travels from stored
  await page.route('**/api/nutrition/energy?**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
  await page.route('**/api/nutrition/trends/*?**',r=>r.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
  await page.goto('/#nutrition-trends');
- const selected=await page.locator('#date').inputValue();
+ const selected=await selectedStudioDay(page);
  await post('/inventory/receipts',{foodId:food.id,quantity:'500',location:'pantry',receivedOn:selected});
  const before=(await get('/diary?date='+selected)).entries.length;
  const inventory=async()=>Number((await get('/inventory')).find((l:Lot)=>l.food_id===food.id).availableQuantity);

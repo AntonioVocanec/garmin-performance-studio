@@ -68,8 +68,8 @@ test('two runs show aligned splits and missing measurements without inventing ze
  await expect(picker.locator('option').first()).toContainText('Jutarnje trčanje');
  await expect(card.locator('.names')).toContainText('Jutarnje trčanje');
  await expect(card.locator('.names')).toContainText('Lagana trka');
- await expect(card).toContainText('Uključen u usporedbu pulsa.');
- await expect(card).toContainText('Tempo A 5:12 · B 5:14 min/km. Dopuštena razlika ≤ 6 s/km.');
+ await expect(card).toContainText('Uključen u usporedbu pulsa pri sličnom tempu.');
+ await expect(card.locator('.split').first().locator('[data-split-metric=pace] td')).toHaveText(['5:12/km','5:14/km']);
  await card.getByRole('button',{name:'Kilometri',exact:true}).click();
  await card.getByRole('button',{name:'Dionice',exact:true}).click();
  expect(requests).toEqual(['302']);
@@ -77,7 +77,7 @@ test('two runs show aligned splits and missing measurements without inventing ze
  await expect(card.locator('.ticks')).toBeVisible();
  await expect(card).toContainText('B · Provjeri zapis na satu.');
  const diff=card.locator('.picked');
- await expect(diff).toContainText('−7 bpm');
+ await expect(diff).toContainText('7 otkucaja/min niži prosječni puls');
  const graph=card.locator('.duel').getByRole('slider');
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:820});
@@ -86,13 +86,13 @@ test('two runs show aligned splits and missing measurements without inventing ze
   await graph.tap();
   await expect(card.locator('.nav')).toContainText('2. km');
   await expect(graph).toHaveAttribute('aria-valuetext',/A nema mjerenja · B 147 bpm/);
-  await expect(card).toContainText('Izostavljen iz usporedbe pulsa.');
+  await expect(card).toContainText('Izostavljen iz usporedbe pulsa pri sličnom tempu.');
   await graph.press('Home');
  }
  await graph.press('ArrowRight');
  await expect(card).toContainText('Nedostaje zapis ove dionice.');
  await expect(diff).toContainText('B · 147 bpm');
- await expect(diff).toContainText('nema obaju mjerenja');
+ await expect(diff).toContainText('nedostaje mjerenje za (A)');
  await graph.press('End');
  await expect(card).toContainText('Jedno trčanje završava prije kraja ove dionice.');
  await expect(diff).toContainText('A · 146 bpm');
@@ -102,7 +102,7 @@ test('two runs show aligned splits and missing measurements without inventing ze
  await expect(card).toContainText('+7 bpm');
  const measure=card.getByRole('combobox',{name:'Pokazatelj za oba trčanja'});
  await measure.selectOption('pace');
- await expect(diff).toContainText('−2 s/km');
+ await expect(diff).toContainText('2 s/km brži');
  await measure.selectOption('head');
  await expect(diff).toContainText('A · 0 km/h');
  await expect(diff).toContainText('B · 1 km/h u leđa');
@@ -302,7 +302,7 @@ test('switching pairs drops stale route data, rejects mismatches and never subst
  await expect(panel).toContainText('Moguća su dva prolaska.');
  await expect(panel).toContainText('po rednom broju');
  await expect(panel.locator('.parts')).toHaveCount(0);
- await expect(card.locator('.picked')).toContainText('+9 bpm');
+ await expect(card.locator('.picked')).toContainText('9 otkucaja/min viši prosječni puls');
 });
 
 test('a later measured stretch after missing data never claims the start of the difference',async({page})=>{

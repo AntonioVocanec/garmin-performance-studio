@@ -133,6 +133,13 @@ export function sourceCycleCompleted(day: string) {
   changedNutrition(key);
   for (const listener of changeListeners) listener(key);
 }
+// Passive version checks are local to the visible tool. A second tab
+// observes its own revision, without rebroadcasting an invalidation loop.
+export function localSourceChanged(day: string, nutrition: boolean) {
+  const key = 'source:' + day;
+  clear(nutrition ? key : 'dashboard:' + day);
+  for (const listener of changeListeners) listener(key);
+}
 function receiveChange(event: StorageEvent) {
   if (event.key !== notification || !event.newValue) return;
   let key;

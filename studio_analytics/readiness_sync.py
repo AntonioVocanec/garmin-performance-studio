@@ -31,8 +31,9 @@ def validate(data):
 
 
 class ReadinessSync:
-    def __init__(self, core):
+    def __init__(self, core, *, passive=False):
         self.core = core
+        self.passive = passive
         self.path = Path(str(core.ARCHIVE_PATH) + "-readiness.json")
         self.lock = threading.Lock()
         self.stopping = threading.Event()
@@ -100,7 +101,7 @@ class ReadinessSync:
             due = (not updated or self.error is not None or updated.date() != self.core.iso_today()
                    or not 0 <= time.time() - updated.timestamp() < INTERVAL)
             wait = max(self.core._cooldown(SCOPE), self.attempt + MIN_MANUAL - now if self.attempt else 0, 0)
-            if (not self.running and not self.stopping.is_set() and not wait
+            if (not self.passive and not self.running and not self.stopping.is_set() and not wait
                     and (force or (due and now >= self.retry))):
                 self.attempt = now
                 wait = MIN_MANUAL
@@ -131,6 +132,8 @@ class ReadinessSync:
             await await_local_completion(self._closing_task)
 
     async def serve(self):
+        if self.passive:
+            return  # The registered MCP job owns new observations.
         try:
             while True:
                 if self.data or self.attempt:

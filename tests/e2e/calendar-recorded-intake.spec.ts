@@ -1,4 +1,5 @@
-import {test,expect} from '@playwright/test';
+import {isolatedTest as test} from './isolated-api';
+import {expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 test('monthly intake and weekly difference use eaten entries, not pending plans',async({page,request})=>{
  test.setTimeout(90000);

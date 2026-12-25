@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from datetime import date
@@ -47,7 +48,7 @@ class AcuteSnapshotTests(unittest.TestCase):
     def test_existing_recent_values_win_and_api_cannot_invent_other_values(self):
         self.write()
         snapshot = {"days": [{"date": "2026-09-22", "readings": [{"primary": True, "time": "10:00", "load": 123}]}]}
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db:
             db.execute("CREATE TABLE analytics_activity_coverage (activity_date TEXT, complete INTEGER)")
             db.execute("CREATE TABLE activities (activity_id TEXT PRIMARY KEY, activity_date TEXT)")
             db.execute("PRAGMA query_only=ON")

@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 const ep='/api/lab-reports';
 for(const mode of ['row-source','filter','comparison','explicit-and-single'] as const){
@@ -20,6 +20,6 @@ for(const mode of ['row-source','filter','comparison','explicit-and-single'] as 
    if(mode==='comparison'){await act(page.locator('#blood-lab-comparisons > summary'));const g=page.locator('.blood-history-comparison').filter({hasText:label});await act(g.locator('summary'));const points=g.locator(':scope > div > span');await expect(points).toHaveCount(2,{timeout:3500});await expect(points.filter({hasText:'101 u'})).toHaveCount(1);await expect(points.filter({hasText:'201 u'})).toHaveCount(1);await expect(points.filter({hasText:'102 u'})).toHaveCount(0)}
    if(mode==='explicit-and-single'){await expect(row(2).locator('.blood-result-source')).toContainText('QA source B');await act(card(single).locator(':scope > summary'));await expect(card(single).locator('.blood-result-source')).toContainText(lab)}
    const raw=(await(await request.get(ep)).json()).reports.find((r:any)=>r.id===multi);expect(raw.analysis.documents[1].laboratory).toBeNull();expect(raw.analysis.results[1].laboratory).toBeNull();
-  }finally{for(const id of ids)expect((await request.delete(ep+'/'+id)).ok()).toBe(true)}
+  }finally{for(const id of ids)expect((await removeTestReport(request,ep+'/'+id)).ok()).toBe(true)}
  });
 }

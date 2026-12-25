@@ -1,6 +1,15 @@
 import {test, expect} from '@playwright/test';
 import {dashboardPayload,mockDashboardApi} from './fixtures';
 
+// The current summary labels the last real point, not the legacy latestTime string.
+const batteryCaption='[data-health=bb] .metric-caption';
+function measurement(payload:ReturnType<typeof dashboardPayload>, time:string) {
+  Object.assign(payload.sources,{bodyBattery:{ok:true,count:1}});
+  Object.assign(payload.normalized.recovery.bodyBatteryHistory,{
+    date:payload.date, latestTime:time, points:[{time,level:70}], sampleCount:1,
+  });
+}
+
 test('resume reuses a fresh day and refreshes an expired snapshot once',async({page})=>{
   await mockDashboardApi(page);
   const reads:string[]=[];
@@ -27,18 +36,16 @@ test('entry and explicit refresh publish late measurements without a second forc
     const date=params.get('date')!,payload=dashboardPayload(date);
     const follow=params.has('continuation');
     if(follow)await arrival;
-    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{
-      latestTime:follow?'10:03':'09:45',fetchedAt:date+'T14:00:00Z'
-    });
+    measurement(payload,follow?'10:03':'09:45');
     await route.fulfill({json:{...payload,continuation:follow?null:'a'.repeat(32)}});
   });
   await page.goto('/');
-  const note=page.locator('#today-energy-note');
+  const note=page.locator(batteryCaption);
   await expect(note).toContainText('09:45');
   await expect(page.locator('#startup-status')).toHaveCount(0);
   release();
   await expect(note).toContainText('10:03');
-  await expect(note).toContainText('Dohvat');
+  await expect(note).toContainText('Zadnje mjerenje');
   arrival=new Promise<void>(resolve=>{release=resolve});
   await page.locator('#refresh').click();
   await expect(note).toContainText('09:45');
@@ -99,27 +106,31 @@ test('switching to Lab during a slow continuation reuses the day and loads its o
     await expect(page.locator('#startup-status')).toHaveCount(0);
     const date=await page.locator('#date').inputValue();
     await expect.poll(()=>requests.dashboard).toBe(2);
-    // The V1 summary and timeline consume the journal on entry. Lab still owns
-    // the profile, and neither switching tabs nor opening details repeats a read.
+    // The summary consumes the journal on entry. Lab now owns only its
+    // archive. The first visible ECG tool requests the shared profile.
     await expect.poll(()=>[requests.journal,requests.profile]).toEqual([1,0]);
 
     await page.locator('#dashboard-tab-lab').click();
     await expect(page.locator('#dashboard-view-lab')).toHaveAttribute('data-rendered-date',date,{timeout:3500});
-    await expect.poll(()=>[requests.journal,requests.profile]).toEqual([1,1]);
+    await expect(page.locator('#blood-labs')).toBeVisible();
     await page.locator('#dashboard-tab-overview').click();
-    await page.locator('details.ov-more:has(#hero-check-in-link) > summary').click();
-    await page.locator('#hero-check-in-link').click();
-    await expect(page.locator('#journal-form')).toBeVisible();
-    await expect.poll(()=>[requests.journal,requests.profile]).toEqual([1,1]);
-    expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
+    expect(requests).toEqual({dashboard:2,journal:1,profile:0,skin:1});
+    // The editor revalidates the current journal revision before allowing changes.
+    await page.locator('#v1-write').click();
+    await expect(page.locator('[data-mood="1"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(requests).toEqual({dashboard:2,journal:2,profile:0,skin:1});
 
     await page.locator('#dashboard-tab-performance').click();
     await expect(page.locator('#dashboard-view-performance')).toHaveAttribute('data-rendered-date',date);
+    await page.evaluate(()=>{location.hash='ecg-exams'});
+    await expect(page.locator('#ecg-exams')).toBeVisible();
+    await expect.poll(()=>requests.profile).toBe(1);
     await page.locator('#dashboard-tab-lab').click();
-    expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
+    expect(requests).toEqual({dashboard:2,journal:2,profile:1,skin:1});
   }finally{release()}
   await expect(page.locator('#refresh')).toBeEnabled();
-  expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
+  expect(requests).toEqual({dashboard:2,journal:2,profile:1,skin:1});
 });
 
 test('an expired continuation makes one normal recovery and preserves the partial view',async({page})=>{
@@ -131,11 +142,11 @@ test('an expired continuation makes one normal recovery and preserves the partia
     if(params.has('continuation'))return route.fulfill({status:410,json:{detail:'Expired'}});
     const recovered=reads.length>1;
     const payload=dashboardPayload(params.get('date')!);
-    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:recovered?'10:11':'09:45'});
+    measurement(payload,recovered?'10:11':'09:45');
     await route.fulfill({json:{...payload,continuation:recovered?null:'a'.repeat(32)}});
   });
   await page.goto('/');
-  await expect(page.locator('#today-energy-note')).toContainText('10:11');
+  await expect(page.locator(batteryCaption)).toContainText('10:11');
   await expect(page.locator('#refresh')).toBeEnabled();
   expect(reads).toEqual(['normal','a'.repeat(32),'normal']);
 });
@@ -155,12 +166,12 @@ test('connection returns to the same continuation without reloading the saved sn
       return route.abort('internetdisconnected');
     }
     const payload=dashboardPayload(params.get('date')!);
-    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:follow?'10:12':'09:45'});
+    measurement(payload,follow?'10:12':'09:45');
     await route.fulfill({json:{...payload,continuation:follow?null:token}});
   });
   try{
     await page.goto('/');
-    const note=page.locator('#today-energy-note');
+    const note=page.locator(batteryCaption);
     await expect(note).toContainText('09:45');
     await expect.poll(()=>reads.length).toBe(2);
     await context.setOffline(true);
@@ -218,7 +229,7 @@ test('changing A to B to A abandons older continuation responses',async({page})=
       next=oldToken;
       time='09:45';
     }else if(day===b)time='07:10';
-    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:time});
+    measurement(payload,time);
     await route.fulfill({json:{...payload,continuation:next}}).catch(()=>{});
   });
   const switchDate=async(day:string)=>{
@@ -231,12 +242,12 @@ test('changing A to B to A abandons older continuation responses',async({page})=
     await switchDate(a);
     await expect.poll(()=>started).toBe(true);
     await switchDate(b);
-    await expect(page.locator('#today-energy-note')).toContainText('07:10');
+    await expect(page.locator(batteryCaption)).toContainText('07:10');
     await switchDate(a);
-    await expect(page.locator('#today-energy-note')).toContainText('12:30');
+    await expect(page.locator(batteryCaption)).toContainText('12:30');
     finish();
     await expect(page.locator('#refresh')).toBeEnabled();
-    await expect(page.locator('#today-energy-note')).not.toContainText('05:00');
+    await expect(page.locator(batteryCaption)).not.toContainText('05:00');
     expect(aReads).toBe(2);
   }finally{finish()}
 });
@@ -253,12 +264,12 @@ test('five tabs finish their own tokens under contention without forcing new ref
         const follow=params.get('continuation');
         reads.push(follow??(params.has('force')?'force':'normal'));
         const payload=dashboardPayload(params.get('date')!);
-        Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:reads.length===1?'09:45':'10:1'+index});
+        measurement(payload,reads.length===1?'09:45':'10:1'+index);
         if(follow && index===4)return route.fulfill({status:410,json:{detail:'Expired'}});
         await route.fulfill({json:{...payload,continuation:reads.length===1?token:null}});
       });
       await page.goto(baseURL+'/');
-      await expect(page.locator('#today-energy-note')).toContainText('10:1'+index);
+      await expect(page.locator(batteryCaption)).toContainText('10:1'+index);
       expect(reads).toEqual(index===4?['normal',token,'normal']:['normal',token]);
     }));
   }finally{await Promise.all(pages.map(page=>page.close()))}
@@ -272,11 +283,11 @@ test('registry pressure retries the displayed date with controlled delays',async
     const params=new URL(route.request().url()).searchParams;
     reads.push(params);
     const payload=dashboardPayload(params.get('date')!);
-    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:reads.length===4?'10:19':'09:45'});
+    measurement(payload,reads.length===4?'10:19':'09:45');
     await route.fulfill({json:{...payload,continuationDeferred:reads.length<4}});
   });
   await page.goto('/');
-  const note=page.locator('#today-energy-note');
+  const note=page.locator(batteryCaption);
   await expect(note).toContainText('09:45');
   for(const [index,delay] of [500,3000,18000].entries()){
     await page.clock.runFor(delay);

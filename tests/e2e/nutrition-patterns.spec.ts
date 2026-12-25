@@ -104,7 +104,7 @@ test('patterns only load on disclosure and keep the latest period and date',asyn
  await expect(page).toHaveURL(/#nutrition-diary$/);
  await expect(page.locator('#date')).toHaveValue(previous);
  await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
- await page.locator('.navigation-dock a[href="#run-analysis"]').click();
+ await page.locator('.quick-nav a[href="#run-analysis"]').click();
  await expect(summary).toBeVisible();
  if(!await panel.getByLabel('Razdoblje evidencije').isVisible())await summary.click();
  await expect(panel.getByLabel('Razdoblje evidencije')).toHaveValue('90');

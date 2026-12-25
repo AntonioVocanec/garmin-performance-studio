@@ -274,7 +274,8 @@ def local_detail(core,identity,owner,current_scope,*,directory=None):
     records,details,stamp=loaded
     key=next((key for key in records if key[1]==identity),None)
     if key is None or key not in details or current_scope()!=owner:return None
-    return {'ok':True,'data':{'reading':_public_record(key[0],records[key]),'waveform':_waveform(core,key[0],details[key])},
+    return {'ok':True,'representationScope':retention.representation_scope(owner),
+            'data':{'reading':_public_record(key[0],records[key]),'waveform':_waveform(core,key[0],details[key])},
             'freshness':'stale','partial':True,'_noSourceRead':True,'fetchedAt':stamp}
 
 

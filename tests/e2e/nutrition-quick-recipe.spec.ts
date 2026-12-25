@@ -21,6 +21,7 @@ test('creates a basic recipe from three ingredients, retries logging and uses a 
   await mockDashboardApi(page);
   await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
   await page.goto('/#nutrition-recipes');
+  await expect(page.locator('#date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day=await page.locator('#date').inputValue();
   for(const food of foods)await post('/inventory/receipts',{foodId:food.id,quantity:'500',location:'pantry',receivedOn:day});
   const started=performance.now();
@@ -90,6 +91,7 @@ test('creates a basic recipe from three ingredients, retries logging and uses a 
   ]);
   expect((await read('/recipes')).filter((item:{name:string})=>item.name===name)).toHaveLength(1);
   await page.goto('/#nutrition-recipes');
+  await expect(page.locator('#date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const card=page.getByRole('article').filter({has:page.getByRole('heading',{name,exact:true})});
   await card.getByText('Sastojci, izvori cijena i priprema',{exact:true}).click();
   await card.getByRole('button',{name:'Pokreni kuhanje'}).click();
@@ -114,6 +116,7 @@ test('adds a recent food to a recipe without a USDA call', async ({page,request}
     return route.fulfill({json:{ok:true,data:[]}});
   });
   await page.goto('/#nutrition-recipes');
+  await expect(page.locator('#date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const date=await page.locator('#date').inputValue();
   await post('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:food.id,quantity:'75',consumeInventory:false});
   await page.getByText('Novi recept',{exact:true}).click();
@@ -201,6 +204,7 @@ test('twelve-portion recipe separates scaling from confirmed intake and preserve
   expect(update.ok(),await update.text()).toBe(true);
   await mockDashboardApi(page);
   await page.goto('/#nutrition-recipes');
+  await expect(page.locator('#date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day=await page.locator('#date').inputValue();
   await post('/inventory/receipts',{foodId:food.id,quantity:'2600',location:'pantry',receivedOn:day});
   const stock=async()=>Number((await read('/inventory')).find((lot:{food_id:string})=>lot.food_id===food.id).quantity);

@@ -1,9 +1,11 @@
-import {test, expect, type BrowserContext} from '@playwright/test';
+import {expect, type BrowserContext} from '@playwright/test';
+import {isolatedTest as test} from './isolated-api';
 import {mockDashboardApi,dashboardPayload} from './fixtures';
-const origin='http://127.0.0.1:8897',path='/api/analytics/vo2-profile',url=origin+path;
+const path='/api/analytics/vo2-profile';
 const day='2026-12-20',older='2026-12-19';
 const oldKey='performance-studio.vo2.current-reference.v1';
-async function session(ctx:BrowserContext, opts:{garmin?:boolean;v?:number;legacy?:boolean;empty?:boolean}={}){
+async function session(origin:string, ctx:BrowserContext, opts:{garmin?:boolean;v?:number;legacy?:boolean;empty?:boolean}={}){
+ const url=origin+path;
  const p=await ctx.newPage();p.setDefaultTimeout(7500);
  await ctx.routeWebSocket('**/*',ws=>ws.close());
  await ctx.route('**/*',r=>{
@@ -28,12 +30,13 @@ async function session(ctx:BrowserContext, opts:{garmin?:boolean;v?:number;legac
   line:p.locator('#vo2-max-root line[data-join]').first(),fill:p.locator('#vo2-max-root polygon[data-vo-area]').first(),
   profile:p.locator('#vo2-max-root .device-reference')};
 }
-test('distinct devices: explicit save, only derived band, profile sync, conflicting edits, fresh Garmin priority, current-date only, remove',async({browser})=>{
+test('distinct devices: explicit save, only derived band, profile sync, conflicting edits, fresh Garmin priority, current-date only, remove',async({browser,baseURL})=>{
+ const url=baseURL!+path;
  const dctx=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block'});
  const pctx=await browser.newContext({viewport:{width:390,height:900},hasTouch:true,serviceWorkers:'block'});
  const gctx=await browser.newContext({viewport:{width:390,height:900},serviceWorkers:'block'});
  try{
-  const d=await session(dctx,{legacy:true}), m=await session(pctx);
+  const d=await session(baseURL!,dctx,{legacy:true}), m=await session(baseURL!,pctx);
   const a=d.profile.getByRole('spinbutton'), s=d.profile.getByRole('combobox'), button=d.profile.locator('button[type=submit]');
   await expect(button).toBeVisible();
   await expect(d.profile).toContainText('Stara lokalna postavka nije prenesena');
@@ -80,7 +83,7 @@ test('distinct devices: explicit save, only derived band, profile sync, conflict
   await expect(m.profile.locator('.shared-current')).toContainText('70–79');
   // The official male reference class at 48 is good; the female local table at
   // 70 would be superior, so this discriminates the source.
-  const g=await session(gctx,{garmin:true,v:48});
+  const g=await session(baseURL!,gctx,{garmin:true,v:48});
   await expect(g.panel.locator('[data-actual-class]')).toHaveAttribute('data-actual-class','good');
   await expect(g.line).toHaveAttribute('stroke','#7ddc9e');
   await expect(g.profile.locator('.shared-current')).toContainText('70–79');
@@ -123,14 +126,14 @@ async function checkCompactLayout(profile:import('@playwright/test').Locator, ou
  }
 }
 for(const width of [320,360,390,412,760,1024,1366]){
- test(`shared profile stays within the card at ${width}px, before simulator`,async({browser})=>{
+ test(`shared profile stays within the card at ${width}px, before simulator`,async({browser,baseURL})=>{
   const context=await browser.newContext({viewport:{width,height:900},hasTouch:width<500,isMobile:width<500,deviceScaleFactor:1,serviceWorkers:'block'});
   try{
-   const {p,profile}=await session(context);
+   const {p,profile}=await session(baseURL!,context);
    await expect(profile.getByRole('combobox')).toBeVisible();
    await expect(profile.getByRole('button',{name:'Spremi za sve uređaje'})).toBeDisabled();
    await checkCompactLayout(profile,{controls:true,wide:width===760});
-   if(width===320||width===390||width===1366){await profile.screenshot({path:'qa-compact-profile-'+width+'.png'});}
+   if(width===320||width===390||width===1366){await profile.screenshot({path:test.info().outputPath('qa-compact-profile-'+width+'.png')});}
    if(width===320||width===390){
     await p.addStyleTag({content:'html {font-size: 200% !important}'}); 
     await checkCompactLayout(profile,{controls:true,stacked:true});
@@ -138,10 +141,11 @@ for(const width of [320,360,390,412,760,1024,1366]){
   }finally{await context.close();}
  });
 }
-test('loading/retry, saved and conflict states still fit at 320px with large text',async({browser})=>{
+test('loading/retry, saved and conflict states still fit at 320px with large text',async({browser,baseURL})=>{
+ const url=baseURL!+path;
  const context=await browser.newContext({viewport:{width:320,height:900},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  try{
-  const {p,profile}=await session(context);
+  const {p,profile}=await session(baseURL!,context);
   const loaded={schemaVersion:1,revision:'a'.repeat(32),reference:{sex:'male',band:30}};
   let state:'loading'|'error'|'loaded'='loading', release:()=>void=()=>{};
   const gate=new Promise<void>(resolve=>{release=resolve;});
@@ -172,11 +176,12 @@ test('loading/retry, saved and conflict states still fit at 320px with large tex
  }finally{await context.close();}
 });
 
-test('saved summary replaces editor, second device sees summary first, cancel and remove preserve explicit behavior',async({browser})=>{
+test('saved summary replaces editor, second device sees summary first, cancel and remove preserve explicit behavior',async({browser,baseURL})=>{
+ const url=baseURL!+path;
  const dctx=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block'});
  const pctx=await browser.newContext({viewport:{width:390,height:900},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  try{
-  const {p,profile,line}=await session(dctx);
+  const {p,profile,line}=await session(baseURL!,dctx);
   const age=profile.getByRole('spinbutton'), table=profile.getByRole('combobox'), edit=profile.getByRole('button',{name:'Uredi profil'});
   const removal=profile.getByRole('button',{name:'Ukloni zajednički profil'});
   await expect(age).toBeVisible();
@@ -189,7 +194,7 @@ test('saved summary replaces editor, second device sees summary first, cancel an
   await expect(profile.locator('.profile-grade')).toHaveText('Superiorno');
   await expect(profile).not.toContainText(/\b34\b/);
   await expect(line).toHaveAttribute('stroke','#c4a0ff');
-  const d=await session(pctx);
+  const d=await session(baseURL!,pctx);
   await expect(d.profile.getByRole('button',{name:'Uredi profil'})).toBeVisible();
   await expect(d.profile.getByRole('spinbutton')).toHaveCount(0);
   await expect(d.profile.locator('.shared-current')).toContainText('30–39');
@@ -223,10 +228,10 @@ test('saved summary replaces editor, second device sees summary first, cancel an
 
 
 for(const width of [320,390,768,1024,1280,1366,1440,1920,2560]){
- test('one VO2 card, responsive columns, and separate explanation at '+width+'px',async({browser})=>{
+ test('one VO2 card, responsive columns, and separate explanation at '+width+'px',async({browser,baseURL})=>{
   const ctx=await browser.newContext({viewport:{width,height:900},isMobile:width<500,hasTouch:width<500,serviceWorkers:'block'});
   try{
-   const {p,profile}=await session(ctx);
+   const {p,profile}=await session(baseURL!,ctx);
    await expect(profile.getByRole('combobox')).toBeVisible();
    const layout=p.getByRole('region',{name:'Procjena i Garminovi razredi'});
    const geometry=()=>layout.evaluate(e=>{
@@ -259,7 +264,7 @@ for(const width of [320,390,768,1024,1280,1366,1440,1920,2560]){
    expect(val.referenceSide).toBe(false);
    await expect(layout.locator('article').getByRole('slider',{name:'Odaberi dan na grafu'})).toBeVisible();
    await expect(layout.locator('aside').getByRole('slider',{name:'Isprobaj VO₂ Max'})).toBeVisible();
-   if(width===1366||width===390)await layout.screenshot({path:'qa-integrated-card-'+width+'.png'});
+   if(width===1366||width===390)await layout.screenshot({path:test.info().outputPath('qa-integrated-card-'+width+'.png')});
    if(width===1366||width===320){
     const detail=p.locator('#vo2-max-root details').filter({hasText:'Kako Garmin procjenjuje VO₂ Max?'});
     await detail.locator('summary').click();
@@ -275,10 +280,10 @@ for(const width of [320,390,768,1024,1280,1366,1440,1920,2560]){
   }finally{await ctx.close();}
  });
 }
-test('without VO2 observations the same card offers reference and setup, with help separate',async({browser})=>{
+test('without VO2 observations the same card offers reference and setup, with help separate',async({browser,baseURL})=>{
  const c=await browser.newContext({viewport:{width:390,height:900},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  try{
-  const {p,profile}=await session(c,{empty:true});
+  const {p,profile}=await session(baseURL!,c,{empty:true});
   const layout=p.getByRole('region',{name:'Procjena i Garminovi razredi'});
   await expect(layout.getByLabel('Procjena',{exact:true})).toContainText('Nema dostupnih podataka');
   await expect(layout.getByRole('slider',{name:'Odaberi dan na grafu'})).toHaveCount(0);
@@ -291,10 +296,11 @@ test('without VO2 observations the same card offers reference and setup, with he
 
 
 for(const width of [320,390,2560]){
- test('saved profile and simulator stay compact at '+width+'px',async({browser})=>{
+ test('saved profile and simulator stay compact at '+width+'px',async({browser,baseURL})=>{
+ const url=baseURL!+path;
   const c=await browser.newContext({viewport:{width,height:900},isMobile:width<500,hasTouch:width<500,serviceWorkers:'block'});
   try{
-   const {p,profile,panel,line,fill}=await session(c);
+   const {p,profile,panel,line,fill}=await session(baseURL!,c);
    await expect(profile.getByRole('combobox')).toBeVisible();
    const sample=panel.locator('.sample');
    await expect(sample.getByRole('slider')).toBeVisible();
@@ -336,18 +342,19 @@ for(const width of [320,390,2560]){
    await profile.getByRole('button',{name:'Odustani'}).click();await expect(edit).toBeFocused();
    if(width===320){await p.addStyleTag({content:'html {font-size: 200% !important}'});await check(true,true);}
    if(width===390||width===2560){
-    await profile.screenshot({path:'qa-inline-profile-'+width+'.png'});
-    await sample.screenshot({path:'qa-inline-simulator-'+width+'.png'});
+    await profile.screenshot({path:test.info().outputPath('qa-inline-profile-'+width+'.png')});
+    await sample.screenshot({path:test.info().outputPath('qa-inline-simulator-'+width+'.png')});
    }
   }finally{await c.close();}
  });
 }
 
 for(const width of [320,390,1366,2560]){
- test('example directly below the thresholds and left-aligned at '+width+'px',async({browser})=>{
+ test('example directly below the thresholds and left-aligned at '+width+'px',async({browser,baseURL})=>{
+ const url=baseURL!+path;
   const c=await browser.newContext({viewport:{width,height:900},isMobile:width<500,hasTouch:width<500,serviceWorkers:'block'});
   try{
-   const {p,profile,panel,line,fill}=await session(c);
+   const {p,profile,panel,line,fill}=await session(baseURL!,c);
    await expect(profile.getByRole('combobox')).toBeVisible();
    const sample=panel.locator('.sample');
    await expect(sample.getByRole('slider')).toBeVisible();
@@ -376,16 +383,17 @@ for(const width of [320,390,1366,2560]){
    await expect(line).toHaveAttribute('stroke',displayedStroke!);await expect(fill).toHaveAttribute('fill',displayedFill!);
    await sample.getByRole('button',{name:'Vrati na moj VO₂ Max'}).click();await expect(sample.locator('.sample-grade')).toHaveText('Superiorno');
    if(width===320){await p.addStyleTag({content:'html {font-size: 200% !important}'});await validate(true,true);}
-   if(width===390||width===2560)await panel.locator('.reference-tools').screenshot({path:'qa-reference-stack-'+width+'.png'});
+   if(width===390||width===2560)await panel.locator('.reference-tools').screenshot({path:test.info().outputPath('qa-reference-stack-'+width+'.png')});
   }finally{await c.close();}
  });
 }
 
 for(const width of [320,390,1366,2560]){
- test('trusted profile summary text footprint at '+width+'px',async({browser})=>{
+ test('trusted profile summary text footprint at '+width+'px',async({browser,baseURL})=>{
+ const url=baseURL!+path;
   const c=await browser.newContext({viewport:{width,height:900},isMobile:width<500,hasTouch:width<500,serviceWorkers:'block'});
   try{
-   const {p,profile,panel,line,fill}=await session(c);
+   const {p,profile,panel,line,fill}=await session(baseURL!,c);
    await p.route(url,r=>r.fulfill({json:{schemaVersion:1,revision:'a'.repeat(32),reference:{sex:'male',band:30}}}));
    await p.reload({waitUntil:'domcontentloaded'});
    const info=panel.locator('.content > p').first();

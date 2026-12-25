@@ -10,7 +10,7 @@ for(const width of [390,1366]) test('Napredak uses existing archive '+width,asyn
   const days=Array.from({length:365},(_,i)=>new Date(Date.parse(date)-i*86400000).toISOString().slice(0,10));
   return r.fulfill({json:{ok:true,date,coverage:Object.fromEntries(days.map(day=>[day,true])),activities:[{id:'10000',date,type:'running',isRun:true,distanceMeters:5200,durationSeconds:1820,elevationGain:30}],history:[]}});
  });
- await page.goto('/#gps-activity-progress');
+ await page.goto('/#training-load-volume');
  const panel=page.locator('#gps-activity-progress');
  await expect(panel).toBeVisible();
  await expect(panel.getByRole('button',{name:'90 dana',exact:true})).toHaveAttribute('aria-pressed','true');

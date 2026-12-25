@@ -1,4 +1,4 @@
-import {test, expect, type Locator} from '@playwright/test';
+import {test, expect, type Locator, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 const path='/api/lab-reports';
@@ -39,6 +39,6 @@ for(const bad of ['missing-results','unrenderable-document'] as const){
      await clickAnalyze();await expect(review.locator('[data-blood-field="valueText"]')).toHaveValue('7,5');await expect(review.locator('#blood-lab-save')).toBeEnabled();
      const save=page.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==='POST');await act(review.locator('#blood-lab-save'));expect((await save).status()).toBe(200);await expect(review).toBeHidden();expect(uploads).toEqual([1,2,3]);expect(writes).toEqual(['POST']);
      const saved=(await(await request.get(path)).json()).reports;expect(saved).toHaveLength(1);expect(saved[0].analysis.results[0].valueText).toBe('7,5');expect(ids).toEqual([saved[0].id]);expect(api.bloodLabWrites).toEqual([]);
-   }finally{for(const id of ids)await request.delete(path+'/'+id);await page.unrouteAll({behavior:'wait'})}
+   }finally{for(const id of ids)await removeTestReport(request,path+'/'+id);await page.unrouteAll({behavior:'wait'})}
  });
 }

@@ -8,6 +8,14 @@ const classification='Vrlo utreniran'
 for(const width of [390,1366])test('Endurance and Training Status detail shortcuts at '+width,async({page})=>{
   await page.setViewportSize({width,height:820})
   await mockDashboardApi(page)
+  // A synthetic verified dashboard must have a matching local scope.
+  await page.route('**/api/analytics/native-performance-history?**', r=>{
+    const params=new URL(r.request().url()).searchParams;
+    const day=params.get('day')!;
+    return r.fulfill({json:{ok:true,metric:params.get('metric'),day,from:shift(day,-364),
+      source:'garmin-connect-sdk-0.3.20-daily',scope:'garmin-account',scopeAvailable:true,
+      snapshotThrough:null,rows:[]}})
+  })
   const days:string[]=[]
   let missing=false
   await page.route('**/api/dashboard?**',r=>{

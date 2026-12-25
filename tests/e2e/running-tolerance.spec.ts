@@ -6,6 +6,16 @@ const shift=(day:string,n:number)=>new Date(Date.parse(day)+n*86400000).toISOStr
 for (const width of [390,1366])test('Running Tolerance opens one full tool without changing the selected day at '+width,async({page})=>{
   await page.setViewportSize({width,height:820})
   await mockDashboardApi(page)
+  // A verified synthetic dashboard can supply the live points even with no
+  // older archived rows. An unbound server would correctly suppress them.
+  await page.route('**/api/analytics/native-performance-history?**',route=>{
+    const params=new URL(route.request().url()).searchParams
+    if(params.get('metric')!=='tolerance')return route.fallback()
+    const day=params.get('day')!
+    return route.fulfill({json:{ok:true,metric:'tolerance',day,from:shift(day,-364),
+      source:'garmin-connect-sdk-0.3.20-daily',scope:'garmin-account',scopeAvailable:true,
+      snapshotThrough:null,rows:[]}})
+  })
   let mode='complete'
   const requested:string[]=[]
   await page.route('**/api/dashboard?**', r=>{

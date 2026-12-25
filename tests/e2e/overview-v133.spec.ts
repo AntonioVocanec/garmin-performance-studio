@@ -65,17 +65,18 @@ test('V1.3.3 · scoped rhythm feedback, persistence, pause and clear',async({pag
 test('V1.3.3 · accessible labels, daily and timestamped energy and local encryption',async({page})=>{
   await prepare(page);
   await page.goto('/');const bb=page.locator('[data-health=bb]');
-  await expect(page.locator('[data-battery-fallback]')).toContainText('dnevnog izvještaja');
+  await expect(bb.locator('.metric-value strong')).toHaveText('65/100');
+  await expect(bb.locator('.metric-caption')).toContainText('12:00');
   await expect(bb).toHaveAccessibleName(/Body Battery/);
   await bb.click();await page.locator('[data-hx-span="1"]').click();
   await expect(page.locator('[data-battery-sources]')).toContainText('Garminov dnevni sažetak · 45');
-  await page.keyboard.press('Escape');await page.locator('#v1-write').click();
-  await expect(page.locator('[data-mood="1"]')).toHaveAccessibleName(/^1 · /);
   await expect.poll(()=>page.evaluate(()=>new Promise<boolean>(resolve=>{
     const q=indexedDB.open('gps-overview-132');
     q.onsuccess=()=>{const r=q.result.transaction('records').objectStore('records').get('b'.repeat(64)+'/battery/28');
       r.onsuccess=()=>resolve(r.result?.data instanceof ArrayBuffer&&!r.result?.points)};
   }))).toBe(true);
+  await page.keyboard.press('Escape');await page.locator('#v1-write').click();
+  await expect(page.locator('[data-mood="1"]')).toHaveAccessibleName(/^1 · /);
 });
 test('V1.3.3 · dense local history, current day exclusion, device readings lose to Garmin corrections',()=>{
   const data=dashboardPayload(day),s={payload:data} as unknown as Snapshot;

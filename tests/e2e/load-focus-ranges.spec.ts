@@ -106,7 +106,8 @@ for(const width of [320,390,1366]) test('daily CSV and Load Focus respect archiv
     await expect(acute).toHaveAttribute('aria-valuemax',String(n))
     await expect(ratio).toHaveAttribute('aria-valuemax',String(n))
   }
-  await expect(training).toContainText('90 od 365 dana')
+  await expect(training).toContainText('Garmin Acute Load (90/365) · bodovi')
+  expect((await chart(acute)).rows[0].data.filter(Number.isFinite)).toHaveLength(90)
   await expect(training.locator('[data-range-state]')).toContainText('28 od 365 dana')
   await expect(training).toContainText('Garminov referentni raspon')
   expect((await chart(acute)).range.days.filter(Boolean)).toHaveLength(28)

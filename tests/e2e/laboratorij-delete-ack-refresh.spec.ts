@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {test,expect, removeTestReport} from './laboratorij-fixture';import {mockDashboardApi} from './fixtures';
 for(const w of [390,1366])for(const failedRead of [true,false])test('Acknowledged delete truth before first read-only retry '+w+' failedRead='+failedRead,async({page,request,baseURL},info)=>{
  const u=new URL(String(baseURL)),n=Number(u.port);if(u.hostname!=='127.0.0.1'||!(n===8878||(n>=18101&&n<=18236)))throw Error('Requires isolated localhost QA');
  const ep='/api/lab-reports',traffic:any[]=[],trace:any[]=[],moves:any[]=[],mk=(x:string)=>({overview:'Synthetic QA',documents:[],reportDate:'2024-02-29',laboratory:'QA Delete',results:[{testName:'Synthetic '+x,category:'QA',valueText:'0',numericValue:0,unit:'qaU',interpretation:'QA only',confidence:'high',needsReview:true}],explicitAlerts:[],questionsForClinician:[],limitations:'QA only'});const ids:string[]=[];let deleted=false,failed=false;
@@ -17,5 +17,5 @@ for(const w of [390,1366])for(const failedRead of [true,false])test('Acknowledge
  if(failedRead){await act(retry);await expect(retry).toBeHidden();await expect(target).toHaveCount(0)}await expect(keep).toBeVisible();
  expect(traffic).toEqual(failedRead?[['GET',200],['DELETE',200],['GET',503],['GET',200]]:[['GET',200],['DELETE',200],['GET',200]]);
  expect(st.editVisible&&st.editEnabled,'Acknowledged deleted report cannot remain openly editable while waiting for archive retry').toBe(false)
- }finally{await info.attach('first witnessed local archive operation',{body:JSON.stringify({traffic,trace,moves}),contentType:'application/json'});for(const id of ids)await request.delete(ep+'/'+id)}
+ }finally{await info.attach('first witnessed local archive operation',{body:JSON.stringify({traffic,trace,moves}),contentType:'application/json'});for(const id of ids)await removeTestReport(request,ep+'/'+id)}
 });

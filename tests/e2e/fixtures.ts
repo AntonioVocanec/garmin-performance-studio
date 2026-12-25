@@ -1,5 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 
+// The static input exists before the async mount assigns its civil day.
+export async function selectedStudioDay(page:Page) {
+  const date = page.locator('#date');
+  await expect(date).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  return date.inputValue();
+}
+
 function zagrebToday() {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Zagreb",
@@ -8,6 +15,20 @@ function zagrebToday() {
     day: "2-digit",
   }).formatToParts(new Date());
   return `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}-${parts.find((part) => part.type === "day")?.value}`;
+}
+
+// These Pulse Ox scenarios supply synthetic, owner-verified measurements
+// outside the daily archive. An unbound test server must not hide that view.
+export async function mockVerifiedPulseArchive(page: Page) {
+  await page.route('**/api/analytics/health?**',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    if(params.get('metrics')!=='daySpO2')return route.fallback();
+    const start=params.get('start')!,end=params.get('end')!;
+    const expectedDays=1+(Date.parse(end)-Date.parse(start))/86400000;
+    return route.fulfill({json:{ok:true,start,end,rows:[],coverage:{
+      daySpO2:{source:'dailySummaries',scopeAvailable:true,expectedDays,days:0}
+    }}});
+  });
 }
 
 export function healthStatusPayload(through:string, pulse=58) {

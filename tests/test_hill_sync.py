@@ -5,7 +5,7 @@ import json
 import threading
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from studio_analytics.hill_sync import HillSync
 
@@ -14,6 +14,8 @@ class HillRefresh(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        # Bind dated retention to the synthetic installation, never a developer's private account.
+        self.enterContext(patch('studio_analytics.period_archive_retention.root',return_value=Path(temp.name)))
         self.core = Mock(ARCHIVE_PATH=Path(temp.name)/"test.sqlite3", LOCAL_TZ=timezone.utc,
                          _garmin_connect_api_lock=threading.RLock())
         self.today = date(2026, 3, 29)

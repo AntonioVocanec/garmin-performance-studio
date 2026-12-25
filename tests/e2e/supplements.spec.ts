@@ -1,5 +1,6 @@
+import {isolatedTest} from './isolated-api';
 import {expect, test, type Page} from '@playwright/test';
-import {mockDashboardApi,openSupplementPicker} from './fixtures';
+import {selectedStudioDay, mockDashboardApi,openSupplementPicker} from './fixtures';
 
 async function confirmSupplementDay(page:Page,shortage=false) {
  const toggle=page.getByRole('switch',{name:'Dnevnik je otvoren',exact:true});
@@ -12,7 +13,7 @@ async function confirmSupplementDay(page:Page,shortage=false) {
  await expect(page.getByRole('switch',{name:'Dnevnik je potpun',exact:true})).toBeChecked();
 }
 
-test('stock, calendar, diary, micronutrient source and undo round-trip', async ({page})=>{
+isolatedTest('stock, calendar, diary, micronutrient source and undo round-trip', async ({page})=>{
  await page.setViewportSize({width:390,height:844});
  await mockDashboardApi(page);
  await page.goto('/#nutrition-overview');
@@ -38,7 +39,7 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  await expect(page.locator('.supplement-tiles').filter({hasText:'QA Multivitamin'})).toHaveCount(0);
  await page.locator('.quick-nav a[href="#nutrition-catalog"]').click();
  await page.locator('[href="#nutrition-catalog-supplements"]').click();
- const stock=page.getByRole('region',{name:'Dodaci prehrani'});
+ const stock=page.getByRole('region',{name:'Katalog dodataka'});
  await expect(stock.getByText('60 kaps.',{exact:true})).toBeVisible();
  await page.locator('.quick-nav a[href="#nutrition-overview"]').click();
  // Leave today open for the independent schedule and shortage scenario.
@@ -112,7 +113,7 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  await page.locator('.quick-nav a[href="#nutrition-catalog"]').click();
  await page.locator('[href="#nutrition-catalog-supplements"]').click();
  await expect(stock.getByText('58 kaps.',{exact:true})).toBeVisible();
- await stock.getByRole('listitem').filter({hasText:'QA Multivitamin'}).locator('summary').click();
+ await stock.getByRole('listitem').filter({hasText:'QA Multivitamin'}).getByRole('button',{name:/Detalji dodatka/}).click();
  await stock.getByRole('button',{name:'Ispravi stanje'}).click();
  const adjust=page.getByRole('dialog',{name:'Ispravi stanje'});
  await adjust.getByLabel('Koliko stvarno imaš?').fill('0');
@@ -121,7 +122,7 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test('photo review stores both photos and lets the user correct the single draft', async ({page})=>{
+isolatedTest('photo review stores both photos and lets the user correct the single draft', async ({page})=>{
  await page.setViewportSize({width:1366,height:900});
  await mockDashboardApi(page);
  let releaseReview:()=>void=()=>{};
@@ -171,7 +172,7 @@ test('photo review stores both photos and lets the user correct the single draft
  await picker.getByRole('button',{name:'Zatvori',exact:true}).click();
  await page.locator('.quick-nav a[href="#nutrition-catalog"]').click();
  await page.locator('[href="#nutrition-catalog-supplements"]').click();
- const stock=page.getByRole('region',{name:'Dodaci prehrani'});
+ const stock=page.getByRole('region',{name:'Katalog dodataka'});
  const product=stock.getByRole('listitem').filter({hasText:'QA foto mineral'});
  await expect(product).toHaveCount(1);
  await expect(product.locator('img')).toBeVisible();
@@ -196,7 +197,7 @@ test('photo review stores both photos and lets the user correct the single draft
 });
 
 
-test('scoped bottle selection, unit change and a shortage use the displayed meal and date', async ({page})=>{
+isolatedTest('scoped bottle selection, unit change and a shortage use the displayed meal and date', async ({page})=>{
  await mockDashboardApi(page);
  await page.setViewportSize({width:390,height:844});
  const write=async (path:string,data:object)=>{
@@ -211,7 +212,7 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
  const powder=(await write('/catalogue',{declaration:{name:'QA prah',brand:'QA',unit:'g',
   servingSize:5,basis:'serving',ingredients:[{name:'Kreatin',amount:'5',unit:'g'}]},tracking:true,quantity:0})).bottle;
  await page.goto('/#nutrition-overview');
- const date=await page.locator('#date').inputValue();
+ const date=await selectedStudioDay(page);
  const tomorrow=new Date(date+'T12:00:00Z');tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
  const next=tomorrow.toISOString().slice(0,10);
  const slot=(await write('/schedules',{start:date,weekdays:[0,1,2,3,4,5,6],bottleId:first.id,meal:'breakfast',quantity:1})).slotId;
@@ -403,7 +404,7 @@ test('two supplementary doses fit on one row and keep the declaration available'
  }
 });
 
-test('supplement catalog keeps two compact columns and links to food intake', async ({page})=>{
+test('supplement catalog keeps compact rows without clipping and links to food intake', async ({page})=>{
  await mockDashboardApi(page);
  const catalogue=Array.from({length:9},(_,i)=>({
   id:'qa-'+i,productId:'qa-'+i,declarationId:'test-'+i,hasFront:false,hasLabel:false,stock:'119',
@@ -419,16 +420,16 @@ test('supplement catalog keeps two compact columns and links to food intake', as
   await page.setViewportSize({width,height:844});
   await expect.poll(()=>list.evaluate(el=>{
    const boxes=Array.from(el.children,n=>n.getBoundingClientRect());
-   return el.scrollWidth-el.clientWidth<2 && el.scrollHeight>el.clientHeight &&
-    boxes[5].top>=el.getBoundingClientRect().bottom-1 &&
-    boxes[0].top===boxes[1].top;
+   return el.scrollWidth-el.clientWidth<2 && el.scrollHeight<=el.clientHeight+1 &&
+    boxes.every((box,i)=>box.left===boxes[0].left && (!i||box.top>=boxes[i-1].bottom));
   })).toBe(true);
   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
  }
- await list.locator('summary').last().click();
+ const last=list.getByRole('button',{name:/Detalji dodatka: Mineral 8/});
+ await last.click();
  await expect(list.getByText('Porcija i sastojci').last()).toBeVisible();
  await expect(list.getByRole('button',{name:'Ažuriraj deklaraciju'})).toBeVisible();
- expect(await list.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+ await expect(last).toBeInViewport();
  await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
  await expect(page.getByRole('searchbox',{name:'Pretraži katalog'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Zaprimi namirnicu'})).toHaveCount(0);
@@ -447,7 +448,7 @@ test('a first supplement stays in its meal and only an explicit dose consumes st
   return route.continue();
  });
  await page.goto('/#nutrition-overview');
- const day=await page.locator('#date').inputValue();
+ const day=await selectedStudioDay(page);
  const picker=await openSupplementPicker(page,'Ručak');
  await expect(picker.getByText('Nema spremljenih dodataka.')).toBeVisible();
  await expect(picker.getByRole('link')).toHaveCount(0);

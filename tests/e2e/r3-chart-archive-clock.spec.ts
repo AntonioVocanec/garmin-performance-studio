@@ -16,10 +16,10 @@ test('a late clock correction cannot keep outdated activities under a selected V
   await page.route('**/api/analytics/training-log?**',r=>r.fulfill({json:{ok:true,date:day,coverage:{[point]:true},history:[],activities:[{id:'333',name:++reads===1?'Prijašnji zapis':'Nova oznaka',date:point,type:'running',isRun:true}]}}));
   await page.goto('/#vo2-max');
   const root=page,box=root.locator('[data-chart-day-activities]'),last=root.getByRole('button',{name:'Na zadnji zapis'});
-  await root.getByRole('button',{name:/slj.*dan na grafu/i}).click();
+  await root.getByRole('button',{name:/prethodni dan na grafu/i}).click();
   await last.click();await expect(box.getByRole('button',{name:/Prija.*nji zapis/})).toBeVisible();
   expect(reads).toBe(1);
-  await root.getByRole('button',{name:/slj.*dan na grafu/i}).click();await expect(box).toBeHidden();
+  await root.getByRole('button',{name:/prethodni dan na grafu/i}).click();await expect(box).toBeHidden();
   await page.clock.setFixedTime(new Date(start.getTime()+31000));await page.evaluate(()=>{(window as any).elapsedCorrection=121000});
   await last.click();
   await expect(box.getByRole('button',{name:/Nova oznaka/})).toBeVisible({timeout:3500});expect(reads).toBe(2);

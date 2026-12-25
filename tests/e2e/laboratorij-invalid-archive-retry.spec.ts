@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, removeTestReport} from './laboratorij-fixture';
 import type {Page, Locator} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -32,5 +32,5 @@ for(const width of [390,1366])for(const mode of ['unrelated','down','cancel'] as
   if(mode!=='cancel'){await expect(retry).toBeVisible();await expect(field(0)).toHaveValue('1,1');await press(page,retry)}
   await expect(retry).toBeHidden();await expect(card(page,0)).toHaveCount(0);await expect(field(1)).toHaveValue('3,3');
   expect(trace.filter(x=>x.owner==='own'&&x.method!=='GET').map(x=>[x.method,x.status])).toEqual([['PUT',404]]);const persisted=(await(await request.get(endpoint)).json()).reports;expect(persisted.find((x:any)=>x.id===ids[0])).toBeUndefined();const sibling=persisted.find((x:any)=>x.id===ids[1]).analysis.results[0];expect([sibling.valueText,sibling.rowRevision??0,sibling.userVerified]).toEqual(['0',0,false]);
- }finally{await info.attach('synthetic archive traffic',{body:JSON.stringify(trace),contentType:'application/json'});await ctx.close();for(const id of ids){const d=await request.delete(endpoint+'/'+id);expect([200,404]).toContain(d.status())}}
+ }finally{await info.attach('synthetic archive traffic',{body:JSON.stringify(trace),contentType:'application/json'});await ctx.close();for(const id of ids){const d=await removeTestReport(request,endpoint+'/'+id);expect([200,404]).toContain(d.status())}}
 });

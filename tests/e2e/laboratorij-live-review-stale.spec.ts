@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 for(const mode of ['edit-restore','two-rows','discard','save'] as const){
@@ -35,6 +35,6 @@ for(const mode of ['edit-restore','two-rows','discard','save'] as const){
       if(mode==='two-rows'){await expect(summary).toBeVisible();await edit(1,'unit').fill('u');await expect(warning(1)).toBeHidden()}
       await expect(summary).toBeHidden();await act(review.locator('#blood-lab-discard'));await expect(review).toBeHidden();expect(writes).toEqual([]);
     }
-  }finally{for(const id of idList)expect((await request.delete(ep+'/'+id)).ok()).toBe(true)}
+  }finally{for(const id of idList)expect((await removeTestReport(request,ep+'/'+id)).ok()).toBe(true)}
  })
 }

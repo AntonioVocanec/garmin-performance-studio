@@ -5,7 +5,7 @@ test.use({serviceWorkers:'block',reducedMotion:'reduce'});
 const date='2026-12-12';
 async function sample(page: Page) {
   await page.clock.setFixedTime(new Date(date+'T15:00:00Z'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   await page.route('**/api/dashboard?**', r=>{
     const d = new URL(r.request().url()).searchParams.get('date')!;
     const p = dashboardPayload(d);
@@ -25,71 +25,35 @@ async function sample(page: Page) {
   return errors;
 }
 
-for(const width of [320,390,768,1440]) {
-  test('Concepts at '+width+' switch layout without replacing the selected day or the training target',async({page})=>{
+// Historical query strings must keep the active V1 contract. Do not enable
+// retired layouts in production to make preview-only assertions pass.
+for(const width of [320,390,768,1440]){
+  test('historic concept links resolve to the active day at '+width,async({page})=>{
     const errors=await sample(page);
     await page.setViewportSize({width,height:844});
-    await page.goto('/?pregled=dan');
-    const studio=page.locator('#day-studio');
-    const dock=page.locator('.navigation-dock');
-    for (const [i,mode] of ['dan','tijek','trening'].entries()) {
-      await studio.locator('.ov-controls .ov-switch button').nth(i).click();
-      await expect(studio.locator('[data-mode='+mode+']')).toBeVisible();
+    for(const mode of ['dan','tijek','trening']){
+      await page.goto('/?pregled='+mode+'#day-summary');
+      await expect(page.locator('#day-studio .v1-card')).toBeVisible();
       await expect(page.locator('#date')).toHaveValue(date);
-      await expect(studio.locator('.ov-plan li')).toHaveCount(3);
-      await expect(studio.locator('.ov-plan li').nth(1)).toContainText('4km at 4:40/km');
-      await expect(studio.locator('.ov-signals')).toContainText('54');
-      await expect(studio.locator('.ov-energy')).toContainText('21:45');
-      if(mode==='dan')await expect(studio.locator('.ov-landscape')).toBeVisible();
-      if(mode==='tijek')await expect(studio.locator('.ov-timeline')).toBeVisible();
-      if(mode==='trening')await expect(studio.locator('.ov-coach')).toBeVisible();
-      await dock.locator('a[href="#day-runna"]').click();
-      await expect(studio.locator('.ov-plan')).toBeInViewport();
-      await expect(page.locator('#training-plan')).toBeHidden();
-      await dock.locator('a[href="#day-movement"]').click();
-      await expect(studio.locator('.ov-move')).toBeInViewport();
-      await expect(studio.locator('.ov-move')).toContainText('0 / 2.200 ml');
-      expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
-      await dock.locator('a[href="#overview-today"]').click();
+      await expect(page.locator('[data-health=hrv]')).toContainText('64');
+      await expect(page.locator('.ov-controls .ov-switch')).toHaveCount(0);
+      await expect(page.locator('#day-runna')).toBeVisible();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThan(2);
     }
-    await studio.locator('.ov-plan summary').click();
-    await studio.locator('.ov-choice').last().click();
-    await expect(studio.locator('.ov-plan')).toContainText('Original instructions');
-    await studio.locator('.ov-weather a').click();
-    await expect(page.locator('#training-weather')).toBeVisible();
-    await expect(page.locator('#training-weather')).toBeInViewport();
+    await page.getByRole('tab',{name:'Trening & Load'}).click();
+    await expect(page.locator('#training-load')).toBeVisible();
+    await expect(page.locator('#date')).toHaveValue(date);
     expect(errors).toEqual([]);
   });
 }
-
-test('Additional measurements use the active date, switch zone windows and keep future dates plan-only',async({page})=>{
-  const errors=await sample(page);
-  await page.goto('/?pregled=tijek');
-  const studio=page.locator('#day-studio');
-  const m=studio.locator('.ov-measure');
-  await expect(m).toContainText('20 min');
-  await m.getByRole('button',{name:'Oporavak'}).click();
-  await expect(m).toContainText('97 %');
-  await expect(m).toContainText('13,5 /min');
-  await m.getByRole('button',{name:'Kretanje'}).click();
-  await expect(m).toContainText('0 ml');
-  await expect(m).toContainText('59,6 ml/kg/min');
-  await m.getByRole('button',{name:'Zone pulsa'}).click();
-  await expect(m.locator('.ov-zone').first()).toContainText('50 s');
-  await expect(m.locator('.ov-zone').last()).toContainText('0 min');
-  await m.getByRole('button',{name:'7 dana'}).click();
-  await expect(m.locator('.ov-zone').nth(1)).toContainText('42 min');
-  const dateInput=page.locator('#date');
-  await dateInput.fill('2026-12-11');
-  await expect(studio.locator('.ov-move')).toContainText('1.600');
-  await studio.locator('.ov-controls .ov-switch button').first().click();
-  await expect(studio.locator('.ov-move')).toContainText('1.600');
-  await dateInput.fill('2026-12-13');
-  await expect(studio.locator('h1')).toContainText('Plan za');
-  await expect(studio.locator('.ov-plan')).toContainText('Tempo 8 km');
-  await expect(studio.locator('.ov-signals,.ov-session,.ov-measure,.ov-move,.ov-energy,.ov-load')).toHaveCount(0);
-  await studio.locator('.ov-calendar .ov-text').click();
-  await expect(dateInput).toHaveValue(date);
-  await expect(studio.locator('.ov-signals')).toBeVisible();
+test('future plans never present today’s recovery as a future reading',async({page})=>{
+  const errors=await sample(page);await page.goto('/?pregled=dan');
+  await expect(page.locator('[data-health=hrv]')).toBeVisible();
+  await page.locator('#date').fill('2026-12-13');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2026-12-13');
+  await expect(page.locator('#day-runna')).toBeVisible();
+  await expect(page.locator('[data-health=hrv]')).toBeHidden();
+  await page.locator('#date').fill(date);
+  await expect(page.locator('[data-health=hrv]')).toContainText('64');
   expect(errors).toEqual([]);
 });

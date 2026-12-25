@@ -3,7 +3,7 @@ import {mockDashboardApi,openRecipeIngredientPicker} from './fixtures';
 import {readFileSync} from 'node:fs';
 const egg=JSON.parse(readFileSync('tests/fixtures/matvaretabellen-2026-egg.json','utf8'));
 const fallback={sourceId:'02.001',name:'Egg, raw',provider:'matvaretabellen',release:'2026'};
-const healthy={sourceId:'100',name:'Healthy banana',provider:'usda',dataType:'Foundation'};
+const healthy={sourceId:'100',name:'Healthy banana',provider:'usda',release:'syn-local',dataType:'Foundation'};
 async function setup(page:Page,baseURL:string){
  const origin=new URL(baseURL).origin;
  await page.context().route('**/*',r=>new URL(r.request().url()).origin===origin && !new URL(r.request().url()).pathname.startsWith('/api/') && r.request().method()==='GET'?r.continue():r.abort());
@@ -146,11 +146,11 @@ for (const flow of ['diary','recipe']) test('expired catalogue preview cannot be
 for (const flow of ['diary','recipe']) test('healthy USDA keeps original detail on '+flow,async({page,baseURL})=>{
  const f=await setup(page,baseURL!);
  const nutrient={kcal:'97',protein:'1',fat:'0.3',carbs:'23',fiber:'2',sugars:null,addedSugars:null,saturatedFat:null};
- const draft={sourceId:'100',source:'USDA FoodData Central – /100 g',nutrients:nutrient,micronutrients:{},
-   nutritionData:{usda:{description:'Healthy banana',dataType:'Foundation',nutrients:nutrient,carbDefinition:'total_including_fiber',energyMethod:'usda_1008'},
+ const draft={sourceId:'100',provider:healthy.provider,release:healthy.release,source:'USDA FoodData Central – /100 g',nutrients:nutrient,micronutrients:{},
+   nutritionData:{usda:{catalogVersion:healthy.release,description:'Healthy banana',dataType:'Foundation',nutrients:nutrient,carbDefinition:'total_including_fiber',energyMethod:'usda_1008'},
    carbDefinition:'total_including_fiber',energyMethod:'usda_1008',originalValues:[]}};
  await page.route('**/api/nutrition/food-search?*',r=>r.fulfill({json:{ok:true,data:[healthy]}}));
- await page.route('**/api/nutrition/food-imports/100/preview',r=>r.fulfill({json:{ok:true,data:draft}}));
+ await page.route('**/api/nutrition/food-imports/local-usda/100/preview?release=syn-local',r=>r.fulfill({json:{ok:true,data:draft}}));
  let picker;
  if(flow==='diary') picker=await openDiary(page); else {
    await page.goto('/#nutrition-recipes');

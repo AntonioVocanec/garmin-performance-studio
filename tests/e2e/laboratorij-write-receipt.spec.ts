@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 const ep='/api/lab-reports';
 for(const mode of ['unrelated','missing-entry','wrong-report','lost-confirmation','short-correction','valid'] as const){
@@ -41,6 +41,6 @@ for(const mode of ['unrelated','missing-entry','wrong-report','lost-confirmation
    if(mode==='wrong-report')expect(result.userVerified).toBe(true);else expect(result.numericValue).toBe(4.2);
    if(!isPut){await expect(save).toHaveCount(0);expect(archived[0].id).toBe(keys[0]);expect(new Set(keys).size).toBe(1)}else expect(result.rowRevision).toBe(1);
    await info.attach('receipts',{body:JSON.stringify({calls,statuses,id:archived[0].id,revision:result.rowRevision,rows:archived.length}),contentType:'application/json'});
-  }finally{for(const r of await row())expect((await request.delete(ep+'/'+r.id)).ok()).toBe(true)}
+  }finally{for(const r of await row())expect((await removeTestReport(request,ep+'/'+r.id)).ok()).toBe(true)}
  });
 }

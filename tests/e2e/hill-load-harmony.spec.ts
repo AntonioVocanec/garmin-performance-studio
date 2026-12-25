@@ -139,6 +139,9 @@ for (const width of [390,1366]) test('Forma: dated Focus snapshot and measured d
   await expect(exercise).toHaveAttribute('aria-valuenow','3')
   await exercise.press('Home');await expect(left('exercise')).toBeDisabled()
   await exercise.press('End');await expect(right('exercise')).toBeDisabled()
+  // The offline state prevents all history reads. Only the in-memory local
+  // responses above may resolve while this pair of archived charts is opened.
+  await page.context().setOffline(false)
   await tool.getByRole('tab',{name:'Training Load',exact:true}).click()
   for(const key of ['acute','ratio']){
     const chart=tool.locator('[data-plot="lf-'+key+'-chart"]')

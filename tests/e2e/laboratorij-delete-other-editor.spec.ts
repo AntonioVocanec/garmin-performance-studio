@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 // All archive writes are native, synthetic and local. Use a single test worker per archive.
@@ -41,5 +41,5 @@ for(const scenario of ['preserve','revised','cancelled','different-filter','adde
   const rows=(await(await request.get(path)).json()).reports;
   expect(rows.find((x:{id:string})=>x.id===a).analysis.results[0].valueText).toBe(scenario==='revised'?'7':'0');
   expect(rows.some((x:{id:string})=>x.id===b)).toBe(false);
- }finally{release();for(const id of ids){const r=await request.delete(path+'/'+id);expect([200,404]).toContain(r.status())}}
+ }finally{release();for(const id of ids){const r=await removeTestReport(request,path+'/'+id);expect([200,404]).toContain(r.status())}}
 });

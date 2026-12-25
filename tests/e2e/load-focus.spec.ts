@@ -80,7 +80,7 @@ for(const width of [320,390,1366])test('compact Forma summary opens the standalo
   await expect(training).not.toContainText('508,8')
   await expect(training.locator('[data-plot=lf-acute-chart]')).toBeVisible()
   const ratio=training.locator('[data-plot=lf-ratio-chart]')
-  await ratio.focus();await ratio.press('ArrowLeft')
+  await ratio.focus();await ratio.press('End')
   await expect(ratio).toHaveAttribute('aria-valuetext',/Garmin Load Ratio 0,90/)
   await expect(training).toContainText('Dostupno jedno očitanje')
   if(process.env.LF_VISUAL_QA){

@@ -1,4 +1,5 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {isolatedTest as test} from './isolated-api';
+import {expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
 test('an accepted newer calorie input is not silently discarded at the first saved profile acknowledgement',async({page,request},info)=>{
  test.setTimeout(80000);await mockDashboardApi(page);let writes=0,arrive=()=>{},release=()=>{};const seen=new Promise<void>(r=>arrive=r),gate=new Promise<void>(r=>release=r);
  const get=async()=>(await(await request.get('/api/nutrition/profile')).json()).data;

@@ -82,6 +82,9 @@ class SelectedRange(TestCase):
         for name in ('_data_cache','_source_limits','_source_requests'):
             self.enterContext(patch.object(core,name,{}))
         self.enterContext(patch.object(app,'_catalog_activity',return_value=activity))
+        # A previous app lifespan may have configured a different archive/guard.
+        self.enterContext(patch.object(core.garmin_mcp_source,'client',core.garmin_mcp_source.GarminMcp()))
+        self.enterContext(patch.object(core,'GARMIN_MCP_EXECUTABLE',''))
         read=self.enterContext(patch.object(core.garmin_mcp_source,'read_compatible',side_effect=[detail,chart]))
         http=self.enterContext(patch.object(core,'garmin_get',side_effect=AssertionError('unexpected network call')))
         sources={key:core.safe_call(*paths[key]) for key in ('summary','chart')}

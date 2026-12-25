@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 for(const mode of ['comparison-name','comparison-lab','search','filters'] as const){
@@ -32,6 +32,6 @@ for(const mode of ['comparison-name','comparison-lab','search','filters'] as con
     for(const [id,value] of [['blood-lab-source-filter',lab],['blood-lab-category-filter',category]]){const select=page.locator('#'+id);const opts=select.locator('option');await expect(opts).toHaveCount(3,{timeout:1800});const op=(await opts.allTextContents()).find(t=>t.normalize('NFC')===value);expect(op).toBeTruthy();await select.selectOption({label:op!});await expect(count).toContainText('2 od 3');await select.selectOption('');await expect(count).toContainText('3 od 3')}
    }
    expect(await stored()).toEqual(before);
-  }finally{for(const id of ids)expect((await request.delete(ep+'/'+id)).ok()).toBe(true)}
+  }finally{for(const id of ids)expect((await removeTestReport(request,ep+'/'+id)).ok()).toBe(true)}
  })
 }

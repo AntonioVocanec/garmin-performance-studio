@@ -216,6 +216,9 @@ class PassiveHistory(unittest.TestCase):
 
     def test_existing_cache_hit_and_failed_native_fetch_do_not_repeat_or_replay(self):
         import server
+        self.enterContext(patch('studio_analytics.period_archive_retention.root',return_value=self.root))
+        self.enterContext(patch.object(server,'GARMIN_MCP_EXECUTABLE',''))
+        self.enterContext(patch.object(server.garmin_mcp_source,'client',server.garmin_mcp_source.GarminMcp()))
         calls=[]
         class SDK:
             profile_id=PROFILE

@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {test,expect, removeTestReport} from './laboratorij-fixture';import {mockDashboardApi} from './fixtures';
 for(const w of [390,1366])for(const mode of ['confirm-no-fault','confirm-503-retry','confirm-503-repeat','second-category-save','second-category-cancel','first-edit-second-closed','second-save-first-closed'] as const)
 test('Lab verification ACK and category intent '+mode+' '+w,async({page,request,baseURL},info)=>{
  const u=new URL(String(baseURL)),n=Number(u.port);if(u.hostname!=='127.0.0.1'||!(n===8878||(n>=18101&&n<=18236)))throw Error('Requires isolated localhost QA');const input='wheel', ep='/api/lab-reports',traffic:any[]=[],trace:any[]=[],ids:string[]=[];
@@ -50,5 +50,5 @@ test('Lab verification ACK and category intent '+mode+' '+w,async({page,request,
   const now={open:await group.evaluate((e:any)=>e.open),visible:await row(1).locator('.blood-result-value b').isVisible(),reportOpen:await c.evaluate((e:any)=>e.open),sql:await saved(),notice:await notice.innerText()};trace.push({after:now});
   expect(now.open,'User-opened second category should not close and hide the row they just corrected').toBe(true);
  }
- }finally{await info.attach('first fresh iris ordinary witness',{body:JSON.stringify({traffic,trace,moves}),contentType:'application/json'});for(const id of ids)await request.delete(ep+'/'+id)}
+ }finally{await info.attach('first fresh iris ordinary witness',{body:JSON.stringify({traffic,trace,moves}),contentType:'application/json'});for(const id of ids)await removeTestReport(request,ep+'/'+id)}
 });

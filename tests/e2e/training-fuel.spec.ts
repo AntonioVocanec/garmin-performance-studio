@@ -127,7 +127,8 @@ test('missing reference leads to its actual previous diary and manual windows ca
   await expect(panel).toContainText('Usporedba s prethodnih 7 dana');
   await panel.getByRole('button',{name:/Potraži slična/}).click();
   await expect(select).toHaveValue('84');
-  await expect(panel).toContainText('Nema potpunih potvrđenih zapisa');
+  await panel.locator('.food-history > summary').click();
+  await expect(panel.locator('.food-history')).toContainText('Nema potpunih potvrđenih zapisa');
   const link=panel.getByRole('link',{name:/Provjeri dnevnik za 25\.\s*10/});
   await expect(link).toHaveCount(1);
   await link.click();

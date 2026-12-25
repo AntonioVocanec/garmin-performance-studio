@@ -135,7 +135,8 @@
     disabled={date>=maxDay} onclick={()=>onselect(followingDay)}>›</button>
 </div>
 
-<dialog class="panel nutrition-dialog calorie-calendar" bind:this={dialog} onclose={()=>open=false} aria-labelledby="calorie-calendar-title">
+<!-- A queued close from the previous opening must not empty a reopened calendar. -->
+<dialog class="panel nutrition-dialog calorie-calendar" bind:this={dialog} onclose={()=>{if(!dialog.open)open=false}} aria-labelledby="calorie-calendar-title">
  {#if open}
   <header class="meal-dialog-header">
     <h3 id="calorie-calendar-title">Kalendar kalorija</h3>

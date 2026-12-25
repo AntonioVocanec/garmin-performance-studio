@@ -1,5 +1,5 @@
 import {expect,test,type Page,type APIRequestContext} from '@playwright/test';
-import {mockDashboardApi} from './fixtures';
+import {selectedStudioDay, mockDashboardApi} from './fixtures';
 
 async function openMeal(page:Page,request:APIRequestContext,unit:'piece'|'ml',grams:number|null,otherMass:number|null) {
   const name='Proba'+crypto.randomUUID().slice(0,8);
@@ -16,7 +16,7 @@ async function openMeal(page:Page,request:APIRequestContext,unit:'piece'|'ml',gr
   await page.route('**/api/nutrition/food-search?**',r=>{lookups.push(r.request().url());return r.fulfill({json:{ok:true,data:[]}})});
   page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/diary/ai-meal-entries'))writes.push(r.postDataJSON())});
   await page.goto('/#nutrition-overview');
-  const day=await page.locator('#date').inputValue();
+  const day=await selectedStudioDay(page);
   await page.getByRole('button',{name:/Radnje obroka.*Ručak/}).click();
   await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
   const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});

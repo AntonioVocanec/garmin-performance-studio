@@ -48,6 +48,8 @@ for(const fails of [false,true]) test('Back to direct Lab after an inactive arch
   try {
     await page.goto('/?startup-return=1#blood-labs');
     await expect.poll(()=>reads).toBe(1);
+    // The static frame already has the loading label. Wait for startLab to adopt the pending read.
+    await expect(page.locator('#blood-lab-retry')).toBeDisabled();
     await expect(page.locator('#blood-lab-availability')).toContainText('Učitavam nalaze');
     await expect(page.locator('main.shell')).toHaveAttribute('data-active-view','lab');
     // Use the app's same-document history path. WebKit cancels pending requests on page.goto.

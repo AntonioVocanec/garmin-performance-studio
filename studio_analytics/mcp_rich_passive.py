@@ -11,7 +11,8 @@ from . import mcp_health_metrics as health, mcp_running_tolerance as tolerance, 
 
 
 def enabled(core):
-    return bool(getattr(core, 'GARMIN_MCP_EXECUTABLE', None))
+    return (bool(getattr(core, 'GARMIN_MCP_EXECUTABLE', None)) or
+            getattr(getattr(getattr(core, 'garmin_mcp_source', None), 'client', None), 'local_only', False) is True)
 
 
 def verified_scope(core,client):
@@ -47,6 +48,94 @@ def certified_cache(core, key, client, scope):
             or client.current_scope()!=scope):
         return None
     return {k:v for k,v in data.items() if k!='_mcpProducer'}
+
+
+def profile(core, through):
+    """Project only retained fields. Missing inventory/records are not empty successful reads."""
+    from . import mcp_ecg, mcp_running_economy, mcp_profile_refresh
+    from nutrition.local_garmin import weight_history
+    client, scope = context(core)
+    if scope is None:
+        return _unavailable(None)
+    reported = mcp_running_economy.read_reported(core, through, scope, client.current_scope)
+    economy = mcp_running_economy.merge_profile(None, reported, through) if reported else None
+    local = mcp_ecg.local_list(core, through, scope, client.current_scope)
+    ecg = local['data'] if local else dict(readings=[], latest=None, waveform=None)
+    end = min(through, core.iso_today())
+    predictions = mcp_profile_refresh.read(core, scope, 'profile_race')
+    race = core._normalize_race_predictions(predictions) if predictions and predictions['calendarDate']<=str(end) else None
+    samples = mcp_profile_refresh.read(core, scope, 'profile_body') or []
+    start = end-timedelta(days=364)
+    composition = [dict(row, sourceType='Garmin MCP') for row in samples
+                   if str(start)<=row['calendarDate']<=str(end)]
+    known = {row['calendarDate'] for row in composition}
+    weights = weight_history(core, start, end)
+    # The nutrition projection can include historic goal snapshots. Those are
+    # not scale samples and must not become Garmin body measurements.
+    measured = [dict(calendarDate=row['date'], weight=row['weightKg'], sourceType='Garmin MCP')
+                for row in weights.get('data', []) if row.get('measuredAtMs') is not None and row['date'] not in known]
+    if verified_scope(core, client) != scope:
+        return _unavailable(None)
+    if not (local or economy or measured or composition or race):
+        return _unavailable(scope)
+    data = dict(date=str(through), gear=dict(available=False, items=[]), racePredictions=race,
+                runningEconomy=economy, runningEconomyUnavailable=economy is None, ecg=ecg,
+                personalRecords=[], personalRecordsUnavailable=True,
+                bodyComposition=core._normalize_body_composition(dict(dateWeightList=composition+measured), through))
+    return dict(ok=True, partial=True, freshness='stale', _noSourceRead=True, data=data,
+                representationScope=retention.representation_scope(scope),
+                message="Prikazana su lokalno spremljena mjerenja. Neke metrike nisu dostupne.")
+
+
+def training(core, through):
+    """Use the same owner-checked archives as the individual history tools."""
+    from . import mcp_training_archive, mcp_endurance, vo2_dated_archive, vo2_reported
+    client, scope = context(core)
+    if scope is None:
+        return _unavailable(None)
+    data = core._normalize_garmin_training_metrics(None, None, None, None, through)
+    # The native-history chart has its own separate MCP overlay. The dashboard
+    # must never let rounded MCP distances overwrite native-precision history.
+    data.pop('nativeDailyHistoryVersion', None)
+    try:
+        data.update(mcp_training_archive.selected(retention.root(), core.ARCHIVE_PATH, scope,
+                                                   through, client.current_scope))
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    reported = mcp_endurance.read_reported(core, through, scope, client.current_scope, days=28)
+    if reported:
+        measured = reported.get('currentDto') or {}
+        if measured.get('date') == str(through):
+            history = mcp_endurance.overlay([],reported,str(through-timedelta(days=27)),str(through))
+            classification={2:('intermediate','Srednje utrenirano'),3:('trained','Utrenirano'),4:('wellTrained','Vrlo utrenirano'),5:('expert','Ekspert'),6:('superior','Superiorno'),7:('elite','Elitno')}.get(measured.get('classification'))
+            data['enduranceScore'] = dict(date=str(through),score=measured['score'],history=history,
+                                          source=measured['source'],classification=(
+                                              dict(key=classification[0],label=classification[1]) if classification else None))
+    # Keep rounded MCP kilometres as reported. Do not infer native precision
+    # or derive usage ratios from separately observed or rounded fields.
+    observed = tolerance.read_reported(core, through, scope, client.current_scope, days=28)
+    if observed:
+        history = data['toleranceHistory'] = observed['rows']
+        current = next((r for r in history if r['date']==str(through)), None)
+        if current:
+            data['runningTolerance'] = {**current, 'usedPercent':None, 'status':None, 'history':history}
+    try:
+        path = retention._plain(vo2_dated_archive.private_destination())
+        if path.is_file():
+            view = vo2_dated_archive.read_window(path, str(through), 90, today=str(core.iso_today()))
+            try:
+                view = vo2_reported.overlay(view,vo2_reported.load(retention._plain(path.parent/vo2_reported.FILE),scope[1]))
+            except (OSError, ValueError, TypeError):
+                pass
+            if view.get('dataDays'):
+                data['vo2Max'] = {**view, 'representationScope':retention.representation_scope(scope)}
+    except (OSError, ValueError, TypeError):
+        pass
+    if verified_scope(core, client) != scope:
+        return _unavailable(None)
+    if not any(data.get(k) for k in ('trainingStatus','loadFocus','enduranceScore','toleranceHistory','vo2Max')):
+        return _unavailable(scope)
+    return dict(ok=True,partial=True,_noSourceRead=True,freshness='stale',data=data)
 
 
 def _legacy_night_hrv(core, through, client, scope):

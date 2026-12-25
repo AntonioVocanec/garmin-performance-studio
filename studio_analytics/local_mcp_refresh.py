@@ -109,6 +109,59 @@ class ServerRefresh:
         self._loop = self._event = None
         self.last_state = 'idle' if self.enabled else 'disabled'
         self.completed_cycles = 0
+        self._interest = {}
+        self._deadlines = {}
+        self._published = {}
+        self._started = self._revision = time.time_ns()
+
+    def observe(self, keys):
+        """Passively prioritize eligible jobs. No admission, wakeup, I/O or new queue."""
+        with self._guard:
+            if not self.enabled:
+                return None
+            now = self.monotonic()
+            keys = tuple(k for k in keys if k in self.jobs)
+            if not keys:
+                return None
+            if not self._pause_requested:
+                # One hint per registered job, shared by every browser. Repeated
+                # requests cannot multiply its weight or bypass a retry deadline.
+                for rank, key in enumerate(keys):
+                    self._interest[key] = (now + CHECK_INTERVAL, rank)
+            revision = max(self._published.get(k, self._started) for k in keys)
+            wait = 0 if self._running or self._pending else max(0, self._next_local - now)
+            return revision, int(wait), self._revision
+
+    def _prioritize(self, due, index, promoted):
+        """Only reorder jobs ready by the next dispatch. Leave every third
+        slot to the oldest deadline and preserve the original order on ties.
+        """
+        with self._guard:
+            now = self.monotonic()
+            interest = {k: rank for k, (until, rank) in self._interest.items() if until > now}
+        if not self._binding_ready():
+            return 0
+        ready = self.clock() + max(0, self._next_dispatch - now)
+        waiting = {due[i].key: i for i in range(index, len(due))
+                   if self._deadlines.get(due[i].key, 0) <= ready}
+        # A retry can make the detail older than its list. Pass its slot to
+        # the prerequisite only if both are ready. Never wait for a future
+        # prerequisite or promote a failed reader across a retry deadline.
+        prerequisites = {'ecg_waveform': 'ecg_listing', 'prior_summary': 'daily_summary'}
+        oldest = index
+        eligible = []
+        for key in waiting:
+            i = waiting[key]
+            if key in prerequisites and prerequisites[key] in waiting:
+                i = waiting[prerequisites[key]]
+            if waiting[key] == index:
+                oldest = i
+            if promoted < 2 and key in interest:
+                eligible.append((interest[key], i))
+        chosen = min(eligible)[1] if eligible else oldest
+        if chosen != index:
+            due.insert(index, due.pop(chosen))
+        return 0 if chosen == oldest else promoted + 1
 
     def status(self):
         # Passive, privacy-safe. Never does a physical source read.
@@ -235,6 +288,7 @@ class ServerRefresh:
                             item['state'] in ('received', 'empty') and item['dueAt'] <= now + CHECK_INTERVAL):
                         due.append(j)
             due.sort(key=lambda j: (existing.get(j.key, {}).get('dueAt', 0), j.key))
+            self._deadlines = {j.key: existing.get(j.key, {}).get('dueAt', 0) for j in due}
             state['nextAt'] = now + CHECK_INTERVAL
             state['manualAfter'] = now + MANUAL_GAP
             self._write(state)
@@ -381,7 +435,10 @@ class ServerRefresh:
                     self.last_state = 'deferred'
                     return 0
                 due = [first] + [j for j in due if j is not first]
-            for job in due:
+            promoted = 0
+            for index in range(len(due)):
+                promoted = self._prioritize(due, index, promoted)
+                job = due[index]
                 if reconnect is not None and reconnect.is_set():
                     break
                 wait = await finish_local_thread(self._deadline_wait, job, manual)
@@ -406,6 +463,12 @@ class ServerRefresh:
                 result,before,after = await finish_local_thread(self._invoke_paced, job, manual)
                 self._complete_pacing(job,before,after,result)
                 self.last_state = result
+                # Some confirmed empty reads publish a durable removal.
+                # Other empty jobs (e.g. no ECG detail due) publish nothing.
+                if result == 'received' or (result == 'empty' and job.key in {'running_hr_zones', 'recent_activity'}):
+                    with self._guard:
+                        self._revision += 1
+                        self._published[job.key] = self._revision
                 count += 1
                 if result in ('blocked', 'failed') or not self._binding_ready():
                     break

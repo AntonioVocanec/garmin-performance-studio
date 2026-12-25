@@ -33,7 +33,11 @@ for(const width of [320,390,1366]) test('VO2 offline-only annual, no invented po
   await page.goto('/#vo2-max');const root=page.locator('#vo2-max-root');
   const yr=root.getByRole('button',{name:'365 dana',exact:true});await expect(root.getByRole('button',{name:'7 dana',exact:true})).toHaveAttribute('aria-pressed','true');await expect(yr).toBeEnabled();await yr.click();
   await expect(root).toContainText('4/365 dana');await expect(yr).toHaveAttribute('aria-pressed','true');
-  await expect(root.locator('svg.vo-data line[stroke-dasharray]')).toHaveCount(1);
+  await expect(root.locator('svg.vo-data line[data-join="adjacent"]')).toHaveCount(1);
+  await expect(root.locator('svg.vo-data line[data-join="visual-gap"]')).toHaveCount(2);
+  await expect(root.locator('svg.vo-data polygon[data-vo-area]')).toHaveCount(3);
+  await expect(root.locator('circle[data-observed]')).toHaveCount(4);
+  await expect(root.locator('svg.vo-data line[stroke-dasharray]')).toHaveCount(0);
   await root.getByRole('button',{name:'Svi dani',exact:true}).click();await expect(root.locator('tbody tr')).toHaveCount(365);
   await expect(root.locator('tbody tr:first-child')).toContainText('57');await expect(root.locator('tbody tr:nth-child(2)')).toContainText('Bez zapisa');
   expect(await root.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
@@ -52,4 +56,3 @@ test('absent archive preserves a valid 90-day dashboard, does not claim a year',
   await expect(root.locator('.vo-value')).toContainText('59,6');
   await expect(root.getByRole('button',{name:'7 dana',exact:true})).toHaveAttribute('aria-pressed','true');
 });
-

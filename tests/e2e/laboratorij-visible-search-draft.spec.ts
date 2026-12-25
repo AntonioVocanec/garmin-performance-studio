@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';import {writeFileSync,mkdirSync} from 'node:fs';import {join} from 'node:path';
+import {test,expect, removeTestReport} from './laboratorij-fixture';import {mockDashboardApi} from './fixtures';import {writeFileSync,mkdirSync} from 'node:fs';import {join} from 'node:path';
 for(const w of [390,1366])for(const mode of ['equivalent','still-visible','cancel-control','exclude-clear','match-clear']){
  test('Lab retains still-matching correction during an archive search: '+mode+' '+w,async({page,request,baseURL},info)=>{
   const u=new URL(String(baseURL)),n=Number(u.port);if(u.hostname!=='127.0.0.1'||!(n===8878||(n>=18101&&n<=18236)))throw Error('Requires synthetic isolated localhost QA');
@@ -26,7 +26,7 @@ for(const w of [390,1366])for(const mode of ['equivalent','still-visible','cance
    const after={draft:await f().count()?await f().inputValue():null,open:await f().isVisible(),shown:await page.locator('#blood-lab-filter-count').textContent(),rowCount:await row().count(),stored:await get(),writes:[...writes]};events.push({phase:'after search',...after});
    expect(after.writes).toEqual([]);expect(after.stored).toEqual([['Alpha','0',0,false],['Zulu','0',0,false]]);
    if(mode==='equivalent'||mode==='still-visible'||mode==='match-clear'){expect(after).toMatchObject({draft:'12,7',open:true,rowCount:1})}
-  }finally{events.push({gestures:await page.evaluate(()=>(window as any).__r18gest).catch(()=>[])});mkdirSync(info.outputDir,{recursive:true});writeFileSync(join(info.outputDir,'search.json'),JSON.stringify(events,null,2),{flag:'wx'});for(const id of ids)await request.delete(endpoint+'/'+id)}
+  }finally{events.push({gestures:await page.evaluate(()=>(window as any).__r18gest).catch(()=>[])});mkdirSync(info.outputDir,{recursive:true});writeFileSync(join(info.outputDir,'search.json'),JSON.stringify(events,null,2),{flag:'wx'});for(const id of ids)await removeTestReport(request,endpoint+'/'+id)}
  })
 }
 

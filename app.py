@@ -16,6 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.middleware.gzip import GZipMiddleware
+from studio_analytics.mcp_tool_freshness import ToolFreshness
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import server as core
@@ -94,8 +95,8 @@ async def _report_diagnostics():
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     core.initialize_archive()
-    hill = _app.state.hill = HillSync(core)
-    readiness = _app.state.readiness = ReadinessSync(core)
+    hill = _app.state.hill = HillSync(core, passive=True)
+    readiness = _app.state.readiness = ReadinessSync(core, passive=True)
     from studio_analytics.load_ratio_history import LoadRatioHistory
     mcp = core.garmin_mcp_source.client
     from studio_analytics import period_archive_retention as retention, daily_source_api, mcp_passive_daily
@@ -103,27 +104,23 @@ async def lifespan(_app: FastAPI):
     from studio_analytics import mcp_activity_refresh
     from studio_analytics import mcp_overview_settings
     def read_bound_daily(path, params, scope):
-        if core.GARMIN_MCP_EXECUTABLE and mcp_overview_settings.covered_exact(path,params):
+        if mcp_overview_settings.covered_exact(path,params):
             return mcp_overview_settings.read_exact(core,path,params,scope)
-        if core.GARMIN_MCP_EXECUTABLE and mcp_passive_daily.registered(path,params):
+        if mcp_passive_daily.registered(path,params):
             return mcp_passive_daily.read_registered(core,path,params,scope)
-        return (mcp_passive_daily.read_exact(core,path,params,scope) or
-                mcp_activity_refresh.read_exact(core,path,params,scope))
-    def corrupt_bound_daily(path, params):
-        # Configuration plus registered owner route prevents passive fetches,
-        # even if a particular day/field is not yet locally available.
-        if core.GARMIN_MCP_EXECUTABLE and (mcp_passive_daily.registered(path,params) or
-                mcp_overview_settings.covered_exact(path,params)):
-            return True
-        return (mcp_passive_daily.corrupt_exact(core,path,params,mcp.current_scope()) or
-                mcp_activity_refresh.covered_exact(core,path,params))
+        return mcp_activity_refresh.read_exact(core,path,params,scope)
     def capture_bound_daily(path, params, data, producer, scope, requested, fetched):
         return daily_source_api.capture(core,path,params,data,producer,scope,requested,fetched)
     mcp.configure(LocalRuns(core.ARCHIVE_PATH).folder/core.garmin_mcp_source.GUARD_NAME,
                   lambda: retention.bound_scope(retention.root(),core.ARCHIVE_PATH,hill.data),
-                  local_loader=read_bound_daily,local_writer=capture_bound_daily,local_covered=corrupt_bound_daily)
+                  local_only=True, local_loader=read_bound_daily, local_writer=capture_bound_daily)
     from studio_analytics import mcp_training_archive
-    _app.state.load_ratio_history = LoadRatioHistory(core.ARCHIVE_PATH, core.iso_today, mcp.ratio_status,
+    async def read_requested_ratio(day):
+        # Only the existing explicit history job (or the legacy MCP scheduler)
+        # enters here. GETs only read the local ratio archive.
+        with mcp.refresh_permission():
+            return await mcp.ratio_status(day)
+    _app.state.load_ratio_history = LoadRatioHistory(core.ARCHIVE_PATH, core.iso_today, read_requested_ratio,
         enabled=core.GARMIN_MCP_RATIO_HISTORY, available=lambda: mcp.session is not None,
         contract_available=lambda: mcp.ratio_capability, generation=lambda: mcp.ratio_generation,
         producer_lease=mcp.producer_lease, marker_current=mcp.marker_current,
@@ -142,9 +139,7 @@ async def lifespan(_app: FastAPI):
     await asyncio.to_thread(history.restore_retired_activity_holds)
     history_task=asyncio.create_task(history.serve(),name="studio-run-history")
     from studio_analytics.mcp_refresh_jobs import create as create_mcp_refresh
-    # Existing configured server owns this gated registry automatically; source
-    # registration/identity/holds still gate each dispatch. No user setting,
-    # global local-only switch or separate provider session is introduced.
+    # The registry owns source refreshes. Passive pages have no provider permission.
     companion=core.GARMIN_MCP_RATIO_COMPANION
     extended=bool(core.GARMIN_MCP_RATIO_HISTORY and companion and len(companion)==3 and companion[2]=='studio-mcp-direct-v1')
     _app.state.mcp_refresh = create_mcp_refresh(core, mcp, enabled=bool(core.GARMIN_MCP_EXECUTABLE), history=history,
@@ -173,6 +168,7 @@ async def lifespan(_app: FastAPI):
         await asyncio.gather(*tasks, return_exceptions=True)
         # Also cover a lifespan that closes before its serve tasks enter finally.
         await asyncio.gather(hill.close(),readiness.close())
+        mcp.detach_archive()
         try:
             await finish_local_thread(core.diag.history.flush, core.ARCHIVE_PATH.with_suffix(".diagnostics.history"), {})
         except (OSError, ValueError):
@@ -381,6 +377,7 @@ class RequestSizeMiddleware:
 
 
 app.add_middleware(RequestSizeMiddleware)
+app.add_middleware(ToolFreshness)
 app.add_middleware(core.diag.RequestTiming)
 
 
@@ -534,7 +531,8 @@ def weather_forecast() -> dict:
 
 @app.get("/api/health", tags=["status"])
 def health() -> dict[str, bool]:
-    return {"ok": bool(core.API_KEY), "baseUrlConfigured": bool(core.BASE_URL)}
+    configured = bool(core.GARMIN_MCP_EXECUTABLE) if core.mcp_only() else bool(core.API_KEY)
+    return {"ok": configured, "baseUrlConfigured": bool(core.BASE_URL)}
 
 
 @app.get("/api/journal", tags=["journal"])
@@ -591,7 +589,7 @@ def get_training_status_history(day: date, response: Response, days: int = Query
     response.headers["Cache-Control"] = "private, no-store"
     try:
         rows = window(core.ARCHIVE_PATH, day, core.iso_today(), days)
-        if core.GARMIN_MCP_EXECUTABLE:
+        if core.mcp_only():
             from studio_analytics import mcp_rich_passive, mcp_training_archive, period_archive_retention as retention
             client,owner=mcp_rich_passive.context(core)
             if owner is not None:
@@ -719,7 +717,7 @@ def get_training_log(day: date, request: Request, calendarGoalStart: bool = Fals
         if daily:
             merged = {row['date']: row for row in chronic['chronicObservations'] + daily}
             chronic['chronicObservations'] = [merged[d] for d in sorted(merged)]
-    if core.GARMIN_MCP_EXECUTABLE:
+    if core.mcp_only():
         from studio_analytics import mcp_rich_passive, mcp_training_archive, period_archive_retention as retention
         client,owner=mcp_rich_passive.context(core)
         if owner is not None:
@@ -971,7 +969,7 @@ def get_garmin_profile(
 def get_ecg_detail(ecg_id: str, force: bool = False) -> dict[str, object]:
     if not ecg_id or len(ecg_id) > 128 or not ecg_id.isascii() or not all(char.isalnum() or char in "-_" for char in ecg_id):
         raise HTTPException(status_code=400, detail="ID ECG očitanja nije valjan.")
-    if core.GARMIN_MCP_EXECUTABLE:
+    if core.mcp_only():
         from studio_analytics import mcp_rich_passive, mcp_ecg
         try:
             client,owner=mcp_rich_passive.context(core)
@@ -981,6 +979,7 @@ def get_ecg_detail(ecg_id: str, force: bool = False) -> dict[str, object]:
                     return local
         except (OSError,ValueError,TypeError,AttributeError):
             pass
+        return core.local_unavailable()
     return core.safe_garmin_ecg_detail_call(ecg_id, force_refresh=force)
 
 
@@ -1136,10 +1135,9 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
     summary_data = results["summary"].get("data") if results["summary"].get("ok") else {}
     chart_data = results["chart"].get("data") if results["chart"].get("ok") else {}
     workouts_data = results["workouts"].get("data") if results["workouts"].get("ok") else []
-    from studio_analytics.mcp_activity_gear import activity_gear_response
-    if core.GARMIN_MCP_EXECUTABLE:
-        gear_result = activity_gear_response(core,activity_id,core.garmin_mcp_source.client.current_scope(),
-                lambda: core.safe_garmin_activity_gear_call(activity_id, force_refresh=force))
+    if core.mcp_only():
+        from studio_analytics.mcp_activity_gear import local_activity_gear
+        gear_result = local_activity_gear(core,activity_id,core.garmin_mcp_source.client.current_scope()) or core.local_unavailable()
     else:
         gear_result = core.safe_garmin_activity_gear_call(activity_id, force_refresh=force)
     chart_result = results["chart"]

@@ -1,4 +1,5 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {isolatedTest as test} from './isolated-api';
+import {expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
 for(const source of ['manual','automatic'] as const)test('macronutrient proposal cannot silently apply a superseded '+source+' calorie budget',async({page,request},info)=>{
  test.setTimeout(80000);await mockDashboardApi(page);let target=1600;let autoReads=0;let writes=0;
  page.on('request',r=>{if(r.method()==='PUT'&&r.url().endsWith('/api/nutrition/profile'))writes++});

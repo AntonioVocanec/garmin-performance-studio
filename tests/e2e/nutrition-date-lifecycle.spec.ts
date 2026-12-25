@@ -1,3 +1,4 @@
+import {isolatedTest} from './isolated-api';
 import {test,expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 for(const width of [390,1440])test('date lifecycle '+width,async({page,request})=>{
@@ -53,7 +54,7 @@ for(const width of [390,1440])test('date lifecycle '+width,async({page,request})
  expect(errors).toEqual([]);
 });
 
-test('rotated and unsupported diary images, failed replacement and Escape',async({page,request})=>{
+isolatedTest('rotated and unsupported diary images, failed replacement and Escape',async({page,request})=>{
   await mockDashboardApi(page);
   await page.goto('/#nutrition-overview');
   await page.getByRole('button',{name:'Radnje obroka · Večera'}).click();

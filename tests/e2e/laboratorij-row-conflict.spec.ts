@@ -1,4 +1,4 @@
-import {test, expect, type Page} from '@playwright/test';
+import {test, expect, type Page, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 // Only disposable local QA servers may receive these synthetic native writes.
@@ -37,5 +37,5 @@ test('Lab: stale confirmation/edit must not overwrite or certify another reading
     // B still holds old revision of row 0; independent row 1 can be confirmed.
     const distinct=status(pb,1);await rowsB.nth(1).locator('[data-confirm-blood-result]').click();expect(await distinct).toBe(200);
     const final=await snapshot();expect(final.map((r:{userVerified:boolean})=>r.userVerified)).toEqual([true,true]);expect(final[0].valueText).toBe('43');expect(final[0].correctionHistory.map((h:{action:string})=>h.action)).toEqual(['corrected','corrected','confirmed_against_original']);
-  }finally{await a.close();await b.close();expect((await request.delete(path)).ok()).toBe(true)}
+  }finally{await a.close();await b.close();expect((await removeTestReport(request,path)).ok()).toBe(true)}
 });

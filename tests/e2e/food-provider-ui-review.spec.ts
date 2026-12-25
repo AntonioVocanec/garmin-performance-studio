@@ -2,7 +2,7 @@ import {test,expect,type Page} from '@playwright/test';
 import {mockDashboardApi,openRecipeIngredientPicker} from './fixtures';
 import {readFileSync} from 'node:fs';
 const egg=JSON.parse(readFileSync('tests/fixtures/matvaretabellen-2026-egg.json','utf8'));
-const fallback={sourceId:'02.001',name:'Egg, raw',provider:'matvaretabellen',release:'2026'};
+const fallback={sourceId:'02.001',name:'Egg, raw',provider:'matvaretabellen',release:'2026',kcalPer100g:149};
 const healthy={sourceId:'100',name:'Healthy banana',provider:'usda',dataType:'Foundation'};
 async function setup(page:Page,baseURL:string){
  const origin=new URL(baseURL).origin;
@@ -63,7 +63,9 @@ test.describe('independent food search UI',()=>{
    await expect(region.getByRole('heading',{name:'Rezultati pretrage'})).toBeVisible();
    const button=region.getByRole('button',{name:'Pregledaj Egg, raw'});
    await expect(button).toBeVisible();
-   expect(await region.innerText()).not.toMatch(/USDA|Matvaretabellen|nedostup/i);
+   await expect(region).toContainText('Egg, raw · Matvaretabellen');
+   await expect(region).toContainText('149 kcal / 100 g');
+   expect(await region.innerText()).not.toMatch(/USDA|nedostup/i);
    await box.focus(); await box.press('Tab'); await expect(button).toBeFocused();
    await button.press('Tab'); await expect(region.locator('summary')).toBeFocused();
    await region.locator('summary').press('Enter');

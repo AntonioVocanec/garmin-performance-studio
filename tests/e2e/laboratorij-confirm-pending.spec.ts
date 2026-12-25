@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 const path='/api/lab-reports';
 for(const width of [390,1366])for(const result of ['success','refused','peer-conflict'])
@@ -23,7 +23,7 @@ test('Lab own-row verification pending: '+result+' '+width,async({page,request,b
    }
    return r.fulfill({response:await r.fetch()})
   });
-  await page.goto('/#blood-labs');await expect(page.locator('#dashboard-view-lab')).toHaveAttribute('data-ready-state','ready');for(const id of [a,b])await card(id).locator('>summary').click();
+  await page.goto('/#blood-labs');await expect(page.locator('#blood-lab-count')).toHaveText('2 analiza');await expect(page.locator('#blood-lab-retry')).toBeHidden();await expect(page.locator('#startup-status')).toHaveCount(0);for(const id of [a,b])await card(id).locator('>summary').click();
   // Existing cancelled edit has no saved/draft data to restore into the confirmation.
   await edit(own).click();await field(own).fill('37,5');await own.locator('[data-cancel-blood-edit]').focus();await page.keyboard.press('Enter');await expect(field(own)).toBeHidden();
   await confirm(own).click();await expect.poll(()=>entered).toBe(true);
@@ -47,5 +47,5 @@ test('Lab own-row verification pending: '+result+' '+width,async({page,request,b
   expect(responses).toEqual(result==='success'?[200]:result==='refused'?[503,200]:[409,200]);
   const final=(await db(a))[0];expect([final.userVerified,final.rowRevision,final.valueText]).toEqual(result==='peer-conflict'?[true,2,'5,5']:[true,1,'0']);
   await expect(field(other)).toHaveValue('8,5');await expect(field(peer)).toHaveValue('4,7');expect((await db(a))[1].valueText).toBe('0');expect((await db(b))[0].valueText).toBe('0');
- }finally{release();for(const id of ids)expect((await request.delete(path+'/'+id)).ok()).toBe(true)}
+ }finally{release();for(const id of ids)expect((await removeTestReport(request,path+'/'+id)).ok()).toBe(true)}
 });

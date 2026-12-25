@@ -120,6 +120,7 @@ test('reviews a photo on mobile and saves confirmed food and an estimate togethe
   });
   await page.setViewportSize({width:390,height:844});
   const photo=await openPhoto(page);
+  await expect(page.locator('#date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day=await page.locator('#date').inputValue();
   await request.post('/api/nutrition/inventory/receipts',{
     data:{foodId:food.id,quantity:'80',location:'pantry',receivedOn:day},headers:{'Idempotency-Key':crypto.randomUUID()},
@@ -246,6 +247,7 @@ test('previews two declared foods from a photo before confirming the meal', asyn
   }}}));
   await page.setViewportSize({width:390,height:844});
   const photo=await openPhoto(page);
+  await expect(page.locator('#date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day=await page.locator('#date').inputValue();
   const diary=async()=>(await (await request.get('/api/nutrition/diary?date='+day)).json()).data;
   await selectTestPhoto(page);
@@ -275,6 +277,7 @@ test('saves editable estimated macros and minerals for food outside the catalogu
      micronutrients:[{name:'Magnezij',unit:'mg',value:60}]},
   ]}}}));
   const photo=await openPhoto(page);
+  await expect(page.locator('#date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day=await page.locator('#date').inputValue();
   await selectTestPhoto(page);
   await photo.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();
@@ -306,6 +309,7 @@ test('stores, replaces and removes a meal photo without AI, scoped to day and me
   });
   await page.setViewportSize({width:390,height:844});
   await page.goto('/#nutrition-overview');
+  await expect(page.locator('#date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day=await page.locator('#date').inputValue();
   const menu=page.getByRole('button',{name:'Radnje obroka · Doručak'});
   const photo=page.getByRole('dialog',{name:'Fotografije · Doručak'});

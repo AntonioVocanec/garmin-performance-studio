@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {test,expect, removeTestReport} from './laboratorij-fixture';import {mockDashboardApi} from './fixtures';
 // Two synthetic clients, one real local archive. No providers; each operation is deliberate.
 for(const w of [390,1366])for(const verb of ['delete','correct'])for(const kind of ['revised','removed','unchanged'])
 test('Lab ordinary successful action with separately changed dirty sibling: '+verb+' '+kind+' '+w,async({page,browser,request,baseURL},info)=>{
@@ -29,7 +29,7 @@ const notice=page.locator('#blood-lab-status');
   else if(kind==='revised'){expect(canonical.filter((x:any)=>x[0]===ids[1])).toEqual([[ids[1],'9',1]]);await expect(field(page,1)).toBeHidden();await expect(c(page,1).locator('.blood-result-value b')).toContainText('9')}
   else{expect(canonical.filter((x:any)=>x[0]===ids[1])).toEqual([[ids[1],'0',0]]);await expect(field(page,1)).toBeVisible();await expect(field(page,1)).toHaveValue('17')}
   const message=await notice.innerText();trace.push({observed:{owner:verb,peer:kind,draftBefore:'17',after:await field(page,1).count()?await field(page,1).inputValue():null,editorVisible:await field(page,1).isVisible(),message,canonical}});if(kind!=='unchanged')expect(message,'Local draft 17 disappeared on received peer change without any information about its loss').toMatch(/drugog rezultata|nespremljen|otvoreni ispravak|odbacen|nacrt/i);else expect(message).not.toMatch(/nespremljen|otvoreni ispravak|odbacen|nacrt/i);
- }finally{await info.attach('synthetic archive traffic',{body:JSON.stringify(trace),contentType:'application/json'});await ctx.close();for(const id of ids){const res=await request.delete(ep+'/'+id);expect([200,404]).toContain(res.status())}}
+ }finally{await info.attach('synthetic archive traffic',{body:JSON.stringify(trace),contentType:'application/json'});await ctx.close();for(const id of ids){const res=await removeTestReport(request,ep+'/'+id);expect([200,404]).toContain(res.status())}}
 });
 
 

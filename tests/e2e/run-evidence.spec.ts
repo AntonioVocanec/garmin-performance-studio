@@ -387,7 +387,7 @@ test('equal distance and warm-up choices keep course, gradient and entire workou
   await expect(finding).toContainText('9 / 10');
   await inquiry.getByLabel('Sličan profil dionice').check();
   await expect(finding).toContainText('8 / 10');
-  await expect(finding).toContainText('Potpun unos UH ima 8 od 8');
+  await expect(finding).toContainText('Potpuni zapisi UH: 8/8. Usporedivih: 8.');
   await expect(inquiry.getByLabel('Temperatura i vjetar')).toHaveCount(0);
   expect(calls).toBe(2);
   await inquiry.getByRole('button',{name:'Nakon 1. km'}).click();

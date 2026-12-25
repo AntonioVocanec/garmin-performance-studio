@@ -197,22 +197,25 @@ test('a late check-in cannot expose or save the preceding date while the dashboa
   await page.route('**/api/journal?**', async route => {
     const date = new URL(route.request().url()).searchParams.get('date')!;
     if (date === first && delayed) await hold.wait;
-    return route.fulfill({json:{ok:true,date,entry:{notes:'Bilješka '+date},history:[],events:[]}});
+    return route.fulfill({json:{ok:true,date,entry:{date,notes:'Bilješka '+date,updatedAt:date+'T00:00:00Z'},history:[],events:[]}});
   });
-  await page.goto('/#daily-check-in');
+  await page.goto('/#day-summary');
   const input = page.locator('#date');
-  const checkIn = page.locator('#daily-check-in');
   const entered = await input.inputValue();
-  await expect(page.locator('#journal-notes')).toHaveValue('Bilješka '+entered);
-  delayed = true;
+  const open=page.locator('#v1-write');
+  await open.click();
+  await expect(page.locator('#v1-note')).toHaveValue('Bilješka '+entered);
+  await page.keyboard.press('Escape');
+  delayed=true;
   await input.fill(first);
   try {
-    await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('aria-busy','false');
-    await expect(checkIn).toHaveAttribute('aria-busy','true');
-    await expect(page.locator('#journal-notes')).toBeHidden();
-  } finally { hold.release(); }
-  await expect(page.locator('#journal-notes')).toHaveValue('Bilješka '+first);
-  await expect(checkIn).toHaveAttribute('aria-busy','false');
+    await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',first);
+    await open.click();
+    await expect(page.locator('dialog[open]')).toContainText('Učitavam zapis');
+    await expect(page.locator('#v1-note')).toHaveCount(0);
+    await expect(page.locator('#v1-save-entry')).toHaveCount(0);
+  } finally {hold.release()}
+  await expect(page.locator('#v1-note')).toHaveValue('Bilješka '+first);
 });
 
 test('cold overview paints the selected day before loading secondary analytics', async ({page}) => {
@@ -239,20 +242,17 @@ test('cold overview paints the selected day before loading secondary analytics',
     await expect(page.locator('#startup-status')).toHaveCount(1);
     expect(analyticsBeforeDay).toBe(false);
   } finally { day.release(); }
-  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date', today);
-  await expect(page.locator('#training-decision > summary')).toBeInViewport();
-  await expect(page.locator('#recovery-root .recovery')).toBeAttached();
+  await expect(page.locator('[data-health=hrv]')).toBeVisible();
+  await expect(page.locator('#training-decision > summary')).toBeHidden();
   expect(analyticsBeforeDay).toBe(false);
-  // A direct link opens the disclosure and makes one local read.
-  await expect(page.locator('#training-decision')).toHaveJSProperty('open', true);
-  await expect.poll(() => decisionReads).toBe(1);
+  expect(decisionReads).toBe(0);
 });
 
 test('opening nutrition defers dashboard analytics until its first visit', async ({page}) => {
   await setup(page);
   await page.goto('/#nutrition-overview');
   await expectReady(page,today);
-  const contributions=page.locator('#recovery-root .recovery');
+  const contributions=page.locator('#day-studio .v1-card');
   await expect(contributions).toHaveCount(0);
   await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();
   await expect(contributions).toHaveCount(0);
@@ -283,9 +283,7 @@ test('a same-day stale overview stays visible on refresh failure and retries loc
   await expect(shell).toHaveAttribute('data-day-load','stale');
   await expect(panel.locator('[data-health=hrv]')).toBeVisible();
   await expect(panel.locator('[data-health=hrv]')).toContainText('64');
-  await panel.locator('details.ov-more:has(#daily-signals) > summary').click();
-  await expect(panel.locator('#today-energy')).toBeVisible();
-  await expect(panel.locator('#today-energy')).toHaveText('70');
+  await expect(panel.locator('[data-health=sleep]')).toContainText('6 h 30 min');
   await expect(page.locator('#startup-status')).toHaveCount(0);
   fail=false;
   await shell.locator('.dashboard-day-feedback button').click();
@@ -305,10 +303,15 @@ test('returning to a nutrition subsection keeps its date and scroll at a small m
   await expectReady(page,first);
   // A real user scroll cancels pending deep-link alignment after the date change.
   await page.mouse.move(160,220);
+  const content = page.locator('#app-content');
+  await content.evaluate(el => el.scrollTo(0,480));
+  await expect.poll(()=>content.evaluate(el=>el.scrollTop)).toBeGreaterThan(120);
+  // Two animation frames can complete before the wheel event reaches the compositor.
+  const prior = await content.evaluate(el => el.scrollTop);
   await page.mouse.wheel(0,-120);
-  await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
-  await page.evaluate(()=>document.getElementById('app-content')!.scrollTo(0,480));
-  const position=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
+  await expect.poll(()=>content.evaluate(el=>el.scrollTop)).toBeLessThan(prior - 115);
+  const position=await content.evaluate(el => el.scrollTop);
+  expect(position).toBeGreaterThan(0);
   await page.locator('#dashboard-tab-overview').dispatchEvent('click');
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',first);
   await page.locator('#dashboard-tab-nutrition').dispatchEvent('click');

@@ -1,7 +1,8 @@
+import {isolatedTest} from './isolated-api';
 import {expect,test} from '@playwright/test';
 import { dashboardPayload, mockDashboardApi, openNewDiaryFood, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
 
-test('nutrition AI budgets explain limits and save valid integers and cleared limits',async({page,request})=>{
+isolatedTest('nutrition AI budgets explain limits and save valid integers and cleared limits',async({page,request})=>{
  await mockDashboardApi(page);
  await page.route('**/api/nutrition/energy**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable',history:[]}}}));
  await page.goto('/#nutrition-overview');
@@ -150,7 +151,7 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  expect(errors).toEqual([]);
 });
 
-test('nutrition profile starts configurable and shopping receipt is idempotent in the isolated database',async({page,request})=>{
+isolatedTest('nutrition profile starts configurable and shopping receipt is idempotent in the isolated database',async({page,request})=>{
  await mockDashboardApi(page);
  await page.route('**/api/nutrition/energy**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable',date:'2026-11-14',totalCalories:null,activeCalories:null,restingCalories:null,localEstimate:null,history:[]}}}));
  await page.goto('/#nutrition-overview');

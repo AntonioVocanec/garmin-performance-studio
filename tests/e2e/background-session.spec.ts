@@ -1,7 +1,7 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {test, expect, chromium, type Page} from '@playwright/test';
-import {mockDashboardApi,openRecipeIngredientPicker,setRecipePortions} from './fixtures';
+import {dashboardPayload,mockDashboardApi,openRecipeIngredientPicker,setRecipePortions} from './fixtures';
 
 async function suspend(page:Page){
   await page.evaluate(()=>{
@@ -69,12 +69,12 @@ for(const module of ['overview','performance','nutrition','lab']){
   test(module+' retains each subtab through background and document restore',async({page})=>{
     test.setTimeout(120000);
     await mockDashboardApi(page);await page.goto('/#view-'+module);
-    const dock=page.locator('.navigation-dock');
+    const dock=page.locator('.quick-nav');
     await expect(page.locator('#dashboard-tab-'+module)).toHaveAttribute('aria-selected','true');
     const links=dock.locator('a:visible');
-    await expect(links).toHaveCount(({overview:5,performance:7,nutrition:4,lab:2})[module]!);
+    await expect(links).toHaveCount(({overview:5,performance:19,nutrition:4,lab:1})[module]!);
     const ids=await links.evaluateAll(list=>list.map(el=>el.getAttribute('href')!));
-    if(module==='overview')expect(ids).toEqual(['#overview-today','#day-runna','#day-week','#day-flow','#overview-details']);
+    if(module==='overview')expect(ids).toEqual(['#overview-today','#day-runna','#day-week','#day-flow','#day-movement']);
     for(const id of ids){
       await dock.locator('a[href="'+id+'"]').click();
       const before=await page.locator('#date').inputValue();
@@ -105,7 +105,7 @@ test('recipe icon search survives a browser freeze and reload without replaying 
   await expect(page.getByRole('button',{name:/Odaberi ikonu recepta/})).toBeFocused();
 });
 
-test('each nutrition subsection and each local recovery tab keeps its own selection',async({page})=>{
+test('each nutrition subsection and existing recovery links keep their V1 destination',async({page})=>{
   test.setTimeout(120000);
   await mockDashboardApi(page);
   await page.goto('/#nutrition-consumption');
@@ -123,25 +123,53 @@ test('each nutrition subsection and each local recovery tab keeps its own select
     await suspend(page);await resume(page);await page.reload();
     await expect(current).toHaveAttribute('href','#nutrition-'+(key==='inventory'?'catalog':key));
   }
-  await page.goto('/#sleep-recovery');
   for(const key of ['sleep','recovery','stress','baseline']){
-    const tab=page.locator('#lab-recovery-tab-'+key);await tab.click();
+    await page.goto('/#lab-recovery-panel-'+key);
+    const section=page.locator('#day-measurements');
+    await expect(section).toBeInViewport();
     await suspend(page);await resume(page);await page.reload();
-    await expect(tab).toHaveAttribute('aria-selected','true');
+    await expect(page.locator('#dashboard-tab-overview')).toHaveAttribute('aria-selected','true');
+    await expect(section).toBeInViewport();
   }
 });
 
-test('journal input survives refresh and restore only on the date being edited',async({page})=>{
-  await mockDashboardApi(page);await page.goto('/#daily-check-in');
-  const notes=page.locator('#journal-notes');
-  await notes.fill('Privremena QA bilješka');
-  await page.locator('#refresh').click();
-  await expect(page.locator('#refresh')).toBeEnabled();
-  await expect(notes).toHaveValue('Privremena QA bilješka');
-  await suspend(page);await page.reload();
-  await expect(notes).toHaveValue('Privremena QA bilješka');
-  await page.locator('#date').fill('2025-01-03');
-  await expect(notes).not.toHaveValue('Privremena QA bilješka');
+test('journal input survives refresh and explicit device restore only for its owner and date',async({page})=>{
+  const day='2026-10-25',draft='Privremena QA bilješka';
+  await page.clock.setFixedTime(new Date(day+'T14:00:00+01:00'));
+  const {journalWrites,lifeEventWrites}=await mockDashboardApi(page);
+  let profile='a'.repeat(64);
+  await page.route('**/api/dashboard?**',route=>{
+    const data=dashboardPayload(new URL(route.request().url()).searchParams.get('date')!);
+    Object.assign(data.normalized,{overviewScope:profile});
+    return route.fulfill({json:data});
+  });
+  await page.route('**/api/source-refresh',r=>r.fulfill({json:{ok:true,enabled:false}}));
+  await page.goto('/#daily-check-in');
+  const write=page.locator('#v1-write'), note=page.locator('#v1-note'), date=page.locator('#date');
+  const verify=async(expected:string)=>{
+    await write.click();await expect(note).toBeEnabled();await expect(note).toHaveValue(expected);
+  };
+  await verify('');await note.fill(draft);
+  await suspend(page);await resume(page);
+  await expect(note).toHaveValue(draft);
+  await page.getByRole('button',{name:'Sačuvaj skicu',exact:true}).click();
+  await page.keyboard.press('Escape');
+  const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/dashboard');
+  await page.locator('#refresh').click();await refreshed;
+  await verify(draft);
+  await page.locator('.device-sketch summary').click();
+  await page.getByRole('button',{name:'Sačuvaj skicu na uređaju',exact:true}).click();
+  await expect(page.locator('#v1-entry')).toContainText('Šifrirana skica');
+  await suspend(page);await page.reload();await verify(draft);
+  await page.keyboard.press('Escape');
+  await date.fill('2025-01-03');await date.press('Tab');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2025-01-03');
+  await verify('');
+  profile='b'.repeat(64);
+  await page.reload();await expect(date).toHaveValue(day);await verify('');
+  profile='a'.repeat(64);
+  await page.reload();await verify(draft);
+  expect(journalWrites).toEqual([]);expect(lifeEventWrites).toEqual([]);
 });
 
 // Use a disposable browser profile. The extension requests discard of the QA tab only.

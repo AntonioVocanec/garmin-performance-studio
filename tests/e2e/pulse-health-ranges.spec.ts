@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {healthStatusPayload,mockDashboardApi} from './fixtures';
+import {healthStatusPayload,mockDashboardApi,mockVerifiedPulseArchive} from './fixtures';
 
 const end='2026-12-19';
 const d=(date:string,n:number)=>new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
@@ -51,6 +51,7 @@ test('Pulse Ox can show the separate archived 7, 28, 90 and 365-day trend withou
 test('Pulse Ox offers 7/28/90 genuine paired nights independently of the 28-night personal baseline',async({page})=>{
   await page.clock.setFixedTime(new Date(end+'T15:00:00+01:00'));
   await mockDashboardApi(page);
+  await mockVerifiedPulseArchive(page);
   function profile(date:string,full:boolean){
     const hours=Array.from({length:24},(_,hour)=>({date,hour,spo2:97,elevation:120,...(full?{samples:[0,6,12,18,24].map(t=>[t,120])}:{sampleCount:5})}));
     return {date,average:97,hours};

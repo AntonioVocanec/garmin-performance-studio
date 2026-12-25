@@ -1,9 +1,10 @@
+import {isolatedTest} from './isolated-api';
 import {expect,test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
 test.use({viewport:{width:390,height:844},serviceWorkers:'block'});
 
-test('dictates a meal, reviews USDA declarations and submits only the checked food',async({page})=>{
+isolatedTest('dictates a meal, reviews USDA declarations and submits only the checked food',async({page})=>{
   const transcript='Pojeo sam jednu veliku bananu i popio jedan Monster.';
   await page.addInitScript(text=>{
     class SpeechMock {

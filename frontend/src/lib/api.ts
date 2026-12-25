@@ -1,4 +1,5 @@
 import {changedNutrition, dailyRead, dailyRevision, sourceCycleCompleted} from './dailyNutritionCache';
+import {observeTool, readTool} from './toolFreshness';
 import type { Point as EconomyPoint } from '../economy/model';
 const localDateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Zagreb", year: "numeric", month: "2-digit", day: "2-digit",
@@ -150,6 +151,7 @@ export function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   let payload: unknown;
+  let tool = '';
   const deadline = (init?.method ?? "GET") === "GET" ? new AbortController() : null;
   const signal = deadline && init?.signal
     ? AbortSignal.any([init.signal, deadline.signal])
@@ -158,7 +160,11 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const timer = deadline ? setTimeout(() => deadline.abort(new DOMException("Timeout", "TimeoutError")), 45_000) : undefined;
   try {
     try {
-      response = await fetch(url, { cache: "no-store", ...init, signal });
+      tool = deadline && typeof document !== 'undefined' ? readTool(url, zagrebToday) : '';
+      const headers = tool ? new Headers(init?.headers) : undefined;
+      if (headers) headers.set('X-Studio-Tool', tool);
+      response = await fetch(url, { cache: "no-store", ...init, signal, ...(headers ? {headers} : {}) });
+
     } catch (error) {
       if (error instanceof DOMException && error.name === "TimeoutError") throw new DashboardApiError("Isteklo je vrijeme učitavanja. Pokušaj ponovno.");
       if (error instanceof DOMException && error.name === "AbortError") throw error;
@@ -182,6 +188,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
       : `Zahtjev nije uspio (${response.status}).`;
     throw new DashboardApiError(message, response.status, isRecord(payload) ? payload.details : undefined);
   }
+  if (tool) observeTool(tool,url,response);
   if (init?.method && init.method !== 'GET' && /^\/api\/(?:journal|activities\/[^/]+\/rpe)(?:\/|$)/.test(url)) {
     changedNutrition('dashboard:*');
   }
@@ -272,6 +279,7 @@ export function getSkinTemperature(date: string, force = false, signal?: AbortSi
 
 export function getGarminProfile(date: string, force = false, signal?: AbortSignal): Promise<{
   ok: true;
+  representationScope?: string;
   partial: boolean;
   message: string | null;
   data: {
@@ -293,6 +301,7 @@ export function getGarminProfile(date: string, force = false, signal?: AbortSign
 
 export function getEcgDetail(ecgId: string, force = false, signal?: AbortSignal): Promise<{
   ok: true;
+  representationScope?: string;
   data: {
     reading: Record<string, unknown>;
     waveform: { date: string | null; samples: Array<number | null>; sampleIndices?: number[]; sampleRate: number | null; sampleStride: number; sampleCount: number; durationSeconds: number | null } | null;

@@ -149,6 +149,9 @@ class RichPassiveTests(unittest.TestCase):
 
  def test_tolerance_richer_native_exact_and_reported_separate(self):
   self.save('runningToleranceReportedKm',{'acuteToleranceKm':12.35,'acuteImpactLoadKm':0,'acuteDistanceKm':9})
+  # The private snapshot must live outside the simulated checkout even
+  # when the test runner isolates all TEMP directories beneath the worktree.
+  self.enterContext(patch.object(server,'ROOT',self.folder/'checkout'))
   private=self.folder/'native.json'
   private.write_text(json.dumps({'version':1,'source':native.SOURCE,'scope':'garmin-account','through':str(DAY),'metrics':{'endurance':{},'tolerance':{str(DAY):{'acuteTolerance':12345.678}}}}),encoding='utf-8')
   with patch.dict('os.environ',{'GARMIN_STUDIO_NATIVE_PERFORMANCE_HISTORY_PATH':str(private),'GARMIN_STUDIO_NATIVE_PERFORMANCE_OBSERVE':'0'}):

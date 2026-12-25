@@ -2,6 +2,7 @@
   import {tick} from 'svelte';
   import CatalogActions,{catalogTrigger} from './CatalogActions.svelte';
   import CatalogSearch from './CatalogSearch.svelte';
+  import {catalogRows,observeRows} from './catalogRows.svelte';
   import {catalogPress} from './catalogPress';
   import {knownPieceMass,preferredPieceUnit} from '../lib/pieceQuantity';
   import {perPiece} from '../lib/declarationBasis';
@@ -143,6 +144,7 @@
   });
   const results=$derived(!stockKnown || filter==='all'?matches:matches.filter(food=>
     filter==='stock'?inventory.stock.has(food.id):inventory.low.has(food.id)));
+  const rows=$derived(catalogRows(results.length));
   function restoreFocus(id:string){
     if(!lots.some(lot=>lot.id===id)){
       (document.getElementById('catalog-food-'+selected)??searchField)?.focus({preventScroll:true});
@@ -152,7 +154,7 @@
   const nutrients=[['protein','Proteini'],['carbs','Ugljikohidrati'],['fat','Masti'],['fiber','Vlakna']] as const;
 </script>
 
-<details class="panel nutrition-details catalog" open>
+<details class="panel nutrition-details catalog" open use:observeRows={rows}>
   <summary>Katalog namirnica · {foods.length}</summary>
   <div class="catalog-add-actions">
     <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onsearch}>Pretraži bazu</button>
@@ -218,23 +220,25 @@
   {#if notice && !results.some(food=>food.id===notice?.id)}
     <p class="confirmation" role="status">{foods.find(food=>food.id===notice?.id)?.name} · {notice.text}</p>
   {/if}
-  {#each results as food (food.id)}
+  {#each results as food,index (food.id)}
     {@const item=inventory.byFood.get(food.id)!}
     {@const open=selected===food.id}
+    {@const ready=open||(stockKnown&&inventory.low.has(food.id))||rows.ready(index)}
     {@const basis=food.nutritionData?.basis==='100ml'?'100 ml':'100 g'}
     {@const unit=food.unit==='piece'?'kom':food.unit}
     {@const pieceMass=knownPieceMass(food) && preferredPieceUnit(food)==='piece'?knownPieceMass(food):null}
     {@const presentedBasis=pieceMass?'1 komad':basis}
     {@const presented=(value:string|null|undefined)=>value==null?null:pieceMass?perPiece(value,pieceMass):value}
 
-    <div class="catalog-row" class:expanded={open}>
-      <CatalogFoodIcon name={food.name} labelIcon={food.nutritionData?.labelIcon}/>
+    <div class="catalog-row" class:expanded={open} data-catalog-pending={ready?undefined:index}>
+      {#if ready}<CatalogFoodIcon name={food.name} labelIcon={food.nutritionData?.labelIcon}/>{/if}
       <button type="button" class="identity" id={'catalog-food-'+food.id} aria-expanded={open} aria-label={'Detalji namirnice · '+food.name}
-        aria-describedby={'catalog-reading-'+food.id} aria-keyshortcuts="Shift+F10" title="Dugi pritisak za radnje"
+        aria-describedby={ready?'catalog-reading-'+food.id:undefined} onfocusin={()=>rows.show(index)} aria-keyshortcuts="Shift+F10" title="Dugi pritisak za radnje"
         onpointerdown={e=>press.down(e,food)} onpointermove={press.move} onpointerup={press.cancel}
         oncontextmenu={e=>press.context(e,food)} onkeydown={e=>press.key(e,food)}
         onclick={e=>{if(press.toggle(e,food))selected=open?'':food.id}}>
         <strong>{food.name}</strong>
+        {#if ready}
         <small class="reading" id={'catalog-reading-'+food.id}>
           {#if usage&&(prioritize||quality)}<span class="balance">U 30 dana · {uses(food)} unosa</span>{/if}
           {#if stockKnown}
@@ -253,8 +257,9 @@
           {#if food.nutrients?.kcal!=null}{food.declaredNutrients?'≈ ':''}{fmt(presented(food.nutrients.kcal),1)} kcal / {presentedBasis}
           {:else if food.state}{foodStateLabels[food.state]??food.state}{/if}
         </small>
+        {/if}
       </button>
-      {@render catalogTrigger('Radnje namirnice: '+food.name,'catalog-actions-trigger',busy||loading,()=>openActions(food))}
+      {@render catalogTrigger('Radnje namirnice: '+food.name,'catalog-actions-trigger',busy||loading,()=>openActions(food),ready)}
       {#if notice?.id===food.id}<span class="confirmation" role="status">{notice.text}</span>{/if}
       {#if open}
         {@const report=reports.get(food.id)!}
@@ -372,6 +377,8 @@
   .meta {color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail));margin-block:7px}
   .catalog-row {display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:var(--nutrition-space-3,12px);
     padding-block:10px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+  .catalog-row[data-catalog-pending] {min-height:74px;grid-template-columns:44px minmax(0,1fr) 44px}
+  .catalog-row[data-catalog-pending] .identity {grid-column:2}
   .identity {display:grid;grid-template-columns:minmax(0,1fr) 10px;align-items:center;gap:3px 12px;
     min-height:var(--nutrition-touch,44px);padding:2px 6px 2px 0;text-align:left;border-radius:6px;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
   .identity::after {content:"";border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;

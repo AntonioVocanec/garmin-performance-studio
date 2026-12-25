@@ -983,6 +983,7 @@ export function initializeDashboardViews(): void {
     }
     requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     main.dataset.activeView = activeView;
+    document.body.dataset.ps = activeView;
     window.dispatchEvent(new CustomEvent("dashboard:navigation", {detail:{view:activeView,hash:location.hash}}));
   };
 

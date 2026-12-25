@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { isolatedTest as test } from './isolated-api';
 import { mockDashboardApi } from './fixtures';
 
 test.use({viewport:{width:390,height:844},serviceWorkers:'block'});

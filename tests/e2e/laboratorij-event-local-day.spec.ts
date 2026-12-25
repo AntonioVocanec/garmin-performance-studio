@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator , removeTestReport} from './laboratorij-fixture';
 import { mockDashboardApi } from './fixtures';
 
 const ep = '/api/lab-reports';
@@ -41,5 +41,5 @@ for (const mode of ['viewer-crosses-day','same-zone'] as const) test('Lab: audit
     await check('confirmed result',row.locator('.blood-result-user-status'),item.userVerifiedAt);
     await act(row.locator('.blood-correction-history > summary'));const correction=item.correctionHistory.find((r:any)=>r.action==='corrected');await check('correction history',row.locator('.blood-correction-entry b'),correction.at);
     expect(saved.analysis.documents[0].reportDate).toBe('2015-03-19');expect(writes).toEqual(['PUT','PUT']);
-  }finally{await info.attach('registered-timestamps-and-displays',{body:JSON.stringify({mode,trace,writes}),contentType:'application/json'});await page.unrouteAll({behavior:'wait'});await context.close();expect((await request.delete(ep+'/'+id)).status()).toBe(200);}
+  }finally{await info.attach('registered-timestamps-and-displays',{body:JSON.stringify({mode,trace,writes}),contentType:'application/json'});await page.unrouteAll({behavior:'wait'});await context.close();expect((await removeTestReport(request,ep+'/'+id)).status()).toBe(200);}
 });

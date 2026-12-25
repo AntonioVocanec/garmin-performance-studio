@@ -120,7 +120,11 @@ class PlannerTests(unittest.TestCase):
             for raw, in db.execute('SELECT data_json FROM nutrition_recipe_versions'):
                 self.assertNotIn('foodVersions', json.loads(raw))
             db.execute('UPDATE nutrition_foods SET archived=1')
-        self.call('POST', '/recipes', dict(self.variant, name='Unavailable'), 404)
+        # The parent still exists. Its archived ingredient now conflicts with
+        # creating a variant, distinct from a missing version (404 above).
+        count = len(self.call('GET', '/recipes'))
+        self.call('POST', '/recipes', dict(self.variant, name='Unavailable'), 409)
+        self.assertEqual(len(self.call('GET', '/recipes')), count)
 
     def test_archive_preserves_history_and_descendants(self):
         self.archive(self.parent, 409)

@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {test,expect, removeTestReport} from './laboratorij-fixture';import {mockDashboardApi} from './fixtures';
 for(const w of [390,1366])for(const native of [true])test('Pending user deletion keeps its single request through hide and restore of the same search match '+w+' native='+native,async({page,request,baseURL},info)=>{
  const u=new URL(String(baseURL)),n=Number(u.port);if(u.hostname!=='127.0.0.1'||!(n===8878||(n>=18101&&n<=18236)))throw Error('Requires isolated localhost QA');
  const ep='/api/lab-reports',traffic:any[]=[],trace:any[]=[],moves:any[]=[],mk=(x:string)=>({overview:'Synthetic QA',documents:[],reportDate:'2024-02-29',laboratory:'QA Delete',results:[{testName:'Synthetic '+x,category:'QA',valueText:'0',numericValue:0,unit:'qaU',interpretation:'QA only',confidence:'high',needsReview:true}],explicitAlerts:[],questionsForClinician:[],limitations:'QA only'});const ids:string[]=[];let deleted=false,failed=false,refused=false;
@@ -21,5 +21,5 @@ for(const w of [390,1366])for(const native of [true])test('Pending user deletion
  const state={enabled:await del.isEnabled(),text:await del.innerText(),archive:await rows(),count,utc:new Date().toISOString()};trace.push({phase:'first request still held; exact report has returned to the visible filter',state});expect(state.archive).toEqual(initial);
  if(state.enabled){await act(del);await expect.poll(()=>count).toBe(2);await expect.poll(async()=>!!(await rows())[targetId]).toBe(false);trace.push({phase:'second click already deleted in storage while first unresolved',count,utc:new Date().toISOString()})}
  lift();await expect(card).toHaveCount(0);await expect.poll(()=>traffic.filter(x=>x[0]==='DELETE').length).toBe(count);expect(await rows()).toEqual({[otherId]:initial[otherId]});trace.push({phase:'settled',count,traffic:structuredClone(traffic),utc:new Date().toISOString()});expect(count,'A busy deletion must survive hiding and restoring its report, not allow two concurrent writes to the same report.').toBe(1)
- }finally{lift();await info.attach('first delete filter ownership witness',{body:JSON.stringify({traffic,trace,moves}),contentType:'application/json'});if(native)for(const id of ids)await request.delete(ep+'/'+id)}
+ }finally{lift();await info.attach('first delete filter ownership witness',{body:JSON.stringify({traffic,trace,moves}),contentType:'application/json'});if(native)for(const id of ids)await removeTestReport(request,ep+'/'+id)}
 });

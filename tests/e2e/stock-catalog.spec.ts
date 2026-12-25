@@ -1,3 +1,4 @@
+import {isolatedTest} from './isolated-api';
 import {expect, test, type APIRequestContext} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -133,7 +134,7 @@ test('equal inventory receipts identify the affected food, unit and location bef
   expect(stock.filter((l:{food_id:string})=>foods.some(f=>f.id===l.food_id))).toMatchObject([{food_id:foods[1].id,quantity:'247.625'}]);
 });
 
-test('the last listed transfer shows both locations before reversing both sides',async({page,request})=>{
+isolatedTest('the last listed transfer shows both locations before reversing both sides',async({page,request})=>{
   await mockDashboardApi(page);
   const suffix=crypto.randomUUID().slice(-8);
   const food=await post(request,'foods',{name:'Krupica '+suffix,source:'Testna deklaracija',nutrients:{kcal:300}});

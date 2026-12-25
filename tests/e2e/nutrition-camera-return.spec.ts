@@ -1,3 +1,4 @@
+import {isolatedTest} from './isolated-api';
 import {expect,test} from '@playwright/test';
 import {mockDashboardApi,openSupplementPicker} from './fixtures';
 import {mockCamera} from './cameraFixture';
@@ -42,7 +43,7 @@ test('Cancelling the in-app camera leaves each photo flow open',async({page})=>{
  await expect(gallery).toBeVisible();
 });
 
-test('confirmed camera files reach the supplement, AI draft and meal gallery',async({page})=>{
+isolatedTest('confirmed camera files reach the supplement, AI draft and meal gallery',async({page})=>{
  await mockDashboardApi(page);
  await mockCamera(page);
  await page.goto('/#nutrition-overview');

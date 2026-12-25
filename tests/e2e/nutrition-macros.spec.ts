@@ -64,7 +64,7 @@ test('one mixed recipe agrees across its portion, diary, meal, entry, date and t
   await page.goto('/#nutrition-overview');
   await page.locator('#date').fill(plannedDate);
   await page.locator('#date').dispatchEvent('change');
-  await expect(page.locator('.nutrition-day-summary')).toContainText('bez planiranih porcija');
+  await expect(page.locator('.nutrition-day-summary')).toContainText('Bez planiranih porcija.');
   for(const key of ['protein','carbs','fat'])
     await expect(page.locator('.nutrition-day-summary .macro.'+key+' strong')).toHaveText(/^—( \/ \d+)? g$/);
   await page.locator('#date').fill(date);

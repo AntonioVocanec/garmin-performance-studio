@@ -40,8 +40,10 @@ for (const width of [320,390,768,1366,1920]) {
     await expect(root.locator('.measure strong')).toHaveText('205');
     await page.reload();
     await expect(root.locator('.measure strong')).toHaveText('205');
-    await expect(root.locator('.plot i')).toHaveCount(3);
+    await expect(root.getByRole('button',{name:'7 d',exact:true})).toHaveAttribute('aria-pressed','true');
+    await expect(root.locator('.plot i')).toHaveCount(2);
     await root.getByRole('button',{name:'28 d',exact:true}).click();
+    await expect(root.locator('.plot i')).toHaveCount(3);
     await page.locator('.quick-nav-links a[href="#training-trends"]').click();
     await checkTrends(page);
     await page.locator('#date').fill('2026-12-15');
@@ -83,6 +85,7 @@ test('Trendovi and Pregled preserve the local range and selection without writin
   const delta=root.locator('.stats strong').first();
   const trend=page.locator('.quick-nav-links a[href="#training-trends"]');
   await expect(score).toHaveText('202');
+  await root.getByRole('button',{name:'365 d'}).click();
   await expect(delta).toContainText('−8');
   await expect(root.locator('.plot i')).toHaveCount(3);
   await root.getByRole('button',{name:'90 d'}).click();
@@ -126,9 +129,13 @@ test('daily history keeps calendar gaps and jumps to changes on a narrow screen'
   }}));
   await page.goto('/#running-economy');
   const root=page.locator('#running-economy-root');
+  await expect(root.getByRole('button',{name:'7 d',exact:true})).toHaveAttribute('aria-pressed','true');
+  await root.getByRole('button',{name:'365 d'}).click();
   await expect(root.getByRole('button',{name:'365 d'})).toHaveAttribute('aria-pressed','true');
   await expect(root.locator('.plot i')).toHaveCount(5);
-  await expect(root.locator('.plot polyline')).toHaveCount(3);
+  await expect(root.locator('.plot polyline.measured-line')).toHaveCount(2);
+  await expect(root.locator('.plot polyline.visual-gap-line')).toHaveCount(2);
+  await expect(root.locator('.plot .carry-line')).toHaveCount(0);
   const changes=root.locator('.milestones button');
   await expect(changes).toHaveCount(3);
   await changes.nth(1).click();
@@ -170,7 +177,7 @@ for (const width of [390,1366]) test('Running Economy opens in Trening & Load an
   const date=await page.locator('#date').inputValue();
   await openTools();
   const economy=navigation.locator('a[href="#running-economy"]');
-  await expect(navigation.locator('a[href="#run-analysis"] + a[href="#vo2-max"] + a[href="#running-economy"]')).toHaveText('Running Economy');
+  await expect(navigation.locator('a[href="#run-analysis"] + a[href="#training-status"] + a[href="#vo2-max"] + a[href="#endurance-score"] + a[href="#running-tolerance"] + a[href="#load-focus"] + a[href="#running-economy"]')).toHaveText('Running Economy');
   await expect(economy).toHaveAttribute('aria-current',mobile?'page':'location');
   for(const [id,name] of [['run-analysis','Analiza trčanja'],['vo2-max','VO₂ Max'],['running-economy','Running Economy']]){
     if(id!=='run-analysis') await openTools();

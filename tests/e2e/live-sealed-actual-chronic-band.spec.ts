@@ -1,27 +1,27 @@
+import {mockLoadHistory} from './load-focus-history'
 import {test, expect} from '@playwright/test'
 import {dashboardPayload,mockDashboardApi} from './fixtures'
 const day='2026-12-19'
 const format=(d:string)=>new Intl.DateTimeFormat('hr-HR',{day:'numeric', month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))
 const shift=(d:string,n:number)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)
-for(const width of [320,390])test('actual private historical bands x/y '+width,async({context,page,baseURL},info)=>{
+for(const width of [320,390])test('synthetic historical bands x/y '+width,async({context,page,baseURL},info)=>{
  const origin=new URL(baseURL!).origin
- const passive=new Set(['/api/analytics/training-log','/api/analytics/garmin-load-ratio-history'])
  await context.route('**/*',route=>{
    const req=route.request(),u=new URL(req.url())
-   return u.origin===origin&&req.method()==='GET'&&(!u.pathname.startsWith('/api/')||passive.has(u.pathname))?route.continue():route.abort()
+   return u.origin===origin&&req.method()==='GET'&&!u.pathname.startsWith('/api/')?route.continue():route.abort()
  })
  await page.setViewportSize({width,height:900})
  await page.clock.setFixedTime(new Date(day+'T15:00:00+01:00'))
- await page.route('**/api/**',r=>passive.has(new URL(r.request().url()).pathname)?r.fallback():r.fulfill({json:{ok:false}}))
+ await page.route('**/api/**',r=>r.fulfill({json:{ok:false}}))
  await mockDashboardApi(page)
  await page.route('**/api/dashboard?**', r=>{
    const on=new URL(r.request().url()).searchParams.get('date')!
    const payload=dashboardPayload(on)
-   // Real dated Acute and Ratio come from passive newly confirmed archives; do not overlay synthetic day values.
    payload.normalized.garminTraining.trainingStatus.acuteLoad=null as never
    payload.normalized.garminTraining.trainingStatus.loadRatio=null as never
    return r.fulfill({json:payload})
  })
+ await mockLoadHistory(page,origin,day,28)
  await page.goto('/#lf-panel-training')
  await expect(page.locator('#date')).toHaveValue(day)
  const panel=page.locator('#lf-panel-training')
@@ -55,7 +55,7 @@ for(const width of [320,390])test('actual private historical bands x/y '+width,a
    expect(r.firstCount).toBe(n); expect(r.prices.every((v:any)=>v.min===.8&&v.max===1.5)).toBeTruthy()
    if(prev){expect(a.prices).toEqual(prev.prices);expect(a.recordedTail).toEqual(prev.recordedTail)}
    prev=a
-   await acute.screenshot({path:info.outputPath('private-acute-'+n+'.png'),animations:'disabled'})
+   await acute.screenshot({path:info.outputPath('synthetic-acute-'+n+'.png'),animations:'disabled'})
    const {prices,recordedTail,...sanitized}=a
    console.log(JSON.stringify({origin:info.project.name,width,n,acute:sanitized,
      ratio:{rangeDays:r.firstCount,coverage:r.overallPoints,pixelWidth:r.bandWidth}}))

@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 // Native isolated archive. A user can edit two readings concurrently; committing B
@@ -42,5 +42,5 @@ for(const sameReport of [false,true])for(const action of ['confirm','correct','s
   expect(data.find((r:{id:string})=>r.id===a).analysis.results[0].valueText).toBe(action==='stale'?'7':'0');
   if(action==='correct')expect(data.find((r:{id:string})=>r.id===b).analysis.results[bi].valueText).toBe('8');
   else expect(data.find((r:{id:string})=>r.id===b).analysis.results[bi].userVerified).toBe(true);
- }finally{release();for(const id of ids)expect((await request.delete(path+'/'+id)).ok()).toBe(true)}
+ }finally{release();for(const id of ids)expect((await removeTestReport(request,path+'/'+id)).ok()).toBe(true)}
 });

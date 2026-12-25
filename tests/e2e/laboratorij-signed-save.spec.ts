@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 for (const width of [390,1366]) {
@@ -41,7 +41,7 @@ for (const width of [390,1366]) {
    if(failure){await expect(save).toBeEnabled();await expect(discard).toBeEnabled();await expect(value).toBeEditable();await expect(value).toHaveValue('+3,5');await expect(notice).toHaveClass(/error/);expect(posts).toBe(1);expect(await owned()).toEqual([]);await save.click();}
    await expect(page.locator('#blood-lab-review')).toBeHidden();await expect(notice).toHaveText('Analiza je spremljena bez izvornih PDF-ova.');expect(analyses).toBe(2);expect(posts).toBe(failure?2:1);
    const saved=await owned();expect(saved).toHaveLength(1);expect(saved[0].analysis.results[0]).toMatchObject({valueText:'+3,5',numericValue:3.5});
-  }finally{release();for(const r of await owned())expect((await request.delete('/api/lab-reports/'+r.id)).ok()).toBe(true);}
+  }finally{release();for(const r of await owned())expect((await removeTestReport(request,'/api/lab-reports/'+r.id)).ok()).toBe(true);}
  });
 }
 

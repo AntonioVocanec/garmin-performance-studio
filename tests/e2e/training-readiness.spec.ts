@@ -218,9 +218,10 @@ test('lost verified local scope removes the previously displayed legacy readines
   await page.goto('/#training-readiness');
   const root=page.locator('#training-readiness-root');
   await expect(root.locator('.tr-summary svg .value')).toHaveText('53');
-  await expect(root.getByText('Ranije spremljeni izvjestaj (legacy)',{exact:false})).toBeVisible();
+  await expect(root.getByText('Stariji lokalni zapis; profil nije potvrđen.',{exact:false})).toBeVisible();
   visible=false;
   await root.locator('.readiness-sync button').click();
   await expect(root.locator('.tr-summary svg .value')).toHaveCount(0);
+  await expect(root.getByText('Stariji lokalni zapis; profil nije potvrđen.')).toHaveCount(0);
   await expect(root.getByText('Lokalni profil nije potvrden.')).toBeVisible();
 });

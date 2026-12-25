@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';import {mockDashboardApi} from './fixtures';
+import {test,expect, removeTestReport} from './laboratorij-fixture';import {mockDashboardApi} from './fixtures';
 // Two synthetic clients, one real local archive. No providers; each operation is deliberate.
 for(const w of [390,1366])for(const verb of ['delete','correct'])for(const kind of ['revised','removed','unchanged'])
 test('Lab reconciled archive applies confirmed sibling state: '+verb+' '+kind+' '+w,async({page,browser,request,baseURL},info)=>{
@@ -27,7 +27,7 @@ test('Lab reconciled archive applies confirmed sibling state: '+verb+' '+kind+' 
   else if(kind==='revised'){expect(canonical).toEqual([[ids[1],'9',1]]);await expect(field(page,1)).toBeHidden();await expect(c(page,1).locator('.blood-result-value b')).toContainText('9')}
   else{expect(canonical).toEqual([[ids[1],'0',0]]);await expect(field(page,1)).toBeVisible();await expect(field(page,1)).toHaveValue('17')}
   if(kind!=='unchanged')await expect(notice).toContainText('Otvoreni ispravak drugog rezultata nije spremljen');else await expect(notice).not.toContainText('Otvoreni ispravak drugog rezultata');
- }finally{await info.attach('synthetic archive traffic',{body:JSON.stringify(trace),contentType:'application/json'});await ctx.close();for(const id of ids){const res=await request.delete(ep+'/'+id);expect([200,404]).toContain(res.status())}}
+ }finally{await info.attach('synthetic archive traffic',{body:JSON.stringify(trace),contentType:'application/json'});await ctx.close();for(const id of ids){const res=await removeTestReport(request,ep+'/'+id);expect([200,404]).toContain(res.status())}}
 });
 
 
@@ -49,6 +49,6 @@ for(const older of ['inspection','normal'])test('Lab does not reapply older comp
   await expect(c(0)).toHaveCount(0);const expected=older==='normal'?'11':'9';await expect(c(1).locator('.blood-result-value b')).toContainText(expected);const settled=page.waitForResponse(q=>q.url().endsWith(ep)&&q.request().method()==='GET');release();await settled;
   await expect(c(0)).toHaveCount(0);await expect(c(1).locator('.blood-result-value b')).toHaveText(expected+' qaU');expect(trace.filter(x=>x.m==='PUT'||x.m==='DELETE').map(x=>[x.m,x.status])).toEqual(older==='normal'?[['PUT',200],['DELETE',404]]:[['DELETE',404],['PUT',200]]);
   const rows=(await(await request.get(ep)).json()).reports;expect(rows.map((x:any)=>[x.id,x.analysis.results[0].valueText])).toEqual([[ids[1],expected]]);
- }finally{release();await info.attach('snapshot ownership',{body:JSON.stringify(trace),contentType:'application/json'});for(const id of ids){const q=await request.delete(ep+'/'+id);expect([200,404]).toContain(q.status())}}
+ }finally{release();await info.attach('snapshot ownership',{body:JSON.stringify(trace),contentType:'application/json'});for(const id of ids){const q=await removeTestReport(request,ep+'/'+id);expect([200,404]).toContain(q.status())}}
 });
 

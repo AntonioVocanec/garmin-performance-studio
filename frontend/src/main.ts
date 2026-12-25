@@ -9,8 +9,6 @@ import { getDashboard } from './lib/api';
 import { forecastRequest } from './overview/trainingV1Forecast';
 import { useOverviewV1 } from './overview/day';
 import { startOverviewForecast } from './overview/forecast';
-import './analytics/analytics.css';
-import './training/navigation.js';
 
 export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   const root = document.getElementById('connectivity-root');

@@ -1,4 +1,5 @@
-import {test, expect} from '@playwright/test';import {mockDashboardApi,openSupplementPicker} from './fixtures';
+import {isolatedTest as test} from './isolated-api';
+import {expect} from '@playwright/test';import {mockDashboardApi,openSupplementPicker} from './fixtures';
 for(const side of ['front','label'] as const)test('the supplement review confirmation belongs to the shown photo pair: replacing '+side,async({page,request},info)=>{
  test.setTimeout(80000); const writes:any[]=[]; await mockDashboardApi(page);
  await page.route('**/api/nutrition/supplements/ai/label',async route=>{writes.push(route.request().postDataJSON());await route.fulfill({status:503,json:{ok:false,error:'Synthetic unavailable'}})});

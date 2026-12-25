@@ -42,6 +42,7 @@ READ_TOOLS=frozenset((
     'get_activity_gear','get_activities','get_user_summary','get_stats_range','get_spo2_data','get_vo2max_trend',
     'get_weigh_ins','get_hill_score','get_training_readiness','get_running_tolerance_trend',
     'get_heart_rate_zones','get_endurance_score',
+    'get_userprofile_settings','get_race_predictions','get_body_composition',
     'get_studio_dated_load_ratio',
 )) | EXTENDED_READ_TOOLS
 
@@ -190,6 +191,21 @@ def _confirmed_empty(tool, arguments, raw, *, bound, is_error):
     if not bound or is_error is not False or not isinstance(arguments,dict):return None
     date_messages={'get_spo2_data':'No SpO2 data found for ',
                    'get_training_readiness':'No training readiness data found for '}
+    # Exact non-error responses from the installed MCP. No denial, failed
+    # dispatch or free-form message can be interpreted as absence.
+    empty_profile = {'get_userprofile_settings':'No user profile settings found.',
+                     'get_race_predictions':'No race predictions found.'}
+    if tool in empty_profile and arguments=={} and raw==empty_profile[tool]:
+        return {'_studioConfirmedEmpty':True,'emptyTool':tool}
+    if tool=='get_body_composition':
+        start,end=arguments.get('start_date'),arguments.get('end_date')
+        if set(arguments)!={'start_date','end_date'} or not isinstance(start,str) or not isinstance(end,str):return None
+        try:
+            first,last=date.fromisoformat(start),date.fromisoformat(end)
+            if str(first)!=start or str(last)!=end or (last-first).days!=364:return None
+        except ValueError:return None
+        if raw!=f'No body composition data found between {start} and {end}':return None
+        return {'_studioConfirmedEmpty':True,'emptyTool':tool,'requestedStart':start,'requestedEnd':end}
     if tool=='get_heart_rate_zones':
         if (arguments!={'sport':'RUNNING'} or raw!='No configured heart-rate zones found for sport RUNNING.'):
             return None
@@ -260,6 +276,7 @@ class GarminMcp:
         self._binding_summary=None
         self._profile_fields={}
         self._profile_match=None
+        self._rating_bands=None
         self.local_only=False
         self._local_loader=None
         self._local_covered=None
@@ -283,9 +300,19 @@ class GarminMcp:
             self._contract_faults.clear()
             self._profile_fields={}
             self._profile_match=None
+            self._rating_bands=None
             self._profile_attempted_generation=None
             self._summary_attempted_generation=None
             self._binding_summary=None
+
+    def detach_archive(self):
+        # The ASGI lifespan owns its archive callbacks. Do not retain an old
+        # DB/account in another app lifespan or discard an active refusal guard.
+        with self._lock:
+            if self.session is None and not self.guard.active:
+                self._expected=self._local_loader=self._local_writer=self._local_covered=None
+                self._rating_bands=None
+                self.local_only=False
 
     def current_scope(self):
         if self._expected is None:return None

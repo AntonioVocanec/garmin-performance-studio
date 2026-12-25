@@ -7,7 +7,7 @@ import ts from 'typescript';
 // origin. The owner cancels after headers: this is not a request rejected by fetch.
 test('an aborted response stream after headers keeps its owner cancellation',async({page})=>{
   const modules=new Map<string,string>();
-  for (const name of ['api','dailyNutritionCache']){
+  for (const name of ['api','dailyNutritionCache','toolFreshness']){
     const source=fs.readFileSync('frontend/src/lib/'+name+'.ts','utf8');
     modules.set('/'+name,ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
   }

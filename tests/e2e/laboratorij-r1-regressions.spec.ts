@@ -33,7 +33,7 @@ for (const width of [390,1366]) {
     await expect(rows).toHaveCount(8);
     const groups=page.locator('#blood-lab-comparison-list .blood-history-comparison');
     await expect(groups).toHaveCount(1);
-    await expect(groups.locator('summary strong')).toHaveText('Isti poznati izvor');
+    await expect(groups.locator('summary strong')).toHaveText('Isti poznati izvor · Lab QA');
     await page.locator('#blood-lab-comparisons > summary').click();
     await groups.locator('summary').click();
     await expect(groups).toContainText('2 g/L');

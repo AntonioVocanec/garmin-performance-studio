@@ -1,4 +1,4 @@
-import {test, expect, type Locator} from '@playwright/test';
+import {test, expect, type Locator, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 const ep='/api/lab-reports';
 const reading={testName:'  QA   indeks  ',category:' QA skupina ',valueText:' 7,5 ',numericValue:7.5,unit:'  u  ',referenceRange:'  4 – 9  ',labFlag:null,sourceDocument:1,pageNumber:1,interpretation:'QA tekst',confidence:'high',needsReview:false};
@@ -50,5 +50,5 @@ for(const mode of ['archive-unchanged','archive-real-edit','preview-unchanged','
       const item=(await saved()).analysis;expect.soft(item.overviewStale).toBe(false);expect.soft(item.results[0]).toMatchObject({...reading,interpretationStale:false,needsReview:false});
       expect(analyzed).toBe(1);expect(posts).toBe(1);expect(puts).toEqual([]);
     }
-  }finally{if(id)expect((await request.delete(ep+'/'+id)).status()).toBe(200);}
+  }finally{if(id)expect((await removeTestReport(request,ep+'/'+id)).status()).toBe(200);}
 });

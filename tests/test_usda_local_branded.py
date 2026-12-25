@@ -1,6 +1,7 @@
 import io
 import json
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 import zipfile
@@ -127,7 +128,7 @@ class BrandedTests(unittest.TestCase):
 
     def test_streamed_rows_roll_back_unpublished_generation_on_error(self):
         f=item(999); f['dataType']='Foundation';self.archive([item(),f])
-        with sqlite3.connect(':memory:') as c:
+        with closing(sqlite3.connect(':memory:')) as c:
             c.execute('CREATE TABLE staged(id INTEGER PRIMARY KEY)')
             with self.assertRaises(BrandedInvalid), c:
                 import_branded(c,self.p,DATE,writer=lambda c,row,d:c.execute('INSERT INTO staged VALUES (?)',(row['fdcId'],)))

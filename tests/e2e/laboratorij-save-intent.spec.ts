@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 // Discard, deliberate new analysis and edits are distinct from transport-level retry.
@@ -21,8 +21,8 @@ for(const width of [390,1366])for(const changed of [false,true])test('Lab archiv
  if(changed)await review.locator('[data-blood-field="referenceRange"]').fill('manually corrected since lost reply');
  await save.click();
  if(changed){await expect(notice).toContainText('arhivi za ispravak');await expect(save).toBeEnabled();await expect(review).toBeVisible();expect(statuses).toEqual([200,409]);expect(await rows()).toEqual(first);await page.locator('#blood-lab-discard').click();await expect(review).toBeHidden();expect(ops[0]).toBe(ops[1]);return}
- await expect(review).toBeHidden();await expect(notice).toContainText('lokalnu arhivu');expect(statuses).toEqual([200,200]);expect(ops[1]).toBe(ops[0]);expect(await rows()).toEqual(first);await expect(page.locator('.blood-history-comparison')).toHaveCount(0);
- await prepare();await save.click();await expect(review).toBeHidden();await expect(notice).toContainText('lokalnu arhivu');expect(analyses).toBe(2);expect(statuses).toEqual([200,200,200]);expect(ops[2]).not.toBe(ops[0]);const intentional=await rows();expect(intentional).toHaveLength(2);expect(intentional[0].analysis).toEqual(intentional[1].analysis);
- }finally{for(const x of await rows())expect((await request.delete(path+'/'+x.id)).ok()).toBe(true)}
+ await expect(review).toBeHidden();await expect(notice).toHaveText('Analiza je spremljena bez izvornih PDF-ova.');expect(statuses).toEqual([200,200]);expect(ops[1]).toBe(ops[0]);expect(await rows()).toEqual(first);await expect(page.locator('.blood-history-comparison')).toHaveCount(0);
+ await prepare();await save.click();await expect(review).toBeHidden();await expect(notice).toHaveText('Analiza je spremljena bez izvornih PDF-ova.');expect(analyses).toBe(2);expect(statuses).toEqual([200,200,200]);expect(ops[2]).not.toBe(ops[0]);const intentional=await rows();expect(intentional).toHaveLength(2);expect(intentional[0].analysis).toEqual(intentional[1].analysis);
+ }finally{for(const x of await rows())expect((await removeTestReport(request,path+'/'+x.id)).ok()).toBe(true)}
 });
 

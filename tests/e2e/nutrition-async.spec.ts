@@ -107,13 +107,13 @@ for (const change of ['date', 'portions', 'navigation']) {
 test('USDA ignores results for an edited query', async ({ page }) => {
   await setup(page, 'overview');
   await openNewDiaryFood(page);
-  await page.getByLabel('Upit za USDA').fill('apple');
+  await page.getByLabel('Naziv za pretragu').fill('apple');
   const release = await defer(page, '**/api/nutrition/food-search?**', route => route.fulfill({ json: {
     ok: true, data: [{ sourceId: '123', name: 'ZASTARJELI USDA REZULTAT' }] } }));
   const sent = page.waitForRequest('**/api/nutrition/food-search?**');
-  await page.getByRole('button', { name: 'Pretraži USDA', exact:true }).click();
+  await page.getByRole('button', { name: 'Pretrazi namirnice', exact:true }).click();
   await sent;
-  await page.getByLabel('Upit za USDA').fill('pear');
+  await page.getByLabel('Naziv za pretragu').fill('pear');
   release();
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('.nutrition')).not.toContainText('ZASTARJELI USDA REZULTAT');

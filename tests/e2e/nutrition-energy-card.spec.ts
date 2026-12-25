@@ -59,9 +59,9 @@ for (const [width,kcal,target,remaining,caption] of [
     }
     const workouts=card.getByRole('region',{name:'Kalorije po aktivnosti'});
     if(width===320){
-      await expect(workouts).toContainText('Popis Garmin treninga trenutačno nije dostupan.');
+      await expect(workouts).toContainText('Treninzi nisu dostupni.');
     }else if(width===1440){
-      await expect(workouts).toContainText('nema zabilježenih treninga');
+      await expect(workouts).toContainText('Nema zabilježenih treninga.');
     }else{
       await expect(workouts).not.toContainText('Ukupno za trening');
       await expect(workouts).not.toContainText('kretanje izvan treninga');

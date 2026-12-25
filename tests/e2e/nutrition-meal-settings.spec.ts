@@ -1,4 +1,5 @@
-import {expect,test} from '@playwright/test';
+import {isolatedTest as test} from './isolated-api';
+import {expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
 test('meal settings preserve old entries and history while limiting new entries to enabled meals',async({page,request})=>{

@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 for(const scenario of ['other-tab','lost-ack','still-present','read-failure','malformed-read','delete-failure','normal','delayed-other-action'])test('Lab delete reconciliation: '+scenario,async({page,request,baseURL})=>{
@@ -69,6 +69,6 @@ for(const scenario of ['other-tab','lost-ack','still-present','read-failure','ma
  await expect(query).toHaveValue(label);
  const rows=(await (await request.get(path)).json()).reports;expect(rows.find((x:{id:string})=>x.id===other).analysis.results[0].valueText).toBe('0');
  expect(rows.some((x:{id:string})=>x.id===id)).toBe(!['other-tab','lost-ack','normal'].includes(scenario));
- }finally{for(const id of ids){const resp=await request.delete(path+'/'+id);expect([200,404]).toContain(resp.status())}}
+ }finally{for(const id of ids){const resp=await removeTestReport(request,path+'/'+id);expect([200,404]).toContain(resp.status())}}
 });
 

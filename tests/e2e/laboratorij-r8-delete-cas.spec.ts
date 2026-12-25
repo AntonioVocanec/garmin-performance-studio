@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect, removeTestReport} from './laboratorij-fixture';
 import {mockDashboardApi} from './fixtures';
 
 test.use({serviceWorkers:'block'});
@@ -70,5 +70,8 @@ for(const width of [390,1366])test('a stale Laboratory delete cannot erase a new
     const left=await archive();
     expect(left.some((x:any)=>x.id===a.id)).toBe(false);
     expect(left.find((x:any)=>x.id===b.id)).toEqual(b);
-  }finally{await peerContext.close()}
+  }finally{
+    await peerContext.close()
+    expect((await removeTestReport(request,ep+'/'+b.id)).status()).toBe(200)
+  }
 });
