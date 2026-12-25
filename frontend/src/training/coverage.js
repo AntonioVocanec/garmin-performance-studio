@@ -5,6 +5,68 @@ function write(node, value) {
   if (node && node.textContent !== value) node.textContent = value
 }
 
+// Trends use the same local, dated archive as the activity list. A global
+// dashboard source flag describes acquisition, not coverage of these windows.
+export function archiveRunningTrends(date, activities, coverage) {
+  const start = n => new Date(Date.parse(date) - (n - 1) * 86400000).toISOString().slice(0, 10)
+  const validDistance = a => Number.isFinite(a.distanceMeters) && a.distanceMeters >= 0
+  const validPair = a => validDistance(a) && a.distanceMeters > 0 &&
+    Number.isFinite(a.durationSeconds) && a.durationSeconds > 0
+  return [90, 365].map(days => {
+    const from = start(days)
+    const runs = activities.filter(a => a.isRun === true && !a.isSauna && a.date >= from && a.date <= date)
+    const confirmed = Array.from({length: days}, (_, i) => coverage?.[start(i + 1)] === true).filter(Boolean).length
+    const full = confirmed === days
+    const measured = runs.filter(validDistance)
+    const paired = runs.filter(validPair)
+    const distance = measured.reduce((sum, a) => sum + a.distanceMeters, 0)
+    const pairDistance = paired.reduce((sum, a) => sum + a.distanceMeters, 0)
+    const seconds = paired.reduce((sum, a) => sum + a.durationSeconds, 0)
+    return {
+      days, confirmed, full, runs: runs.length, distances: measured.length, pairs: paired.length,
+      distanceComplete: full && measured.length === runs.length,
+      paceComplete: full && paired.length === runs.length,
+      kmPerWeek: measured.length || (full && !runs.length) ? distance / 1000 * 7 / days : null,
+      sessionsPerWeek: runs.length || full ? runs.length * 7 / days : null,
+      avgPace: pairDistance > 0 ? seconds / (pairDistance / 1000) : null,
+    }
+  })
+}
+
+export function runningTrendDisplay(recent, annual) {
+  const value = (n, formatter) => Number.isFinite(n) ? formatter(n) : '—'
+  const km = n => num(n, 1) + ' km'
+  const freq = n => num(n, 1)
+  const paceText = n => pace(n) + '/km'
+  const pct = (n, baseline) => Number.isFinite(n) && baseline > 0 ? (n / baseline - 1) * 100 : null
+  const signed = n => n > 0 ? '+' : n < 0 ? '−' : ''
+  const percent = n => Number.isFinite(n) ? ' · Promjena ' + signed(n) + num(Math.abs(n), 0) + '%' : ''
+  const deltaPace = (a, b) => Number.isFinite(a) && Number.isFinite(b) ? a-b : null
+  const canCompareDistance = recent.distanceComplete && annual.distanceComplete
+  const canCompareFrequency = recent.full && annual.full
+  const canComparePace = recent.paceComplete && annual.paceComplete
+  const paceDelta = canComparePace ? deltaPace(recent.avgPace, annual.avgPace) : null
+  return {
+    metrics: {
+      distance: value(recent.kmPerWeek, km),
+      frequency: value(recent.sessionsPerWeek, freq),
+      pace: value(recent.avgPace, paceText),
+    },
+    contexts: {
+      distance: canCompareDistance ? '365d ' + value(annual.kmPerWeek, n => km(n) + '/tj') + percent(pct(recent.kmPerWeek, annual.kmPerWeek)) :
+        (!recent.distanceComplete ? 'Zabilježena udaljenost · ' + recent.distances + '/' + recent.runs + ' trčanja' : 'Bez godišnje usporedbe'),
+      frequency: canCompareFrequency ? 'trčanja/tj · 365d ' + value(annual.sessionsPerWeek, freq) + percent(pct(recent.sessionsPerWeek, annual.sessionsPerWeek)) :
+        (!recent.full ? 'Zabilježena trčanja/tj' : 'trčanja/tj · bez godišnje usporedbe'),
+      pace: canComparePace && Number.isFinite(paceDelta) ? '365d ' + value(annual.avgPace, paceText) + ' · Promjena ' + signed(paceDelta) + pace(Math.abs(paceDelta)) :
+        (Number.isFinite(recent.avgPace) ? 'Tempo iz ' + recent.pairs + '/' + recent.runs + ' trčanja · bez godišnje usporedbe' : 'Nema podataka o tempu'),
+    },
+    note: recent.full && annual.full ? 'Kraće razdoblje ulazi i u godišnji prosjek. ' +
+      (recent.distanceComplete && recent.paceComplete && annual.distanceComplete && annual.paceComplete ? 'Promjena opisuje volumen i tempo.' : 'Nedostaju pojedina mjerenja; usporedbe koriste samo potpune metrike.') :
+      'Potvrđeno ' + recent.confirmed + '/90 i ' + annual.confirmed + '/365 dana. ' +
+      (recent.full ? 'Prikazano je zadnjih 90 dana bez godišnje usporedbe.' : 'Prikazani su dostupni zapisi, ne potpuni tjedni prosjeci; godišnja usporedba nije dostupna.'),
+  }
+}
+
 // The dashboard populates some panels only when their disclosure first opens.
 // Watch its small text anchors, never the charts or the protected components.
 let observer
@@ -65,22 +127,13 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
       'Studio uspoređuje Garminovo opterećenje trčanja s prethodnim tjednima. Ovo nije Garmin Load Ratio.')
   }
 
+  const trend = runningTrendDisplay(...archiveRunningTrends(date, activities, coverage))
   function trends() {
-    if (full(365) || incomplete) return
-    const recent = payload.normalized.training?.runningTrends90v365?.recent90d
-    const show = full(90) && recent
-    const metrics = {
-      distance: show && Number.isFinite(recent.kmPerWeek) ? num(recent.kmPerWeek, 1) + ' km' : '—',
-      frequency: show ? num(recent.sessionsPerWeek, 1) : '—',
-      pace: show && Number.isFinite(recent.avgPaceSecondsPerKm) ? pace(recent.avgPaceSecondsPerKm) + '/km' : '—'
-    }
-    for (const [key, value] of Object.entries(metrics)) {
+    for (const [key, value] of Object.entries(trend.metrics)) {
       write(byId('run-trend-' + key), value)
-      write(byId('run-trend-' + key + '-context'), '')
+      write(byId('run-trend-' + key + '-context'), trend.contexts[key])
     }
-    write(byId('run-trend-note'), 'Potvrđeno ' + count(90) + ' i ' + count(365) +
-      ' dana. ' + (show ? 'Prikazano je zadnjih 90 dana bez godišnje usporedbe.' :
-        'Za izračun nedostaje dio povijesti trčanja.'))
+    write(byId('run-trend-note'), trend.note)
   }
 
   function timelineStats() {

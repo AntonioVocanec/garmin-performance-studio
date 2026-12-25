@@ -1907,7 +1907,7 @@
  {#if confirmRecipeDiscard}
  <SupplementDialog title="Odustati od izrade recepta?" close={closeRecipeDiscard} showClose={false}>
    <p>Nespremljeni recept bit će izgubljen.</p>
-   <div class="nutrition-actions"><button class="btn nutrition-primary" type="button" onclick={closeRecipeDiscard}>Nastavi</button><button class="btn" type="button" onclick={discardRecipe}>Odustani</button></div>
+   <div class="nutrition-actions"><button class="btn nutrition-primary" type="button" onclick={closeRecipeDiscard}>Ne</button><button class="btn" type="button" onclick={discardRecipe}>Da</button></div>
  </SupplementDialog>
  {/if}
  </section>

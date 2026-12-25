@@ -184,14 +184,25 @@ def record_item(row):
             'unit':PR_UNITS[typ]}
     if values['value']<=0:raise ValueError('Invalid record value')
     local=[]
-    for field in ('activityStartDateTimeLocal','prStartTimeLocalFormatted'):
+    # The installed SDK's actual PR DTO contains a numeric local activity
+    # timestamp plus its separate formatted local timestamp. Keep the integer
+    # as source evidence, but derive the date ONLY from explicit local text.
+    raw_start=row.get('activityStartDateTimeLocal')
+    if raw_start is not None:
+        if type(raw_start) is str:
+            local.append(_stamp(raw_start).date())
+            values['activityStartDateTimeLocal']=_text(raw_start)
+        elif type(raw_start) is int:
+            values['activityStartDateTimeLocal']=_number(raw_start)
+        else:raise ValueError('Invalid source local timestamp type')
+    for field in ('activityStartDateTimeLocalFormatted','prStartTimeLocalFormatted'):
         if row.get(field) is not None:local.append(_stamp(row[field]).date())
     if not local or any(d!=local[0] for d in local):raise ValueError('Missing/conflicting local record date')
     values['date']=str(local[0])
-    for key in ('activityStartDateTimeLocal','prStartTimeLocalFormatted','prStartTimeGmtFormatted',
-                'activityName','activityType','prTypeLabelKey','poolLengthUnit'):
+    for key in ('activityStartDateTimeLocalFormatted','prStartTimeLocalFormatted','prStartTimeGmtFormatted',
+                'actStartDateTimeInGMTFormatted','activityName','activityType','prTypeLabelKey','poolLengthUnit'):
         if row.get(key) is not None:values[key]=_text(row[key])
-    for key in ('prStartTimeLocal','prStartTimeGmt'):
+    for key in ('activityStartDateTimeInGMT','prStartTimeLocal','prStartTimeGmt'):
         if row.get(key) is not None:values[key]=_number(row[key])
     if activity_id is not None:values['activityId']=activity_id
     return values
@@ -218,9 +229,33 @@ def project_records(raw):
 
 def fitness_item(raw,*,details):
     if not isinstance(raw,dict):raise ValueError('Invalid fitness-age row')
-    result={'calendarDate':str(day(raw.get('calendarDate')))}
+    # The current Fitness Age details DTO uses an explicit lastUpdated
+    # timestamp instead of calendarDate. Derive only its own civil day,
+    # never the requested date or the fetch timestamp. Keep the raw stamp.
+    source_dates=[];result={}
+    if raw.get('calendarDate') is not None:source_dates.append(day(raw['calendarDate']))
+    if details and raw.get('lastUpdated') is not None:
+        stamp=raw['lastUpdated'];source_dates.append(_stamp(stamp).date());result['lastUpdated']=_text(stamp)
+    if not source_dates or any(d!=source_dates[0] for d in source_dates):
+        raise ValueError('Missing/conflicting Fitness Age source date')
+    result['calendarDate']=str(source_dates[0])
     for key in AGE_FIELDS:
         if raw.get(key) is not None:result[key]=_number(raw[key],0,150)
+    # The daily stats DTO returns its exact observation inside `values`.
+    # Retain this source representation alongside the established scalar
+    # fields. Never infer a daily observation from the detail or other row.
+    if not details and raw.get('values') is not None:
+        nested=raw['values']
+        if not isinstance(nested,dict) or len(nested)>30:raise ValueError('Invalid Fitness Age daily values')
+        accepted={}
+        for key in (*AGE_FIELDS,'bmi','rhr','vigorousDaysAvg','vigorousMinutesAvg'):
+            if nested.get(key) is None:continue
+            v=_number(nested[key],0,150 if key in AGE_FIELDS else 1_000_000)
+            if key in AGE_FIELDS:
+                if key in result and result[key]!=v:raise ValueError('Conflicting Fitness Age daily value')
+                result[key]=v
+            accepted[key]=v
+        if accepted:result['values']=accepted
     if 'fitnessAge' not in result:raise ValueError('No explicitly dated Fitness Age')
     # Only existing Studio detail fields. Never expose DOB or account profile.
     if details and raw.get('components') is not None:
@@ -236,6 +271,19 @@ def fitness_item(raw,*,details):
             if row.get('stale') is not None:
                 if type(row['stale']) is not bool:raise ValueError('Invalid component validity')
                 fields['stale']=row['stale']
+            # The installed DTO includes independent BMI measurement-date
+            # metadata and improvement-week count. Keep only validated source
+            # metadata; neither field is a substitute for Fitness Age's date.
+            if row.get('lastMeasurementDate') is not None:
+                measurement=row['lastMeasurementDate']
+                try:
+                    if type(measurement) is str and 'T' in measurement:_stamp(measurement)
+                    else:day(measurement)
+                    fields['lastMeasurementDate']=_text(measurement)
+                except ValueError:
+                    pass  # Unknown optional metadata cannot erase a measured age.
+            if type(row.get('numOfWeeksForIm')) is int and 0<=row['numOfWeeksForIm']<=1_000_000:
+                fields['numOfWeeksForIm']=row['numOfWeeksForIm']
             if fields:components[key]=fields
         if components:result['components']=components
     return result

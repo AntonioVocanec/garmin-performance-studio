@@ -32,7 +32,7 @@ class DashboardSourceRanges(unittest.TestCase):
             fetch_activity_history=lambda *_: {"ok": True, "data": []},
         ))
 
-    def dashboard(self, samples):
+    def dashboard(self, samples, *, full=False):
         def source(path, params=None, force_refresh=False):
             end = (params or {}).get("endDate") or path.split("/")[-1]
             for (endpoint, last), result in samples.items():
@@ -43,7 +43,21 @@ class DashboardSourceRanges(unittest.TestCase):
         with patch.object(core, "safe_call", source):
             payload = core.build_dashboard(DAY)
         self.assertIsNone(payload["continuation"])
-        return payload["normalized"]
+        return payload if full else payload["normalized"]
+
+    def test_fitness_age_source_date_is_not_the_selected_dashboard_date(self):
+        endpoint=("fitnessage-service/fitnessage/v2/", TODAY)
+        for raw, expected in (({"calendarDate": YESTERDAY, "fitnessAge": 25.25}, YESTERDAY),
+                              ({"calendarDate": TODAY, "fitnessAge": 25.25}, TODAY),
+                              ({"fitnessAge": 25.25}, None),
+                              ({"calendarDate": "not-a-date", "fitnessAge": 25.25}, None),
+                              ({"calendarDate": "2026-03-31", "fitnessAge": 25.25}, None)):
+            with self.subTest(raw=raw):
+                payload=self.dashboard({endpoint:{"data":raw}}, full=True)
+                self.assertEqual(payload["sources"]["fitnessAge"].get("date"), expected)
+                self.assertEqual(payload["normalized"]["fitnessAge"]["fitnessAge"], 25.25)
+        missing=self.dashboard({endpoint:{"ok":False}}, full=True)
+        self.assertNotIn("date",missing["sources"]["fitnessAge"])
 
     def test_activity_wire_projection_preserves_identity_and_zero_without_changing_archive(self):
         key = 2**53 + 1

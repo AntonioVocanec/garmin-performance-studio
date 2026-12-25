@@ -17,8 +17,8 @@
   let timer: number;
   let controller: AbortController | undefined;
   const pending = $derived(!failed && report?.refreshing);
-  const localRows = $derived(report?.localMeasurements?.data??[]);
-  const contextName = (v:string)=>({AFTER_WAKEUP_RESET:'Budenje',AFTER_POST_EXERCISE_RESET:'Nakon aktivnosti',UPDATE_REALTIME_VARIABLES:'Tijekom dana'}[v]??v);
+  const localRows = $derived(report?.scopeAvailable===false ? [] : report?.localMeasurements?.data??[]);
+  const contextName = (v:string)=>({AFTER_WAKEUP_RESET:'Budenje',AFTER_POST_EXERCISE_RESET:'Nakon aktivnosti',UPDATE_REALTIME_VARIABLES:'Tijekom dana'}[v]??'Mjerenje');
   const visible = () => !document.hidden && viewIsActive('performance') &&
     document.querySelector<HTMLDetailsElement>('#training-readiness-panel')?.open;
 
@@ -34,7 +34,7 @@
       if (result.snapshot && (result.snapshot.days?.length !== 90 || !Array.isArray(result.snapshot.runna?.upcoming) ||
           !result.snapshot.syncedAt || !result.snapshot.days.every(d=>Array.isArray(d?.readings) &&
             Array.isArray(d.work?.plans) && Array.isArray(d.work?.activities) && d.study?.food && Array.isArray(d.study.runs)))) {
-        failed = 'Snimka spremnosti nije potpuna.';
+        failed = 'Dio podataka o spremnosti nije dostupan.';
         return;
       }
       if (result._noSourceRead && result.scopeAvailable===false) snapshot=undefined;
@@ -78,12 +78,14 @@
       <p class="warning">{failed} {snapshot ? 'Prikazujemo zadnje učitane podatke.' : 'Pokušat ćemo ponovno.'}</p>
     {:else if pending || (!report && busy)}
       <p>Osvježavam podatke o spremnosti…</p>
-    {:else if !report?.snapshot && !report?.message}
-      <p class="warning">Snimka spremnosti još nije dostupna. {snapshot ? 'Prikazujemo zadnje učitane podatke.' : ''}</p>
-    {:else if report?.message || report?.stale || !snapshot}
-      <p class="warning">{report?.message ?? 'Osvježavanje je na čekanju.'} {snapshot?'Prikazujemo zadnje spremljene podatke.':''}</p>
-    {:else}
-      <p>Automatsko osvježavanje svakih 30 min</p>
+    {:else if report?.scopeAvailable===false}
+      <p class="warning">Podaci o spremnosti trenutno nisu dostupni.</p>
+    {:else if report?.stale && snapshot && report?.snapshotSource!=='legacy-local'}
+      <p class="warning">Prikazujemo zadnje dostupne podatke.</p>
+    {:else if !snapshot && !localRows.length && report}
+      <p class="warning">Podaci o spremnosti trenutno nisu dostupni.</p>
+    {:else if !snapshot && localRows.length}
+      <p>Detaljna analiza trenutno nije dostupna.</p>
     {/if}
   </div>
   <button class="btn" disabled={busy || pending || wait>0} onclick={()=>load(true)}>
@@ -91,19 +93,19 @@
   </button>
 </div>
 {#if localRows.length}
-  <details open>
-    <summary>Garmin · lokalne ocjene spremnosti</summary>
-    <p>Izvorne lokalne ocjene; primarni tracker, UTC i puni faktori nisu potvrdeni.</p>
+  <details open={!snapshot} class="readiness-measurements">
+    <summary>Mjerenja spremnosti</summary>
     {#each [...localRows].reverse() as day}
-      <p><b>{day.date}</b> ({day.producer==='mcp'?'MCP':'Personal API'})
-      {#each day.readings as row}
-        · {row.timestampLocal.slice(11,16)} {contextName(row.context)}: {row.score} / 100
-      {/each}</p>
+      <div class="readiness-day">
+        <b>{new Date(day.date+'T12:00:00Z').toLocaleDateString('hr-HR',{timeZone:'Europe/Zagreb',day:'numeric',month:'long'})}</b>
+        {#each day.readings as row}
+          <span>{row.timestampLocal.slice(11,16)} {contextName(row.context)}: <strong>{row.score} / 100</strong></span>
+        {/each}
+      </div>
     {/each}
   </details>
 {/if}
 {#if snapshot}
-  {#if report?.snapshotSource==='legacy-local'}<p>Stariji lokalni zapis; profil nije potvrđen.</p>{/if}
   {#key snapshot.days[0].date}
     <TrainingReadiness archive={snapshot}/>
   {/key}
@@ -114,6 +116,9 @@
     padding:12px 0;font-size:14px;color:#b0c6d0}
   p {margin:3px 0 0}
   .warning {color:var(--amber)}
+  .readiness-measurements {margin:8px 0}
+  .readiness-day {display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .readiness-day span {font-size:14px;color:var(--muted)}
   button {min-height:var(--studio-ui-touch,44px)}
   button:focus-visible {outline:2px solid #85deff;outline-offset:2px}
 </style>

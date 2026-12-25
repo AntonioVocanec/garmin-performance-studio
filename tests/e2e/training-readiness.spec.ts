@@ -193,10 +193,10 @@ test('Spremnost distinguishes empty, incomplete and unavailable readings',async(
   await page.goto('/#training-readiness');
   const root=page.locator('#training-readiness-root');
   const status=root.locator('.readiness-sync');
-  await expect(status).toContainText('još nije dostupna');
+  await expect(status).toContainText('trenutno nisu dostupni');
   snapshot={...data.snapshot,days:data.snapshot.days.slice(0,3)};
   await status.locator('button').click();
-  await expect(status).toContainText('nije potpuna');
+  await expect(status).toContainText('Dio podataka o spremnosti nije dostupan');
   await expect(root.locator('.tr-summary')).toHaveCount(0);
   snapshot={...data.snapshot,days:data.snapshot.days.map(d=>({...d,readings:[]}))};
   await status.locator('button').click();
@@ -218,10 +218,10 @@ test('lost verified local scope removes the previously displayed legacy readines
   await page.goto('/#training-readiness');
   const root=page.locator('#training-readiness-root');
   await expect(root.locator('.tr-summary svg .value')).toHaveText('53');
-  await expect(root.getByText('Stariji lokalni zapis; profil nije potvrđen.',{exact:false})).toBeVisible();
+  await expect(root.getByText('Stariji lokalni zapis; profil nije potvrđen.',{exact:false})).toHaveCount(0);
   visible=false;
   await root.locator('.readiness-sync button').click();
   await expect(root.locator('.tr-summary svg .value')).toHaveCount(0);
   await expect(root.getByText('Stariji lokalni zapis; profil nije potvrđen.')).toHaveCount(0);
-  await expect(root.getByText('Lokalni profil nije potvrden.')).toBeVisible();
+  await expect(root.getByText('Podaci o spremnosti trenutno nisu dostupni.')).toBeVisible();
 });

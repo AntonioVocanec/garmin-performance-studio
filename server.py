@@ -5236,6 +5236,16 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         for key in ("chronologicalAge", "fitnessAge", "achievableFitnessAge", "previousFitnessAge")
     } if isinstance(fitness_data, dict) else {}
     if isinstance(fitness_data, dict):
+        # A selected dashboard day and a fetch timestamp do not establish
+        # the source observation date. Publish only the validated source day.
+        observed_day = fitness_data.get("calendarDate")
+        if source_status.get("fitnessAge", {}).get("ok") and isinstance(observed_day, str):
+            try:
+                observed_date = date.fromisoformat(observed_day)
+                if observed_date.isoformat() == observed_day and observed_date <= target:
+                    source_status["fitnessAge"]["date"] = observed_day
+            except ValueError:
+                pass
         components = fitness_data.get("components")
         if isinstance(components, dict):
             fitness_age["components"] = {

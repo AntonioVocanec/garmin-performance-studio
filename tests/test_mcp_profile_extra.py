@@ -285,6 +285,24 @@ class Archive(unittest.TestCase):
         self.sdk.health=[]
         self.assertEqual(self.save('health_status',dict(start_date=PRIOR,end_date=DAY)).coverage,'confirmed_empty')
         self.assertEqual(local.recorded_dates(self.core,self.owner,'health_status',PRIOR,DAY),{DAY:'current'})
+    def test_exact_backfill_preserves_two_recent_and_partial_row(self):
+        days=[str(TODAY-timedelta(days=i)) for i in range(56)]
+        self.sdk.health=[status_row(days[0],value=13.25),status_row(days[1],value=14.5)]
+        self.save('health_status',dict(start_date=days[1],end_date=days[0]))
+        paths=[local._path(self.core,self.owner,'health_status',d,self.dir) for d in days[:2]]
+        before=[p.read_bytes() for p in paths]
+        self.sdk.health=[status_row(d) for d in days[2:]]
+        self.sdk.health[0]['metrics'].pop()
+        self.save('health_status',dict(start_date=days[-1],end_date=days[2]))
+        self.assertEqual([p.read_bytes() for p in paths],before)
+        rows=local.health_status(self.core,TODAY,self.owner)['days']
+        self.assertEqual(len(rows),56)
+        partial={r['date']:r for r in rows}[days[2]]
+        self.assertEqual(sum(v['value'] is not None for v in partial['readings'].values()),4)
+        self.assertEqual(partial['sourceCoverage'],'partial')
+        self.assertEqual(sum(any(v['value'] is not None for v in r['readings'].values()) for r in rows),56)
+        self.assertEqual(len(self.sdk.calls),2)
+
     def test_formal_health_range_expands_only_on_real_older_samples(self):
         self.save('health_status',dict(start_date=PRIOR,end_date=DAY))
         older=str(TODAY-timedelta(days=60))

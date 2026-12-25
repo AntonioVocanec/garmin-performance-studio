@@ -11,7 +11,7 @@ test('new recipe hides the library and discard requires a confirmation',async({p
  const field=page.locator('.new-recipe').getByLabel('Naziv',{exact:true});await field.fill('Unsaved new recipe');
  await expect(trigger).toContainText('Natrag na recepte');await trigger.click();
  const confirm=page.getByRole('dialog',{name:'Odustati od izrade recepta?'});await expect(confirm).toBeVisible();await expect(confirm.getByRole('button',{name:'Zatvori',exact:true})).toHaveCount(0);await expect(confirm.getByText('Nespremljeni recept bit će izgubljen.')).toBeVisible();
- await confirm.getByRole('button',{name:'Nastavi',exact:true}).click();await expect(confirm).toBeHidden();await expect(field).toHaveValue('Unsaved new recipe');await expect(list).toHaveCount(0);
- await trigger.click();await confirm.getByRole('button',{name:'Odustani',exact:true}).click();await expect(confirm).toHaveCount(0);await expect(card).toBeVisible();await expect(trigger).toBeFocused();
+ await confirm.getByRole('button',{name:'Ne',exact:true}).click();await expect(confirm).toBeHidden();await expect(field).toHaveValue('Unsaved new recipe');await expect(list).toHaveCount(0);
+ await trigger.click();await confirm.getByRole('button',{name:'Da',exact:true}).click();await expect(confirm).toHaveCount(0);await expect(card).toBeVisible();await expect(trigger).toBeFocused();
  await trigger.click();await expect(field).toHaveValue('');await expect(list).toHaveCount(0);
 });
