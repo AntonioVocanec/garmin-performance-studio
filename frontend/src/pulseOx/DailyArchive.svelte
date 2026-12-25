@@ -1,5 +1,7 @@
 <script lang="ts">
   import { healthHistory } from '../lib/analyticsApi';
+  import { onMount, untrack } from 'svelte';
+  import { onRemoteNutritionChange } from '../lib/dailyNutritionCache';
   import Plot from './Plot.svelte';
   import { archivedDailyPoints, shift, summarize, type DailySpan, type Point } from './model';
 
@@ -23,7 +25,7 @@
     const lower=shift(request.end,1-request.span);
     if(!lower)return;
     const controller=new AbortController();
-    selected=request.span-1;
+    if(untrack(()=>snapshot?.end!==request.end||snapshot.span!==request.span))selected=request.span-1;
     const signal=controller.signal;
     let scopeAvailable:boolean|undefined;
     void healthHistory({start:lower,end:request.end},'daySpO2',signal).then(response=>{
@@ -33,7 +35,11 @@
       // Do not extend the plot to an unobserved day; the request/coverage
       // still describes the full window. An interior empty slot stays inspectable.
       const last=points.map(point=>point.spo2!==null).lastIndexOf(true);
-      selected=Math.max(0,last);
+      // A publication for this unchanged range must not move an already
+      // selected date or reset the user's range. Only a new range starts at latest.
+      const prior=untrack(()=>snapshot?.end===request.end&&snapshot.span===request.span?snapshot.points[selected]?.date:undefined);
+      const selectedIndex=prior?points.slice(0,last+1).findIndex(point=>point.date===prior):-1;
+      selected=selectedIndex<0?Math.max(0,last):selectedIndex;
       const tags=new Map<string,string>();
       const measuredDates=new Set(points.filter(p=>p.spo2!==null).map(p=>p.date));
       for(const row of response.rows){
@@ -47,6 +53,9 @@
     }).catch(()=>{if(!signal.aborted)problem=true;}).finally(()=>{if(!signal.aborted)onready(request.end,scopeAvailable);});
     return ()=>controller.abort();
   });
+  onMount(()=>onRemoteNutritionChange(key=>{
+    if(active && expanded && key==='source:'+end)retry++;
+  }));
 </script>
 
 <details class="ox-daily-archive" open={expanded} ontoggle={e=>{expanded=e.currentTarget.open;if(!expanded)onready(end);}}>

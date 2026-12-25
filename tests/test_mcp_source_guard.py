@@ -89,6 +89,21 @@ class TransportTests(unittest.TestCase):
         self.loop.call_soon_threadsafe(self.loop.stop);self.thread.join(3);self.loop.close()
     def bind(self,*responses):
         self.call.side_effect=[reply({'profileId':301}),*responses]
+    def test_logical_transport_telemetry_never_claims_physical_requests(self):
+        data={'calendarDate':DAY,'heartRateValues':[[1,70]]}
+        self.bind(reply(data),reply('429 Too Many Requests',True))
+        self.client.read_bound('get_heart_rates',{'date':DAY},self.scope)
+        with self.assertRaises(mcp.SourceLimited):
+            self.client.read_bound('get_heart_rates',{'date':DAY},self.scope)
+        stats=self.client.binding_status()
+        self.assertIsNone(stats['externalHttpRequests'])
+        self.assertEqual(stats['logicalToolStats']['get_user_profile']['calls'],1)
+        heart=stats['logicalToolStats']['get_heart_rates']
+        self.assertEqual((heart['calls'],heart['received'],heart['failed'],heart['byteSamples']),(2,1,1,2))
+        self.assertGreater(heart['responseBytes'],0)
+        self.assertNotIn(DAY,str(stats['logicalToolStats']))
+        self.assertNotIn('heartRateValues',str(stats['logicalToolStats']))
+
     def _trend_reply(self,errors):
         self.client.tools.add('get_vo2max_trend')
         self.bind(reply({'start_date':DAY,'end_date':DAY,'sport':'running',

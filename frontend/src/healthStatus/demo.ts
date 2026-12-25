@@ -42,14 +42,18 @@ export function fmt(id: Metric, value: number | null, signed = true) {
 
 // The local sleep source sometimes supplies whole breaths/min. Do not
 // introduce a false decimal or rescale the actual stored value.
-export function fmtObserved(id:Metric,value:number|null,measuredOnly:boolean) {
+export function fmtObserved(id:Metric,value:number|null,measuredOnly:boolean,exactMcp=false) {
+  if (exactMcp && value!==null && Number.isFinite(value)) {
+    const sign=id==='temperature' && value>0?'+':'';
+    return sign+value.toLocaleString('hr-HR',{maximumFractionDigits:20,useGrouping:false});
+  }
   return measuredOnly && id==='respiration' && value!==null
     ? value.toLocaleString('hr-HR',{maximumFractionDigits:1}) : fmt(id,value);
 }
 
-export function rangeText(id: Metric, a: Assessment) {
+export function rangeText(id: Metric, a: Assessment, exactMcp=false) {
   if (a.low == null || a.high == null) return 'Još nema raspona';
-  return fmt(id,a.low) + (id === 'temperature' ? ' do ' : '–') + fmt(id,a.high) + ' ' + metrics[id].unit;
+  return fmtObserved(id,a.low,false,exactMcp) + (id === 'temperature' ? ' do ' : '–') + fmtObserved(id,a.high,false,exactMcp) + ' ' + metrics[id].unit;
 }
 
 export function dateLabel(iso: string, short = false) {

@@ -2,8 +2,8 @@
 No alternate transport; no locally generated points. Enable only after the
 actual transport contract and source owner have been established by Studio.
 """
-from datetime import timedelta
-from .local_mcp_refresh import RefreshJob, Outcome
+from datetime import datetime, time as civil_time, timezone, timedelta
+from .local_mcp_refresh import RefreshJob, Outcome, Observation
 
 
 def vo2_job(core, mcp, scope):
@@ -54,10 +54,18 @@ def vo2_job(core, mcp, scope):
                 return mcp.current_producer()
             if verified() != owner:
                 return Outcome('blocked')
-            retention.retain_mcp_vo2(retention.root(), core.ARCHIVE_PATH, payload,
+            receipt=retention.retain_mcp_vo2(retention.root(), core.ARCHIVE_PATH, payload,
                 start=str(start), end=str(end), today=core.iso_today(),
                 producer_scope=owner, current_producer=verified)
-        return Outcome('received' if observations else 'empty')
+        # MCP's carried values are not new source measurements. Retain the
+        # distinction in evidence; no invented dates for an empty trend.
+        observed_days=[row['sourceDate'] or day for day,row in observations.items() if not row['carriedForward']]
+        stamps=mcp.stamps() if hasattr(mcp,'stamps') else None
+        fetched=stamps[1] if isinstance(stamps,tuple) and len(stamps)==2 else None
+        changed=receipt if type(receipt) is int else None
+        return Outcome('received' if observations else 'empty',evidence=Observation(
+            changed=(changed>0 if type(changed) is int else None),coverage='current' if observed_days else 'unknown',
+            source_day=max(observed_days,default=None),fetched_at=fetched,records=len(observed_days)))
     def run():
         with mcp.refresh_permission():
             return run_bound()
@@ -143,11 +151,85 @@ def _needs_prior_summary(core, owner, day):
                for key in ('activeCalories','restingCalories','totalCalories'))
 
 
+# Minimal exact coverage per daily contract (optional fields are not assumed
+# to exist on every device/day). These snapshots compare normalized values in
+# memory only; requestedAt/fetchedAt alone are not new measurements.
+_DAILY_EVIDENCE = {
+    'get_user_summary': (('dailySummaries','stress','bodyBattery'), 'dailySummaries', ('activeCalories','restingCalories','totalCalories')),
+    'get_sleep_data': (('sleep','hrv','healthStatus'), 'sleep', ('totalSeconds','sleepTargetMinutes','interval')),
+    'get_heart_rates': (('heartRate',), 'heartRate', ('points','restingHeartRate')),
+    'get_daily_steps': (('steps',), 'steps', ('steps',)),
+    'get_stress_data': (('bodyBatteryIntraday','stress'), 'bodyBatteryIntraday', ('stressPoints','batteryPoints')),
+}
+
+
+def _daily_snapshot(core,owner,tool,first,last):
+    from . import daily_source_archive as archive, period_archive_retention as retention
+    try:
+        sources,_,_=_DAILY_EVIDENCE[tool]
+        tables=archive.read_sources(retention.root(),core.ARCHIVE_PATH,owner,first=first,last=last,
+                                    sources=sources,zone=core.LOCAL_TZ)
+        return {(source,day):candidates.get('mcp',{}) for source,days in tables.items()
+                for day,candidates in days.items() if candidates.get('mcp')}
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,ArithmeticError):
+        return None  # optional evidence must not change source authorization
+
+
+def _measurement_time(fields):
+    stamps=[]
+    for key,entry in fields.items():
+        value=entry['value']
+        if key in ('points','batteryPoints','stressPoints') and isinstance(value,list):
+            stamps.extend(datetime.fromtimestamp(p['timestamp']/1000,timezone.utc) for p in value)
+        elif key=='interval' and isinstance(value,dict):
+            # Existing normalized sleepInterval stores explicit UTC milliseconds.
+            stamps.append(datetime.fromtimestamp(value['endAt']/1000,timezone.utc))
+    return max(stamps).astimezone(timezone.utc).isoformat() if stamps else None
+
+
+def _daily_evidence(core,tool,target,before,after,stamps,prior=False):
+    from . import daily_source_archive as archive
+    if before is None or after is None:return Observation(fetched_at=stamps[1])
+    def values(snapshot):
+        return {key:{k:entry['value'] for k,entry in fields.items()} for key,fields in snapshot.items()}
+    changed=values(before)!=values(after)
+    started=archive._instant(stamps[0]); fresh={}
+    for key,fields in after.items():
+        accepted={k:entry for k,entry in fields.items() if archive._instant(entry['requestedAt'])==started}
+        if accepted:fresh[key]=accepted
+    if not fresh:return Observation(changed=changed,coverage='unknown',fetched_at=stamps[1],records=0)
+    _,principal,required=_DAILY_EVIDENCE[tool]
+    current=fresh.get((principal,target),{})
+    complete=all(field in current for field in required)
+    if tool=='get_sleep_data' and complete:
+        complete=current['sleepTargetMinutes']['value']>0
+    coverage=('current' if tool=='get_sleep_data' or prior else 'provisional') if complete else 'partial'
+    # Do not synthesize source measurement time from fetchedAt. Use only a
+    # proven observed source interval/point timestamp if provided.
+    measurement=max((stamp for fields in fresh.values() if (stamp:=_measurement_time(fields)) is not None),default=None)
+    day=max(d for source,d in fresh)
+    return Observation(changed=changed,coverage=coverage,source_day=day,measurement_at=measurement,
+                       fetched_at=stamps[1],records=len({d for _,d in fresh}),
+                       event='sleep' if tool=='get_sleep_data' and complete and changed else None)
+
+
+def _sleep_wait(core,observation,stamps):
+    # Repeated, truly identical *complete* sleep evidence is measured proof
+    # that another 10-minute read is unnecessary right now. Preserve 10m for
+    # provisional/corrected sleep, retain manual refresh, and avoid carrying
+    # the 30m optimization across a local civil midnight (including DST).
+    if observation.changed is not False or observation.coverage!='current' or observation.source_day!=str(core.iso_today()):
+        return 0
+    fetched=datetime.fromisoformat(stamps[1]); local=fetched.astimezone(core.LOCAL_TZ)
+    next_day=datetime.combine(local.date()+timedelta(days=1),civil_time.min,core.LOCAL_TZ)
+    return max(0,min(1800,(next_day.astimezone(timezone.utc)-fetched.astimezone(timezone.utc)).total_seconds()))
+
+
 def daily_job(core, mcp, scope, key, tool, *, prior=False):
     def run():
         from . import daily_source_api as adapter, health
         if mcp.tools is None or tool not in mcp.tools:
-            return Outcome('deferred')
+            return Outcome('deferred',evidence=Observation(coverage='unsupported' if mcp.tools is not None else 'unknown'))
         with mcp.refresh_permission():
             owner = scope()
             if owner is None:
@@ -156,7 +238,7 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
             day = str(today-timedelta(days=1) if prior else today)
             if prior and not _needs_prior_summary(core,owner,day):
                 # No provider call for finalized previous-day evidence.
-                return Outcome('empty')
+                return Outcome('empty',evidence=Observation(changed=False,coverage='current',source_day=day,records=0))
             if mcp.current_producer() != owner:
                 # One verification via the existing generation. The central
                 # adapter can reuse its exact dated summary once for this read.
@@ -178,6 +260,7 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
             with mcp.producer_lease(owner):
                 if scope()!=owner or not mcp.marker_current(marker):
                     return Outcome('blocked')
+                before=_daily_snapshot(core,owner,tool,first or day,day)
                 # Existing normalized day shards and existing direct-observation
                 # reader both consume the same verified provider response.
                 saved=adapter.capture_mcp_observation(core,tool,day,path,params,data,raw,
@@ -186,7 +269,14 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
                     return Outcome('blocked')
                 if scope()!=owner or not mcp.marker_current(marker):
                     return Outcome('blocked')
-            return Outcome('received' if saved else 'empty')
+                after=_daily_snapshot(core,owner,tool,first or day,day)
+                if scope()!=owner or not mcp.marker_current(marker):return Outcome('blocked')
+            try:
+                observed=_daily_evidence(core,tool,day,before,after,stamps,prior)
+                wait=_sleep_wait(core,observed,stamps) if tool=='get_sleep_data' and saved else 0
+            except (ValueError,TypeError,ArithmeticError,KeyError,AttributeError):
+                observed,wait=Observation(),0
+            return Outcome('received' if saved else 'empty',wait,observed)
     return RefreshJob(key,600,run,retry=1800)
 # Pinned stock 8358db9 / garminconnect 0.3.2 ordinary success paths:
 # one base Connect read for these exact registered date/range contracts.
@@ -222,6 +312,9 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None, ratio_service=N
     """
     from pathlib import Path
     from .local_mcp_refresh import ServerRefresh
+    worker=None
+    def activity_interest():
+        return worker.activity_interest() if worker is not None else ()
     def available():
         return (mcp.session is not None and mcp.tools is not None and
                 mcp.current_scope() is not None and mcp.guard.blocked() is None)
@@ -236,7 +329,7 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None, ratio_service=N
     registry += (mcp_health_metrics.make_job(core,mcp,mcp.current_scope,'pulse_ox','get_spo2_data'),
                  mcp_health_metrics.make_job(core,mcp,mcp.current_scope,'readiness_scores','get_training_readiness'))
     from .mcp_activity_refresh import activity_job
-    registry += (activity_job(core,mcp,mcp.current_scope,history=history),)
+    registry += (activity_job(core,mcp,mcp.current_scope,history=history,interest=activity_interest),)
     from .mcp_running_tolerance import make_job as tolerance_job
     registry += (tolerance_job(core,mcp,mcp.current_scope),)
     from .mcp_overview_settings import make_job as running_zones_job
@@ -259,18 +352,70 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None, ratio_service=N
         if ratio_service is not None:
             from .mcp_training_refresh import make_job as training_job
             registry += (training_job(core,mcp,mcp.current_scope,ratio_service),)
+        if enabled and jobs is None:
+            from . import mcp_profile_extra
+            registry += mcp_profile_extra.jobs(core,mcp,mcp.current_scope)
     selected = registry if jobs is None else tuple(jobs)
     binding_keys = {key for key, _ in DAILY_TOOLS} & {job.key for job in selected}
     def binding_ready():
         owner = mcp.current_scope()
         return owner is not None and mcp.current_producer() == owner
     from . import mcp_sleep_debt_once as sleep_once
-    return ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
+    tail_cursor=-1
+    def eligible_tails():
+        # No new worker, no extra session or calls on construction. Each ready
+        # predicate only inspects local evidence/deadlines under the same owner.
+        from . import mcp_history_recovery as recovery
+        options=[('general',lambda:recovery.ready(core,mcp),
+                            lambda deadline:recovery.run(core,mcp,history,deadline))]
+        if extended:
+            from . import mcp_ecg
+            def ecg_run(deadline):
+                import time
+                with sleep_once.recent_idle(core,mcp,history) as idle:
+                    if (not idle or deadline-time.monotonic()<sleep_once.IDLE_MARGIN or
+                            not available() or not binding_ready()):return None
+                    result=mcp_ecg.make_history_job(core,mcp,mcp.current_scope).run()
+                    if not isinstance(result,Outcome):return None
+                    changed=result.evidence.changed if result.evidence else None
+                    return dict(state=result.state,publishedKeys=['ecg_listing','ecg_waveform']
+                        if (result.state=='received' and changed is not False)
+                        or (result.state=='empty' and changed is True)
+                        or (result.state=='deferred' and changed is True and result.evidence.coverage=='partial') else [])
+            options.append(('ecg',lambda:mcp_ecg.history_ready(core,mcp,mcp.current_scope),ecg_run))
+            if ratio_service is not None:
+                from . import mcp_training_refresh
+                options.append(('ratio',lambda:mcp_training_refresh.history_ready(core,mcp,mcp.current_scope,ratio_service),
+                    lambda deadline:mcp_training_refresh.run_history(core,mcp,mcp.current_scope,ratio_service,deadline)))
+        return options
+    def idle_tail_ready():
+        if history is None:return False
+        if sleep_once.ready(core,mcp):return True
+        return any(ready() for _,ready,_ in eligible_tails())
+    def idle_tail(deadline):
+        nonlocal tail_cursor
+        import time
+        if not available() or not binding_ready() or deadline-time.monotonic()<sleep_once.IDLE_MARGIN:return None
+        if sleep_once.ready(core,mcp):
+            return sleep_once.run(core,mcp,history,deadline)
+        options=eligible_tails()
+        for step in range(1,len(options)+1):
+            index=(tail_cursor+step)%len(options)
+            _,ready,run=options[index]
+            if ready():
+                # Fair among the three optional classes, max one admission.
+                tail_cursor=index
+                return run(deadline)
+        return None
+    telemetry=getattr(mcp,'refresh_telemetry_snapshot',None)
+    worker=ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
                          selected,
                          enabled=enabled, available=available,
                          fast_keys=(FAST_SINGLE_READS | ({'running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform'} if extended else set())) if jobs is None else (),
                          pacing_snapshot=(lambda reset: _pacing_snapshot(mcp,reset)) if jobs is None else None,
                          binding_ready=binding_ready if binding_keys else None,
                          binding_keys=binding_keys,
-                         idle_tail=(lambda deadline: sleep_once.run(core,mcp,history,deadline)) if jobs is None else None,
-                         idle_tail_ready=(lambda: sleep_once.ready(core,mcp)) if jobs is None else None)
+                         idle_tail=idle_tail if jobs is None else None,
+                         idle_tail_ready=idle_tail_ready if jobs is None else None,
+                         transport_snapshot=telemetry if callable(telemetry) and jobs is None else None)
+    return worker

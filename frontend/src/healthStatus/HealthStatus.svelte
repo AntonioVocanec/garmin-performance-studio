@@ -2,17 +2,30 @@
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import History from './History.svelte';
-  import { ids, previousObservedNight, type Metric, type Report } from './model';
+  import { ids, observedMcp, previousObservedNight, type Metric, type Report } from './model';
   import { dateLabel, delta, deviation, examples, fmt, fmtObserved, labels, metrics, outside, rangeText, readingLabel } from './demo';
   import Outliers from './Outliers.svelte';
   import './health.css';
 
   let {standalone = false, history:original, personal=true, measuredOnly=false}: {standalone?: boolean; history: Report[]; personal?:boolean; measuredOnly?:boolean} = $props();
-  let selected = $state(untrack(()=>original.length-1));
+  let selectedDate = $state(untrack(()=>original.at(-1)?.date ?? ''));
   const last = $derived(original.length-1);
+  // When older verified history is appended to the front of the window, the
+  // selected calendar date—not its old array index—remains authoritative.
+  const selected = $derived.by(()=>{
+    const index=original.findIndex(row=>row.date===selectedDate);
+    return index>=0?index:last;
+  });
+  $effect(()=>{if(original[selected] && original[selected].date!==selectedDate) selectedDate=original[selected].date;});
   let metric = $state<Metric>('heart');
   let days = $state(7);
   const periods = $derived([7,28,90,365].filter(n=>n<=original.length));
+  // Existing default remains the last 56 nights; the same controls expose a
+  // wider local archive only after a longer period or older date is selected.
+  const logLength=$derived(Math.min(original.length,Math.max(56,days)));
+  const logEnd=$derived(Math.min(last,selected+logLength-1));
+  const logStart=$derived(Math.max(0,logEnd-logLength+1));
+  const logNights=$derived(original.slice(logStart,logEnd+1));
   const night = $derived(original[selected]);
   const date = $derived(night.date);
   const current = $derived(night.readings[metric]);
@@ -59,7 +72,8 @@
   }
 
   function choose(index: number, id = metric) {
-    selected = index;
+    if(!original[index])return;
+    selectedDate = original[index].date;
     metric = id;
     simulation = null;
   }
@@ -111,7 +125,7 @@
       {:else}
         <h2>Noćna mjerenja</h2>
       {/if}
-      <p>{measuredOnly?'Garmin · lokalna mjerenja':personal ? (standalone?'Garmin Connect · offline':'Garmin Connect') : 'Ogledni podaci · offline'} · {dateLabel(original[0].date,true)} – {dateLabel(original[last].date)}</p>
+      <p>{measuredOnly?'Garmin · lokalna mjerenja':personal ? (standalone?'Garmin Connect · offline':'Garmin Connect') : 'Ogledni podaci · offline'} · {dateLabel(original[logStart].date,true)} – {dateLabel(original[logEnd].date)}</p>
     </div>
     <div class="hs-morning">
       <span>Jutro nakon spavanja</span>
@@ -138,9 +152,9 @@
             aria-controls="hs-detail" onclick={event=>showMetric(id,event)}>
             <span class="hs-icon"><Icon name={id} size={22}/></span>
             <span class="hs-name">{def.name}</span>
-            <span class="hs-amount">{fmtObserved(id,r.value,measuredOnly)}{#if r.value!==null}<small>{def.unit}</small>{/if}</span>
+            <span class="hs-amount">{fmtObserved(id,r.value,measuredOnly,observedMcp(night))}{#if r.value!==null}<small>{def.unit}</small>{/if}</span>
             <span class="hs-state">{readingLabel(r)}{#if outside(r)} · {deviation(id,r)}{/if}</span>
-            {#if r.low!==null && r.high!==null}<span class="hs-limits">Raspon {rangeText(id,r)}</span>{/if}
+            {#if r.low!==null && r.high!==null}<span class="hs-limits">Raspon {rangeText(id,r,observedMcp(night))}</span>{/if}
           </button>
           {#if id==='oxygen' && personal && !standalone}<a class="hs-pulse-detail" href="#pulse-ox-acclimation" aria-label="Detalji za Pulse Ox" onclick={pulseDetails}>Detalji <span aria-hidden="true">→</span></a>{/if}
         {/each}
@@ -159,12 +173,12 @@
       {#if personal && !measuredOnly && !standalone && !periods.includes(365)}<p class="hs-baseline hs-history-coverage">Graf koristi Garminove noćne vrijednosti i granice. Prikaz za {periods.includes(90)?'365 dana još nije dostupan.':'90 i 365 dana još nije dostupan.'}</p>{/if}
       <div class="hs-values" aria-live="polite" aria-atomic="true">
         <span class="hs-hidden">{info.name}, {dateLabel(date)}</span>
-        <div><strong>{fmtObserved(metric,current.value,measuredOnly)}</strong> {current.value===null?'':info.unit}</div>
+        <div><strong>{fmtObserved(metric,current.value,measuredOnly,observedMcp(night))}</strong> {current.value===null?'':info.unit}</div>
         <span class="hs-badge">{readingLabel(current)}{#if outside(current)} · {deviation(metric,current)}{/if}</span>
       </div>
       <p class="hs-baseline">
         {#if hasRange}
-          Osobni raspon <b>{rangeText(metric,current)}</b>
+          Osobni raspon <b>{rangeText(metric,current,observedMcp(night))}</b>
         {:else if !personal}
           Za raspon treba 21 mjerenje u prethodnih 28 noći. Dostupno je {current.count}.
         {:else if measuredOnly}Osobni raspon nije dostupan.
@@ -173,7 +187,7 @@
         {#if current.value!==null}<span>Noćno mjerenje · točan sat nije dostupan</span>{/if}
       </p>
       {#if previous}
-        <p class="hs-baseline" data-measured-comparison>Prethodno potvrđeno mjerenje {dateLabel(previous.date)}: <b>{fmtObserved(metric,previous.value,measuredOnly)} {info.unit}</b>. Razlika: <b>{delta(metric,previous.change)}</b>.</p>
+        <p class="hs-baseline" data-measured-comparison>Prethodno potvrđeno mjerenje {dateLabel(previous.date)}: <b>{fmtObserved(metric,previous.value,measuredOnly,observedMcp(night))} {info.unit}</b>. Razlika: <b>{delta(metric,previous.change)}</b>.</p>
       {/if}
       {#if outside(current)}
         <p class="hs-repeat">{past.length===1 ? 'Jedina usporediva noć' : occurrences===1 ? 'Pojedinačno odstupanje' : 'Ponovljeno odstupanje'} · {occurrences} od {past.length} usporedivih noći do odabranog jutra</p>
@@ -195,7 +209,7 @@
           </div>
           {#if adjustment!==null && simulatedStatus}
             <div class="hs-warning" role="status">
-              <div>Izvorno mjerenje <b>{fmt(metric,current.value)} {info.unit}</b></div>
+              <div>Izvorno mjerenje <b>{fmtObserved(metric,current.value,measuredOnly,observedMcp(night))} {info.unit}</b></div>
               <div>Simulirana vrijednost <b>{fmt(metric,adjustment)} {info.unit}</b></div>
               <div>Razlika <b>{delta(metric,adjustment-current.value)}</b></div>
               <p>Simulirano stanje · {labels[simulatedStatus]}</p>
@@ -211,7 +225,7 @@
   {#if personal && !measuredOnly}
     <details class="hs-help hs-log" bind:this={log}>
       <summary>Povijest odstupanja i nepotpuni podaci <Icon name="down" size={16}/></summary>
-      <Outliers nights={original} {jump} {selected} {metric}/>
+      <Outliers nights={logNights} jump={(index,id)=>jump(index+logStart,id)} selected={selected-logStart} {metric}/>
     </details>
   {:else if !personal}
     <div class="hs-examples" role="group" aria-label="Ogledne noći">

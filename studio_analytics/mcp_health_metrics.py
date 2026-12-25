@@ -100,7 +100,7 @@ def _readiness(raw, day, zone, fetched):
             if rows else {})
 
 
-def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory=None):
+def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory=None, include_evidence=False):
     """Use only after an admitted read_bound(); generation lease spans write."""
     if (owner is None or mcp.current_scope()!=owner or mcp.current_producer()!=owner
             or not mcp.marker_current(marker) or not isinstance(stamps, tuple) or len(stamps)!=2):
@@ -129,9 +129,16 @@ def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory
     if tool in ('get_spo2_data','get_training_readiness'):
         captures=[(source,values)]
     folder = retention.root() if directory is None else directory
+    def snapshot():
+        try:
+            return {source:{key:entry['value'] for key,entry in archive.read_day(folder,core.ARCHIVE_PATH,owner,
+                        day=day,source=source,zone=core.LOCAL_TZ).get('mcp',{}).items()}
+                    for source,_ in captures}
+        except (OSError,ValueError,TypeError,KeyError,ArithmeticError):return None
     with mcp.producer_lease(owner):
         if mcp.current_scope()!=owner or not mcp.marker_current(marker):
             raise ValueError('Retired source producer')
+        before=snapshot() if include_evidence else None
         saved = 0
         for source,values in captures:
             if not values:
@@ -139,9 +146,26 @@ def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory
             saved += archive.save_day(folder, core.ARCHIVE_PATH, owner, day=day, source_date=day,
                 source=source, producer='mcp', values=values, requested_at=stamps[0],
                 fetched_at=stamps[1], zone=core.LOCAL_TZ)
+        after=snapshot() if include_evidence else None
         if mcp.current_scope()!=owner or not mcp.marker_current(marker):
             raise ValueError('Retired source producer')
-    return {"observed":any(bool(values) for _,values in captures),"saved":saved}
+    observed=any(bool(values) for _,values in captures)
+    if not include_evidence:return {'observed':observed,'saved':saved}
+    changed=before!=after if before is not None and after is not None else None
+    # These are narrow health projections, not proof of full Garmin reports.
+    coverage='partial' if observed else 'unknown'
+    parts=dict(captures)
+    if tool=='get_studio_dated_spo2_raw' and {'average','minimum'}<=parts.get('pulseOxDaily',{}).keys() and parts.get('pulseOxHourly',{}).get('oxygen'):
+        coverage='provisional'  # same day may still add actual hourly samples
+    if tool=='get_studio_dated_hrv_raw' and {'hrvLastNight','hrvWeeklyAvg'}<=parts.get('hrv',{}).keys() and {'baselineBalancedLow','baselineBalancedUpper','status'}<=parts.get('hrvRaw',{}).keys():
+        coverage='current'
+    if tool=='get_studio_dated_hydration_raw' and {'hydrationMl','hydrationGoalMl'}<=parts.get('dailySummaries',{}).keys():coverage='provisional'
+    # Avoid persisting/telemetry of a fabricated UTC instant when the source
+    # supplies only local timestamps. Hourly oxygen provides actual UTC ms.
+    times=[point['timestamp'] for source,values in captures if source=='pulseOxHourly'
+           for point in values.get('oxygen',())]
+    instant=datetime.fromtimestamp(max(times)/1000,timezone.utc).isoformat() if times else None
+    return {'observed':observed,'saved':saved,'changed':changed,'coverage':coverage,'measurementAt':instant}
 
 
 def _local_range(core, first, last, source, owner, current_scope, directory=None):
@@ -268,7 +292,7 @@ def readiness_scores(core, first, last, owner, current_scope, *, directory=None)
 
 def make_job(core,mcp,scope,key,tool):
     """Optional registered slot, not a separate worker or automatic opt-in."""
-    from .local_mcp_refresh import RefreshJob, Outcome
+    from .local_mcp_refresh import RefreshJob, Outcome, Observation
     if tool not in ('get_spo2_data','get_training_readiness','get_studio_dated_hrv_raw','get_studio_dated_hydration_raw'):
         raise ValueError('Unknown health job')
     def run():
@@ -276,7 +300,7 @@ def make_job(core,mcp,scope,key,tool):
         # old tool after a rejected/failed richer dispatch.
         chosen='get_studio_dated_spo2_raw' if tool=='get_spo2_data' and mcp.tools and 'get_studio_dated_spo2_raw' in mcp.tools else tool
         if mcp.tools is None or chosen not in mcp.tools:
-            return Outcome('deferred')
+            return Outcome('deferred',evidence=Observation(coverage='unsupported' if mcp.tools is not None else 'unknown'))
         with mcp.refresh_permission():
             owner=scope()
             if owner is None or mcp.current_producer()!=owner:
@@ -290,7 +314,12 @@ def make_job(core,mcp,scope,key,tool):
                 expected={'_studioConfirmedEmpty':True,'emptyTool':chosen,'requestedDate':day}
                 if raw!=expected or not mcp.marker_current(marker) or mcp.current_producer()!=owner:
                     raise ValueError('Unverified empty source outcome')
-                return Outcome('empty')  # exact known no-data; never delete existing shard
-            result=capture_bound(core,mcp,chosen,day,raw,owner,marker,mcp.stamps())
-            return Outcome('received' if result['observed'] else 'deferred')
+                stamps=mcp.stamps()
+                return Outcome('empty',evidence=Observation(changed=False,coverage='confirmed_empty',
+                    fetched_at=stamps[1] if isinstance(stamps,tuple) and len(stamps)==2 else None,records=0))
+            stamps=mcp.stamps()
+            result=capture_bound(core,mcp,chosen,day,raw,owner,marker,stamps,include_evidence=True)
+            return Outcome('received' if result['observed'] else 'deferred',evidence=Observation(
+                changed=result['changed'],coverage=result['coverage'],source_day=day if result['observed'] else None,
+                measurement_at=result['measurementAt'],fetched_at=stamps[1],records=int(result['observed'])))
     return RefreshJob(key,600,run,retry=1800)

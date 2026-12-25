@@ -98,3 +98,14 @@ class HealthCompanionTests(IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):await self.call('get_studio_dated_hrv_raw',date=DAY)
         self.client.get_hrv_data.assert_called_once_with(DAY)
 
+
+    async def test_ecg_page_cursor_preserved_opaque_and_one_sdk_request(self):
+        self.client.get_ecg_list.return_value={'content':[],'totalElements':0}
+        invalid=['', 'abc\n', 'x'*1025, 1]
+        for v in invalid:
+            with self.assertRaises(ValueError):
+                await self.call('get_studio_ecg_list',start_date=OTHER,end_date=DAY,page=v)
+        self.client.get_ecg_list.assert_not_called()
+        out=await self.call('get_studio_ecg_list',start_date=OTHER,end_date=DAY,page='abc/+=1')
+        self.assertEqual(out,{'content':[],'totalElements':0})
+        self.client.get_ecg_list.assert_called_once_with(start=OTHER,end=DAY,page_size=20,page='abc/+=1')

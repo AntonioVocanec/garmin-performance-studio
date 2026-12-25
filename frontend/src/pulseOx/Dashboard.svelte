@@ -4,6 +4,7 @@
   import type { DashboardSource } from '../lib/api';
   import { fromDashboard, profileDays, withMeasuredProfiles } from './model';
   import { viewIsActive } from '../lib/dashboardViews';
+  import { onRemoteNutritionChange } from '../lib/dailyNutritionCache';
   import Views from './Views.svelte';
   import DailyArchive from './DailyArchive.svelte';
   import type { Series } from './model';
@@ -44,7 +45,7 @@
 
   let request: AbortController | undefined;
   let timer: number | undefined;
-  let due = 0;
+  let due = 0, pendingRevision=false;
   let nativeAllowed=false;
   let archiveDeadline:number|undefined;
   const active = () => !document.hidden && viewIsActive('performance') &&
@@ -106,7 +107,8 @@
       if (request === controller) {
         request = undefined;
         loading = false;
-        due = Date.now() + 300_000;
+        due = pendingRevision?0:Date.now()+300_000;
+        pendingRevision=false;
         schedule();
       }
     }
@@ -119,6 +121,7 @@
         request?.abort();
         request = undefined;
         due = 0;
+        pendingRevision=false;
         loading = true;
         history = null;
         scopeBlocked=false;
@@ -142,8 +145,14 @@
     input.addEventListener('change', sync);
     window.addEventListener('analytics:dashboard', sync);
     window.addEventListener('dashboard:navigation', sync);
+    const stopSource=onRemoteNutritionChange(key=>{
+      if(!active()||key!=='source:'+end)return;
+      if(request)pendingRevision=true;
+      else {due=0;if(nativeAllowed&&!scopeBlocked)void load();else waitForArchive();}
+    });
     sync();
     return () => {
+      stopSource();
       request?.abort();
       request = undefined;
       clearTimeout(timer);

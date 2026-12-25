@@ -14,7 +14,7 @@ from studio_analytics import period_archive_retention as retention
 from studio_analytics.health import instant
 from studio_analytics.training import read_activities
 from studio_analytics.overview_runna import visible_plan
-from studio_analytics.local_mcp_refresh import RefreshJob, Outcome
+from studio_analytics.local_mcp_refresh import RefreshJob, Outcome, Observation
 
 INCOMPLETE = {'ok': False, 'freshness': 'unavailable', '_noSourceRead': True}
 _ENERGY = frozenset({'activeCalories', 'restingCalories', 'totalCalories'})
@@ -210,11 +210,21 @@ def capture_weight(core, scope, start, end, payload, requested_at, fetched_at):
     return count
 
 
+def _weight_snapshot(core,owner,days):
+    # Compare retained samples only, not the rangeChecked receipt's new stamp.
+    # Keep weights and exact identifiers out of diagnostics.
+    try:
+        return {day:archive.read_day(retention.root(),core.ARCHIVE_PATH,owner,day=str(day),
+              source='weight',zone=core.LOCAL_TZ).get('mcp',{}).get('samples',{}).get('value',[])
+                for day in days}
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,ArithmeticError):return None
+
+
 def weight_job(core,mcp,scope):
     """One bounded stock MCP call in the same periodic/manual server package."""
     def run():
         if mcp.tools is None or 'get_weigh_ins' not in mcp.tools:
-            return Outcome('deferred')
+            return Outcome('deferred',evidence=Observation(coverage='unsupported' if mcp.tools is not None else 'unknown'))
         with mcp.refresh_permission():
             owner=scope()
             if owner is None:
@@ -240,19 +250,29 @@ def weight_job(core,mcp,scope):
                 with mcp.producer_lease(owner):
                     if scope()!=owner or not mcp.marker_current(marker):
                         return Outcome('blocked')
-                    return Outcome('empty')
+                    return Outcome('empty',evidence=Observation(changed=False,coverage='confirmed_empty',
+                                                               fetched_at=stamps[1],records=0))
             try:
                 # Reject conflicting entire range before any archival write.
-                scale_rows(raw,start,end,core.LOCAL_TZ,stamps[1])
+                rows=scale_rows(raw,start,end,core.LOCAL_TZ,stamps[1])
                 with mcp.producer_lease(owner):
                     if scope()!=owner or not mcp.marker_current(marker):
                         return Outcome('blocked')
+                    before=_weight_snapshot(core,owner,rows)
                     saved=capture_weight(core,owner,start,end,raw,stamps[0],stamps[1])
+                    after=_weight_snapshot(core,owner,rows)
                     if scope()!=owner or not mcp.marker_current(marker):
                         return Outcome('blocked')
             except (ValueError,TypeError,ArithmeticError):
                 return Outcome('deferred')
-            return Outcome('received' if saved else 'empty')
+            changed=(before!=after) if before is not None and after is not None else None
+            current_changed=bool(changed and before.get(end)!=after.get(end))
+            points=[point['measuredAtMs'] for values in rows.values() for point in values if point['measuredAtMs'] is not None]
+            stamp=datetime.fromtimestamp(max(points)/1000,timezone.utc).isoformat() if points else None
+            return Outcome('received' if saved else 'empty',evidence=Observation(changed=changed,
+                coverage='current' if rows else 'confirmed_empty',source_day=str(max(rows)) if rows else None,
+                measurement_at=stamp,fetched_at=stamps[1],records=sum(len(v) for v in rows.values()),
+                event='weight' if current_changed else None))
     return RefreshJob('weight',600,run,retry=1800)
 
 

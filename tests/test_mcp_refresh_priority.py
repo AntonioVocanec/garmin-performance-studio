@@ -38,7 +38,7 @@ class Orders(unittest.IsolatedAsyncioTestCase):
 
     async def test_same_jobs_same_spacing_quicker_requested_result(self):
         keys = sorted({key for group in TOOLS.values() for key in group})
-        self.assertEqual(len(keys),24)
+        self.assertEqual(len(keys),29)
         times=[]
         for name in ('baseline','priority'):
             worker,calls = self.registry(name, keys)
@@ -48,14 +48,14 @@ class Orders(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(worker._interest),2)
                 self.assertFalse(worker.status()['pending'])
                 self.assertFalse(worker.path.exists())
-            self.assertEqual(await worker.cycle(),24)
+            self.assertEqual(await worker.cycle(),29)
             self.assertEqual(sorted(k for k,t in calls),keys)
-            self.assertEqual([t for k,t in calls],list(range(0,720,30)))
+            self.assertEqual([t for k,t in calls],list(range(0,29*30,30)))
             times.append(dict(calls)['vo2max'])
             if name == 'priority':
                 self.assertNotEqual(original[0],worker.observe(TOOLS['vo2'])[0])
-            self.assertEqual(len(json.loads(worker.path.read_text())['jobs']),24)
-        self.assertEqual(times,[660,0])
+            self.assertEqual(len(json.loads(worker.path.read_text())['jobs']),29)
+        self.assertEqual(times,[keys.index('vo2max')*30,0])
 
     async def test_demand_during_cycle_is_bounded_and_preserves_oldest(self):
         keys=['alpha','beta','gamma','heart_rate','sleep','steps','stress_battery']

@@ -4,19 +4,20 @@ from __future__ import annotations
 # These names match the registered jobs, never arbitrary client-supplied tools.
 TOOLS = {
     'overview': ('daily_summary', 'sleep', 'heart_rate', 'stress_battery', 'steps',
-                 'hrv_raw', 'hydration_raw', 'prior_summary', 'recent_activity', 'settings_profile'),
+                 'hrv_raw', 'hydration_raw', 'prior_summary', 'recent_activity', 'settings_profile', 'fitness_age'),
     'nutrition': ('daily_summary', 'weight', 'recent_activity', 'hydration_raw'),
     'training': ('training_status_load', 'recent_activity', 'readiness_scores', 'running_hr_zones'),
     'activity': ('recent_activity', 'running_hr_zones'),
     'readiness': ('readiness_scores', 'sleep', 'hrv_raw', 'stress_battery'),
-    'health': ('heart_rate', 'pulse_ox', 'hrv_raw', 'sleep', 'stress_battery'),
+    'health': ('heart_rate', 'pulse_ox', 'hrv_raw', 'sleep', 'stress_battery', 'health_status', 'daily_summary'),
     'ecg': ('ecg_listing', 'ecg_waveform'),
     'hill': ('hill_score',),
     'endurance': ('endurance_score',),
     'tolerance': ('running_tolerance',),
     'economy': ('running_economy', 'weight', 'profile_body'),
     'vo2': ('vo2max', 'settings_profile'),
-    'profile': ('weight', 'recent_activity', 'vo2max', 'profile_body', 'profile_race', 'settings_profile'),
+    'profile': ('weight', 'recent_activity', 'vo2max', 'profile_body', 'profile_race', 'settings_profile',
+                'profile_gear','profile_records','fitness_age','fitness_age_history'),
 }
 
 
@@ -34,7 +35,12 @@ class ToolFreshness:
         if tool not in TOOLS or headers.get(b'sec-fetch-site', b'same-origin') != b'same-origin':
             return await self.app(scope, receive, send)
         worker = getattr(scope['app'].state, 'mcp_refresh', None)
-        stamp = worker.observe(TOOLS[tool]) if worker else None
+        mode=headers.get(b'x-studio-tool-mode',b'hint')
+        # A historical local view follows genuine archive revisions without
+        # impersonating a current-day interest or admitting fresh Garmin work.
+        if mode not in (b'hint',b'revision'):
+            return await self.app(scope, receive, send)
+        stamp = worker.observe(TOOLS[tool],hint=mode==b'hint') if worker else None
         if stamp is None:
             return await self.app(scope, receive, send)
 

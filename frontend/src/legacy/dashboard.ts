@@ -168,6 +168,8 @@ const $=id=>document.getElementById(id), dateInput=$("date");
     if(value==null||!Number.isFinite(Number(value)))return "—";
     return numberFormat(digits).format(Number(value));
   };
+  const fitnessNumberFormat=new Intl.NumberFormat("hr-HR",{minimumFractionDigits:1,maximumFractionDigits:20});
+  const fitnessNumber=value=>value==null||!Number.isFinite(Number(value))?"-":fitnessNumberFormat.format(Number(value));
   const displayDate=new Intl.DateTimeFormat("hr-HR",{day:"2-digit",month:"short"});
   const displayTime=new Intl.DateTimeFormat("hr-HR",{hour:"2-digit",minute:"2-digit"});
   const weekdayDate=new Intl.DateTimeFormat("hr-HR",{weekday:"short",day:"2-digit",month:"2-digit"});
@@ -199,7 +201,7 @@ const $=id=>document.getElementById(id), dateInput=$("date");
   };
 let calendarDaysByDate=new Map(),calendarActivitiesById=new Map(),selectedCalendarDate=null;
 let latestSkinTemperature=null,latestGarminProfile=null,lastDashboardPayload=null,latestJournalHistory=[];
-let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsById=new Map(),ecgDetailsById=new Map();
+let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsById=new Map(),ecgDetailsById=new Map(),ecgVisibleCount=12,ecgCoverage=null;
   const averageInRange=(rows,key,start,end)=>{
     const days=new Map();
     for(const row of rows||[]){
@@ -455,12 +457,18 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     economyProfile.set({target,status,points:economySeries(raw,target,365)});
   }
   const rhythmLabel=value=>({SINUS_NORMAL:"Sinusni ritam",AFIB_POSSIBLE:"Moguća fibrilacija atrija · Garmin klasifikacija",UNCLASSIFIED:"Neodređen zapis",INCONCLUSIVE:"Neodređen zapis",NOISE:"Smetnje u zapisu",HIGH_HR:"Puls izvan klasifikacijskog raspona",LOW_HR:"Puls izvan klasifikacijskog raspona"})[String(value||"").toUpperCase()]||String(value||"Nema klasifikacije").replaceAll("_"," ");
+  const ecgUsableSignal=waveform=>Boolean(waveform?.samples?.length>=2&&Number(waveform.sampleRate)>0&&Number(waveform.sampleCount)>=2);
   const renderEcgReadingList=()=>{
     const readings=[...ecgReadingsById.values()];
-    $("ecg-readings").innerHTML=readings.length?readings.map(row=>{
+    const selectionIndex=readings.findIndex(row=>String(row.id)===selectedEcgId);
+    if(selectionIndex>=ecgVisibleCount)ecgVisibleCount=selectionIndex+1;
+    const visible=readings.slice(0,ecgVisibleCount);
+    const more=visible.length<readings.length?'<button type="button" class="btn secondary" data-ecg-more>Prikaži još</button>':'';
+    const empty=ecgCoverage?.state==='partial'?'Još nema lokalnih ECG očitanja. Povijest se dopunjava u pozadini.':'Nema spremljenih ECG očitanja za dostupno razdoblje.';
+    $("ecg-readings").innerHTML=readings.length?visible.map(row=>{
       const id=String(row.id),selected=id===selectedEcgId,metrics=[row.heartRateAverage==null?null:`HR ${num(row.heartRateAverage)} bpm`,row.rmssdHrv==null?null:`RMSSD ${num(row.rmssdHrv)} ms`].filter(Boolean).join(" · ");
       return `<button type="button" class="ecg-reading-row" data-ecg-reading-id="${escapeHtml(id)}" aria-pressed="${selected}" aria-label="Prikaži ECG očitanje ${escapeHtml(fmtIsoDay(row.date))} · ${escapeHtml(rhythmLabel(row.rhythmClassification))}"><span class="ecg-reading-date"><b>${escapeHtml(fmtIsoDay(row.date))}</b><small>${escapeHtml(fmtDateTime(row.localTime))}</small></span><span class="ecg-reading-summary"><b>${escapeHtml(rhythmLabel(row.rhythmClassification))}</b><small>${escapeHtml(metrics||"Sažetak nije dostupan")}</small></span><span class="ecg-reading-action">${selected?"Odabrano":"Prikaži"}</span></button>`;
-    }).join(""):'<div class="empty-chart">Nema Garmin ECG očitanja za dostupno razdoblje.</div>';
+    }).join("")+more:'<div class="empty-chart">'+escapeHtml(empty)+'</div>';
   };
   const renderEcgSignal=(reading,waveform,loading=false,message=null)=>{
     $("ecg-rhythm").textContent=reading?rhythmLabel(reading.rhythmClassification):"Nema ECG zapisa";
@@ -469,8 +477,8 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     $("ecg-hrv").textContent=reading?.rmssdHrv==null?"—":`${num(reading.rmssdHrv)} ms`;
     const chart=$("ecg-waveform-chart");disposeChartsInside(chart);
     if(loading){$("ecg-sample-count").textContent="Učitavam signal…";chart.innerHTML='<div class="loading">Dohvaćam detalje odabranog ECG zapisa…</div>';return}
-    if(waveform?.samples?.length>=2&&Number(waveform.sampleRate)>0){
-      $("ecg-sample-count").textContent=`${num(waveform.durationSeconds,0)} s · ${num(waveform.sampleCount)} uzoraka`;
+    if(ecgUsableSignal(waveform)){
+      $("ecg-sample-count").textContent=`${waveform.durationSeconds==null?"Trajanje nije dostupno":num(waveform.durationSeconds,0)+" s"} · ${num(waveform.sampleCount)} uzoraka`;
       renderEcgWaveform("ecg-waveform-chart",waveform.samples,waveform.sampleRate,waveform.sampleStride,waveform.durationSeconds,`Garmin ECG signal od ${fmtIsoDay(reading.date)}; sirovi zapis bez dijagnostičke interpretacije`,waveform.sampleIndices);
     }else{
       $("ecg-sample-count").textContent="Signal nije dostupan";
@@ -494,10 +502,11 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
          (result.representationScope && (result.data?.reading?.id!==id || result.data.reading.date!==reading.date))){
         throw new Error("Detalji ne pripadaju odabranom ECG očitanju.");
       }
-      ecgDetailsById.set(id,result.data||{});renderEcgSignal(result.data?.reading||reading,result.data?.waveform||null);
+      if(ecgUsableSignal(result.data?.waveform)||result.partial!==true)ecgDetailsById.set(id,result.data||{});
+      renderEcgSignal(result.data?.reading||reading,result.data?.waveform||null,false,result.partial===true?"Detaljni signal još nije dostupan.":null);
     }catch(error){
       if(error.name==="AbortError"||controller.signal.aborted||selectedEcgId!==id)return;
-      renderEcgSignal(reading,null,false,error.message||"Nije moguće učitati signal ovog očitanja.");
+      renderEcgSignal(reading,null,false,latestGarminProfile?.partial&&!String(error.message||"").startsWith("Detalji ne pripadaju")?"Detaljni signal još nije dostupan. Prikaz će se osvježiti kada stignu podaci.":(error.message||"Nije moguće učitati signal ovog očitanja."));
     }finally{if(ecgSelectionController===controller)ecgSelectionController=null}
   };
   const renderGarminProfile=(data,partial=false)=>{
@@ -554,8 +563,11 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
   }
 
     const ecg=data.ecg||{},readings=ecg.readings||[],latestEcg=ecg.latest;
+    ecgCoverage=ecg.coverage||null;
     const focused=document.activeElement?.dataset?.ecgReadingId;
+    const focusedMore=document.activeElement?.hasAttribute("data-ecg-more");
     const previous=ecgReadingsById.get(chosenEcgId), detail=ecgDetailsById.get(chosenEcgId);
+    const previousSelected=selectedEcgId,previousTrace=ecgDetailsById.get(previousSelected);
     ecgSelectionController?.abort();ecgReadingsById=new Map(readings.filter(row=>row.id!=null).map(row=>[String(row.id),row]));ecgDetailsById.clear();selectedEcgId=null;
     $("ecg-count").textContent=`${num(readings.length)} očitanja`;
     if(latestEcg?.id){
@@ -563,18 +575,23 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
       ecgReadingsById.set(newest,latestEcg);
       const retained=ecgReadingsById.get(chosenEcgId);
       if(!previous?.date || retained?.date!==previous.date)chosenEcgId=null;
-      if(!partial||ecg.waveform)ecgDetailsById.set(newest,{reading:latestEcg,waveform:ecg.waveform||null});
+      if(!partial||ecgUsableSignal(ecg.waveform))ecgDetailsById.set(newest,{reading:latestEcg,waveform:ecg.waveform||null});
       if(chosenEcgId && chosenEcgId!==newest){
-        if(detail?.waveform && JSON.stringify(previous)===JSON.stringify(retained)){
+        if(ecgUsableSignal(detail?.waveform) && JSON.stringify(previous)===JSON.stringify(retained)){
           // The selected trace is still on screen. Only the list changed.
           selectedEcgId=chosenEcgId;
           ecgDetailsById.set(chosenEcgId,detail);
         }else void selectEcgReading(chosenEcgId);
-      }else if(partial&&!ecg.waveform){
+      }else if(previousSelected===newest&&ecgUsableSignal(previousTrace?.waveform)&&
+               JSON.stringify(previousTrace.reading)===JSON.stringify(latestEcg)&&
+               JSON.stringify(previousTrace.waveform)===JSON.stringify(ecg.waveform)){
+        // A different profile field changed, but neither ECG identity nor trace did.
+        selectedEcgId=newest;
+      }else if(partial&&!ecgUsableSignal(ecg.waveform)){
         // A partial profile cannot establish that the detail itself is empty.
-        // Show its summary without an extra request; only an explicit selection retries.
+        // Display the local summary; ordinary background revisions fill the signal.
         selectedEcgId=String(latestEcg.id);
-        renderEcgSignal(latestEcg,null,false,"Detalji nisu potpuno učitani. Ponovno odaberi očitanje za provjeru signala.");
+        renderEcgSignal(latestEcg,null,false,"Detaljni signal još nije dostupan. Prikaz će se osvježiti kada stignu podaci.");
       }else{
         void selectEcgReading(newest);
       }
@@ -583,13 +600,14 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
       renderEcgSignal(null,null,false,"Nema ECG očitanja u Garmin Connectu.");
     }
     renderEcgReadingList();
+    if(focusedMore)$("ecg-readings").querySelector("[data-ecg-more]")?.focus({preventScroll:true});
     if(focused)for(const button of $("ecg-readings").querySelectorAll("[data-ecg-reading-id]")){
       if(button.dataset.ecgReadingId===focused)button.focus({preventScroll:true});
     }
   };
   let garminProfileController=null;
   const clearGarminProfile=target=>{
-    latestGarminProfile=null;chosenEcgId=null;
+    latestGarminProfile=null;chosenEcgId=null;ecgVisibleCount=12;ecgCoverage=null;
     showEconomy(target,"loading");
     ecgSelectionController?.abort();ecgReadingsById=new Map();ecgDetailsById.clear();selectedEcgId=null;$("ecg-readings").innerHTML='<div class="loading">Učitavam dostupna očitanja…</div>';
     $("gear-inventory-summary").innerHTML='<div class="loading">Učitavam Garminovu opremu…</div>';
@@ -1523,8 +1541,15 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     const trace=Array.isArray(detail.trace)?detail.trace:[],traceMetrics=activityTraceMetrics.filter(metric=>(isRun||metric.key!=="paceSecondsPerKm")&&trace.filter(point=>point[metric.key]!=null&&point.elapsedSeconds!=null).length>=2),traceControl=$("activity-trace-metrics");
     if(!loading && traceMetrics.length && !traceMetrics.some(metric=>metric.key===selectedTraceMetric))selectedTraceMetric=traceMetrics.find(metric=>metric.key==="heartRate")?.key||traceMetrics[0]?.key||"heartRate";
     traceControl.hidden=traceMetrics.length<2;
-    traceControl.innerHTML=traceMetrics.length>1?traceMetrics.map(metric=>`<button type="button" data-activity-trace-metric="${metric.key}" aria-pressed="${metric.key===selectedTraceMetric}">${metric.label}</button>`).join(""):"";
-    traceControl.querySelectorAll("[data-activity-trace-metric]").forEach(button=>button.addEventListener("click",()=>{selectedTraceMetric=button.dataset.activityTraceMetric;renderActivityCard(activity,detail,message,loading)}));
+    const metricKeys=traceMetrics.length>1?traceMetrics.map(metric=>metric.key):[];
+    const existingControls=[...traceControl.querySelectorAll<HTMLButtonElement>("[data-activity-trace-metric]")];
+    // Keep the pressed control alive across passive revisions and range redraws.
+    if(existingControls.map(button=>button.dataset.activityTraceMetric).join(',')!==metricKeys.join(','))
+      traceControl.innerHTML=traceMetrics.length>1?traceMetrics.map(metric=>`<button type="button" data-activity-trace-metric="${metric.key}">${metric.label}</button>`).join(""):"";
+    traceControl.querySelectorAll<HTMLButtonElement>("[data-activity-trace-metric]").forEach(button=>{
+      button.setAttribute('aria-pressed',String(button.dataset.activityTraceMetric===selectedTraceMetric));
+      button.onclick=()=>{selectedTraceMetric=button.dataset.activityTraceMetric;renderActivityCard(activity,detail,message,loading)};
+    });
     const selectedMetric=traceMetrics.find(metric=>metric.key===selectedTraceMetric);
     $("activity-chart-title").textContent=selectedMetric?.title||"Tijek aktivnosti";
     $("activity-chart-unit").textContent=selectedMetric?.unit||"proteklo vrijeme";
@@ -1542,7 +1567,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     }).join(""):`${activityNote}<div class="quiet">${activitySource?.partial?"Nema aktivnosti među dostupnim zapisima; povijest je djelomična.":"Nema zabilježenih aktivnosti u dostupnoj povijesti."}</div>`;
   };
   const scrollToActivityDetails=()=>window.dispatchEvent(new Event('dashboard:scroll-activity'));
-  const selectActivity=async(id,scrollIntoView=false,providedActivity=null,detailOnly=null)=>{
+  const selectActivity=async(id,scrollIntoView=false,providedActivity=null,detailOnly=null,refresh=false)=>{
     id=String(id||"");const activity=providedActivity||visibleActivities.find(item=>String(item.id)===id);if(!activity||!id)return;
     // Reveal the group before running its lazy renderer, otherwise a first
     // selection from the plan can be overwritten by the default activity.
@@ -1554,19 +1579,25 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     }
     activityController?.abort();const request=new AbortController();activityController=request;
     // Preserve the scoped choice through cached/detail rerenders of that same ID.
-    selectedActivityDetailOnly=typeof detailOnly==="boolean" ? detailOnly : id===selectedActivityId&&selectedActivityDetailOnly;
+    const sameSelection=id===selectedActivityId;
+    selectedActivityDetailOnly=typeof detailOnly==="boolean" ? detailOnly : sameSelection&&selectedActivityDetailOnly;
     selectedActivityId=id;selectedRow=activity;renderActivityList(visibleActivities,id);
-    document.dispatchEvent(new CustomEvent("analytics:activity-selected",{detail:activity}));
+    if(!refresh||!sameSelection)document.dispatchEvent(new CustomEvent("analytics:activity-selected",{detail:activity}));
     const cached=activityDetailCache.get(id);
-    if(cached){renderActivityCard(cached.activity,cached.detail,cached.message);return;}
-    renderActivityCard(activity,{},null,true);
+    if(cached && !refresh){renderActivityCard(cached.activity,cached.detail,cached.message);return;}
+    if(!cached)renderActivityCard(activity,{},null,true);
     try{
       const response=await getActivityDetails(id,false,request.signal);if(request.signal.aborted||selectedActivityId!==id)return;
+      if(cached && response.representationScope!==cached.representationScope){
+        activityDetailCache.delete(id);
+        renderActivityCard(activity,{},"Profil aktivnosti se promijenio tijekom čitanja.");
+        return;
+      }
       response.detail={...(response.detail||{}),localRpe:response.localRpe||null};
-      activityDetailCache.set(id,response);renderActivityCard(response.activity||activity,response.detail||{},response.message||null);
+      activityDetailCache.set(id,response);if(!cached || JSON.stringify(cached)!==JSON.stringify(response))renderActivityCard(response.activity||activity,response.detail||{},response.message||null);
     }catch(error){
       if(request.signal.aborted||error.name==="AbortError"||selectedActivityId!==id)return;
-      renderActivityCard(activity,{},error.message||"Detalje aktivnosti nije moguće učitati.");
+      if(!cached)renderActivityCard(activity,{},error.message||"Detalje aktivnosti nije moguće učitati.");
     }
     // The chosen anchor follows layout changes until the user scrolls.
   };
@@ -1819,16 +1850,26 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
       const detailOnly=linked ? linked.detailOnly===true : (choice && String(choice.id)===String(activityResume?.id) ? activityResume.detailOnly===true : null);
       activityResume=null;
       activityDay=payload.date;
+      // A passive refresh of the very same owner-bound activity may retain its
+      // last accepted detail while a local re-read is pending. A new date,
+      // different selection, changed/unknown owner or unavailable source clears it.
+      const scope=n.activityRepresentationScope??n.overviewIntradayScope;
+      const oldScope=prior?.normalized?.activityRepresentationScope??prior?.normalized?.overviewIntradayScope;
+      const saved=choice?.id!=null?activityDetailCache.get(String(choice.id)):null;
+      const retain=keepSelection && choice?.id!=null && String(choice.id)===selectedActivityId &&
+        sources.activities?.ok===true && typeof scope==='string' && /^[a-f0-9]{64}$/.test(scope) &&
+        scope===oldScope && saved?.representationScope===scope;
       activityController?.abort();activityDetailCache.clear();visibleActivities=activityRows;
+      if(retain)activityDetailCache.set(String(choice.id),saved);
       if(options?.selectingActivity)return;
-      if(choice?.id)void selectActivity(choice.id,false,choice,detailOnly);
+      if(choice?.id)void selectActivity(choice.id,false,choice,detailOnly,retain);
       else {
         selectedActivityId=null;selectedRow=null;
         renderActivityList(activityRows,null,sources.activities);
         renderActivityCard({},detail,sources.activities?.ok===false?"Garminova povijest aktivnosti nije dostupna.":null);
       }
     });
-      const f=n.fitnessAge||{};$("fitness-age").textContent=f.fitnessAge==null?"—":num(f.fitnessAge,1);$("fitness-achievable").textContent=f.achievableFitnessAge==null?"—":`${num(f.achievableFitnessAge,1)} god.`;$("fitness-updated").textContent=fmtIsoDay(String((sources.fitnessAge?.date)||payload.date));$("fitness-delta").textContent=f.fitnessAge!=null&&f.chronologicalAge!=null?`${Number(f.chronologicalAge)-Number(f.fitnessAge)>0?"−":"+"}${num(Math.abs(f.chronologicalAge-f.fitnessAge),1)} god. u odnosu na kronološku`:"";const components=f.components||{};$("fitness-components").innerHTML=Object.entries(components).filter(([,v])=>!v.stale).map(([k,v])=>`<div class="kv"><span>${escapeHtml(componentLabels[k]||k)}</span><b>${v.value==null?"—":num(v.value,1)}${v.targetValue!=null?` / cilj ${num(v.targetValue,1)}`:""}</b></div>`).join("")||'<div class="note">Garmin nije vratio komponente fitness age procjene.</div>';
+      const f=n.fitnessAge||{};$("fitness-age").textContent=f.fitnessAge==null?"—":fitnessNumber(f.fitnessAge);$("fitness-achievable").textContent=f.achievableFitnessAge==null?"—":`${fitnessNumber(f.achievableFitnessAge)} god.`;$("fitness-updated").textContent=fmtIsoDay(String((sources.fitnessAge?.date)||payload.date));$("fitness-delta").textContent=f.fitnessAge!=null&&f.chronologicalAge!=null?`${Number(f.chronologicalAge)-Number(f.fitnessAge)>0?"−":"+"}${num(Math.abs(f.chronologicalAge-f.fitnessAge),1)} god. u odnosu na kronološku`:"";const components=f.components||{};$("fitness-components").innerHTML=Object.entries(components).filter(([,v])=>!v.stale).map(([k,v])=>`<div class="kv"><span>${escapeHtml(componentLabels[k]||k)}</span><b>${v.value==null?"—":fitnessNumber(v.value)}${v.targetValue!=null?` / cilj ${fitnessNumber(v.targetValue)}`:""}</b></div>`).join("")||'<div class="note">Garmin nije vratio komponente fitness age procjene.</div>';
 
 
   }
@@ -2261,7 +2302,14 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     }
   });
   $("calendar-day-detail").addEventListener("click",event=>{const button=event.target.closest(".calendar-run-item");if(!button||button.disabled)return;const activity=calendarActivitiesById.get(button.dataset.calendarActivityId);if(activity)void selectActivity(activity.id,true,activity)});
-  $("ecg-readings").addEventListener("click",event=>{const button=event.target.closest(".ecg-reading-row");if(button){chosenEcgId=button.dataset.ecgReadingId;void selectEcgReading(chosenEcgId)}});
+  $("ecg-readings").addEventListener("click",event=>{
+    if(event.target.closest("[data-ecg-more]")){
+      const firstNew=ecgVisibleCount;ecgVisibleCount+=12;renderEcgReadingList();
+      $("ecg-readings").querySelectorAll(".ecg-reading-row")[firstNew]?.focus({preventScroll:false});return;
+    }
+    const button=event.target.closest(".ecg-reading-row");
+    if(button){chosenEcgId=button.dataset.ecgReadingId;void selectEcgReading(chosenEcgId)}
+  });
   $("activity-list").addEventListener("click",event=>{const button=event.target.closest(".activity-select");if(button&&!button.disabled)void selectActivity(button.dataset.activityId,true,null,false)});
   document.addEventListener('analytics:activity-select',event=>{
     const run=event.detail;

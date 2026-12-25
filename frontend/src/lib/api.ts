@@ -1,5 +1,5 @@
 import {changedNutrition, dailyRead, dailyRevision, sourceCycleCompleted} from './dailyNutritionCache';
-import {observeTool, readTool} from './toolFreshness';
+import {observeTool, readTool, toolHeaders} from './toolFreshness';
 import type { Point as EconomyPoint } from '../economy/model';
 const localDateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Zagreb", year: "numeric", month: "2-digit", day: "2-digit",
@@ -151,7 +151,7 @@ export function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   let payload: unknown;
-  let tool = '';
+  let tool: ReturnType<typeof readTool>;
   const deadline = (init?.method ?? "GET") === "GET" ? new AbortController() : null;
   const signal = deadline && init?.signal
     ? AbortSignal.any([init.signal, deadline.signal])
@@ -160,9 +160,8 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const timer = deadline ? setTimeout(() => deadline.abort(new DOMException("Timeout", "TimeoutError")), 45_000) : undefined;
   try {
     try {
-      tool = deadline && typeof document !== 'undefined' ? readTool(url, zagrebToday) : '';
-      const headers = tool ? new Headers(init?.headers) : undefined;
-      if (headers) headers.set('X-Studio-Tool', tool);
+      tool = deadline && typeof document !== 'undefined' ? readTool(url, zagrebToday) : undefined;
+      const headers = tool ? toolHeaders(tool,init?.headers) : undefined;
       response = await fetch(url, { cache: "no-store", ...init, signal, ...(headers ? {headers} : {}) });
 
     } catch (error) {
@@ -315,6 +314,7 @@ export function getEcgDetail(ecgId: string, force = false, signal?: AbortSignal)
 
 export function getActivityDetails(activityId: string, force = false, signal?: AbortSignal): Promise<{
   ok: true;
+  representationScope?:string | null;
   activity: Record<string, unknown>;
   detail: Record<string, unknown>;
   localRpe: ActivityRpeEntry | null;

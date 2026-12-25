@@ -149,7 +149,8 @@ class RetiredWorkerTests(TestCase):
                     self.assertEqual(set(instance.state.mcp_refresh.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones','endurance_score','settings_profile','profile_race','profile_body'})
                     self.assertTrue(mcp.configure.call_args.kwargs['local_only'])
                     self.assertEqual(observed[0],'guard')
-                    self.assertCountEqual(observed[1:],['ordinary','hill','readiness','ratio','mcp','backup','diagnostics'])
+                    self.assertCountEqual(observed[1:],['ordinary','hill','readiness','mcp','backup','diagnostics'])
+                    self.assertNotIn('ratio',observed)  # MCP-13 explicit history is central-tail only
                     self.assertFalse(any('studio-v2' in t.get_name() for t in asyncio.all_tasks()))
                 hill.close.assert_awaited_once()
                 readiness.close.assert_awaited_once()

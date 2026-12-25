@@ -20,6 +20,8 @@ from typing import Callable
 
 from garmin_reads import finish_local_thread, UNBOUNDED_HOLD
 from .period_archive_retention import _plain
+from . import mcp_refresh_evidence as evidence
+from .mcp_refresh_evidence import Observation
 
 CHECK_INTERVAL = 600
 DISPATCH_GAP = 30
@@ -28,12 +30,20 @@ MANUAL_GAP = 60
 MAX_JOBS = 32
 MAX_STATE = 65536
 OUTCOMES = frozenset({'received', 'empty', 'deferred', 'blocked', 'failed'})
+EVENT_JOBS = {
+    'sleep': ('readiness_scores','hrv_raw','stress_battery','health_status','pulse_ox'),
+    'activity': ('recent_activity','training_status_load','readiness_scores','vo2max','running_economy',
+                 'running_tolerance','hill_score','endurance_score','profile_race','profile_records'),
+    'weight': ('profile_body','running_economy','fitness_age'),
+    'ecg': ('ecg_waveform',),
+}
 
 
 @dataclass(frozen=True)
 class Outcome:
     state: str
     retry_after: float = 0
+    evidence: Observation | None = None
 
 
 @dataclass(frozen=True)
@@ -79,7 +89,8 @@ class ServerRefresh:
     """
     def __init__(self, path, jobs=(), *, enabled=False, available=lambda: False,
                  clock=time.time, monotonic=time.monotonic, sleep=asyncio.sleep, initial_delay=CHECK_INTERVAL,
-                 fast_keys=(), pacing_snapshot=None, binding_ready=None, binding_keys=(), idle_tail=None, idle_tail_ready=None):
+                 fast_keys=(), pacing_snapshot=None, binding_ready=None, binding_keys=(), idle_tail=None, idle_tail_ready=None,
+                 transport_snapshot=None):
         self.path = _plain(Path(path))
         jobs = tuple(jobs)
         if (len(jobs) > MAX_JOBS or len({j.key for j in jobs}) != len(jobs) or
@@ -91,6 +102,7 @@ class ServerRefresh:
         self.fast_keys=frozenset(fast_keys)
         if not self.fast_keys<=self.jobs.keys():raise ValueError('Unknown paced job')
         self.pacing_snapshot=pacing_snapshot
+        self.transport_snapshot=transport_snapshot
         self.binding_ready=binding_ready
         self.idle_tail=idle_tail
         self.idle_tail_ready=idle_tail_ready
@@ -110,11 +122,22 @@ class ServerRefresh:
         self.last_state = 'idle' if self.enabled else 'disabled'
         self.completed_cycles = 0
         self._interest = {}
+        self._event_interest = {}
+        self._activity_ids = {}
         self._deadlines = {}
+        self._evidence_path = self.path.with_name(self.path.stem+'-observations-v1.json')
+        self._evidence_keys = frozenset(self.jobs)
+        self._evidence, self._evidence_available = evidence.load(self._evidence_path,self._evidence_keys)
+        # Atomic durable ledger can be passively inspected at cold start;
+        # only _begin/_invoke write, and the snapshot is never admission input.
+        try:
+            self._ledger_jobs={k:dict(v) for k,v in self._read(_seconds(self.clock()))['jobs'].items() if k in self.jobs}
+        except (OSError,ValueError,TypeError,ArithmeticError):self._ledger_jobs={}
+        self._trace = []
         self._published = {}
         self._started = self._revision = time.time_ns()
 
-    def observe(self, keys):
+    def observe(self, keys, *, hint=True, activity_id=None):
         """Passively prioritize eligible jobs. No admission, wakeup, I/O or new queue."""
         with self._guard:
             if not self.enabled:
@@ -123,14 +146,36 @@ class ServerRefresh:
             keys = tuple(k for k in keys if k in self.jobs)
             if not keys:
                 return None
-            if not self._pause_requested:
+            if hint and not self._pause_requested:
                 # One hint per registered job, shared by every browser. Repeated
                 # requests cannot multiply its weight or bypass a retry deadline.
                 for rank, key in enumerate(keys):
                     self._interest[key] = (now + CHECK_INTERVAL, rank)
+                if ('recent_activity' in keys and type(activity_id) is str and
+                        re.fullmatch(r'[1-9][0-9]{0,19}',activity_id)):
+                    # No persistence or diagnostics of client-supplied IDs.
+                    self._activity_ids={k:v for k,v in self._activity_ids.items() if v>now}
+                    self._activity_ids[activity_id]=now+CHECK_INTERVAL
+                    if len(self._activity_ids)>8:
+                        oldest=min(self._activity_ids,key=self._activity_ids.get)
+                        self._activity_ids.pop(oldest,None)
             revision = max(self._published.get(k, self._started) for k in keys)
             wait = 0 if self._running or self._pending else max(0, self._next_local - now)
             return revision, int(wait), self._revision
+
+    def activity_interest(self):
+        """Bounded, process-local advisory IDs, validated again by archive job."""
+        with self._guard:
+            now=self.monotonic()
+            if self._pause_requested:return ()
+            return tuple(k for k,v in sorted(self._activity_ids.items(),key=lambda x:-x[1]) if v>now)
+
+    def _remember_event(self, event):
+        if event not in EVENT_JOBS:return
+        with self._guard:
+            now=self.monotonic()
+            for rank,key in enumerate(EVENT_JOBS[event]):
+                if key in self.jobs:self._event_interest[key]=(now+CHECK_INTERVAL,rank)
 
     def _prioritize(self, due, index, promoted):
         """Only reorder jobs ready by the next dispatch. Leave every third
@@ -138,7 +183,11 @@ class ServerRefresh:
         """
         with self._guard:
             now = self.monotonic()
-            interest = {k: rank for k, (until, rank) in self._interest.items() if until > now}
+            interest = {k: (1,rank) for k, (until, rank) in self._interest.items() if until > now}
+            # New source-confirmed events outrank ordinary work, not the user
+            # interest or the every-third oldest eligible slot. Never change dueAt.
+            for key,(until,rank) in self._event_interest.items():
+                if until>now and key not in interest:interest[key]=(2,rank)
         if not self._binding_ready():
             return 0
         ready = self.clock() + max(0, self._next_dispatch - now)
@@ -170,6 +219,26 @@ class ServerRefresh:
                         state=self.last_state, completedCycles=self.completed_cycles,
                         pauseRequested=self._pause_requested, paused=self._pause_requested and not self._running,
                         registered=len(self.jobs))
+
+    def diagnostics(self):
+        """Read-only bounded evidence; no Garmin, file I/O, queue or ID output."""
+        with self._guard:
+            state=json.loads(json.dumps(self._evidence))
+            now=self.clock()
+            for key in self.jobs:
+                observed=state['jobs'].setdefault(key,{})
+                ledger=self._ledger_jobs.get(key)
+                if ledger:
+                    observed.update(state=ledger['state'],nextAllowedAt=ledger['dueAt'],manualAfter=ledger['manualAfter'])
+                due=observed.get('nextAllowedAt')
+                observed['due']=due is not None and due<=now and observed.get('state')!='admitted'
+                data_at=observed.get('measurementAt')
+                observed['measurementAgeSeconds']=max(0,int(now-evidence.datetime.fromisoformat(data_at).timestamp())) if data_at else None
+                observed['confirmationUnknown']=observed.get('state')=='admitted'
+            state['available']=self._evidence_available
+            state['nextScheduledAt']=now+max(0,self._next_local-self.monotonic())
+            state['externalHttpRequests']=None # no observation of SDK physical HTTP
+            return state
 
     def _wake_locked(self):
         if self._loop and self._event:
@@ -262,11 +331,27 @@ class ServerRefresh:
 
     @staticmethod
     def _due(item, now, manual):
+        # An interrupted admission is ambiguous even if a later cold owner
+        # happens to see a clear provider guard. No elapsed time or manual
+        # refresh proves that the previous provider operation did not happen.
+        if item and item['state']=='admitted':
+            return False
         if not item or item['dueAt'] <= now:
             return True
         # An explicit refresh may bypass the ordinary TTL, but NEVER a failed,
         # uncertain, held or interrupted request's recorded recovery deadline.
         return manual and item['state'] in ('received', 'empty') and item['manualAfter'] <= now
+
+    @staticmethod
+    def _ordinary_window(job,item,now):
+        # Carry *ordinary* 600-second deadlines from the paced previous cycle,
+        # not explicitly lengthened adaptive successful-read windows. The v1
+        # ledger's actual due/manual deadline difference proves which is which.
+        # A long adaptive sleep window must not stall an earlier cycle until
+        # its deadline, and this exception never applies to error states.
+        return (job.interval==CHECK_INTERVAL and item and item['state'] in ('received','empty')
+                and item['dueAt']<=now+CHECK_INTERVAL
+                and item['dueAt']-item['manualAfter']<=max(0,job.interval-job.manual_interval)+1e-6)
 
     def _begin(self, manual):
         now = _seconds(self.clock())
@@ -276,6 +361,7 @@ class ServerRefresh:
                 self._write(state)  # persist a clock rebase, if any
                 return (), max(0, state['nextAt'] - now), False
             existing = state['jobs']
+            with self._guard:self._ledger_jobs={k:dict(v) for k,v in existing.items() if k in self.jobs}
             due = [j for j in self.jobs.values() if self._due(existing.get(j.key), now, manual)]
             # A package's later readers were also paced in the last cycle, so
             # some 10m deadlines arrive during this cycle rather than exactly
@@ -284,8 +370,7 @@ class ServerRefresh:
             if not manual:
                 for j in self.jobs.values():
                     item = existing.get(j.key)
-                    if (j not in due and j.interval == CHECK_INTERVAL and item and
-                            item['state'] in ('received', 'empty') and item['dueAt'] <= now + CHECK_INTERVAL):
+                    if j not in due and self._ordinary_window(j,item,now):
                         due.append(j)
             due.sort(key=lambda j: (existing.get(j.key, {}).get('dueAt', 0), j.key))
             self._deadlines = {j.key: existing.get(j.key, {}).get('dueAt', 0) for j in due}
@@ -306,25 +391,33 @@ class ServerRefresh:
             item = self._read(now)['jobs'].get(job.key)
             if self._due(item, now, manual):
                 return 0
-            if (not manual and item and job.interval == CHECK_INTERVAL and
-                    item['state'] in ('received', 'empty') and item['dueAt'] <= now + CHECK_INTERVAL):
+            if not manual and self._ordinary_window(job,item,now):
                 return item['dueAt'] - now
             return None
     def _invoke(self, job, manual):
         if not self._available():
-            return 'blocked'
+            return Outcome('blocked'),None,None
         now = _seconds(self.clock())
         with _state_lock(self.path):
             state = self._read(now)
             if not self._due(state['jobs'].get(job.key), now, manual):
-                return 'deferred'
+                return Outcome('deferred'),None,None
             state['jobs'][job.key] = {'dueAt': now + job.retry, 'manualAfter': now + job.retry, 'state': 'admitted'}
             self._write(state)  # admission must survive a process interruption
+            with self._guard:self._ledger_jobs[job.key]=dict(state['jobs'][job.key])
             try:
                 result = job.run()
                 if not isinstance(result, Outcome) or result.state not in OUTCOMES:
                     raise ValueError('Invalid refresh outcome')
                 wait = _seconds(result.retry_after)
+                # Telemetry cannot turn an already committed valid observation
+                # into a failed fetch/retry solely because its metadata is bad.
+                if result.evidence is not None:
+                    try:
+                        if not isinstance(result.evidence,Observation):raise ValueError('Invalid evidence')
+                        result.evidence.as_dict()
+                    except (ValueError,TypeError,ArithmeticError):
+                        result=Outcome(result.state,result.retry_after)
                 if result.state not in ('received', 'empty'):
                     wait = max(wait, job.retry)
                 else:
@@ -339,7 +432,8 @@ class ServerRefresh:
             state['jobs'][job.key] = {'dueAt': finished + wait, 'manualAfter': finished + manual_wait,
                                       'state': result.state}
             self._write(state)
-            return result.state
+            with self._guard:self._ledger_jobs[job.key]=dict(state['jobs'][job.key])
+            return result,now,finished
 
     def _pacing_probe(self,reset=False):
         # Local process counters only: never query the Garmin provider. An
@@ -356,11 +450,33 @@ class ServerRefresh:
         except Exception:
             return None
 
+    def _transport_probe(self):
+        # Optional actual session-local invocation/response-byte counters.
+        # Failure or concurrent/reset counter produces unknown, never 0.
+        if self.transport_snapshot is None:return None
+        try:
+            value=self.transport_snapshot()
+            if (not isinstance(value,tuple) or len(value)!=3 or value[0] is None or
+                any(type(x) is not int or x<0 for x in value[1:])):return None
+            return value
+        except Exception:return None
+
+    @staticmethod
+    def _delta(before,after,index):
+        if before is None or after is None or before[:index]!=after[:index]:return None
+        count=after[index]-before[index]
+        return count if 0<=count<2**53 else None
+
     def _invoke_paced(self,job,manual):
         # Read the thread-local producer marker on the SAME worker thread.
         before=self._pacing_probe(reset=True)
-        result=self._invoke(job,manual)
-        return result,before,self._pacing_probe()
+        transport=self._transport_probe()
+        result,started,finished=self._invoke(job,manual)
+        post_transport=self._transport_probe()
+        calls=self._delta(transport,post_transport,1)
+        response_bytes=None if calls is None else post_transport[2]-transport[2]
+        if response_bytes is not None and not 0<=response_bytes<2**53:response_bytes=None
+        return result,before,self._pacing_probe(),started,finished,calls,response_bytes
 
     def _complete_pacing(self, job, before, after, result):
         # The default 30s start-to-start gap after a submitted/unknown job
@@ -380,6 +496,94 @@ class ServerRefresh:
         elif count==1 and after[3] and job.key in self.fast_keys and result in ('received','empty'):
             self._next_dispatch=self.monotonic()+SINGLE_READ_GAP
 
+    def _record_job(self,job,result,before,after,started,finished,calls,response_bytes,elapsed,wait):
+        observed=result.evidence.as_dict() if result.evidence is not None else Observation().as_dict()
+        # A deferred page/detail can have committed valid partial measurements
+        # while more work remains. Publish that evidence, not a successful job.
+        # Blocked/failed results must never update retained observation claims.
+        if result.state in ('blocked','failed'):
+            observed=Observation().as_dict()
+        verified_partial=(result.state=='deferred' and observed['changed'] is True
+                          and observed['coverage']=='partial')
+        reservations=self._delta(before,after,2)
+        duration=max(0,int(elapsed*1000))
+        with self._guard:
+            previous=self._evidence['jobs'].setdefault(job.key,{})
+            coverage_transition=observed['coverage']!='unknown' and previous.get('coverage')!=observed['coverage']
+            ledger=self._ledger_jobs.get(job.key)
+            previous.update(state=result.state,lastChanged=observed['changed'],
+                durationMs=duration,waitMs=wait,reservedLogicalAttempts=reservations,
+                mcpToolCalls=calls,responseBytes=response_bytes,records=observed['records'])
+            if ledger:previous.update(nextAllowedAt=ledger['dueAt'],manualAfter=ledger['manualAfter'])
+            if started is not None:previous['lastAttemptAt']=evidence.utc_at(started)
+            if finished is not None and result.state in ('received','empty'):
+                previous['lastSuccessfulJobAt']=evidence.utc_at(finished)
+            # The two kinds of timestamps are distinct, and unknown observations
+            # cannot overwrite older evidence of a valid local measurement.
+            if observed['fetchedAt'] is not None and (result.state in ('received','empty') or verified_partial):
+                previous['lastSuccessfulFetchAt']=observed['fetchedAt']
+            if observed['changed'] is True and finished is not None and (result.state in ('received','empty') or verified_partial):
+                previous['lastChangeAt']=evidence.utc_at(finished)
+            if observed['sourceDay'] is not None:
+                if previous.get('sourceDay')!=observed['sourceDay']:
+                    previous['measurementAt']=observed['measurementAt']
+                previous['sourceDay']=observed['sourceDay']
+            if observed['measurementAt'] is not None:previous['measurementAt']=observed['measurementAt']
+            if observed['coverage']!='unknown' or 'coverage' not in previous:
+                previous['coverage']=observed['coverage']
+            self._trace.append(dict(key=job.key,state=result.state,changed=observed['changed'],
+                coverage=observed['coverage'],durationMs=duration,waitMs=wait,
+                reservedLogicalAttempts=reservations,mcpToolCalls=calls,responseBytes=response_bytes,
+                records=observed['records']))
+        if observed['changed'] is True and observed['event'] is not None and (result.state=='received' or verified_partial):
+            self._remember_event(observed['event'])
+        # Existing callers without explicit change evidence retain legacy
+        # publication behavior. A verified no-change result need not reload UI.
+        if (observed['changed'] is True or coverage_transition or (observed['changed'] is None and
+                (result.state=='received' or (result.state=='empty' and job.key in {'running_hr_zones','recent_activity'})))):
+            if result.state in ('received','empty') or verified_partial:self._publish((job.key,))
+
+    def _publish(self,keys):
+        with self._guard:
+            keys=tuple(k for k in keys if k in self.jobs)
+            if keys:
+                self._revision+=1
+                for key in keys:self._published[key]=self._revision
+
+    def _finish_cycle_evidence(self,started,monotonic_start,manual,eligible,count,tail,admitted):
+        if not admitted:return
+        try:
+            with self._guard:
+                trace=list(self._trace)
+                cases={state:sum(row['state']==state for row in trace) for state in OUTCOMES}
+                reserved=[row['reservedLogicalAttempts'] for row in trace if row['reservedLogicalAttempts'] is not None]
+                calls=[row['mcpToolCalls'] for row in trace if row['mcpToolCalls'] is not None]
+                sizes=[row['responseBytes'] for row in trace if row['responseBytes'] is not None]
+                summary=dict(startedAt=evidence.utc_at(started),finishedAt=evidence.utc_at(self.clock()),
+                    durationMs=max(0,int((self.monotonic()-monotonic_start)*1000)),
+                    remainingSeconds=max(0,int(self._next_local-self.monotonic())),
+                    manual=manual,complete=count==eligible and self.last_state not in ('blocked','failed','state_unavailable','interrupted'),
+                    registered=len(self.jobs),eligible=eligible,skipped=max(0,eligible-count),
+                    oldestDueAt=min((v for v in self._deadlines.values() if v>0),default=None),
+                    unchanged=sum(row['changed'] is False for row in trace),
+                    incomplete=sum(row['coverage'] in ('partial','provisional','missing') for row in trace),
+                    reservedLogicalAttempts=sum(reserved)+tail.get('reservations',0) if len(reserved)==len(trace) and (not tail or tail.get('reservations') is not None) else None,
+                    knownReservationJobs=len(reserved),mcpToolCalls=sum(calls)+tail.get('calls',0) if len(calls)==len(trace) and (not tail or tail.get('calls') is not None) else None,
+                    responseBytes=sum(sizes)+tail.get('bytes',0) if len(sizes)==len(trace) and (not tail or tail.get('bytes') is not None) else None,externalHttpRequests=None,
+                    historyFound=tail.get('found'),historyFilled=tail.get('filled'),tailState=tail.get('state'),
+                    tailInvoked=bool(tail),tailDurationMs=tail.get('durationMs'),tailReservedLogicalAttempts=tail.get('reservations'),
+                    tailMcpToolCalls=tail.get('calls'),tailResponseBytes=tail.get('bytes'),
+                    state=self.last_state,jobs=trace,**cases)
+                cycles=self._evidence['cycles'];cycles.append(summary)
+                del cycles[:-evidence.MAX_CYCLES]
+                # Copy a bounded sanitized state. No file path or payload is
+                # exposed to the UI. Diagnostic IO failure never changes dueAt.
+                copy=json.loads(json.dumps(self._evidence))
+            evidence.save(self._evidence_path,copy,self._evidence_keys)
+            with self._guard:self._evidence_available=True
+        except (OSError,ValueError,TypeError,ArithmeticError,KeyError):
+            with self._guard:self._evidence_available=False
+
     def _binding_ready(self):
         if self.binding_ready is None:
             return True
@@ -398,10 +602,26 @@ class ServerRefresh:
         # remains part of the current draining cycle.
         with self._guard:
             if self._pause_requested:
-                return False
-        try:self.idle_tail(deadline)
-        except Exception:pass  # ordinary refresh result must remain independent
-        return True
+                return False,{}
+        before=self._pacing_probe();transport=self._transport_probe();began=self.monotonic()
+        report={}
+        try:
+            receipt=self.idle_tail(deadline)
+            if isinstance(receipt,dict) and receipt.get('state') in OUTCOMES:
+                state=receipt['state'];keys=receipt.get('publishedKeys',())
+                # Tail callbacks supply keys only for confirmed local commits,
+                # including valid partial pages whose continuation is deferred.
+                if state in ('received','empty','deferred') and isinstance(keys,(tuple,list)):
+                    self._publish(tuple(k for k in keys if type(k) is str))
+                report=dict(state=state,found=evidence._integer(receipt.get('found')),filled=evidence._integer(receipt.get('filled')))
+        except Exception:report={'state':'failed'}  # ordinary refresh result remains independent
+        after=self._pacing_probe();post_transport=self._transport_probe()
+        calls=self._delta(transport,post_transport,1)
+        size=None if calls is None else post_transport[2]-transport[2]
+        if size is not None and not 0<=size<2**53:size=None
+        report.update(reservations=self._delta(before,after,2),calls=calls,bytes=size,
+                      durationMs=max(0,int((self.monotonic()-began)*1000)))
+        return True,report
 
     async def cycle(self, reconnect=None):
         with self._guard:
@@ -412,6 +632,10 @@ class ServerRefresh:
             self._running = True
             self._pending = False
         now = self.monotonic()
+        started = self.clock()
+        self._trace=[]
+        eligible=0
+        tail={}
         self._next_local = max(self._next_local, now + CHECK_INTERVAL)
         self._next_manual = now + MANUAL_GAP
         count, admitted = 0, False
@@ -421,6 +645,7 @@ class ServerRefresh:
                 return 0
             due, wait, admitted = await finish_local_thread(self._begin, manual)
             self._next_local = self.monotonic() + min(wait or 1, CHECK_INTERVAL)
+            eligible=len(due)
             if admitted and not due:
                 self.last_state = "deferred"
             if due and not self._binding_ready():
@@ -460,25 +685,26 @@ class ServerRefresh:
                 if not self._binding_ready() and job.key not in self.binding_keys:
                     self.last_state = 'blocked'
                     break
-                result,before,after = await finish_local_thread(self._invoke_paced, job, manual)
-                self._complete_pacing(job,before,after,result)
-                self.last_state = result
-                # Some confirmed empty reads publish a durable removal.
-                # Other empty jobs (e.g. no ECG detail due) publish nothing.
-                if result == 'received' or (result == 'empty' and job.key in {'running_hr_zones', 'recent_activity'}):
-                    with self._guard:
-                        self._revision += 1
-                        self._published[job.key] = self._revision
+                begin=self.monotonic()
+                wait_ms=max(0,int((self.clock()-max(started,self._deadlines.get(job.key,0)))*1000))
+                result,before,after,attempt,finished,calls,response_bytes = await finish_local_thread(self._invoke_paced, job, manual)
+                self._complete_pacing(job,before,after,result.state)
+                self.last_state = result.state
+                self._record_job(job,result,before,after,attempt,finished,calls,response_bytes,
+                                 self.monotonic()-begin,wait_ms)
                 count += 1
-                if result in ('blocked', 'failed') or not self._binding_ready():
+                if result.state in ('blocked', 'failed') or not self._binding_ready():
                     break
-            if (self.idle_tail is not None and admitted and not manual and due and count==len(due)
+            if (self.idle_tail is not None and admitted and not manual and count==len(due)
                     and self.last_state not in ('blocked','failed') and self._binding_ready()
                     and (reconnect is None or not reconnect.is_set())
-                    and await finish_local_thread(self._optional_tail_ready)):
+                    and not any(item['state'] in ('admitted','blocked','failed') for item in self._ledger_jobs.values())):
                 from .mcp_sleep_debt_once import IDLE_MARGIN
                 gap=max(0,self._next_dispatch-self.monotonic())
-                if self._next_local-self.monotonic()>=IDLE_MARGIN+gap:
+                if (self._next_local-self.monotonic()>=IDLE_MARGIN+gap and
+                        await finish_local_thread(self._optional_tail_ready)):
+                    # Local recovery-plan scans also consume the deadline.
+                    if self._next_local-self.monotonic()<IDLE_MARGIN+gap:return count
                     if gap:
                         if reconnect is None:
                             await self.sleep(gap)
@@ -486,17 +712,24 @@ class ServerRefresh:
                             try:await asyncio.wait_for(reconnect.wait(),timeout=gap)
                             except TimeoutError:pass
                     if (reconnect is None or not reconnect.is_set()) and self._available():
-                        if await finish_local_thread(self._optional_tail,self._next_local):
+                        ran,tail=await finish_local_thread(self._optional_tail,self._next_local)
+                        if ran:
                             self._next_dispatch=max(self._next_dispatch,self.monotonic()+DISPATCH_GAP)
             return count
+        except asyncio.CancelledError:
+            self.last_state='interrupted'
+            raise
         except (OSError, ValueError, TypeError, ArithmeticError):
             self.last_state = 'state_unavailable'
             return count
         finally:
-            with self._guard:
-                self._running = False
-                if admitted:
-                    self.completed_cycles += 1
+            try:
+                if admitted:await finish_local_thread(self._finish_cycle_evidence,started,now,manual,eligible,count,tail,admitted)
+            finally:
+                with self._guard:
+                    self._running = False
+                    if admitted:
+                        self.completed_cycles += 1
 
     async def serve_until(self, reconnect):
         """Called by GarminMcp.serve while its already-owned session is active."""

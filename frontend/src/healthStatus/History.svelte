@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Assessment, Metric, Report } from './model';
-  import { dateLabel, fmt, metrics, outside, rangeText, readingLabel } from './demo';
+  import { observedMcp, type Assessment, type Metric, type Report } from './model';
+  import { dateLabel, fmt, fmtObserved, metrics, outside, rangeText, readingLabel } from './demo';
 
   let { nights, current, selected, metric, days, choose }: {
     nights: Report[]; current: Assessment; selected: number; metric: Metric; days: number; choose: (index:number)=>void;
@@ -10,17 +10,22 @@
   let hover = $state<number | null>(null);
   const height = 166;
   // Keep the selected point still when exploring dates within the current window.
-  let end = $state(Infinity);
+  let endDate = $state<string|null>(null);
+  const end = $derived.by(()=>{
+    const index=endDate===null?-1:nights.findIndex(row=>row.date===endDate);
+    return index<0?Infinity:index;
+  });
   const stop = $derived(Math.min(nights.length-1, Math.max(days-1, selected, Math.min(end,selected+days-1))));
-  $effect(() => { end = stop; });
+  $effect(() => { endDate = nights[stop]?.date??null; });
   const start = $derived(stop-days+1);
   // The graph uses the original assessment even while the slider previews a different value.
-  const windowPoints = $derived(nights.slice(start,stop+1).map(({date,readings},i) => {
+  const windowPoints = $derived(nights.slice(start,stop+1).map((night,i) => {
+    const {date,readings}=night;
     const reading = start+i===selected ? current : readings[metric];
     const hasRange = reading.low!==null && reading.high!==null;
     const mark = reading.value===null ? 'missing' : !hasRange ? 'unknown' :
       outside(reading) ? 'outlier' : reading.status==='within' ? 'within' : 'unknown';
-    return {...reading, date, index:start+i, mark};
+    return {...reading, date, index:start+i, mark, exactMcp:observedMcp(night)};
   }));
   // An interior empty day remains inspectable as "Bez mjerenja"; it owns no point.
   const points = $derived.by(()=>{
@@ -85,7 +90,7 @@
     {/each}
     {#each measured as p,i}
       {@const prev = measured[i-1]}
-      {#if prev}
+      {#if prev && prev.i===p.i-1}
         <line x1={x(prev.i)} x2={x(p.i)} y1={y(prev.value)} y2={y(p.value)} stroke="var(--blue)" opacity=".85" stroke-width="2"/>
       {/if}
     {/each}
@@ -115,7 +120,7 @@
   {#each points as p,i}
     <button type="button" class="hs-point" style:left={x(i)-dx/2+'px'} style:width={dx+'px'}
       aria-pressed={p.index===selected} tabindex={p.index===focusIndex ? 0 : -1}
-      aria-label={dateLabel(p.date)+', '+(p.value===null?'':fmt(metric,p.value)+' '+metrics[metric].unit+', ')+readingLabel(p)+', '+rangeText(metric,p)}
+      aria-label={dateLabel(p.date)+', '+(p.value===null?'':fmtObserved(metric,p.value,false,p.exactMcp)+' '+metrics[metric].unit+', ')+readingLabel(p)+', '+rangeText(metric,p,p.exactMcp)}
       onkeydown={move} onclick={()=>{choose(p.index); hover=null;}}
       onpointermove={event=>{if(event.pointerType==='mouse') hover=p.index;}} onpointerleave={()=>hover=null}
       onfocus={()=>hover=p.index} onblur={()=>hover=null}></button>
@@ -124,8 +129,8 @@
     <div class="hs-tooltip" aria-hidden="true" class:below={inspect.value!==null && y(inspect.value)<96}
       style:left={Math.max(0, Math.min(width-218,x(points.indexOf(inspect))-109))+'px'}>
       {dateLabel(inspect.date)}<br/>
-      <b>{#if inspect.value!==null}{fmt(metric,inspect.value)} {metrics[metric].unit} · {/if}{readingLabel(inspect)}</b>
-      {#if inspect.low!==null && inspect.high!==null}<br/>Raspon {rangeText(metric,inspect)}{/if}
+      <b>{#if inspect.value!==null}{fmtObserved(metric,inspect.value,false,inspect.exactMcp)} {metrics[metric].unit} · {/if}{readingLabel(inspect)}</b>
+      {#if inspect.low!==null && inspect.high!==null}<br/>Raspon {rangeText(metric,inspect,inspect.exactMcp)}{/if}
     </div>
   {/if}
   {:else}

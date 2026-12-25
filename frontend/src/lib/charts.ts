@@ -1,3 +1,4 @@
+import {activityTraceSeries} from './activityTraceSeries';
 import {fmtMicronutrient} from './nutritionApi';
 import {fiberText} from './fiber';
 import {numberFormat} from './numberFormat';
@@ -1169,13 +1170,13 @@ export function renderEcgWaveform(
         const point = points[index];
         if (!point) return "";
         const stamp = secondsLabel(point.seconds);
-        return point.value == null ? `${stamp} s · nema uzorka` : `${stamp} s · uzorak <b>${point.value.toLocaleString("hr-HR", { maximumFractionDigits: 2 })}</b>`;
+        return point.value == null ? `${stamp} s · nema uzorka` : `${stamp} s · uzorak <b>${String(point.value).replace(".", ",")}</b>`;
       },
     },
     xAxis: {
       type: "value",
       min: points[0]?.seconds,
-      max: points[points.length - 1]?.seconds,
+      max: points.reduce((last, point) => point.value != null ? point.seconds : last, points[0]?.seconds),
       splitNumber: 5,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: gridColor } },
@@ -1294,22 +1295,22 @@ export function renderActivityMetric(
   ariaLabel: string,
   axis?: {duration:number; selection:[number,number] | null} | null,
 ): void {
-  const usable = points.filter((point) => valueOf(point, key) != null && valueOf(point, "elapsedSeconds") != null);
+  const series = activityTraceSeries(points,key);
   const target = targetFor(id);
   if (!target) return;
   setChartContext(target, [
     "Tijekom odabrane aktivnosti",
-    `${usable.length.toLocaleString("hr-HR")} uzoraka`,
+    `${series.count.toLocaleString("hr-HR")} uzoraka`,
     `Jedinica ${unit}`,
     "Garmin aktivnost",
   ]);
-  const chartTarget = prepareTarget(id, usable, ariaLabel, 200, usable.length);
+  const chartTarget = prepareTarget(id, points, ariaLabel, 200, series.count);
   if (!chartTarget) return;
   chartTarget.setAttribute("aria-description", `Vodoravna os prikazuje proteklo vrijeme, okomita os prikazuje ${unit}. Točke su dostupne samo ako ih Garmin zabilježi.`);
   if(axis?.selection)chartTarget.setAttribute("aria-description",chartTarget.getAttribute("aria-description")+" Odabrani raspon: "+axis.selection.join("–")+" s od početka.");
   chartTarget.removeAttribute("aria-keyshortcuts");
   const chart = echarts.getInstanceByDom(chartTarget);
-  const series = usable.map((point) => [valueOf(point, "elapsedSeconds"), valueOf(point, key)]);
+
   chart?.setOption({
     animation: false,
     aria: { enabled: true, label: { description: ariaLabel } },
@@ -1324,14 +1325,15 @@ export function renderActivityMetric(
         const value = item as { value?: unknown };
         const pair = Array.isArray(value.value) ? value.value : [];
         const seconds = Number(pair[0]);
-        const metricValue = Number(pair[1]);
+        const metricValue = pair[1]==null ? NaN : Number(pair[1]);
         const elapsed = Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}` : "—";
         return `${elapsed} · ${Number.isFinite(metricValue) ? `${formatValue(metricValue)} ${unit}` : "nema uzorka"}`;
       },
     },
     xAxis: {
       type: "value",
-      ...(axis ? {min:0,max:axis.duration} : {}),
+      ...(axis ? {min:0} : {}),
+      max:series.lastElapsed??undefined,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: gridColor } },
       axisLabel: { color: textColor, fontSize: axisFont, hideOverlap: true, formatter: (rawSeconds: number) => { const seconds=Math.max(0,Math.round(Number(rawSeconds)));return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`; } },
@@ -1351,12 +1353,12 @@ export function renderActivityMetric(
     series: [{
       name: ariaLabel,
       type: "line",
-      data: series,
+      data: series.data,
       markArea: axis?.selection ? {silent:true,itemStyle:{color:'rgba(166,187,198,0.2)'},data:[[{xAxis:axis.selection[0]},{xAxis:axis.selection[1]}]]} : undefined,
-      showSymbol: usable.length <= 24,
-      symbolSize: 4,
+      showSymbol: series.showSymbol,
+      symbolSize: series.symbolSize,
       connectNulls: false,
-      smooth: 0.12,
+      smooth: false,
       lineStyle: { color, width: 2.4, cap: "round" },
       itemStyle: { color, borderColor: "#10191f", borderWidth: 2 },
       areaStyle: { color, opacity: 0.08 },

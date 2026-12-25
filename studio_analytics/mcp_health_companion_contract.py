@@ -131,12 +131,17 @@ def register_tools(app, garmin_client, *, capability_type=None):
         # calendarDate. Such a response is still NOT date proof; fail closed.
         return _serialize_dated(raw, date, ('valueInML','goalInML','sweatLossInML'))
 
-    async def get_studio_ecg_list(start_date: str, end_date: str) -> str:
-        """One read-only recent ECG page; no implicit pagination/backfill."""
+    async def get_studio_ecg_list(start_date: str, end_date: str, page: str | None = None) -> str:
+        """One read-only ECG page, with the original optional SDK continuation cursor."""
         start, end = _day(start_date), _day(end_date)
         if not 0 <= (end-start).days < 31:
             raise ValueError('ECG range must be at most 31 days')
-        raw = garmin_client.get_ecg_list(start=start_date, end=end_date, page_size=20)
+        if page is not None and (not isinstance(page,str) or not 1<=len(page)<=1024 or
+                not page.isascii() or any(ord(c)<33 or ord(c)>126 for c in page)):
+            raise ValueError('Invalid ECG continuation cursor')
+        kwargs={'start':start_date,'end':end_date,'page_size':20}
+        if page is not None:kwargs['page']=page
+        raw = garmin_client.get_ecg_list(**kwargs)
         if not isinstance(raw, dict) or not isinstance(raw.get('content'), list) or len(raw['content'])>20:
             raise ValueError('Invalid ECG page')
         rows = []

@@ -5356,6 +5356,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "activities": dashboard_activities[:12],
             "overviewScope": draft_scope,
             "overviewIntradayScope": intraday_scope,
+            "activityRepresentationScope": local_scope,
             "vo2RatingProfile": vo2_profile,
             "overviewSweat": overview_sweat(results, target, conflicting_ids=conflict_ids),
             "overviewBatteryHistory": overview_battery_history(results, target),

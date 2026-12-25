@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { ids, type Metric, type Report } from './model';
-  import { dateLabel, fmt, metrics, outside, rangeText } from './demo';
+  import { ids, observedMcp, type Metric, type Report } from './model';
+  import { dateLabel, fmtObserved, metrics, outside, rangeText } from './demo';
   import Icon from './Icon.svelte';
   let {nights,jump,selected,metric}: {
     nights: Report[]; jump: (index:number,id:Metric)=>void; selected:number; metric:Metric;
@@ -29,8 +29,8 @@
               <span class="hs-hidden">{dateLabel(night.date)}</span>
               <Icon name={id} size={19}/>
               <b>{metrics[id].name}</b>
-              <strong>{r.status==='low'?'↓':'↑'} {fmt(id,r.value)} {metrics[id].unit}</strong>
-              <span class="hs-limits">Raspon {rangeText(id,r)}</span>
+              <strong>{r.status==='low'?'↓':'↑'} {fmtObserved(id,r.value,false,observedMcp(night))} {metrics[id].unit}</strong>
+              <span class="hs-limits">Raspon {rangeText(id,r,observedMcp(night))}</span>
               <Icon name="right" size={16}/>
             </button>
           {/if}

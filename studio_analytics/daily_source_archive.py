@@ -98,6 +98,8 @@ HEALTH_EXTENDED_FIELDS = {'pulseOxHourly': {'oxygen': ('series',(1,100))},
 
 ECG_FOLDER = 'daily-source-ecg-v1'
 ECG_PREFIX = 'daily-source-ecg/'
+ECG_SIGNAL_PREFIX = 'daily-source-ecg-signals/'
+ECG_SIGNAL_MANIFEST_MAX = 16 * 1024 * 1024
 ECG_FIELDS = {'ecgReadings': {'summaries':'ecgSummaries','details':'ecgDetails'}}
 
 
@@ -470,6 +472,102 @@ def save_day(directory, db, scope, *, day, source_date, source, producer,
         return changed
 
 
+# An ECG is immutable and owner-bound independently of other traces on
+# that calendar date. Overflow keeps the original per-record and per-file
+# bounds, without truncating, replacing or growing the existing daily shard.
+_ECG_SIGNAL_NAME=re.compile(r'(\d{4}-\d{2}-\d{2})\.([a-f0-9]{64})\.json')
+
+
+def _ecg_signal_name(day,identity):
+    from . import mcp_ecg
+    _day(day);identity=mcp_ecg._id(identity)
+    return day+'.'+sha256(identity.encode()).hexdigest()+'.json'
+
+
+def _ecg_signal_entry(raw,name,day,scope,zone,now):
+    if not _ECG_SIGNAL_NAME.fullmatch(name) or name[:10]!=str(day):
+        raise ValueError('Unsafe ECG signal shard')
+    _validate(raw,day,scope,zone,now,ECG_FIELDS)
+    if set(raw['sources'])!={'ecgReadings'} or set(raw['sources']['ecgReadings'])!={'mcp'}:
+        raise ValueError('Invalid ECG signal producer')
+    fields=raw['sources']['ecgReadings']['mcp']
+    if set(fields)!={'details'} or len(fields['details']['value'])!=1:
+        raise ValueError('Invalid ECG signal shard cardinality')
+    entry=fields['details'];row=entry['value'][0]
+    if _ecg_signal_name(str(day),row['summary']['id'])!=name:
+        raise ValueError('Different ECG signal shard identity')
+    return entry
+
+
+def _ecg_signal_known(day_data,entry):
+    from . import mcp_ecg
+    fields=day_data.get('sources',{}).get('ecgReadings',{}).get('mcp',{})
+    row=entry['value'][0];identity=row['summary']['id']
+    known=next((x for x in fields.get('summaries',{}).get('value',[]) if x['id']==identity),None)
+    if known is None or any(x['summary']['id']==identity for x in fields.get('details',{}).get('value',[])):
+        raise ValueError('Unknown or duplicate ECG signal shard identity')
+    mcp_ecg._merge_dict(known,row['summary'])
+
+
+def save_ecg_signal(directory,db,scope,*,day,detail,requested_at,fetched_at,zone):
+    # Explicit overflow only; a duplicate inline signal must never be split
+    # or overwritten. Validate the existing summary and time/version fence.
+    target=_day(day)
+    started,fetched=_instant(requested_at),_instant(fetched_at)
+    now=datetime.now(timezone.utc)
+    if started>fetched or fetched>now or target>fetched.astimezone(zone).date():
+        raise ValueError('Invalid ECG signal timing')
+    value=_field([detail],'ecgDetails',target,zone,fetched)
+    if value is None or len(value)!=1:raise ValueError('Invalid ECG signal')
+    name=_ecg_signal_name(day,value[0]['summary']['id'])
+    with retention._lock(directory):
+        folder=_scope(directory,db,scope,ECG_FOLDER)
+        day_data=_load(folder/(day+'.json'),target,scope,zone,now,ECG_FIELDS)
+        path=retention._plain(folder/name)
+        try:
+            old=_ecg_signal_entry(json.loads(retention._get(path,MAX_BYTES)),name,target,scope,zone,now)
+        except FileNotFoundError:old=None
+        if old is not None:
+            _ecg_signal_known(day_data,old)
+            if started<=_instant(old['requestedAt']):return 0
+            from . import mcp_ecg
+            value=mcp_ecg.combine_field(old['value'],value,'ecgDetails',target,zone,fetched)
+        entry={'value':value,'requestedAt':_iso(started),'fetchedAt':_iso(fetched)}
+        _ecg_signal_known(day_data,entry)
+        raw=_fresh(target,scope);raw['sources']={'ecgReadings':{'mcp':{'details':entry}}}
+        _ecg_signal_entry(raw,name,target,scope,zone,now)
+        _scope(directory,db,scope,ECG_FOLDER)
+        _replace(path,_encode(raw))
+        return 1
+
+
+def read_ecg_signal(directory,db,scope,*,day,identity,zone):
+    target=_day(day);folder=_scope(directory,db,scope,ECG_FOLDER)
+    name=_ecg_signal_name(day,identity);now=datetime.now(timezone.utc)
+    try:raw=json.loads(retention._get(folder/name,MAX_BYTES))
+    except FileNotFoundError:return None
+    entry=_ecg_signal_entry(raw,name,target,scope,zone,now)
+    day_data=_load(folder/(day+'.json'),target,scope,zone,now,ECG_FIELDS)
+    _ecg_signal_known(day_data,entry)
+    _scope(directory,db,scope,ECG_FOLDER)
+    return entry
+
+
+def iter_ecg_signals(directory,db,scope,*,first,last,zone):
+    folder=_scope(directory,db,scope,ECG_FOLDER);now=datetime.now(timezone.utc)
+    cached_day=None;day_data=None
+    for path in sorted(folder.glob('????-??-??.*.json')):
+        if not _ECG_SIGNAL_NAME.fullmatch(path.name):raise ValueError('Invalid ECG signal shard name')
+        day=_day(path.name[:10])
+        if not first<=day<=last:continue
+        entry=_ecg_signal_entry(json.loads(retention._get(path,MAX_BYTES)),path.name,day,scope,zone,now)
+        if cached_day!=day:
+            day_data=_load(folder/(str(day)+'.json'),day,scope,zone,now,ECG_FIELDS);cached_day=day
+        _ecg_signal_known(day_data,entry)
+        _scope(directory,db,scope,ECG_FOLDER)
+        yield str(day),entry
+
+
 def read_day(directory, db, scope, *, day, source, zone):
     """Read both producer candidates under a *currently verified* owner lease.
 
@@ -563,6 +661,26 @@ def _iter_pack(directory, db, scope, *, zone, namespace, prefix, fields_map):
             # Written last: an interrupted archive is visibly incomplete.
             yield prefix+'manifest.json', _encode({'kind': KIND, 'archive': scope[0],
                                                   'account': scope[1], 'files': hashes})
+        if namespace==ECG_FOLDER:
+            # A separate optional prefix keeps the original ECG pack byte
+            # contract readable by the previous release. Restore both packs
+            # atomically in the new version, with the original summary anchor.
+            signals={};cached_day=None;day_data=None
+            for path in sorted(folder.glob('????-??-??.*.json')):
+                if not _ECG_SIGNAL_NAME.fullmatch(path.name):raise ValueError('Invalid ECG signal shard name')
+                target=_day(path.name[:10])
+                raw=retention._get(path,MAX_BYTES)
+                entry=_ecg_signal_entry(json.loads(raw),path.name,target,scope,zone,now)
+                if cached_day!=target:
+                    day_data=_load(folder/(str(target)+'.json'),target,scope,zone,now,ECG_FIELDS);cached_day=target
+                _ecg_signal_known(day_data,entry)
+                signals[path.name]=sha256(raw).hexdigest()
+                yield ECG_SIGNAL_PREFIX+path.name,raw
+            if signals:
+                manifest=json.dumps({'kind':KIND,'archive':scope[0],'account':scope[1],'files':signals},
+                                    allow_nan=False,sort_keys=True,separators=(',',':')).encode('utf-8')
+                if len(manifest)>ECG_SIGNAL_MANIFEST_MAX:raise ValueError('ECG signal backup manifest limit')
+                yield ECG_SIGNAL_PREFIX+'manifest.json',manifest
 
 
 
@@ -600,33 +718,43 @@ def _restore_pack(zippath, directory, db, scope, *, zone, namespace, prefix, fie
     with retention._lock(directory), ZipFile(zippath) as z:
         if _scope(directory, db, scope, namespace) != folder or folder.exists():
             raise ValueError('Destination already initialized')
-        infos = [i for i in z.infolist() if i.filename.startswith(prefix)]
-        if not infos or len(infos) != len({i.filename for i in infos}):
-            raise ValueError('Missing or duplicate daily entries')
-        manifest_info = next((i for i in infos if i.filename == prefix+'manifest.json'), None)
-        if (manifest_info is None or manifest_info.file_size > MAX_BYTES or manifest_info.compress_size > MAX_BYTES
-                or manifest_info.flag_bits & 1 or manifest_info.is_dir()):
-            raise ValueError('Missing or invalid daily backup manifest')
-        manifest = json.loads(z.read(manifest_info))
-        infos.remove(manifest_info)
-        if (not isinstance(manifest, dict) or set(manifest) != {'kind','archive','account','files'}
-                or manifest['kind'] != KIND or manifest['account'] != scope[1]
-                or not isinstance(manifest['archive'], str) or not _HASH.fullmatch(manifest['archive'])
-                or not isinstance(manifest['files'], dict) or not infos
-                or set(manifest['files']) != {i.filename[len(prefix):] for i in infos}):
-            raise ValueError('Incomplete daily pack or different owner')
+        def read_manifest(pack_prefix,cap,required):
+            infos=[i for i in z.infolist() if i.filename.startswith(pack_prefix)]
+            if not infos and not required:return None,[]
+            if not infos or len(infos)!=len({i.filename for i in infos}):raise ValueError('Missing or duplicate daily entries')
+            manifest_info=next((i for i in infos if i.filename==pack_prefix+'manifest.json'),None)
+            if (manifest_info is None or manifest_info.file_size>cap or manifest_info.compress_size>cap
+                    or manifest_info.flag_bits&1 or manifest_info.is_dir()):
+                raise ValueError('Missing or invalid daily backup manifest')
+            manifest=json.loads(z.read(manifest_info))
+            infos.remove(manifest_info)
+            if (not isinstance(manifest,dict) or set(manifest)!={'kind','archive','account','files'}
+                    or manifest['kind']!=KIND or manifest['account']!=scope[1]
+                    or not isinstance(manifest['archive'],str) or not _HASH.fullmatch(manifest['archive'])
+                    or not isinstance(manifest['files'],dict) or not infos
+                    or set(manifest['files'])!={i.filename[len(pack_prefix):] for i in infos}):
+                raise ValueError('Incomplete daily pack or different owner')
+            return manifest,infos
+        manifest,infos=read_manifest(prefix,MAX_BYTES,True)
+        members=[(info,prefix,manifest,False) for info in infos]
+        if namespace==ECG_FOLDER:
+            signal_manifest,signal_infos=read_manifest(ECG_SIGNAL_PREFIX,ECG_SIGNAL_MANIFEST_MAX,False)
+            if signal_manifest and signal_manifest['archive']!=manifest['archive']:
+                raise ValueError('Mixed backup database scopes')
+            members.extend((info,ECG_SIGNAL_PREFIX,signal_manifest,True) for info in signal_infos)
         parent = retention._plain(folder.parent)
         parent.mkdir(parents=True, exist_ok=True)
         now = datetime.now(timezone.utc)
         old_scope = None
         with tempfile.TemporaryDirectory(prefix='.daily-restore-', dir=parent) as tmp:
             stage = Path(tmp)
-            for info in infos:
-                name = info.filename[len(prefix):]
-                if (not re.fullmatch(r'\d{4}-\d{2}-\d{2}\.json', name) or info.is_dir()
+            for info,pack_prefix,manifest,signal in members:
+                name = info.filename[len(pack_prefix):]
+                valid_name=_ECG_SIGNAL_NAME.fullmatch(name) if signal else re.fullmatch(r'\d{4}-\d{2}-\d{2}\.json',name)
+                if (not valid_name or info.is_dir()
                         or info.file_size > MAX_BYTES or info.compress_size > MAX_BYTES or info.flag_bits & 1):
                     raise ValueError('Unsafe daily backup member')
-                day = _day(name[:-5])
+                day = _day(name[:10])
                 raw = z.read(info)
                 if len(raw) > MAX_BYTES or sha256(raw).hexdigest() != manifest['files'][name]:
                     raise ValueError('Daily backup member exceeds limit or failed integrity')
@@ -640,19 +768,26 @@ def _restore_pack(zippath, directory, db, scope, *, zone, namespace, prefix, fie
                 if old_scope is not None and current != old_scope:
                     raise ValueError('Mixed backup database scopes')
                 old_scope = current
-                _validate(data, day, old_scope, zone, now, fields_map)
+                if signal:_ecg_signal_entry(data,name,day,old_scope,zone,now)
+                else:_validate(data, day, old_scope, zone, now, fields_map)
                 data['archive'] = scope[0]
-                _validate(data, day, scope, zone, now, fields_map)
+                if signal:_ecg_signal_entry(data,name,day,scope,zone,now)
+                else:_validate(data, day, scope, zone, now, fields_map)
                 with (stage / name).open('xb') as f:
                     f.write(_encode(data))
                     f.flush()
                     os.fsync(f.fileno())
+            if namespace==ECG_FOLDER:
+                for signal_path in stage.glob('????-??-??.*.json'):
+                    day=_day(signal_path.name[:10])
+                    entry=_ecg_signal_entry(json.loads(retention._get(signal_path,MAX_BYTES)),signal_path.name,day,scope,zone,now)
+                    _ecg_signal_known(_load(stage/(str(day)+'.json'),day,scope,zone,now,ECG_FIELDS),entry)
             if _scope(directory, db, scope, namespace) != folder or folder.exists():
                 raise ValueError('Destination changed during restore')
             # Same-filesystem directory rename under the shared archive lock,
             # with no pre-existing folder, publishes the complete pack once.
             stage.rename(folder)
-    return len(infos)
+    return len(members)
 
 
 def restore_entries(zippath, directory, db, scope, *, zone, source=None):

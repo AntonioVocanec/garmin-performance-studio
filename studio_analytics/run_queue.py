@@ -86,6 +86,11 @@ def backup_runs(db_path, destination, *, verify_snapshot=False, daily_zone=None)
                 settings_pack=settings_entries(daily_directory,db_path,daily_scope)
             except (OSError,ValueError,TypeError):
                 LOG.warning('Optional current settings omitted; existing backup remains available.')
+            try:
+                from .mcp_profile_extra import backup_entries as extra_entries
+                settings_pack.update(extra_entries(daily_directory,db_path,daily_scope))
+            except (OSError,ValueError,TypeError):
+                LOG.warning('Optional MCP profile records omitted; existing backup remains available.')
             for namespace in daily.backup_namespaces():
                 try:
                     if daily._scope(daily_directory,db_path,daily_scope,namespace).is_dir():

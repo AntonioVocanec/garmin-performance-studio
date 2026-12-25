@@ -11,13 +11,15 @@ import time
 
 from .activity_review import decode
 from .local_mcp_refresh import RefreshJob, Outcome, _state_lock
+from . import local_mcp_refresh as _refresh
 from .period_archive_retention import _plain, _ref
 from .run_archive import LocalRuns, LOCK, identity
 from .run_history_native_guard import restored_hold, UNBOUNDED_HOLD
 from .run_purpose import _save
 from .run_queue import read_state
 from .run_review import execution
-from .mcp_activity_details import FIT_MAX_SECONDS, FIT_CHART_PARAMS, fit_args, fit_trace, fit_chart, sets_for
+from .mcp_activity_details import (FIT_MAX_SECONDS, FIT_CHART_PARAMS, fit_args, fit_trace, fit_chart, sets_for,
+    RICH_FIT_TOOL, rich_fit_applicable, collect_fit_pages, fit_trace_rich, rich_fit)
 from .mcp_activity_gear_companion_contract import TOOL as RICH_GEAR_TOOL, validate_envelope
 
 NAME='mcp-activity-cadence.json'
@@ -257,7 +259,7 @@ def _current(db,aid):
     return dict(zip(('id','date','type','distanceMeters','durationSeconds','isRun','watchRpe','watchFeel'),found))
 
 
-def _missing(row,saved,scope,now):
+def _missing(row,saved,scope,now,advertised=None):
     entry=bound_record(saved,scope);legacy=saved.get('multisport') or {}
     verdicts=entry.get('attempts') or {}
     keys=['summary']
@@ -266,15 +268,22 @@ def _missing(row,saved,scope,now):
     # for one bounded exact split read. The narrow transport sentinel separates
     # confirmed empty from refusals. Only measured laps admit typed splits;
     # no fan-out, old bulk download, or guessed interval sequence.
-    new_run=bool(row['isRun'] and verdicts.get('summary',{}).get('state')=='verified' and isinstance(entry.get('summaryDTO'),dict))
-    if new_run or entry.get('hasSplits') is True or (number(entry.get('lapCount'),1,1000) is not None):
+    verified_summary=verdicts.get('summary',{}).get('state')=='verified' and isinstance(entry.get('summaryDTO'),dict)
+    new_run=bool(row['isRun'] and verified_summary)
+    rich=RICH_FIT_TOOL in (advertised or ())
+    # Explicit Garmin metadata with both negative indicators disallows a
+    # pointless ordinary split request; an unknown/absent field is not false.
+    no_splits=entry.get('hasSplits') is False and type(entry.get('lapCount')) is int and entry['lapCount']==0
+    if (new_run and not no_splits) or entry.get('hasSplits') is True or (number(entry.get('lapCount'),1,1000) is not None):
         keys.append('splits')
     if new_run and entry.get('splits'):keys.append('typed')
-    # One original FIT download only for a recent, same-owner verified short
-    # running summary without existing saved trace/geometry. No fan-out,
-    # GPS/raw file, pagination loop, or bulk history scan.
-    if (new_run and number(row.get('durationSeconds'),1,FIT_MAX_SECONDS) is not None and
-            not saved.get('km') and not legacy.get('track')):keys.append('fit')
+    # A legacy kilometre summary is not a full source time series. Original
+    # FIT may safely supplement it without replacing the existing geometry.
+    # Older companions retain the prior short-running-only policy.
+    if (verified_summary and not entry.get('fitTrace') and not legacy.get('track') and
+            ((rich and rich_fit_applicable(row)) or
+             (not rich and new_run and number(row.get('durationSeconds'),1,FIT_MAX_SECONDS) is not None and not saved.get('km')))):
+        keys.append('fit')
     if (row.get('type')=='strength_training' and verdicts.get('summary',{}).get('state')=='verified' and
             isinstance(entry.get('summaryDTO'),dict) and not legacy.get('sets')):keys.append('sets')
     # Gear endpoint is explicitly requested at this ID by the verified SDK
@@ -284,12 +293,85 @@ def _missing(row,saved,scope,now):
         status=verdicts.get(key,{}); due=status.get('retryAt',0)
         if number(due,0,2**53) is None:continue
         if status.get('state') in ('verified','bounded') or number(due,0,2**53) is not None and due>now:continue
+        if key=='fit' and status.get('state')=='confirmed-absent' and status.get('contract')==rich_fit.CONTRACT:continue
         # Already complete native measurements are retained, not re-downloaded.
         known=legacy.get(key)
         if (key=='summary' and isinstance(known,dict) and 'durationSeconds' in known and (row['distanceMeters'] is None or 'distanceMeters' in known)
             and (not row['isRun'] or row.get('watchRpe') is not None) and (legacy.get('splits') or not row['isRun'])) or (
             key in ('splits','gear') and isinstance(known,list) and known) or (key=='typed' and saved.get('actualBlocks')):continue
         yield key
+
+
+def activity_completeness(row,saved,scope,advertised=None):
+    """Derived local availability; no duplicated archive or provider read.
+    'legacy' means an older valid local projection, not a fully confirmed
+    original FIT. No-count catalogue/summary never implies complete detail.
+    """
+    if not isinstance(saved,dict):saved={}
+    row=dict(row)
+    if 'isRun' not in row:
+        row['isRun']=row.get('type') in ('running','trail_running','treadmill_running','track_running')
+    entry=bound_record(saved,scope)
+    legacy=saved.get('multisport') if isinstance(saved.get('multisport'),dict) else {}
+    attempts=entry.get('attempts') if isinstance(entry.get('attempts'),dict) else {}
+    summary=entry.get('summaryDTO') if isinstance(entry.get('summaryDTO'),dict) else {}
+    summary_ok=bool(summary and timestamp(summary.get('startTimeGMT')) is not None and number(summary.get('duration'),0,604800) is not None)
+    timed_activity=bool(rich_fit_applicable(row) or row.get('isRun'))
+    fit_valid=bool(fit_chart(entry.get('fitTrace'),row.get('id'),FIT_CHART_PARAMS,validate_only=True))
+    no_splits=entry.get('hasSplits') is False and type(entry.get('lapCount')) is int and entry['lapCount']==0
+    split_expected=(not no_splits and bool(row.get('isRun') or entry.get('hasSplits') is True or number(entry.get('lapCount'),1,1000) is not None))
+    # For non-running activities where the source omits lap metadata, the
+    # absence itself is not evidence that no laps exist.
+    split_unknown=not no_splits and not split_expected and entry.get('hasSplits') is None
+    typed_expected=bool(row.get('isRun') and not no_splits)
+    gear_expected=bool(row.get('isRun') or (row.get('distanceMeters') or 0)>0)
+    sets_expected=row.get('type')=='strength_training'
+    def stage(key,valid,applicable=True,previous=False):
+        item=attempts.get(key,{})
+        if not isinstance(item,dict):item={}
+        state=item.get('state')
+        if key=='gear' and state=='verified' and entry.get('gearRich')==[]:return 'confirmed_empty'
+        if valid:return 'verified' if state=='verified' else 'partial'
+        if previous:return 'legacy'
+        if not applicable:return 'not_applicable'
+        if state=='confirmed-absent':return 'confirmed_empty'
+        if state=='verified':return 'partial'  # projection missing/corrupt
+        if state=='bounded':return 'bounded'
+        if state in ('deferred','partial'):return state
+        if advertised is not None and tool_for(key,advertised) not in advertised:return 'unsupported'
+        return 'missing'
+    stages={
+        'summary':stage('summary',summary_ok,True,bool(legacy.get('summary'))),
+        'splits':stage('splits',bool(entry.get('splitDTOs')),split_expected or split_unknown,bool(legacy.get('splits'))),
+        'typed':stage('typed',bool(entry.get('actualBlocks')),typed_expected,bool(saved.get('actualBlocks'))),
+        'fit':stage('fit',fit_valid,timed_activity,bool(legacy.get('track'))),
+        'gear':stage('gear',bool(entry.get('gearRich') or entry.get('gear')),gear_expected,bool(legacy.get('gear'))),
+        'sets':stage('sets',bool(entry.get('sets')),sets_expected,bool(legacy.get('sets'))),
+    }
+    fit=entry.get('fitTrace') if fit_valid else {}
+    fields=set(fit.get('fields',[]))
+    def metric(trace_fields,summary_fields):
+        if fields.intersection(trace_fields):return 'verified_series'
+        if any(summary.get(name) is not None for name in summary_fields):return 'summary_only'
+        return 'missing'
+    sessions=fit.get('sessions') if isinstance(fit.get('sessions'),list) else []
+    multi=row.get('type') in ('multi_sport','multisport','triathlon','duathlon','brick','multi_sport_activity')
+    metrics={
+        'time':'verified_series' if fit_valid else 'summary_only' if summary_ok else 'missing',
+        'duration':'summary_only' if summary.get('duration') is not None else 'missing',
+        'distance':metric(('distance',),('distance',)),
+        'heart_rate':metric(('heartRate',),('averageHR','maxHR')),
+        'speed':metric(('speed','enhancedSpeed'),('averageSpeed','maxSpeed')),
+        'pace':metric(('speed','enhancedSpeed'),('averageSpeed','maxSpeed')),
+        'altitude':metric(('altitude','enhancedAltitude'),('elevationGain','elevationLoss')),
+        'power':metric(('power',),('averagePower','maxPower')),
+        'cadence':metric(('cadence','fractionalCadence'),('averageRunCadence',)),
+        'disciplines':'verified' if multi and sessions else 'missing' if multi else 'not_applicable',
+        'transitions':'verified' if multi and any(x.get('sport')=='transition' for x in sessions) else 'missing' if multi else 'not_applicable',
+    }
+    terminal={'verified','confirmed_empty','not_applicable'}
+    return dict(stages=stages,metrics=metrics,complete=all(v in terminal for v in stages.values()),
+                measuredRecords=len(fit.get('samples',[])) if fit_valid else None)
 
 
 def _save_catalogue(core,rows,stamp,mcp,marker,scope):
@@ -310,7 +392,7 @@ def _save_catalogue(core,rows,stamp,mcp,marker,scope):
             return count
 
 
-def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
+def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock,completed_at=None):
     fields={};verified=True;fit_summary=None
     if key=='summary':
         fields['summary'],fields['summaryDTO']=summary_for(row,raw)
@@ -334,7 +416,10 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
     elif key=='sets':fields['sets'],verified=sets_for(row,raw)
     elif key=='fit':
         fit_summary=bound_record(store.read(row),scope).get('summaryDTO')
-        fields['fitTrace']=fit_trace(row,fit_summary,raw)
+        if isinstance(raw,dict) and raw.get('contract')==rich_fit.CONTRACT:
+            fields['fitTrace']=fit_trace_rich(row,fit_summary,raw)
+        else:
+            fields['fitTrace']=fit_trace(row,fit_summary,raw)
     else:raise ValueError('Unknown stage')
     with mcp.producer_lease(scope):
         if _ref(core.ARCHIVE_PATH)!=scope[0] or not mcp.marker_current(marker):raise ValueError('Retired producer')
@@ -347,7 +432,8 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
                 if 'mcpActivity' in previous and not bound_record(previous,scope):raise ValueError('Foreign local activity scope')
                 bound_previous=bound_record(previous,scope)
                 if key=='fit' and (not fit_summary or bound_previous.get('summaryDTO')!=fit_summary or
-                                  previous.get('km') or (previous.get('multisport') or {}).get('track')):
+                                  fields['fitTrace'].get('version')==1 and previous.get('km') or
+                                  (previous.get('multisport') or {}).get('track')):
                     raise ValueError('Activity summary/trace changed')
                 prior=(bound_previous.get('attempts') or {}).get(key,{})
                 from .health import instant
@@ -372,10 +458,15 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
                 if store.path(row,'metrics').exists() and not saved:raise ValueError('Changed or unreadable local activity')
                 old=bound_record(saved,scope)
                 if 'mcpActivity' in saved and not old:raise ValueError('Foreign local activity scope')
-                if key=='fit' and (old.get('summaryDTO')!=fit_summary or saved.get('km') or (saved.get('multisport') or {}).get('track')):
+                if key=='fit' and (old.get('summaryDTO')!=fit_summary or
+                                  fields['fitTrace'].get('version')==1 and saved.get('km') or
+                                  (saved.get('multisport') or {}).get('track')):
                     raise ValueError('Activity summary/trace changed')
                 entry=dict(old or {'schema':1,'scope':list(scope)}); attempts=dict(entry.get('attempts') or {})
                 attempts[key]={'state':'verified' if verified else 'partial','fetchedAt':at,'retryAt':0 if verified else clock()+DETAIL_RETRY}
+                if key=='fit' and fields['fitTrace'].get('version')==2:
+                    attempts[key]['contract']=rich_fit.CONTRACT
+                    if completed_at is not None:attempts[key]['completedAt']=completed_at
                 if verified:entry.update(fields)
                 else:
                     # Newly confirmed complete data can replace a partial same-identity
@@ -388,7 +479,7 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock):
     return verified
 
 
-def _defer(core,store,row,key,mcp,marker,scope,at,clock,confirmed_empty=False,bounded=False):
+def _defer(core,store,row,key,mcp,marker,scope,at,clock,confirmed_empty=False,bounded=False,contract=None,reason=None):
     # A returned incompatible shape never becomes a completed measurement.
     # Record only that this exact activity stage can wait while other stages progress.
     with mcp.producer_lease(scope):
@@ -404,15 +495,39 @@ def _defer(core,store,row,key,mcp,marker,scope,at,clock,confirmed_empty=False,bo
                 if prior.get('state')=='verified':return
                 attempts[key]={**prior,'state':'bounded' if bounded else prior.get('state','confirmed-absent' if confirmed_empty else 'deferred'),
                                'checkedAt':at,'retryAt':0 if bounded else clock()+DETAIL_RETRY}
+                if contract==rich_fit.CONTRACT:
+                    attempts[key]['contract']=contract
+                    if reason is not None and re.fullmatch(r'[a-z_]{1,60}',reason):attempts[key]['reason']=reason
                 entry['attempts']=attempts
                 if mcp.marker_current(marker):store.update(row,mcpActivity=entry)
 
 def tool_for(key,advertised):
     # Select only before admission. Never fall back after a dispatch/rejection.
-    return RICH_GEAR_TOOL if key=='gear' and RICH_GEAR_TOOL in (advertised or ()) else TOOLS[key]
+    if key=='gear' and RICH_GEAR_TOOL in (advertised or ()):return RICH_GEAR_TOOL
+    if key=='fit' and RICH_FIT_TOOL in (advertised or ()):return RICH_FIT_TOOL
+    return TOOLS[key]
 
 
-def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.monotonic):
+def _observed(state,*,changed=None,coverage='unknown',source_day=None,fetched_at=None,records=None,event=None):
+    # The MCP-13 scheduler supplies Observation; keep standalone tests on
+    # the existing scheduler API until integration. No inference of physical
+    # HTTP count from a logical MCP result.
+    factory=getattr(_refresh,'Observation',None)
+    if factory is None:return Outcome(state)
+    return Outcome(state,evidence=factory(changed=changed,coverage=coverage,source_day=source_day,
+                                          fetched_at=fetched_at,records=records,event=event))
+
+
+def _preferred_ids(interest):
+    if interest is None:return ()
+    try:values=interest()
+    except Exception:return ()
+    if isinstance(values,(str,int)):values=(values,)
+    if not isinstance(values,(tuple,list)):return ()
+    return tuple(dict.fromkeys(str(x) for x in values[:20] if activity_id(x)))
+
+
+def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.monotonic,interest=None):
     store=LocalRuns(core.ARCHIVE_PATH);cadence=ActivityCadence(store,clock,monotonic)
     def run():
         owner=scope()
@@ -427,13 +542,24 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
             with core.archive_connection() as db:
                 ids=db.execute('SELECT activity_id FROM activities WHERE activity_date BETWEEN ? AND ? ORDER BY activity_date DESC,activity_id DESC LIMIT 20',
                     (str(now_day-timedelta(days=CATALOGUE_DAYS-1)),str(now_day))).fetchall()
+                # A passive UI hint may move an existing exact local ID to
+                # the front, but never beyond its dueAt/cadence/date checks.
+                # A hinted detail cannot starve the discovery of another
+                # recent activity's missing verified base summary.
+                hints=_preferred_ids(interest);available=[]
                 for (aid,) in ids:
                     candidate=_current(db,aid)
                     if not activity_id(aid) or not candidate:continue
                     saved=store.read(candidate)
-                    needed=next((x for x in _missing(candidate,saved,owner,now) if tool_for(x,mcp.tools) in (mcp.tools or ())),None)
+                    needed=next((x for x in _missing(candidate,saved,owner,now,mcp.tools) if tool_for(x,mcp.tools) in (mcp.tools or ())),None)
                     if needed:
-                        key,row=needed,candidate;break
+                        available.append((needed,candidate))
+                if available:
+                    # Base completeness first for all newly catalogued rows;
+                    # existing details then respect the bounded visible hint.
+                    available.sort(key=lambda pair:(0 if pair[0]=='summary' else 1,
+                        hints.index(pair[1]['id']) if pair[1]['id'] in hints else len(hints)))
+                    key,row=available[0]
             if key=='catalogue' or now-state['lastCatalogue']>=CATALOGUE_WHEN_PENDING:
                 key,row='catalogue',None
             tool=tool_for(key,mcp.tools)
@@ -441,33 +567,83 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
             allowed,delay=cadence.reserve()
             if not allowed:return Outcome('deferred',delay)
             with mcp.refresh_permission():
-                args={'start':0,'limit':CATALOGUE_LIMIT} if row is None else fit_args(row['id']) if key=='fit' else {'activity_id':row['id']}
-                raw=mcp.read_bound(tool,args,owner)
+                args={'start':0,'limit':CATALOGUE_LIMIT} if row is None else fit_args(row['id']) if key=='fit' and tool!=RICH_FIT_TOOL else {'activity_id':row['id']}
+                local_invalid=False;opening_stamps=None;opening_marker=None
+                if tool==RICH_FIT_TOOL:
+                    # The single cadence reservation authorizes only the
+                    # open/dl operation. Every subsequent call requires the
+                    # same already-open cursor; that pinned companion cannot
+                    # access Garmin on continuation. The central MCP provider
+                    # guard still reserves/counts every logical invocation.
+                    def read_page(arguments):
+                        nonlocal opening_stamps,opening_marker
+                        result=mcp.read_bound(tool,arguments,owner)
+                        if 'token' not in arguments and result is not None:
+                            opening_stamps=mcp.stamps();opening_marker=mcp.marker()
+                        return result
+                    try:
+                        raw=collect_fit_pages(read_page,row['id'],clock=monotonic)
+                    except ValueError:
+                        raw={};local_invalid=True
+                else:
+                    raw=mcp.read_bound(tool,args,owner)
                 if raw is None:return Outcome('deferred')
                 mark,stamps=mcp.marker(),mcp.stamps()
                 if not mcp.marker_current(mark) or not isinstance(stamps,tuple) or len(stamps)!=2:return Outcome('blocked')
                 from .health import instant
                 requested,fetched=(instant(x) for x in stamps)
                 if requested is None or fetched is None or fetched<requested:return Outcome('blocked')
+                source_at=stamps[1]
+                if tool==RICH_FIT_TOOL:
+                    # Distinguish the actual Garmin download's stamp from
+                    # the last in-process continuation/publication stamp.
+                    if (not isinstance(opening_stamps,tuple) or len(opening_stamps)!=2 or
+                            opening_marker!=mark or not mcp.marker_current(opening_marker)):
+                        return Outcome('blocked')
+                    first_request,first_fetch=(instant(x) for x in opening_stamps)
+                    if first_request is None or first_fetch is None or not first_request<=first_fetch<=fetched:
+                        return Outcome('blocked')
+                    source_at=opening_stamps[1]
                 if row is None:
-                    data=catalogue(raw,core,now_day);_save_catalogue(core,data,stamps[1],mcp,mark,owner);cadence.catalogue_done()
+                    data=catalogue(raw,core,now_day);inserted=_save_catalogue(core,data,stamps[1],mcp,mark,owner);cadence.catalogue_done()
+                    # Count only a genuine catalogue INSERT as a new-activity
+                    # event. A repeated catalogue may contain corrections
+                    # which this insert-only projection does not prove equal.
+                    return _observed('received',changed=True if inserted else None,coverage='partial',
+                                     source_day=now_day.isoformat() if data and all(str(x['date'])[:10]==now_day.isoformat() for x in data) else None,
+                                     fetched_at=stamps[1],records=inserted,event='activity' if inserted else None)
                 else:
+                    if tool==RICH_FIT_TOOL:
+                        state=raw.get('state') if isinstance(raw,dict) else None
+                        if local_invalid or state in ('bounded','invalid','empty'):
+                            confirmed=state=='empty' and not local_invalid
+                            bounded=not confirmed
+                            reason='invalid_page_contract' if local_invalid else raw.get('reason') if bounded else None
+                            _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock,confirmed_empty=confirmed,bounded=bounded,
+                                   contract=rich_fit.CONTRACT,reason=reason)
+                            return _observed('empty' if confirmed else 'deferred',coverage='confirmed_empty' if confirmed else 'partial',
+                                             source_day=row['date'],fetched_at=stamps[1],records=0 if confirmed else None)
                     empty=(isinstance(raw,dict) and raw=={'_studioConfirmedEmpty':True,'emptyTool':tool,'requestedActivityId':row['id']})
                     if key=='splits' and isinstance(raw,dict) and activity_id(raw.get('activity_id'))==row['id'] and raw.get('lap_count')==0 and raw.get('laps')==[]:empty=True
                     if key=='typed' and isinstance(raw,dict) and activity_id(raw.get('activityId'))==row['id'] and raw.get('splits')==[]:empty=True
                     if key=='sets' and isinstance(raw,dict) and activity_id(raw.get('activityId'))==row['id'] and raw.get('exerciseSets')==[]:empty=True
                     if empty:
                         _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock,confirmed_empty=True,bounded=key=='fit')
-                        return Outcome('empty')
+                        return _observed('empty',coverage='confirmed_empty',source_day=row['date'],fetched_at=stamps[1],records=0)
                     try:
                         if key=='gear' and (tool==RICH_GEAR_TOOL)!=isinstance(raw,dict):raise ValueError('Wrong gear transport contract')
-                        verified=_apply(core,store,row,key,raw,mcp,mark,owner,stamps[1],clock)
+                        verified=_apply(core,store,row,key,raw,mcp,mark,owner,source_at,clock,completed_at=stamps[1] if tool==RICH_FIT_TOOL else None)
                     except ValueError:
                         # A truncated/ambiguous original FIT is not repeatedly
                         # re-downloaded. It is not a successful trace either.
-                        _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock,bounded=key=='fit')
-                        return Outcome('deferred')
-                    if not verified:return Outcome('deferred')
+                        _defer(core,store,row,key,mcp,mark,owner,stamps[1],clock,bounded=key=='fit',
+                               contract=rich_fit.CONTRACT if tool==RICH_FIT_TOOL else None,
+                               reason='fit_activity_identity_or_quality' if tool==RICH_FIT_TOOL else None)
+                        return _observed('deferred',coverage='partial',source_day=row['date'],fetched_at=stamps[1])
+                    if not verified:return _observed('deferred',coverage='partial',source_day=row['date'],fetched_at=stamps[1])
+                    if tool==RICH_GEAR_TOOL and validate_envelope(raw,row['id'])==[]:
+                        return _observed('empty',coverage='confirmed_empty',source_day=row['date'],fetched_at=stamps[1],records=0)
+                    return _observed('received',changed=None,coverage='partial',source_day=row['date'],fetched_at=source_at)
             return Outcome('received')
         finally:
             if history is not None:history.busy.release()

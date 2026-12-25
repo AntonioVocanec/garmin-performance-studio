@@ -291,3 +291,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 17. prosinca 2026. · Prehrana · Postoci ostvarenja dnevnih ciljeva · DEPLOYED & VERIFIED · `3349bcb3` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-goal-percent-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-goal-percent-01/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-goal-percent-01/verification.json)
 
 17. prosinca 2026. · Prehrana · Planer obroka i spremljeni unosi · DEPLOYED & VERIFIED · `d947b7c8` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-planner-parity-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-planner-parity-01/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-planner-parity-01/verification.json)
+
+
+## GPS-20261225-mcp13-01 — DEVELOPMENT
+Kandidat objedinjuje MCP scheduler, trajnu povijest, proširene lokalne ugovore i UI revizije. Produkcijski status nije potvrđen samim ovim zapisom; službeni manifest i dva stvarna ciklusa su obvezni.

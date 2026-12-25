@@ -123,3 +123,18 @@ Jednokratna dopuna samo sest odobrenih nocnih zapisa, bez trajnog radnika. Aktiv
 ### 2026-12-25 | Prehrana | Tri nacina porcioniranja
 Kandidat na frontend-02: zadani broj, masa, AI prijedlog; validacija i ocuvanje AI nacrta s konkretnim odstupanjem, lokalni ispravak. 162/162 Python, 11/11 Chromium, Svelte 0/0, build. Neobjavljen; aktivna produkcija vracena, MCP-12 neizmijenjen. Wiki gps-recipe-portions-20261225.
 Objava GPS-20261225-recipe-portions-01 potvrdena 12:20:59 CET: 216 resursa na svakoj adresi, 25 prethodnih runtime putova provjereno, kontrolirani restart, 24 MCP posla netaknuta, API ugovor potvrden, Wiki verified. Izvorni commit fee67d35; 162/162 Python, 11/11 Chromium, dodatna kontrola zbroja energije i ostatka.
+
+
+# MCP-13 — objedinjeni lokalni Garmin izvori
+
+Kandidat GPS-20261225-mcp13-01 na osnovi GPS-20261225-recipe-portions-01. MCP je jedini aktivni izvor novih Garmin podataka; svi prikazi čitaju lokalne arhive. Ne podiže se postojeće ograničenje aktivnosti ni zaštita od nejasnog ishoda zahtjeva. Izvorni datumi, decimalne vrijednosti i stari valjani zapisi se čuvaju. Nema izmišljanja podataka niti alternativne prijave.
+
+## Metode
+- Središnji lokalni radnik: prioriteti, odvojena potvrda izvora i potpunosti, evidencija stvarnih logičkih MCP poziva, ograničenja i lokalne revizije. Redovni period 600 s; spori ili potvrđeno nepromijenjeni ugovori imaju vlastita pravila.
+- FIT: straničenje izvornog signala preko istog MCP procesa uz jedan dohvat datoteke. Sažetak i splitovi ostaju neovisni od dostupnosti uzoraka. ECG: izvorni indeksi, stranice, zaseban zapis velikog signala, bez izmišljanja očitanja.
+- Dodatni ugovori: formalni dnevni Health Status, Fitness Age, osobni rekordi, detalji opreme i tjelesni podaci. Dnevna i povijesna spremanja razlikuju stvarno očitanje, potvrđeno prazno i još nepoznato.
+- Dohvat nedostajućih starih datuma je ograničen dokazanim lokalnim prazninama; jednokratni izvršitelj nije dio stalnog paketa. Stalna provjera popunjava samo dospjele dokazive praznine uz zajedničku sigurnosnu kontrolu.
+- Otvoreni grafovi koriste lokalnu reviziju, bez dodatnog zahtjeva Garminu i bez pomicanja odabranog datuma. Povijesni graf ne spaja crtu preko nepoznatog mjerenja.
+
+## Provjera
+Autoritativna produkcijska potvrda bit će dodana tek nakon službenog objavnog postupka i dva automatska ciklusa. Sintetički testovi ne dokazuju stvarnu dostupnost Garmin podataka, niti logički MCP poziv dokazuje broj fizičkih HTTP zahtjeva. Bez ručne zamjene aktivnog dist-a ili povrata korisničke baze.

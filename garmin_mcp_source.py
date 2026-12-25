@@ -35,7 +35,9 @@ _DENIED = re.compile(r'\b403\b|\bforbidden\b',re.I)
 _TIMEOUT = re.compile(r'\btimeout\b|timed? out|did not return|abandoned',re.I)
 _HASH = re.compile(r'[a-f0-9]{64}\Z')
 _NUMERIC_PROFILE = re.compile(r'[1-9][0-9]{0,19}\Z')
-EXTENDED_READ_TOOLS=frozenset(('get_studio_running_economy_daily','get_studio_dated_spo2_raw','get_studio_dated_hrv_raw','get_studio_dated_hydration_raw','get_studio_ecg_list','get_studio_ecg_detail','get_studio_endurance_daily','get_studio_activity_gear_rich'))
+EXTENDED_READ_TOOLS=frozenset(('get_studio_running_economy_daily','get_studio_dated_spo2_raw','get_studio_dated_hrv_raw','get_studio_dated_hydration_raw','get_studio_ecg_list','get_studio_ecg_detail','get_studio_endurance_daily','get_studio_activity_gear_rich',
+    'get_studio_activity_fit_page','get_studio_gear_inventory_page','get_studio_personal_records',
+    'get_studio_fitness_age_detail','get_studio_fitness_age_daily','get_studio_health_status_range'))
 READ_TOOLS=frozenset((
     'get_user_profile','get_sleep_data','get_heart_rates','get_daily_steps','get_stress_data',
     'get_activity_exercise_sets','get_activity_fit_messages','get_activity','get_activity_splits','get_activity_typed_splits',
@@ -202,7 +204,7 @@ def _confirmed_empty(tool, arguments, raw, *, bound, is_error):
         if set(arguments)!={'start_date','end_date'} or not isinstance(start,str) or not isinstance(end,str):return None
         try:
             first,last=date.fromisoformat(start),date.fromisoformat(end)
-            if str(first)!=start or str(last)!=end or (last-first).days!=364:return None
+            if str(first)!=start or str(last)!=end or not 1<=(last-first).days+1<=365:return None
         except ValueError:return None
         if raw!=f'No body composition data found between {start} and {end}':return None
         return {'_studioConfirmedEmpty':True,'emptyTool':tool,'requestedStart':start,'requestedEnd':end}
@@ -271,6 +273,7 @@ class GarminMcp:
         self._contract_faults=set()
         self._profile_requests=0
         self._summary_binding_requests=0
+        self._transport_stats={}  # finite, allowlisted tool names only; never payloads
         self._profile_attempted_generation=None
         self._summary_attempted_generation=None
         self._binding_summary=None
@@ -482,6 +485,7 @@ class GarminMcp:
         if not self._current(snapshot):
             raise SourceBlocked(503,'generation')
         self.guard.begin(reservation)
+        started=time.monotonic();response_bytes=None;received=False
         try:
             from studio_diagnostics import observe
             observe("outbound MCP tool")
@@ -496,6 +500,7 @@ class GarminMcp:
                 raise SourceBlocked(502,'uncertain')
             raw=getattr(content[0],'text',None)
             if not isinstance(raw,str) or len(raw)>2_000_000:raise SourceBlocked(502,'uncertain')
+            response_bytes=len(raw.encode('utf-8'))
             empty=_confirmed_empty(tool,arguments,raw,bound=validate is not None,
                                   is_error=getattr(result,'isError',None))
             if empty is not None:
@@ -549,7 +554,21 @@ class GarminMcp:
             raise SourceBlocked(504,'uncertain') from None
         else:
             self.guard.finish(reservation,'clear')
+            received=True
             return data
+        finally:
+            # Measure logical tool calls at the admission boundary; a client
+            # may send zero, one or multiple physical HTTP requests internally.
+            # No arguments, activity IDs, measurements, raw data or URLs retained.
+            if tool in READ_TOOLS:
+                elapsed=max(0.,time.monotonic()-started)*1000
+                with self._lock:
+                    stat=self._transport_stats.setdefault(tool,dict(calls=0,received=0,failed=0,
+                        totalMs=0.,maxMs=0.,responseBytes=0,byteSamples=0))
+                    stat['calls']+=1;stat['received']+=int(received);stat['failed']+=int(not received)
+                    stat['totalMs']+=elapsed;stat['maxMs']=max(stat['maxMs'],elapsed)
+                    if response_bytes is not None:
+                        stat['responseBytes']+=response_bytes;stat['byteSamples']+=1
 
     def _send(self,tool,args,snapshot,validate=None,binding_summary=False):
         reservation=Reservation()
@@ -667,6 +686,14 @@ class GarminMcp:
             elif isinstance(item,list):
                 pending.extend(x for x in item if isinstance(x,(dict,list)))
 
+    def refresh_telemetry_snapshot(self):
+        # Monotonic, process-local counters for the central worker's per-job
+        # delta. These measure logical invocations and textual response bytes,
+        # not actual HTTP or responses lost before the transport returned.
+        with self._lock:
+            return (self.ratio_generation, sum(v['calls'] for v in self._transport_stats.values()),
+                    sum(v['responseBytes'] for v in self._transport_stats.values()))
+
     def binding_status(self):
         # Local diagnostic only: a logical tool count is NOT HTTP call count.
         with self._lock:
@@ -677,6 +704,9 @@ class GarminMcp:
                     'logicalSummaryBindingRequests':self._summary_binding_requests,
                     'providerHold':self.guard.phase if self.guard.phase!='clear' else None,
                     'reservedLogicalAttempts':self.guard.reserved_attempts,
+                    'externalHttpRequests':None,  # unobservable from Studio; never infer from logical calls
+                    'logicalToolStats':{k:{**v,'totalMs':round(v['totalMs'],2),'maxMs':round(v['maxMs'],2)}
+                                        for k,v in self._transport_stats.items()},
                     'fieldTypes':dict(self._profile_fields)}
 
     def probe_binding(self,day=None):

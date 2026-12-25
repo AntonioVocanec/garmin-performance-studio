@@ -14,7 +14,7 @@ for(const width of [390,1366])test('Health Status: samo datumi s očitanjem, '+w
   await page.goto('/#view-performance');await page.locator('.quick-nav a[href="#health-status"]').click();
   const panel=page.locator('#health-status-panel');await panel.locator('.hs-row').filter({hasText:'Temperatura'}).click();
   const chart=panel.locator('.hs-chart'),points=chart.locator('.hs-point');
-  await expect(points).toHaveCount(4);await expect(chart.locator('svg line')).toHaveCount(2);
+  await expect(points).toHaveCount(4);await expect(chart.locator('svg line')).toHaveCount(1); await expect(points.nth(1)).toHaveAttribute('aria-label',/Nedostupno mjerenje/);
   const target=await page.locator('#date').inputValue();
   const dated=(n:number)=>new Date(Date.parse(target)-n*86400000).toLocaleDateString('hr-HR',{dateStyle:'long',timeZone:'UTC'});
   const labels=await points.evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')||''));

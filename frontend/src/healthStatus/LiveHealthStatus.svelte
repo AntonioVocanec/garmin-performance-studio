@@ -3,6 +3,7 @@
   import { zagrebToday } from '../lib/api';
   import { viewIsActive } from '../lib/dashboardViews';
   import { guardPress } from '../lib/runEvidence';
+  import { onRemoteNutritionChange } from '../lib/dailyNutritionCache';
   import HealthStatus from './HealthStatus.svelte';
   import LegacyNightHrv from './LegacyNightHrv.svelte';
   import type { LegacyNightHistory } from './legacyHistory';
@@ -20,8 +21,8 @@
 
   function valid(data:Snapshot, through:string) {
     return data.through===through && Number.isFinite(Date.parse(data.fetchedAt))
-      && Array.isArray(data.days) && data.days.length===56 && data.days.every((day,i)=>
-        Date.parse(day.date)===Date.parse(through)-(55-i)*86400000 &&
+      && Array.isArray(data.days) && [56,90,365].includes(data.days.length) && data.days.every((day,i)=>
+        Date.parse(day.date)===Date.parse(through)-(data.days.length-1-i)*86400000 &&
         ids.every(id=>day.readings?.[id]?.status));
   }
 
@@ -43,12 +44,13 @@
     let pending:AbortController | null = null;
     let through = '';
     let timer:number | undefined;
-    let due = 0;
+    let due = 0, pendingRevision=false;
     const active = () => !document.hidden && viewIsActive('performance') && panel.open;
     function cancel() {
       clearTimeout(timer);
       pending?.abort();
       pending=null;
+      pendingRevision=false;
       busy=false;
     }
     function schedule() {
@@ -114,7 +116,8 @@
         if (pending===controller) {
           pending=null;
           busy=false;
-          due=Date.now()+wait;
+          due=pendingRevision?0:Date.now()+wait;
+          pendingRevision=false;
           schedule();
         }
       }
@@ -122,6 +125,11 @@
     const resume=()=>void load();
     const reconnect=()=>{due=0; resume();};
     refresh=()=>void load(true);
+    const stopSource=onRemoteNutritionChange(key=>{
+      if(!active() || key!=='source:'+input.value)return;
+      if(pending)pendingRevision=true;
+      else reconnect();
+    });
     input.addEventListener('change',resume,options);
     panel.addEventListener('toggle',reconnect,options);
     document.querySelector('#refresh')?.addEventListener('click',refresh,options);
@@ -130,7 +138,7 @@
     window.addEventListener('pageshow',resume,options);
     window.addEventListener('online',reconnect,options);
     resume();
-    return ()=>{listeners.abort();stopGuard();cancel();};
+    return ()=>{listeners.abort();stopSource();stopGuard();cancel();};
   });
 </script>
 

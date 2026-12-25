@@ -52,7 +52,7 @@ def certified_cache(core, key, client, scope):
 
 def profile(core, through):
     """Project only retained fields. Missing inventory/records are not empty successful reads."""
-    from . import mcp_ecg, mcp_running_economy, mcp_profile_refresh
+    from . import mcp_ecg, mcp_running_economy, mcp_profile_refresh, mcp_profile_extra
     from nutrition.local_garmin import weight_history
     client, scope = context(core)
     if scope is None:
@@ -74,14 +74,19 @@ def profile(core, through):
     # not scale samples and must not become Garmin body measurements.
     measured = [dict(calendarDate=row['date'], weight=row['weightKg'], sourceType='Garmin MCP')
                 for row in weights.get('data', []) if row.get('measuredAtMs') is not None and row['date'] not in known]
+    gear = mcp_profile_extra.gear_inventory(core,scope)
+    official = mcp_profile_extra.personal_records(core,scope,end)
+    fitness = mcp_profile_extra.fitness_history(core,scope,start,end)
     if verified_scope(core, client) != scope:
         return _unavailable(None)
-    if not (local or economy or measured or composition or race):
+    if not (local or economy or measured or composition or race or gear is not None or official is not None or fitness):
         return _unavailable(scope)
-    data = dict(date=str(through), gear=dict(available=False, items=[]), racePredictions=race,
+    data = dict(date=str(through), gear=gear if gear is not None else dict(available=False,items=[]), racePredictions=race,
                 runningEconomy=economy, runningEconomyUnavailable=economy is None, ecg=ecg,
-                personalRecords=[], personalRecordsUnavailable=True,
-                bodyComposition=core._normalize_body_composition(dict(dateWeightList=composition+measured), through))
+                personalRecords=official['items'] if official is not None else [],
+                personalRecordsUnavailable=official is None or official['partial'] and not official['items'],
+                bodyComposition=core._normalize_body_composition(dict(dateWeightList=composition+measured), through),
+                fitnessAgeHistory=fitness)
     return dict(ok=True, partial=True, freshness='stale', _noSourceRead=True, data=data,
                 representationScope=retention.representation_scope(scope),
                 message="Prikazana su lokalno spremljena mjerenja. Neke metrike nisu dostupne.")
@@ -210,8 +215,10 @@ def overview_intraday(core, through, client, scope):
 
 
 def health_status(core, through):
+    from . import mcp_profile_extra
     client,scope=context(core)
     local=health.nightly_measurements(core,through,scope,client.current_scope)
+    formal=mcp_profile_extra.health_status(core,through,scope)
     # Only independently bound cached native coverage can coexist. This does
     # not mix individual readings or compare MCP values to native boundaries.
     weeks=[]
@@ -230,6 +237,14 @@ def health_status(core, through):
     legacy=_legacy_night_hrv(core,through,client,scope)
     if verified_scope(core,client)!=scope:return _unavailable(None)
     extra={'legacyNightHrv':legacy} if legacy else {}
+    if formal is not None:
+        # Keep whole verified rows, never compare a new measurement against an
+        # older/other-source baseline. Existing certified cached formal history
+        # can fill an as-yet unverified date without relabelling it as MCP.
+        old={r['date']:r for w in weeks for r in w['days']}
+        formal['days']=[old.get(row['date'],row) if row['sourceCoverage'] in ('unknown','confirmed_empty') else row
+                        for row in formal['days']]
+        return {**formal,'localMeasurements':local,**extra}
     if len(weeks)==8:
         return dict(ok=True,through=str(through),days=[r for w in reversed(weeks) for r in w['days']],
                     fetchedAt=weeks[0]['_fetchedAt'],stale=True,partial=True,

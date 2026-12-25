@@ -8,7 +8,7 @@ async function setup(page:Page) {
   await page.clock.setFixedTime(new Date(today+'T12:00:00+01:00'));
   await mockDashboardApi(page);
   let revision=1, reads=0;
-  const calls:string[]=[];
+  const calls:string[]=[], modes:string[]=[];
   const headers=()=>({'X-Studio-Revision':revision+'/0/'+revision});
   await page.route('**/api/dashboard?**', r=>{
     const date=new URL(r.request().url()).searchParams.get('date')!;
@@ -18,12 +18,13 @@ async function setup(page:Page) {
   });
   await page.route('**/api/source-refresh',r=>{
     calls.push(r.request().method()+' '+r.request().headers()['x-studio-tool']);
+    modes.push(r.request().headers()['x-studio-tool-mode']??'interest');
     return r.fulfill({headers:headers(),json:{ok:true,enabled:true,pending:false,running:false}});
   });
   await page.goto('/#overview-today');
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',today);
   const pulse=()=>page.evaluate(()=>window.dispatchEvent(new Event('dashboard:clock-minute')));
-  return {calls,pulse,next:()=>revision++,reads:()=>reads};
+  return {calls,modes,pulse,next:()=>revision++,reads:()=>reads};
 }
 
 test('published local changes update the visible date once and never trigger a source POST',async({page})=>{
@@ -44,9 +45,15 @@ test('published local changes update the visible date once and never trigger a s
   await page.locator('#date').fill('2026-12-24');
   await page.locator('#date').blur();
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2026-12-24');
-  s.next();await s.pulse();
-  expect(s.calls).toHaveLength(3);
+  await expect.poll(()=>s.modes.at(-1)).toBe('revision');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('aria-busy','false');
   expect(s.reads()).toBe(3);
+  const historical=s.calls.length;
+  s.next();await s.pulse();await expect.poll(s.reads).toBe(4);
+  expect(s.calls.length).toBeGreaterThan(historical);
+  expect(s.modes.slice(3).every(mode=>mode==='revision')).toBe(true);
+  await expect(page.locator('#date')).toHaveValue('2026-12-24');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2026-12-24');
 });
 
 test('visible tool interest follows navigation and hidden or offline tabs do not poll',async({page,context})=>{
@@ -137,4 +144,51 @@ test('a normal pageshow reuses the initial snapshot and a bfcache restore checks
   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
   await expect.poll(s.reads).toBe(2);
   expect(s.calls).toEqual(['GET overview']);
+});
+
+test('a navigation during an in-flight status read immediately checks the new tool',async({page})=>{
+  const s=await setup(page);
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>release=resolve);
+  const seen:string[]=[];
+  await page.route('**/api/source-refresh',async r=>{
+    const tool=r.request().headers()['x-studio-tool'];seen.push(tool);
+    if(tool==='overview')await gate;
+    await r.fulfill({headers:{'X-Studio-Revision':'1/600/1'},json:{ok:true,enabled:true,pending:false,running:false}});
+  });
+  await s.pulse();await expect.poll(()=>seen).toEqual(['overview']);
+  await page.evaluate(()=>location.hash='vo2-max');
+  try {
+    await expect(page.locator('#vo2-max-root')).toBeVisible();
+    // Allow the existing 180-ms navigation debounce to record the new context
+    // while the prior status request is still in-flight.
+    await page.waitForTimeout(300);
+  }finally{release();}
+  await expect.poll(()=>seen).toEqual(['overview','vo2']);
+});
+
+test('exact selected activity read advertises a passive activity hint, while historical date polling is revision-only',async({page})=>{
+  await page.clock.setFixedTime(new Date(today+'T12:00:00+01:00'));
+  await mockDashboardApi(page);
+  const statusModes:string[]=[], detailHints:string[]=[];
+  await page.route('**/api/dashboard?**', r=>r.fulfill({headers:{'X-Studio-Revision':'1/0/1'},json:dashboardPayload(new URL(r.request().url()).searchParams.get('date')!)}));
+  await page.route('**/api/source-refresh',r=>{
+    statusModes.push(r.request().headers()['x-studio-tool-mode']??'interest');
+    expect(r.request().method()).toBe('GET');
+    return r.fulfill({headers:{'X-Studio-Revision':'1/0/1'},json:{ok:true,enabled:true,pending:false,running:false}});
+  });
+  await page.route(/\/api\/activities\/321(?:\?|$)/,r=>{
+    detailHints.push(r.request().method()+' '+r.request().headers()['x-studio-tool']+' '+(r.request().headers()['x-studio-tool-mode']??'interest'));
+    const activity={id:'321',name:'Odabrani intervali',type:'running',date:'2026-12-24',distanceMeters:5000,durationSeconds:1800,isRun:true};
+    return r.fulfill({json:{ok:true,activity,detail:{traceAvailable:true,trace:[{elapsedSeconds:0,heartRate:130},{elapsedSeconds:20,heartRate:135}],splits:[],workouts:[],gear:{available:false,items:[]}}}});
+  });
+  await page.goto('/#activity-details');
+  await expect(page.locator('#activity-details')).toBeVisible();
+  await page.locator('#date').fill('2026-12-24');await page.locator('#date').blur();
+  await expect(page.locator('#dashboard-view-performance')).toHaveAttribute('data-rendered-date','2026-12-24');
+  await page.evaluate(()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:{id:'321',name:'Odabrani intervali',type:'running',date:'2026-12-24',distanceMeters:5000,durationSeconds:1800,isRun:true}})));
+  await expect(page.locator('#activity-name')).toHaveText('Odabrani intervali');
+  await expect.poll(()=>detailHints).toEqual(['GET activity interest']);
+  await page.evaluate(()=>window.dispatchEvent(new Event('dashboard:clock-minute')));
+  await expect.poll(()=>statusModes.at(-1)).toBe('revision');
 });

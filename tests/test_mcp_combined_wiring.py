@@ -180,10 +180,15 @@ class CombinedWiring(TestCase):
         jobs={job.key:job for job in source.jobs(core,self.client,self.client.current_scope)}
         stamp=datetime.now(timezone.utc)-timedelta(seconds=30)
         value={'dateWeightList':[{'calendarDate':PRIOR,'weight':71000,'extra':'do-not-store'}]}
+        requested=[]
         def read(tool,arguments,owner):
             self.assertFalse(self.client.passive_only())
             self.assertEqual(tool,'get_body_composition')
-            self.assertEqual(arguments,{'start_date':str(core.iso_today()-timedelta(days=364)),'end_date':DAY})
+            # After the first proven complete archive, fresh reads use the
+            # bounded rolling 14-day range. The stale/foreign cases below
+            # still must reject updates and preserve the original bytes.
+            self.assertEqual(arguments,{'start_date':str(core.iso_today()-timedelta(days=13 if requested else 364)),'end_date':DAY})
+            requested.append(arguments)
             self.client._local.marker=(self.client.ratio_generation,owner)
             self.client._local.stamps=(stamp.isoformat(),(stamp+timedelta(seconds=1)).isoformat())
             return value
@@ -325,8 +330,9 @@ class CombinedWiring(TestCase):
                 self.assertTrue(ready.wait(3))
                 service=application.app.state.mcp_refresh
                 jobs={'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones','endurance_score'}
-                if extended:jobs.update({'training_status_load','running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform'})
-                self.assertEqual(len(jobs),21 if extended else 15)
+                if extended:jobs.update({'training_status_load','running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform',
+                                         'profile_gear','profile_records','fitness_age','fitness_age_history','health_status'})
+                self.assertEqual(len(jobs),26 if extended else 15)
                 jobs.update({'settings_profile','profile_race','profile_body'})
                 self.assertTrue(service.enabled);self.assertEqual(service.status()['registered'],len(jobs))
                 self.assertEqual(set(service.jobs),jobs)
@@ -364,6 +370,18 @@ class CombinedWiring(TestCase):
                 before=expected.index('get_studio_dated_spo2_raw' if extended else 'get_spo2_data')
                 expected[before:before]=['get_body_composition','get_race_predictions']
                 expected.insert(expected.index('get_sleep_data'),'get_userprofile_settings')
+                # The catalogue fixture genuinely inserts a new activity.
+                # Its verified P2 event promotes eligible training/VO2 jobs,
+                # then the oldest due slot retains its priority. Keep exact
+                # deterministic order checks and all source-call counts.
+                at=expected.index('get_activities')+1
+                tail=['get_studio_dated_load_ratio','get_vo2max_trend',mcp_running_economy.TOOL,
+                      'get_running_tolerance_trend','get_heart_rate_zones','get_userprofile_settings',
+                      'get_sleep_data','get_daily_steps','get_stress_data','get_weigh_ins'] if extended else [
+                      'get_vo2max_trend','get_running_tolerance_trend','get_heart_rate_zones','get_userprofile_settings',
+                      'get_sleep_data','get_daily_steps','get_stress_data','get_weigh_ins']
+                self.assertCountEqual(expected[at:],tail)
+                expected[at:]=tail
                 self.assertEqual(calls,expected)
                 for key, interval in [('settings_profile',86400),('profile_race',3600),('profile_body',3600)]:
                     self.assertEqual((service.jobs[key].interval,service.jobs[key].manual_interval),(interval,interval))

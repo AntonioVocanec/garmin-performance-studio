@@ -104,6 +104,9 @@ async def lifespan(_app: FastAPI):
     from studio_analytics import mcp_activity_refresh
     from studio_analytics import mcp_overview_settings
     def read_bound_daily(path, params, scope):
+        from studio_analytics import mcp_profile_extra
+        if mcp_profile_extra.covered_exact(path,params):
+            return mcp_profile_extra.read_exact(core,path,params,scope)
         if mcp_overview_settings.covered_exact(path,params):
             return mcp_overview_settings.read_exact(core,path,params,scope)
         if mcp_passive_daily.registered(path,params):
@@ -125,7 +128,8 @@ async def lifespan(_app: FastAPI):
         contract_available=lambda: mcp.ratio_capability, generation=lambda: mcp.ratio_generation,
         producer_lease=mcp.producer_lease, marker_current=mcp.marker_current,
         capture_training=lambda raw, day, today, owner: mcp_training_archive.save(
-            retention.root(),core.ARCHIVE_PATH,owner,raw,day,today,current_scope=mcp.current_scope))
+            retention.root(),core.ARCHIVE_PATH,owner,raw,day,today,current_scope=mcp.current_scope),
+        central_scope=mcp.current_scope)
     with core.archive_connection() as db:
         db.execute("UPDATE nutrition_ai_requests SET state='interrupted',error='Prethodni proces je prekinut; provjeri ishod prije novog zahtjeva.' WHERE state='running'")
     try:
@@ -154,8 +158,6 @@ async def lifespan(_app: FastAPI):
             companion=core.GARMIN_MCP_RATIO_COMPANION if core.GARMIN_MCP_RATIO_HISTORY else None,
             refresh=_app.state.mcp_refresh,
         )))
-    if core.GARMIN_MCP_RATIO_HISTORY and not extended:
-        tasks.append(asyncio.create_task(_app.state.load_ratio_history.serve(), name="garmin-ratio-today"))
     try:
         yield
     finally:
@@ -753,14 +755,27 @@ def archived_activity(activity_id: str, response: Response):
     current_scope = core.garmin_mcp_source.client.current_scope
     scope = current_scope()
     measured = bound_record(record,scope)
-    if current_scope()!=scope:
+    scope_unchanged = current_scope()==scope
+    completeness=None
+    if not scope_unchanged:
         measured = {}  # scope changed while reading; preserve only old local fields
+    elif scope is not None:
+        from studio_analytics import mcp_rich_passive
+        client,verified=mcp_rich_passive.context(core)
+        if verified == scope:
+            completeness=mcp_activity_refresh.activity_completeness(row,record,scope,client.tools)
+            if mcp_rich_passive.verified_scope(core,client)!=scope:
+                completeness=None
+        if current_scope()!=scope:
+            completeness=None
+            measured={}
     summary = {**record.get("multisport", {}).get("summary", {}), **measured.get("summary", {})}
     for key, value in (("watchRpe", item[4]), ("watchFeel", item[5])):
         if value is not None:
             summary[key] = value
     extra = record.get("multisport", {})
     return dict(ok=True, id=activity_id, date=item[0], summary=summary, km=record.get("km", []),
+                completeness=completeness,
                 splits=measured.get("splits") or extra.get("splits"),
                 gear=measured.get("gear") or extra.get("gear"),
                 intervals=measured.get("actualBlocks") or record.get("actualBlocks"),
@@ -887,11 +902,13 @@ def local_overview_intraday(day: date, request: Request, response: Response):
 
 
 @app.get('/api/source-refresh', tags=['dashboard'])
-def source_refresh_status(request: Request, response: Response):
+def source_refresh_status(request: Request, response: Response, diagnostics: bool = False):
     response.headers['Cache-Control'] = 'private, no-store'
     refresh = getattr(request.app.state, 'mcp_refresh', None)
     status = refresh.status() if refresh else dict(enabled=False, running=False, pending=False,
         state='disabled', completedCycles=0, registered=0)
+    if diagnostics and refresh is not None:
+        status['diagnostics']=refresh.diagnostics()
     return dict(ok=True, **status)
 
 
@@ -966,7 +983,7 @@ def get_garmin_profile(
 
 
 @app.get("/api/ecg/{ecg_id}", tags=["health"])
-def get_ecg_detail(ecg_id: str, force: bool = False) -> dict[str, object]:
+def get_ecg_detail(ecg_id: str, force: bool = False, request: Request = None) -> dict[str, object]:
     if not ecg_id or len(ecg_id) > 128 or not ecg_id.isascii() or not all(char.isalnum() or char in "-_" for char in ecg_id):
         raise HTTPException(status_code=400, detail="ID ECG očitanja nije valjan.")
     if core.mcp_only():
@@ -974,7 +991,9 @@ def get_ecg_detail(ecg_id: str, force: bool = False) -> dict[str, object]:
         try:
             client,owner=mcp_rich_passive.context(core)
             if owner is not None:
-                local=mcp_ecg.local_detail(core,ecg_id,owner,client.current_scope)
+                interest=bool(request is not None and request.headers.get('x-studio-tool')=='ecg'
+                              and request.headers.get('sec-fetch-site','same-origin')=='same-origin')
+                local=mcp_ecg.local_detail(core,ecg_id,owner,client.current_scope,interest=interest)
                 if local is not None and mcp_rich_passive.verified_scope(core,client)==owner:
                     return local
         except (OSError,ValueError,TypeError,AttributeError):
@@ -1123,8 +1142,16 @@ def forget_run_weather(activity_id: str, request: Request, response: Response):
 
 
 @app.get("/api/activities/{activity_id}", tags=["activities"])
-def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, object]:
+def get_activity_detail(activity_id: str, force: bool = False, request: Request = None) -> dict[str, object]:
+    from studio_analytics import mcp_rich_passive
+    representation = mcp_rich_passive.intraday_scope(core) if core.mcp_only() else None
     activity=_catalog_activity(activity_id)
+    if representation and request is not None and request.headers.get('x-studio-tool')=='activity' and request.headers.get('sec-fetch-site','same-origin')=='same-origin':
+        client,owner=mcp_rich_passive.context(core)
+        worker=getattr(request.app.state,'mcp_refresh',None)
+        if (worker is not None and owner is not None and mcp_rich_passive.verified_scope(core,client)==owner
+                and activity.get('date') in (str(core.iso_today()),str(core.iso_today()-timedelta(days=1)))):
+            worker.observe(('recent_activity',),hint=True,activity_id=activity_id)
     paths=_detail_paths(activity_id)
     with core.ThreadPoolExecutor(max_workers=3) as pool:
         futures = {
@@ -1178,8 +1205,11 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
         local_rpe = core.read_activity_rpe(activity_id).get("entry")
     except sqlite3.Error:
         local_rpe = None
+    if core.mcp_only() and mcp_rich_passive.intraday_scope(core)!=representation:
+        raise HTTPException(503,'Profil se promijenio tijekom citanja.',headers={'Cache-Control':'private, no-store'})
     return {
         "ok": True,
+        "representationScope": representation,
         "activity": activity,
         "detail": detail,
         "localRpe": local_rpe,

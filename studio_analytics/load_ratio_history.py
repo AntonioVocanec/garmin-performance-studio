@@ -173,7 +173,7 @@ class RatioArchive:
 class LoadRatioHistory:
     def __init__(self, path, today, read_mcp, *, enabled=False, available=lambda: True,
                  contract_available=lambda: True, generation=lambda: 0, clock=time.time, sleep=asyncio.sleep,
-                 producer_lease=None, marker_current=None, capture_training=None):
+                 producer_lease=None, marker_current=None, capture_training=None, central_scope=None):
         self.archive = RatioArchive(path)
         self.today = today
         self.read_mcp = read_mcp
@@ -196,6 +196,121 @@ class LoadRatioHistory:
         self.recheck = {}
         self.state = "idle"
         self.fill = {"attempted": 0, "outcomes": {}}
+        # In Studio's MCP runtime, explicit history requests are durable hints
+        # to the existing scheduler. Standalone legacy fixtures can still use
+        # the historical async service, but production never starts it.
+        self.central_scope = central_scope
+        self.central_path = Path(str(path) + '-load-ratio-requests-v1.json')
+
+    def _central_scope(self):
+        import re
+        value = self.central_scope() if self.central_scope else None
+        if (not isinstance(value, tuple) or len(value) != 2 or
+                any(type(x) is not str or re.fullmatch(r'[0-9a-f]{64}',x) is None for x in value)):
+            return None
+        return value
+
+    def _central_load(self):
+        from .period_archive_retention import _plain, _get
+        from .native_performance_history import _unique
+        owner = self._central_scope()
+        if owner is None: raise ValueError('Missing ratio queue owner')
+        path = _plain(self.central_path)
+        try: env = json.loads(_get(path,65536),object_pairs_hook=_unique)
+        except FileNotFoundError: return {'schema':1,'owner':list(owner),'days':{}}
+        allowed={'pending','admitted','received','empty','skipped','failed','blocked','deferred'}
+        if (not isinstance(env,dict) or set(env)!={'schema','owner','days'} or type(env['schema']) is not int
+                or env['schema']!=1 or env['owner']!=list(owner) or not isinstance(env['days'],dict)
+                or len(env['days'])>RETENTION or any(canonical(k) is None or v not in allowed for k,v in env['days'].items())):
+            raise ValueError('Invalid ratio requests or owner')
+        return env
+
+    def _central_write(self, env):
+        from .period_archive_retention import _plain
+        if env['owner']!=list(self._central_scope() or ()): raise SourceAuthentication('Ratio queue owner changed')
+        self.archive._write(_plain(self.central_path),env)
+
+    def _central_status(self):
+        if self.central_scope is None or self._central_scope() is None:return None
+        try:
+            with self._admission_guard:
+                days=self._central_load()['days']
+                if 'admitted' in days.values():return 'backoff'
+                first=self.today()-timedelta(days=RETENTION-1)
+                if any(v=='pending' and first<=canonical(k)<self.today() for k,v in days.items()):return 'running'
+        except (OSError,ValueError,TypeError):return 'archive_error'
+        return None
+
+    def _central_enqueue(self, days):
+        from .local_mcp_refresh import _state_lock
+        try:
+            with self._admission_guard, _state_lock(self.central_path):
+                env=self._central_load(); entries=env['days']
+                if 'admitted' in entries.values():return
+                today=self.today(); first=today-timedelta(days=RETENTION-1)
+                entries={k:v for k,v in entries.items() if first<=canonical(k)<today}
+                valid=list(self.pending(days,self.archive.read(),self.archive.chronic_rows(max(days),today))) if days else []
+                for day in valid:
+                    if first<=day<today:entries.setdefault(str(day),'pending')
+                if entries!=env['days']:
+                    env['days']=entries;self._central_write(env)
+                    self.fill={'attempted':0,'outcomes':{}}
+        except (OSError,ValueError,TypeError,SourceUnavailable):
+            self.state='archive_error'
+
+    def history_ready_sync(self):
+        if self.central_scope is None or self.running() or not self.enabled or not self.available() or not self.contract_available():return False
+        if self.clock()<max(self.retry_at,self.request_after) or self.state=='contract_missing' and self.failed_generation==self.generation():return False
+        return self._central_status()=='running'
+
+    def refresh_requested_sync(self, read_mcp, deadline, *, monotonic=time.monotonic):
+        # Same central dispatch thread, one request in the tail. Persist the
+        # admission before I/O, never automatically repeat ambiguous work.
+        from .local_mcp_refresh import _state_lock, DISPATCH_GAP
+        if deadline-monotonic()<17+DISPATCH_GAP or not self.history_ready_sync():return {'state':'deferred','publishedKeys':[]}
+        try:
+            with self._admission_guard, _state_lock(self.central_path):
+                env=self._central_load(); entries=env['days']; today=self.today()
+                if 'admitted' in entries.values():return {'state':'deferred','publishedKeys':[]}
+                first=today-timedelta(days=RETENTION-1)
+                candidates=sorted((canonical(k) for k,v in entries.items() if v=='pending' and first<=canonical(k)<today),reverse=True)
+                if not candidates or self._scheduled_active or deadline-monotonic()<17+DISPATCH_GAP:return {'state':'deferred','publishedKeys':[]}
+                day=candidates[0]; key=str(day)
+                actual=set(self.pending([day],self.archive.read(),self.archive.chronic_rows(day,today)))
+                if day not in actual:
+                    entries[key]='skipped';self._central_write(env);return {'state':'deferred','publishedKeys':[]}
+                entries[key]='admitted';self._central_write(env)
+                self._scheduled_active=True;self.request_after=self.clock()+REQUEST_INTERVAL;self.fill['attempted']+=1
+            # No UI lock across provider I/O: GETs continue to read the last
+            # valid archive while the one owner performs its bounded request.
+            outcome='failed'; changed=False
+            generation=self.generation()
+            try:
+                response=read_mcp(day)
+                if not isinstance(response,dict) or response.get('training_contract')!='studio-dated-training-v1':raise ContractMissing
+                changed=self._commit_response(response,day,generation)
+                outcome='received' if changed else 'empty'
+            except NoMeasurement:
+                self.note('no_dated_status_record');outcome='empty'
+            except ContractMissing:
+                self.note('contract_missing');self.failed_generation=generation;self.state='contract_missing';outcome='deferred'
+            except RateLimited:
+                self.note('rate_limited');self.state='rate_limited';self.retry_at=self.clock()+LIMIT_RETRY;outcome='blocked'
+            except (SourceUnavailable,TimeoutError):
+                self.note('source_unavailable');self.state='backoff';self.retry_at=self.clock()+FAILED_RETRY;outcome='blocked'
+            except (OSError,ValueError,TypeError):
+                self.note('archive_error');self.state='archive_error';self.retry_at=self.clock()+FAILED_RETRY
+            finally:
+                with self._admission_guard, _state_lock(self.central_path):
+                    try:
+                        latest=self._central_load()
+                        if latest!=env:raise ValueError('Ratio queue changed during admission')
+                        latest['days'][key]=outcome;self._central_write(latest)
+                    finally:self._scheduled_active=False
+            return {'state':outcome,'publishedKeys':['training_status_load'] if changed else [],'found':1,'filled':int(changed)}
+        except (OSError,ValueError,TypeError,SourceUnavailable):
+            with self._admission_guard:self._scheduled_active=False
+            self.state='archive_error';return {'state':'deferred','publishedKeys':[]}
 
     def note(self, outcome):
         totals = self.fill["outcomes"]
@@ -232,8 +347,11 @@ class LoadRatioHistory:
         observed = self.days(end, window=RETENTION)
         rows = [{"date":str(d), "ratio":data[str(d)]["ratio"]} for d in reversed(observed) if str(d) in data]
         chronic_rows = self.archive.chronic_rows(end, self.today())
-        if self.running():
+        central_state=self._central_status()
+        if self.running() or central_state=="running":
             state = "running"
+        elif central_state is not None:
+            state = central_state
         elif not self.enabled:
             state = "disabled"
         elif self.state == "contract_missing" and self.failed_generation == self.generation():
@@ -272,7 +390,7 @@ class LoadRatioHistory:
 
     async def serve(self):
         # Wait for the shared MCP session. A dashboard visit is not a prerequisite.
-        if not self.enabled:
+        if not self.enabled or self.central_scope is not None:
             return
         await self.sleep(60)
         while True:
@@ -281,6 +399,7 @@ class LoadRatioHistory:
 
     def start_today(self):
         # Never turn missing older days into an implicit 28-day backfill.
+        if self.central_scope is not None:return
         day = self.today()
         if self.request_after > self.clock() or not self.result(day)["canStart"]:
             return
@@ -290,10 +409,12 @@ class LoadRatioHistory:
         state = self.result(end)
         if not state["canStart"]:
             return state
-        self._start(self.days(end))
+        if self.central_scope is not None:self._central_enqueue(self.days(end))
+        else:self._start(self.days(end))
         return self.result(end)
 
     def _start(self, days):
+        if self.central_scope is not None:return
         with self._admission_guard:
             if self.running():
                 return
