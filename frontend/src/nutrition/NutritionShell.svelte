@@ -1,17 +1,18 @@
 <script lang="ts">
+  import "./nutrition.css";
  import PieceQuantityHint from './PieceQuantityHint.svelte';
  import {knownPieceMass,preferredPieceUnit,piecesToGramInput,weighedPieceQuantity,type PieceQuantityUnit} from '../lib/pieceQuantity';
  import {syncDashboardDay} from '../lib/dashboardDate';
  import {captureOnBackground,captureToday,takeCheckpoint,takeToday,checkpointTab} from '../lib/tabResume';
  import {onMount,tick} from 'svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
- import ConsumptionShoppingList from './ConsumptionShoppingList.svelte';
+ import PanelNotice from '../lib/PanelNotice.svelte';
  import AddLabel from './AddLabel.svelte';
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
  import {dailyRevision,changedNutrition,dailyRead,forgetDaily,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {finishSourceRefresh} from '../lib/sourceRefresh';
- import {DashboardApiError, requestSourceRefresh, waitForSourceRefresh, zagrebToday as receiptToday} from '../lib/api';
+ import {DashboardApiError, refreshSources, zagrebToday as receiptToday} from '../lib/api';
  import SupplementDialog from './SupplementDialog.svelte';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type FoodSearchDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -19,7 +20,6 @@
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
  import {readPhotoDraft,savePhotoDraft} from '../lib/mealPhotoDraft';
- import DailyMicronutrients from './DailyMicronutrients.svelte';
  import {dailyCalories,mealCalories} from '../lib/mealTargets';
  import MealSettingsDialog from './MealSettingsDialog.svelte';
  import DiaryEntryNutrients from './DiaryEntryNutrients.svelte';
@@ -79,7 +79,7 @@
  let panelHeight=$state<number>(), mealsHeight=$state<number>();
  const slowDayMessage='Čekamo odgovor poslužitelja za dnevnik odabranog dana.';
 
- let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),energy=$state<Energy|null>(null);
+ let foods=$state.raw<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state.raw<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),energy=$state<Energy|null>(null);
  let stockDate=$state('');
  let physicalStockRead=0, physicalStockRetry=$state(false);
  let trendsRevision=$state(0),sourceRefresh=$state(0);
@@ -588,26 +588,30 @@
    }
    return load(force);
  }
- let requestedServerRefresh: Promise<void>|null = null;
- let deferredServerRefresh = false;
- function reloadConfirmedServerData(){
-   if(!active)return;
-   if(document.querySelector('dialog[open], [data-day-saving]')){deferredServerRefresh=true;return;}
-   deferredServerRefresh=false;
-   for(const prefix of ['diary:','energy:','energy-trends:','dashboard:'])forgetDaily(prefix+date);
+ let requestedServerRefresh = false;
+ let deferredServerRefresh: string | null = null;
+ function reloadConfirmedServerData(origin: string){
+   deferredServerRefresh=null;
+   // A delayed daily refresh must not reload the stock or recipe editor just opened.
+   if(!active || (origin!==view && !isDailyView && view!=='trends'))return;
+   if(document.hidden || document.querySelector('dialog[open], [data-day-saving]')){
+     deferredServerRefresh=origin;
+     return;
+   }
+   forgetDaily('source:'+date);
    sourceRefresh++;
    if(!syncDashboardDay(false))void reloadSection(false);
  }
- function refreshDashboard(){
+ async function refreshDashboard(){
    if(!active||requestedServerRefresh)return;
-   requestedServerRefresh=(async()=>{
-     try{
-       const status=await requestSourceRefresh();
-       if(!status.enabled){if(active&&!syncDashboardDay(true))void reloadSection(true);return;}
-       await waitForSourceRefresh(status);
-     }catch{/* An uncertain admission never triggers a second provider call. */}
-     reloadConfirmedServerData();
-   })().finally(()=>{requestedServerRefresh=null;});
+   requestedServerRefresh=true;
+   const origin=view;
+   try{
+     const status=await refreshSources();
+     if(!status.enabled){if(active&&!syncDashboardDay(true))void reloadSection(true);return;}
+   }catch{/* An uncertain admission never triggers a second provider call. */}
+   finally{requestedServerRefresh=false}
+   reloadConfirmedServerData(origin);
  }
  let contextRevision=0;
  function clearNotices(){
@@ -862,7 +866,8 @@
    }
    const stopCacheListener=onRemoteNutritionChange(key=>{
      if(!active)return;
-     if(isDailyView && (key==='profile'||key==='diary:*'||key==='diary:'+date))void load();
+     if(key==='source:'+date && !requestedServerRefresh && (isDailyView||view==='trends'))reloadConfirmedServerData(view);
+     else if(isDailyView && (key==='profile'||key==='diary:*'||key==='diary:'+date))void load();
      else if(view==='trends' && (key==='profile'||key.startsWith('diary:')))trendsRevision++;
    });
    const viewport=window.visualViewport;
@@ -916,6 +921,7 @@
    let deferredEnergy=false;
    const resumeEnergy=()=>{
      if(document.hidden||!navigator.onLine||!active||!date||!(isDailyView||view==='trends'))return;
+     if(deferredServerRefresh){reloadConfirmedServerData(deferredServerRefresh);return;}
      if(document.querySelector('dialog[open]')){deferredEnergy=true;return}
      deferredEnergy=false;
      if(loading || energyController && !energyController.signal.aborted)return;
@@ -932,7 +938,7 @@
    const catalogueChanged=(event:StorageEvent)=>{if(event.key==='gps:planner-catalogue')refreshCatalogue()};
    window.addEventListener('storage',catalogueChanged);
    const afterClose=()=>{
-     if(deferredServerRefresh)reloadConfirmedServerData();
+     if(deferredServerRefresh)reloadConfirmedServerData(deferredServerRefresh);
      if(deferredEnergy)resumeEnergy();
      if(deferredCatalogue)refreshCatalogue();
    };
@@ -1593,7 +1599,11 @@
          tabindex="0" hidden={nutrientTab!=='micros'}>
          {#if error}{@render dailyLoadNotice()}{/if}
          {#if diary && (nutrientTab==='micros' || openedMicrosDate===diary.date)}{#key diary.date}
-           <DailyMicronutrients goals={diary.micronutrientGoals} labels={diaryMealLabels} items={diary.recorded?.micronutrients ?? diary.micronutrients} entries={diary.entries.filter(entry=>!entry.plan)}/>
+           {#await import('./DailyMicronutrients.svelte')}
+             <PanelNotice/>
+           {:then toolComponent}
+             <toolComponent.default goals={diary.micronutrientGoals} labels={diaryMealLabels} items={diary.recorded?.micronutrients ?? diary.micronutrients} entries={diary.entries.filter(entry=>!entry.plan)}/>
+           {:catch}<PanelNotice failed/>{/await}
          {/key}{:else if loading && nutrientTab==='micros'}
            <DaySkeleton kind="micros" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
          {/if}
@@ -1646,11 +1656,11 @@
          {#each Object.entries(recipeCategories) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
      </div>
      {#await import('./AiRecipePreferences.svelte')}
-     <p class="quiet" role="status">Učitavam…</p>
+     <PanelNotice/>
      {:then tool}<tool.default selected={aiPreferences} minutes={aiMinutes} stockOnly={aiStockOnly}
        onselect={values=>{aiPreferences=values;resetAi()}} ontime={value=>{aiMinutes=value;resetAi()}}
        onstock={value=>{aiStockOnly=value;resetAi()}}/>
-     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
+     {:catch}<PanelNotice failed/>{/await}
      {#if aiPreferenceConflict}
        <p class="error" role="alert">Odaberi jedan naputak · {aiPreferenceConflict.map(aiPreferenceLabel).join(' ili ')}.</p>
      {:else if aiHeatingConflict}
@@ -1731,9 +1741,9 @@
        {/each}</ul>
        {#if !adoptedDrafts[draft.id]}
          {#await import('./AiIngredientSubstitution.svelte')}
-     <p class="quiet" role="status">Učitavam…</p>
+     <PanelNotice/>
      {:then tool}<tool.default source={{draftId:draft.id}} recipe={draft.recipe} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
-     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
+     {:catch}<PanelNotice failed/>{/await}
        {/if}
        {#if aiUndo?.id===draft.id&&!adoptedDrafts[draft.id]}
          <button type="button" class="btn" onclick={()=>undoDraftSubstitution(draft)}>Poništi zamjenu</button>
@@ -1856,9 +1866,9 @@
    {#if !r.nutritionComplete}<p class="quiet">Nutritivni podaci nepotpuni</p>{/if}
    <details><summary>Sastojci, izvori cijena i priprema</summary>
    {#if r.nutritionPerPortion}{#await import('./SavedRecipeNutrition.svelte')}
-     <p class="quiet" role="status">Učitavam…</p>
+     <PanelNotice/>
      {:then tool}<tool.default name={r.name} nutrition={r.nutritionPerPortion}/>
-     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}{/if}
+     {:catch}<PanelNotice failed/>{/await}{/if}
    <h4>Sastojci</h4>
    {#if r.cookingIngredients}
      {#each r.cookingIngredients as i}<p>{recipeIngredientName(i.nameEn,i.nameHr)||i.name} · {fmt(i.quantity,3)} {i.unit==='piece'?'kom':i.unit}</p>{/each}
@@ -1869,16 +1879,16 @@
    {#if r.steps.length}
      <h4>Priprema</h4>
      {#await import('./RecipeCookingGuide.svelte')}
-     <p class="quiet" role="status">Učitavam…</p>
+     <PanelNotice/>
      {:then tool}<tool.default recipe={r}/>
-     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
+     {:catch}<PanelNotice failed/>{/await}
      <ol>{#each r.steps as instruction,index}<li>{instruction}{#if r.stepMinutes?.[index]} <small class="quiet">· {r.stepMinutes[index]} min</small>{/if}</li>{/each}</ol>
    {/if}
  </details><div class="nutrition-actions"><a class="btn nutrition-primary" href="#nutrition-diary" onclick={()=>openLinkedMeal({recipe:r})}>Evidentiraj porciju</a><button type="button" class="btn" aria-haspopup="dialog" disabled={savingRecipe} onclick={event=>void openRecipeEditor(r,event.currentTarget)}>Uredi</button><button class="btn" disabled={busy} onclick={()=>action(()=>api(`/recipes/${r.id}/duplicate`,'POST'))}>Dupliciraj</button></div>
  {#key r.versionId + ':' + date}{#await import('./RecipeScalePreview.svelte')}
-     <p class="quiet" role="status">Učitavam…</p>
+     <PanelNotice/>
      {:then tool}<tool.default recipe={r} {date}/>
-     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
+     {:catch}<PanelNotice failed/>{/await}{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
  {/if}
  {#if confirmRecipeDiscard}
  <SupplementDialog title="Odustati od izrade recepta?" close={closeRecipeDiscard} showClose={false}>
@@ -2020,15 +2030,19 @@
    </div>
  {:else if consumption}
    {#await import('./NutritionConsumption.svelte')}
-     <p class="quiet" role="status">Učitavam…</p>
+     <PanelNotice/>
      {:then tool}
        <tool.default report={consumption} {busy} oncreate={saveConsumptionShopping}/>
        {#if consumptionList}
          {#key consumptionList.id}
-           <ConsumptionShoppingList update={consumptionList} {busy} {calendarDay} onwrite={updateShopping}/>
+           {#await import('./ConsumptionShoppingList.svelte')}
+             <PanelNotice/>
+           {:then toolComponent}
+             <toolComponent.default update={consumptionList} {busy} {calendarDay} onwrite={updateShopping}/>
+           {:catch}<PanelNotice failed/>{/await}
          {/key}
        {/if}
-     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
+     {:catch}<PanelNotice failed/>{/await}
  {/if}
  {/if}
  {/if}

@@ -1,10 +1,11 @@
+import {numberFormat} from './numberFormat';
 import { requestJson } from './api';
 export interface Range {start:string;end:string}
 export interface HealthCoverage {label:string;unit:string;source:string;days:number;expectedDays:number;fetchedDays:number;availableStart:string|null;availableEnd:string|null;missingDates:string[];stale:boolean}
 export interface HealthHistory {ok:true;start:string;end:string;rows:Record<string,unknown>[];coverage:Record<string,HealthCoverage>}
 export const shift=(day:string,offset:number):string=>{const d=new Date(`${day}T12:00:00Z`);d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)};
 export const selectedDate=():string=>(document.getElementById('date') as HTMLInputElement).value;
-export const numberText=(v:unknown,places=1):string=>v==null?'—':Number(v).toLocaleString('hr-HR',{maximumFractionDigits:places});
+export const numberText=(v:unknown,places=1):string=>v==null?'—':numberFormat(places).format(Number(v));
 export function hoursMinutes(seconds: number | null): string {
   if (seconds === null) return '—';
   const roundedMinutes = Math.round(Math.abs(seconds)/60);

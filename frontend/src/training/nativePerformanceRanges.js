@@ -192,11 +192,13 @@ async function load(metric) {
 
 function close() {
   const t=tools[current]
+  const host=t&&byId(idFor[current])
   current=null
   if(!t)return
   t.paint++
   t.jump=null
   t.runs?.clear(true)
+  if(host)charts?.disposeChartsInside(host)
   // Keep the passive history read alive for this anchor when temporarily
   // switching tabs. It cannot paint the hidden chart or a different day.
 }

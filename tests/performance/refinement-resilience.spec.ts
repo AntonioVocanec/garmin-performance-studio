@@ -28,10 +28,15 @@ for(let lane=0;lane<5;lane++){
       await input.fill(day);
       await page.waitForFunction(()=>document.querySelector('.nutrition')?.getAttribute('aria-busy')==='false' && !!document.querySelector('[aria-label="Dodaj unos · Ručak"]')?.getClientRects().length);
       const ms=performance.now()-start;
-      const content=await page.getByRole('region',{name:'Kalorije po treningu'}).innerText();
-      const available=content.includes('Probe '+day);
-      expect(available).toBe(['500','1000'].includes(mode)||(version==='before'&&['3000','5000','10000'].includes(mode)));
-      if(!available)expect(content).toContain('nije dostupan');
+      // The diary becomes usable independently of the 12 s daily energy request.
+      // Keep that latency separate from the final, date-specific workout result.
+      const region=page.getByRole('region',{name:'Kalorije po aktivnosti'});
+      const available=!['timeout','503','offline'].includes(mode);
+      if(available)await expect(region).toContainText('Probe '+day,{timeout:15000});
+      else {
+        await expect(region).toContainText(/Dohvat treninga nije uspio|Treninzi nisu dostupni/,{timeout:15000});
+        await expect(region).not.toContainText('Probe ');
+      }
       fs.appendFileSync('tmp/fault-'+version+'.jsonl',JSON.stringify({lane,n,condition,ms,available})+'\n');
     }
   }

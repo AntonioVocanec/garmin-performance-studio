@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {day, data, fixture} from '../e2e/nativePerformanceFixture';
 import {test, expect} from '@playwright/test';
 import {mockDashboardApi} from '../e2e/fixtures';
 
@@ -74,7 +75,8 @@ test('repeated navigation releases resources after GC', async ({page, context, b
 
 test('chart reopening and recovery after a disconnected background session', async ({page,context})=>{
   test.setTimeout(120000);
-  await mockDashboardApi(page);
+  await fixture(page);
+  await page.route('**/api/analytics/native-performance-history?**', r=>r.fulfill({json:data('endurance',day)}));
   await page.goto('/#nutrition-overview');
   await page.getByRole('button',{name:'Dodaj unos · Ručak'}).waitFor();
   const jsBytes=()=>page.evaluate(()=>performance.getEntriesByType('resource')
@@ -82,15 +84,15 @@ test('chart reopening and recovery after a disconnected background session', asy
     .map(r=>({name:new URL(r.name).pathname.split('/').pop(),body:r.encodedBodySize,transfer:r.transferSize})));
   const entryBytes=await jsBytes();
   await page.locator('#dashboard-tab-performance').click();
-  const report=page.locator('#performance-trends-disclosure');
-  const summary=report.locator(':scope > summary');
+  const report=page.locator('#endurance-score-chart');
   const times=[];
   for(let n=0;n<20;n++){
-    const t=performance.now();await summary.click();
+    const t=performance.now();await page.evaluate(()=>{location.hash='endurance-score'});
     await expect(report.locator('canvas').first()).toBeVisible();
     times.push(performance.now()-t);
-    await summary.click();
-    await expect(report).not.toHaveAttribute('open','');
+    await page.evaluate(()=>{location.hash='training-load'});
+    await expect(page.locator('#training-load')).toBeVisible();
+    await expect(report.locator('canvas')).toHaveCount(0);
   }
   await context.setOffline(true);
   await expect.poll(()=>page.evaluate(()=>navigator.onLine)).toBe(false);

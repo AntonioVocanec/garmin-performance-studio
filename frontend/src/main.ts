@@ -2,6 +2,7 @@ import {analyseRun} from './lib/selectedRun';
 import type { FirstView, InitialDashboard } from './startup';
 import { mount } from 'svelte';
 import App from './App.svelte';
+import PanelNotice from './lib/PanelNotice.svelte';
 import { initializeDashboardViews, viewIsActive, whenDashboardView } from './lib/dashboardViews';
 import { watchDashboardDay } from './lib/dashboardDate';
 import { getDashboard } from './lib/api';
@@ -26,6 +27,13 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
     const tab = event.target.closest('[role="tab"]');
     if (!tab || tab.getAttribute('aria-selected') === 'true') return;
+    if (tab.id === 'dashboard-tab-overview' && !first.overview) {
+      first.overview = import('./overview/mount');
+      void first.overview.catch(() => {});
+    } else if (tab.id === 'dashboard-tab-lab' && !first.lab) {
+      first.lab = import('./legacy/lab');
+      void first.lab.catch(() => {});
+    }
     if (tab.id === 'dashboard-tab-nutrition' && !first.nutrition) {
       first.nutrition = import('./nutrition/NutritionShell.svelte');
       void first.nutrition.catch(() => {});
@@ -33,7 +41,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
       first.dashboard = import('./legacy/dashboard');
       void first.dashboard.catch(() => {});
     }
-    if (first.dashboard && first.nutrition) document.removeEventListener('pointerdown', prepareView);
+    if (first.dashboard && first.nutrition && first.overview && first.lab) document.removeEventListener('pointerdown', prepareView);
   };
   document.addEventListener('pointerdown', prepareView);
 
@@ -61,12 +69,23 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     location.reload();
   }
 
+  function showModuleFailure(target: HTMLElement, anchor?: string) {
+    if (document.getElementById('startup-status') && !viewIsActive('nutrition')) {
+      window.dispatchEvent(new Event('dashboard:initial-error'));
+      return;
+    }
+    const holder = document.createElement('div');
+    target.prepend(holder);
+    mount(PanelNotice, {target: holder, props: {retry: () => retryModule(anchor)}});
+  }
+
   let loading = false;
   let opening = initial;
   async function openDashboard() {
     if (shell.dataset.activeView === 'nutrition' || loading) return;
     loading = true;
     let changed = false;
+    const requestedView = shell.dataset.activeView;
     const initialGate = !!document.getElementById('startup-status');
     if (opening.lab && viewIsActive('lab') && !opening.response) {
       // The archive has no selected-day dependency, including a date changed during import.
@@ -78,18 +97,32 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
       void opening.response?.catch(() => {});
     }
     try {
-      const {startLegacyDashboard} = await (first.dashboard ??= import('./legacy/dashboard'));
+      const [{startLegacyDashboard}, overview, lab] = await Promise.all([
+        first.dashboard ??= import('./legacy/dashboard'),
+        viewIsActive('overview') ? (first.overview ??= import('./overview/mount')) : null,
+        viewIsActive('lab') ? (first.lab ??= import('./legacy/lab')) : null,
+      ]);
       if (shell.dataset.activeView === 'nutrition' || opening.date !== date.value) {
         changed = opening.date !== date.value;
         opening.controller.abort();
         opening = {...opening, response:null};
         return;
       }
-      startLegacyDashboard(opening, initialGate, takeLinkedRun);
+      if (shell.dataset.activeView !== requestedView) {
+        changed = true;
+        return;
+      }
+      startLegacyDashboard(opening, initialGate, takeLinkedRun, overview, lab, showModuleFailure);
       window.removeEventListener('dashboard:navigation', openDashboard);
     } catch {
+      // Navigation while the old chunk was loading owns the next attempt, even if it failed.
+      if (shell.dataset.activeView !== requestedView) {
+        changed = true;
+        if (!viewIsActive('nutrition')) return;
+      }
       opening.controller.abort();
       opening = {...opening, response:null};
+      if (changed) return;
       if (initialGate) window.dispatchEvent(new Event('dashboard:initial-error'));
       else {
         const notice = shell.querySelector<HTMLElement>('.dashboard-day-feedback')!;
@@ -162,14 +195,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
             if (first.diary) initial.controller.abort();
             window.dispatchEvent(new Event('nutrition:initial-error'));
           }
-          const retry = document.createElement('button');
-          retry.className = 'btn';
-          retry.textContent = 'Pokušaj ponovno';
-          const message = document.createElement('p');
-          message.setAttribute('role', 'status');
-          message.textContent = 'Odjeljak se nije učitao.';
-          target!.append(message, retry);
-          retry.onclick = () => retryModule(id === 'nutrition-root' ? 'nutrition-overview' : id);
+          showModuleFailure(target!, id === 'nutrition-root' ? 'nutrition-overview' : id);
         } finally {
           waiting = false;
         }

@@ -26,7 +26,7 @@ test('gallery opening and image transfer',async({browser,baseURL,request})=>{
       const transferred=()=>page.evaluate(()=>performance.getEntriesByType('resource').filter(r=>r.name.includes('/api/nutrition/meal-photos/')).reduce((n,r)=>n+(r as PerformanceResourceTiming).encodedBodySize,0));
       const diaryImageBytes=await transferred();
       const start=performance.now();await thumb.dispatchEvent('click');
-      await page.locator('dialog[open] img').evaluate((img:HTMLImageElement)=>img.decode());
+      await page.locator('dialog[open]').getByRole('img').evaluate((img:HTMLImageElement)=>img.decode());
       const galleryMs=performance.now()-start;
       await page.keyboard.press('Escape');
       let menuMs=null;

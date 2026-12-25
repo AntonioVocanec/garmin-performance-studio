@@ -97,8 +97,10 @@ export async function dailyRead<T>(key: string, signal: AbortSignal, read: (shar
 
 function clear(key: string) {
   revision++;
+  const day = key.startsWith('source:') ? key.slice(7) : null;
   for (const [k, entry] of entries) {
     if (k === key || key === '*' || (key === 'profile' || key === 'diary:*') && k.startsWith('diary:') ||
+        day && (k === 'dashboard:'+day || k === 'diary:'+day || k === 'energy:'+day || k === 'energy-trends:'+day) ||
         key === 'dashboard:*' && k.startsWith('dashboard:')) {
       entry.invalidated = true;
       entries.delete(k);
@@ -124,11 +126,18 @@ export function changedNutrition(key: string, updatedDiary?: unknown) {
 }
 
 const changeListeners = new Set<(key:string)=>void>();
+// Only the invalidation key crosses tabs. A refresh can complete after the
+// user has already switched to a different area in the initiating document.
+export function sourceCycleCompleted(day: string) {
+  const key = 'source:' + day;
+  changedNutrition(key);
+  for (const listener of changeListeners) listener(key);
+}
 function receiveChange(event: StorageEvent) {
   if (event.key !== notification || !event.newValue) return;
   let key;
   try { key = JSON.parse(event.newValue).key; } catch { return; }
-  if (typeof key !== 'string' || !/^(?:profile|(?:diary|dashboard):(?:\*|\d{4}-\d{2}-\d{2}))$/.test(key)) return;
+  if (typeof key !== 'string' || !/^(?:profile|(?:diary|dashboard):\*|(?:diary|dashboard|source):\d{4}-\d{2}-\d{2})$/.test(key)) return;
   clear(key);
   for (const listener of changeListeners) listener(key);
 }

@@ -1,3 +1,4 @@
+import {numberFormat} from '../lib/numberFormat';
 import {writable} from 'svelte/store';
 import type {DashboardPayload, JournalEntry, LifeEvent} from '../lib/api';
 import type {overviewActivity} from '../lib/overviewActivity';
@@ -35,16 +36,6 @@ export const skin = writable<{date:string;currentDeviationC?:number|null;partial
 export const checkIn = writable<{date:string;entry:JournalEntry|null;events?:LifeEvent[]} | null>(null);
 export const archived = writable<{date:string;plans:{title:string;distanceKm:number|null;durationMinSeconds:number|null;durationMaxSeconds:number|null;lastSeen?:string|null}[]} | null>(null);
 
-// Reuse locale formatters across signals, dates and frequently updated pointer labels.
-const numbers=new Map<number,Intl.NumberFormat>();
-function numberFormat(places:number) {
-  let formatter=numbers.get(places);
-  if(!formatter){
-    formatter=new Intl.NumberFormat('hr-HR',{maximumFractionDigits:places});
-    numbers.set(places,formatter);
-  }
-  return formatter;
-}
 export const fmt = (n: number | null | undefined, unit = '', places = 0) =>
   // At two decimal places, a measured distance below five metres is not zero.
   n != null && n > 0 && n < 0.005 && places === 2 && unit === ' km' ? '<'+numberFormat(2).format(0.01)+unit :

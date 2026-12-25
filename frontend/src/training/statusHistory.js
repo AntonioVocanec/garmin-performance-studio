@@ -60,7 +60,10 @@ function yearTrack(rows) {
 
 export function renderStatusHistory(host,{date,history,current},previous={}) {
   let n=periods.includes(previous.period)?previous.period:7
-  let selected=valid(previous.date)?previous.date:date
+  // An early history response can end before the selected day. Only an
+  // explicit cursor choice should pin that older date when today's result arrives.
+  let picked=valid(previous.date)
+  let selected=picked?previous.date:date
   const heading='Povijest statusa treninga'
   host.className='panel ps-status-history'
   host.setAttribute('aria-label',heading)
@@ -98,10 +101,11 @@ export function renderStatusHistory(host,{date,history,current},previous={}) {
     const buttons=rangeHost.querySelectorAll('[data-step]')
     const year=rangeHost.querySelector('.ps-status-year')
     let marker
-    function select(i){
+    function select(i, manual=true){
       const row=rows[i]
       selected=row.date
-      host.dataset.cursor=selected
+      picked=manual
+      host.dataset.cursor=picked?selected:''
       input.value=String(i)
       const description=long.format(clock(selected))+' · '+labels.get(row.code)
       input.setAttribute('aria-valuetext',description)
@@ -114,7 +118,7 @@ export function renderStatusHistory(host,{date,history,current},previous={}) {
       buttons[0].disabled=i===0;buttons[1].disabled=i===rows.length-1
     }
     const idx=rows.findIndex(row=>row.date===selected)
-    select(idx<0 ? rows.length-1 : idx)
+    select(idx<0 ? rows.length-1 : idx, picked && idx>=0)
     input.oninput=()=>select(Number(input.value))
     if(year)year.onclick=event=>{
       const marker=event.target.closest('[data-index]')

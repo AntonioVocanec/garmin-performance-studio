@@ -1,7 +1,6 @@
 <script lang="ts">
   import {daily, skin, variants, chosenConcept, changeDate, shift, dateText, type Concept} from './day';
   import {onMount} from 'svelte';
-  import DayView from './DayView.svelte';
   import Mark from './Mark.svelte';
   import './overview.css';
   import {overviewHealth} from '../lib/overviewHealth';
@@ -9,7 +8,7 @@
   import OverviewV1 from './OverviewV1.svelte';
   import {scopeFor,watchIntraday,mergeIntraday,type IntradayUpdate} from './intradayRefresh';
   let {concept,versionOne=false}:{concept?:Concept;versionOne?:boolean}=$props();
-  let intraday=$state<IntradayUpdate|null>(null);
+  let intraday=$state.raw<IntradayUpdate|null>(null);
   const intradayDay=$derived(versionOne&&$daily?.payload.date===$daily?.today?$daily?.payload.date:'');
   const intradayOwner=$derived(scopeFor($daily));
   $effect(()=>{
@@ -59,7 +58,9 @@
         </div>
       </div>
       {#key date}
-        <DayView s={snapshot} {h} {mode}/>
+        {#await import('./DayView.svelte') then layout}
+          <layout.default s={snapshot} {h} {mode}/>
+        {/await}
       {/key}
     </div>
   {:else if date<=snapshot.today}

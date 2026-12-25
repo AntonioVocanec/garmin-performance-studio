@@ -3,15 +3,6 @@
  export type WatchData={watchRpe:number|null;watchFeel:number|null;checkedAt:number|null};
  export const watchFeelEmoji:Record<number,string>={0:'😞',25:'🙁',50:'😐',75:'🙂',100:'😄'};
  export const watchFeelNames:Record<number,string>={0:'Vrlo slabo',25:'Slabo',50:'Uobičajeno',75:'Snažno',100:'Vrlo snažno'};
- const requests=new Map<string,Promise<WatchData>>();
- function fetchRating(path:string){
-   let reading=requests.get(path);
-   if(!reading){
-     reading=analytics<WatchData>(path).finally(()=>requests.delete(path));
-     requests.set(path,reading);
-   }
-   return reading;
- }
 </script>
 
 <script lang="ts">
@@ -27,14 +18,15 @@
    failed=false;
    if(snapshot?.checkedAt && Date.now()/1000-snapshot.checkedAt<300)return;
    // Only consult the existing watch endpoint for a visible activity.
-   let active=true;
+   const controller=new AbortController();
+   const {signal}=controller;
    const observer=new IntersectionObserver(entries=>{
-     if(!active || !entries.some(e=>e.isIntersecting))return;
+     if(signal.aborted || !entries.some(e=>e.isIntersecting))return;
      observer.disconnect();
-     fetchRating(path).then(result=>{if(active)data=result},()=>{if(active)failed=true});
+     analytics<WatchData>(path,signal).then(result=>{if(!signal.aborted)data=result},()=>{if(!signal.aborted)failed=true});
    },{root:document.getElementById('app-content')});
    observer.observe(marker);
-   return ()=>{active=false;observer.disconnect()};
+   return ()=>{controller.abort();observer.disconnect()};
  });
 </script>
 

@@ -15,7 +15,11 @@ for(const flow of ['during-navigation','cold-start','still-unavailable','missing
   const candidates=assets.filter(n=>/^dashboard-[A-Za-z0-9_-]+\.js$/.test(n));
   const owned=[];for(const n of candidates)if(/\bstartLegacyDashboard\s*[},]/.test(await readFile(path.join(assetDir,n),'utf8')))owned.push(n);
   expect(owned).toHaveLength(1);const js='/assets/'+owned[0];
-  const css=assets.filter(n=>/^dashboard-[A-Za-z0-9_-]+\.css$/.test(n)).map(n=>'/assets/'+n);expect(css.length).toBeGreaterThan(0);
+  // The split Overview renderer now owns its stylesheet. Exercise the exact Vite entry styles.
+  const entry=await readFile(path.resolve('dist/index.html'),'utf8');
+  const css=Array.from(entry.matchAll(/<meta name="gps-(?:dashboard|overview)-style" content="(\/assets\/[\w-]+\.css)">/g), m=>m[1]);
+  expect(css.length).toBeGreaterThan(0);
+  for(const style of css) expect(assets).toContain(path.basename(style));
   let broken=flow!=='successful-load',cssBroken=false;
   const wire:{url:string;method:string;status:number|string}[]=[];
   const server=createServer((q,s)=>{

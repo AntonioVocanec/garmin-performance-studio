@@ -4,12 +4,13 @@ import {dashboardPayload,mockDashboardApi} from './fixtures'
 const liveBaseline=process.env.GPS_BADGE_LIVE_BASELINE==='1'
 const exactLabel='Nedostaje visoki aerobni load'
 test.use({serviceWorkers:'block',reducedMotion:'reduce'})
-for(const width of [320,360,390,1366])test('Load Focus status pill geometry at '+width,async({page})=>{
+for(const width of [320,360,390,1366])test('Load Focus status pill geometry at '+width,async({page,baseURL})=>{
   await page.setViewportSize({width,height:800})
+  const addr=liveBaseline?'http://127.0.0.1:8787':new URL(baseURL!).origin
+  if(!liveBaseline)expect(addr).toMatch(/^http:\/\/127\.0\.0\.1:(?:8878|18[12][0-9]{2})$/)
   let writes=0
   await page.route('**/*',r=>{
     const url=new URL(r.request().url())
-    const addr='http://127.0.0.1:'+(liveBaseline?8787:8878)
     if(r.request().method()!=='GET'){writes++;return r.abort()}
     if(url.origin!==addr)return r.abort()
     if(url.pathname.startsWith('/api/'))return r.fulfill({status:404,json:{ok:false}})

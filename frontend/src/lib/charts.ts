@@ -1,5 +1,6 @@
 import {fmtMicronutrient} from './nutritionApi';
 import {fiberText} from './fiber';
+import {numberFormat} from './numberFormat';
 import * as echarts from "echarts/core";
 import type { EChartsCoreOption as EChartsOption, EChartsType } from "echarts/core";
 import { BarChart, LineChart, ScatterChart } from "echarts/charts";
@@ -48,6 +49,7 @@ export function renderNutritionSeries(
     ...point,
     ...Object.fromEntries(series.map(item => [item.key, valueOf(point, item.key)])),
   }));
+  const numbers = numberFormat(unit === "kg" ? 1 : 0);
   const formatValue = (point: Point, key: string): string => {
     const value = valueOf(point, key);
     const note = key === "intake" && typeof point.intakeNote === "string" && point.intakeNote ? " · " + point.intakeNote : "";
@@ -56,7 +58,7 @@ export function renderNutritionSeries(
       if (key === 'intake') return point.fiberLabel + note;
       if (key === 'target' && value != null) return fiberText(value);
     }
-    return value == null ? "nema podatka" : `${value.toLocaleString("hr-HR", { maximumFractionDigits: unit === "kg" ? 1 : 0 })} ${unit}${note}`;
+    return value == null ? "nema podatka" : `${numbers.format(value)} ${unit}${note}`;
   };
   const describePoint = (point: Point) => series.map(item => `${item.label}: ${formatValue(point, item.key)}`).join(", ");
   const valueCount = normalized.filter(point => series.some(item => !item.referenceOnly && valueOf(point, item.key) != null)).length;
@@ -150,17 +152,17 @@ export function renderNutritionSeries(
             data: weightGoal.baseline===undefined ? [] : [{coord: [Date.parse(weightGoal.start),weightGoal.baseline]}],
           },
         } : {}),
-        emphasis: { focus: "series", lineStyle: { width: 4 } }, blur: { lineStyle: { opacity: .15 } },
+        emphasis: { focus: "series", lineStyle: { width: 4 } }, blur: { lineStyle: { opacity: nutrition ? .15 : .25 } },
       }];
     }),
-  } as EChartsOption, { replaceMerge: ["series"] });
+  } as EChartsOption, { notMerge: true });
   if (chart) bindTimeSeriesInteractions(chart, target, normalized, "date", endDateKey, describePoint, Boolean(weightRange));
 }
 
 export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],series:{key:string;label:string;color:string}[],unit:string,title:string):void {
   renderNutritionSeries(id,points,series,unit,title);
-  const target=document.getElementById(id);
-  if(target){target.setAttribute('aria-label',title);echarts.getInstanceByDom(target)?.setOption({series:series.map(()=>({connectNulls:false,smooth:false,emphasis:{focus:'series',lineStyle:{width:4}},blur:{lineStyle:{opacity:0.25}}}))});}
+  const target=targetFor(id);
+  if(target && !echarts.getInstanceByDom(target))target.setAttribute('aria-label',title);
 }
 
 export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string):void {
@@ -612,13 +614,6 @@ function bindTimeSeriesInteractions(
   timeAxis = false,
   picker?: MeasuredPointPicker,
 ): void {
-  const previous = timeSeriesBindings.get(target);
-  if (previous) {
-    target.removeEventListener("click", previous.click);
-    target.removeEventListener("keydown", previous.keydown);
-    target.removeEventListener("blur", previous.blur);
-    previous.gestures?.abort();
-  }
   const gestures=picker ? new AbortController() : undefined;
   let down: {id:number; x:number; y:number; valid:boolean}|null=null;
   if(gestures){
@@ -872,11 +867,16 @@ function valueOf(point: Point, key: string): number | null {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
+function exportNumber(point: Point, key: string): string {
+  const value = valueOf(point, key);
+  return value == null ? "" : numberFormat(6).format(value);
+}
+
 function targetFor(id: string): HTMLElement | null {
   return document.getElementById(id);
 }
 
-function disposeTarget(target: HTMLElement): void {
+function clearInteractions(target: HTMLElement): void {
   const timeSeries = timeSeriesBindings.get(target);
   if (timeSeries) {
     target.removeEventListener("click", timeSeries.click);
@@ -885,6 +885,13 @@ function disposeTarget(target: HTMLElement): void {
     timeSeries.gestures?.abort();
     timeSeriesBindings.delete(target);
   }
+  target.removeAttribute("aria-keyshortcuts");
+  target.removeAttribute("aria-description");
+  target.removeAttribute("aria-describedby");
+}
+
+function disposeTarget(target: HTMLElement): void {
+  clearInteractions(target);
   const binding = bindings.get(target);
   binding?.observer?.disconnect();
   (binding?.chart || echarts.getInstanceByDom(target))?.dispose();
@@ -892,8 +899,6 @@ function disposeTarget(target: HTMLElement): void {
   target.style.height = "";
   target.removeAttribute("role");
   target.removeAttribute("aria-label");
-  target.removeAttribute("aria-keyshortcuts");
-  target.removeAttribute("aria-description");
   target.removeAttribute("aria-live");
   target.removeAttribute("tabindex");
 }
@@ -922,11 +927,21 @@ function prepareTarget(id: string, points: Point[], ariaLabel: string, height: n
   const target = targetFor(id);
   if (!target) return null;
   const focused = document.activeElement === target;
-  disposeTarget(target);
   if (valueCount < minimumValues) {
+    disposeTarget(target);
     target.innerHTML = `<div class="empty-chart">${insufficientDataMessage(valueCount)}</div>`;
     return null;
   }
+
+  // Keep the canvas and its observer. Each complete option replaces the previous
+  // model, including axes, annotations and series that disappeared in this range.
+  const existing = bindings.get(target)?.chart;
+  const reuse = existing && !existing.isDisposed() && target.querySelector("canvas");
+  if (reuse) {
+    clearInteractions(target);
+    existing.off("legendselectchanged");
+    existing.dispatchAction({ type: "hideTip" });
+  } else disposeTarget(target);
 
   target.classList.add("echarts-host");
   target.setAttribute("role", "img");
@@ -935,6 +950,7 @@ function prepareTarget(id: string, points: Point[], ariaLabel: string, height: n
   target.tabIndex = 0;
   if (focused && document.activeElement !== target) target.focus({preventScroll:true});
   target.style.height = `${height}px`;
+  if (reuse) return target;
   target.replaceChildren();
   // ECharts 6.1.0 can leave line-series pixels corrupted while an axis tooltip
   // moves if dirty-rectangle rendering is enabled. The dashboard uses axis
@@ -943,7 +959,7 @@ function prepareTarget(id: string, points: Point[], ariaLabel: string, height: n
   const binding: ResizeBinding = { chart };
   binding.observer = new ResizeObserver(([entry]) => {
     const {width, height} = entry.contentRect;
-    if (width > 0 && height > 0 && (Math.abs(chart.getWidth()-width) >= 1 || Math.abs(chart.getHeight()-height) >= 1)) chart.resize();
+    if (!chart.isDisposed() && width > 0 && height > 0 && (Math.abs(chart.getWidth()-width) >= 1 || Math.abs(chart.getHeight()-height) >= 1)) chart.resize();
   });
   binding.observer.observe(target);
   bindings.set(target, binding);
@@ -956,7 +972,7 @@ function makeLineOption(
   options: LineChartOptions,
   name: string,
 ): EChartsOption {
-  const formatValue = options.formatValue ?? ((value: number) => value.toLocaleString("hr-HR", { maximumFractionDigits: 1 }));
+  const formatValue = options.formatValue ?? numberFormat(1).format;
   const dateKey = options.dateKey ?? "date";
   const labels = points.map((point) => String(point[dateKey] ?? ""));
   const annotationData = options.annotations===false?[]:annotationLines(points, dateKey, options.endDateKey);
@@ -1081,17 +1097,14 @@ export function renderLineChart(
       ? `Crta · ${options.referenceLine.context ?? options.referenceLine.label}`
       : "",
   });
-  const formatValue = options.formatValue ?? ((value: number) => value.toLocaleString("hr-HR", { maximumFractionDigits: 1 }));
+  const formatValue = options.formatValue ?? numberFormat(1).format;
   setChartInspector(target, name, displayPoints, options.dateKey ?? "date", [{
     label: `${name}${options.unit ? ` (${options.unit.trim()})` : ""}`,
     value: (point) => {
       const value = valueOf(point, key);
       return value == null ? "—" : `${formatValue(value)}${options.unit ?? ""}`;
     },
-    exportValue: (point) => {
-      const value = valueOf(point, key);
-      return value == null ? "" : value.toLocaleString("hr-HR", { maximumFractionDigits: 6 });
-    },
+    exportValue: (point) => exportNumber(point, key),
   }], options.endDateKey, options.localRange ? "Dnevni podaci i CSV" : undefined);
   const chartTarget = prepareTarget(id, displayPoints, options.ariaLabel, options.height ?? 150, valueCount, options.localRange ? 1 : 2);
   if (!chartTarget) return;
@@ -1374,10 +1387,10 @@ export function renderPairLineChart(
   setTimeSeriesContext(target, displayPoints, [keyA, keyB], context);
   const formatInspectorValue = (value: number | null) => value == null
     ? "—"
-    : `${value.toLocaleString("hr-HR", { maximumFractionDigits: 1 })}${context.unit ? ` ${context.unit}` : ""}`;
+    : `${numberFormat(1).format(value)}${context.unit ? ` ${context.unit}` : ""}`;
   setChartInspector(target, ariaLabel, displayPoints, context.dateKey ?? "date", [
-    { label: labelA, value: (point) => formatInspectorValue(valueOf(point, keyA)), exportValue: (point) => valueOf(point, keyA)?.toLocaleString("hr-HR", { maximumFractionDigits: 6 }) ?? "" },
-    { label: labelB, value: (point) => formatInspectorValue(valueOf(point, keyB)), exportValue: (point) => valueOf(point, keyB)?.toLocaleString("hr-HR", { maximumFractionDigits: 6 }) ?? "" },
+    { label: labelA, value: (point) => formatInspectorValue(valueOf(point, keyA)), exportValue: (point) => exportNumber(point,keyA) },
+    { label: labelB, value: (point) => formatInspectorValue(valueOf(point, keyB)), exportValue: (point) => exportNumber(point,keyB) },
   ], context.endDateKey, context.localRange ? "Dnevni podaci i CSV" : undefined);
   const chartTarget = prepareTarget(id, displayPoints, ariaLabel, 150, Math.max(valueCountA, valueCountB), context.localRange ? 1 : 2);
   if (!chartTarget) return;
@@ -1407,7 +1420,7 @@ export function renderPairLineChart(
         const index = Number((first as { dataIndex?: unknown }).dataIndex);
         const point = displayPoints[index];
         if (!point) return "";
-        const fmt = (value: number | null) => value == null ? (context.visualBridge ? "Bez zapisa" : "—") : value.toLocaleString("hr-HR", { maximumFractionDigits: 1 });
+        const fmt = (value: number | null) => value == null ? (context.visualBridge ? "Bez zapisa" : "—") : numberFormat(1).format(value);
         return `${fullDate(point[context.dateKey ?? "date"])}<br/><span style="color:${colorA}">●</span> ${labelA}: <b>${fmt(valueOf(point, keyA))}</b><br/><span style="color:${colorB}">●</span> ${labelB}: <b>${fmt(valueOf(point, keyB))}</b>${context.annotations===false?"":annotationTooltip(point, context.dateKey ?? "date", context.endDateKey)}`;
       },
     },
@@ -1453,13 +1466,13 @@ export function renderTimelineSeriesChart(
   const valueCount = Math.max(0, ...series.map((item) => displayPoints.filter((point) => valueOf(point, item.key) != null).length));
   const formatValue = (item: TimelineSeries, value: number | null): string => {
     if (value == null) return "—";
-    const formatted = (item.formatValue ?? (number => number.toLocaleString("hr-HR", { maximumFractionDigits: 1 })))(value);
+    const formatted = (item.formatValue ?? numberFormat(1).format)(value);
     return `${formatted}${options.unit ? ` ${options.unit}` : ""}`;
   };
   setChartInspector(target, title, displayPoints, dateKey, series.map((item) => ({
     label: `${item.label}${options.unit ? ` (${options.unit})` : ""}`,
     value: (point) => formatValue(item, valueOf(point, item.key)),
-    exportValue: (point) => valueOf(point, item.key)?.toLocaleString("hr-HR", { maximumFractionDigits: 6 }) ?? "",
+    exportValue: (point) => exportNumber(point,item.key),
   })), options.endDateKey);
   const primary = series[0];
   if (!primary) {
@@ -1745,8 +1758,8 @@ export function renderWeeklyVolume(id: string, points: Point[], sportLabel = "Tr
   setChartInspector(target, `Tjedna udaljenost · ${sportLabel}`, displayPoints, "start", [
     { label: "Udaljenost (km)", value: (point) => {
       const value = valueOf(point, "distanceKm");
-      return value == null ? "—" : `${value.toLocaleString("hr-HR", { maximumFractionDigits: 1 })} km`;
-    }, exportValue: (point) => valueOf(point, "distanceKm")?.toLocaleString("hr-HR", { maximumFractionDigits: 6 }) ?? "" },
+      return value == null ? "—" : `${numberFormat(1).format(value)} km`;
+    }, exportValue: (point) => exportNumber(point,"distanceKm") },
     { label: `${sportLabel} · aktivnosti`, value: (point) => point.count == null ? "—" : Number(point.count).toLocaleString("hr-HR"), exportValue: (point) => point.count == null ? "" : Number(point.count).toLocaleString("hr-HR") },
     { label: "Udaljenost · pokrivenost", value: (point) => point.distanceCoverage == null || point.activityCount == null ? "—" : `${Number(point.distanceCoverage).toLocaleString("hr-HR")}/${Number(point.activityCount).toLocaleString("hr-HR")} aktivnosti`, exportValue: (point) => point.distanceCoverage == null || point.activityCount == null ? "" : `${Number(point.distanceCoverage).toLocaleString("hr-HR")}/${Number(point.activityCount).toLocaleString("hr-HR")}` },
   ], "end");

@@ -1,10 +1,13 @@
 <script lang="ts">
- import {onMount,onDestroy,tick} from 'svelte';
+ import {onMount,tick} from 'svelte';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {DashboardApiError} from '../lib/api';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
  import {bottlePhoto, supplementNutrition, supplementStrength, supplementUnits, type Bottle, type SupplementDraft} from '../lib/supplements';
  import {normalizeSearchText} from '../lib/foodSearch';
+ import CatalogActions,{catalogTrigger} from './CatalogActions.svelte';
+ import CatalogSearch from './CatalogSearch.svelte';
+ import {catalogPress} from './catalogPress';
  import './stock.css';
  import StockSection from './StockSection.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
@@ -14,29 +17,22 @@
 
  let {sourceRefresh}:{sourceRefresh:number}=$props();
  let query=$state(''), stockError=$state('');
- let bottles=$state<Bottle[]>([]), loading=$state(false), error=$state('');
+ let bottles=$state.raw<Bottle[]>([]), loading=$state(false), error=$state('');
  let editor=$state<Bottle|null>(null),editorOpen=$state(false),searchOpen=$state(false),barcodeOpen=$state(false),searchSeed=$state(''),photos=$state(false);
  let seed=$state<SupplementDraft|null>(null),sourceWarnings=$state<string[]>([]);
  let dialogOwner=0;
  let closeEditorOwned=$state<()=>void>(()=>{}),closeSearchOwned=$state<()=>void>(()=>{}),closeBarcodeOwned=$state<()=>void>(()=>{});
- let actions=$state<Bottle|null>(null),confirmArchive=$state(false),archiveError=$state(''),archiveBusy=$state(false);
+ let actions=$state<Bottle|null>(null),archiveError=$state(''),archiveBusy=$state(false);
  let actionOwner=0,closeActionOwned=$state<()=>void>(()=>{});
- let hold:ReturnType<typeof setTimeout>|null=null, press:{id:number;x:number;y:number}|null=null,suppress='';
+ const press=catalogPress(openActions,()=>busy||loading);
  let expanded=$state('');
- function cancelHold(){if(hold!==null)clearTimeout(hold);hold=null;press=null}
- onDestroy(cancelHold);
  function openActions(bottle:Bottle){
    if(actions||loading||busy)return;
-   cancelHold();const owner=++actionOwner;
+   press.cancel();const owner=++actionOwner;
    closeActionOwned=()=>{if(owner===actionOwner)closeActions()};
-   actions=bottle;confirmArchive=false;archiveError='';
+   actions=bottle;archiveError='';
  }
- function closeActions(){if(archiveBusy)return;actionOwner++;actions=null;confirmArchive=false;archiveError=''}
- function down(e:PointerEvent,bottle:Bottle){cancelHold();if(e.button!==0||!e.isPrimary||loading||busy)return;suppress='';press={id:e.pointerId,x:e.clientX,y:e.clientY};hold=setTimeout(()=>{if(press){suppress=bottle.id;openActions(bottle)}},550)}
- function move(e:PointerEvent){if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)cancelHold()}
- function context(e:MouseEvent,bottle:Bottle){e.preventDefault();openActions(bottle)}
- function key(e:KeyboardEvent,bottle:Bottle){if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();suppress='';openActions(bottle)}}
- function toggle(bottle:Bottle){if(suppress===bottle.id){suppress='';return}expanded=expanded===bottle.id?'':bottle.id}
+ function closeActions(){if(archiveBusy)return;actionOwner++;actions=null;archiveError=''}
  function closeEditor(){dialogOwner++;editorOpen=false;editor=null;seed=null;photos=false;sourceWarnings=[]}
  function openEditor(bottle:Bottle|null=null,withPhotos=false,draft:SupplementDraft|null=null,warnings:string[]=[]){
    dialogOwner++;searchOpen=false;barcodeOpen=false;const owner=dialogOwner;
@@ -144,11 +140,7 @@
   <button type="button" class="btn" aria-haspopup="dialog" disabled={loading||busy} onclick={e=>{e.currentTarget.focus({preventScroll:true});openEditor(null,true)}}>Skeniraj deklaraciju</button>
  </div>
  {#if bottles.length}
-  <div class="catalog-search">
-   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-   <input type="search" aria-label="Pretraži dodatke prehrani" placeholder="Naziv, brend ili sastojak" bind:value={query}/>
-   {#if query}<button type="button" class="catalog-clear" aria-label="Očisti pretragu" onclick={()=>query=''}>×</button>{/if}
-  </div>
+  <CatalogSearch label="Pretraži dodatke prehrani" placeholder="Naziv, brend ili sastojak" bind:query/>
  {/if}
  {#if loading}<p role="status">Učitavam dodatke…</p>
  {:else if error}<p role="alert">{error} <button type="button" class="btn" onclick={()=>load()}>Pokušaj ponovno</button></p>
@@ -173,17 +165,15 @@
       {/if}
       <button type="button" class="stock-identity supplement-identity" aria-label={'Detalji dodatka: '+bottle.declaration.name}
         aria-expanded={expanded===bottle.id} aria-keyshortcuts="Shift+F10" title="Dugi pritisak za radnje"
-        onpointerdown={e=>down(e,bottle)} onpointermove={move} onpointerup={cancelHold} onpointercancel={cancelHold} onpointerleave={cancelHold}
-        oncontextmenu={e=>context(e,bottle)} onkeydown={e=>key(e,bottle)} onclick={()=>toggle(bottle)}>
+        onpointerdown={e=>press.down(e,bottle)} onpointermove={press.move} onpointerup={press.cancel}
+        oncontextmenu={e=>press.context(e,bottle)} onkeydown={e=>press.key(e,bottle)}
+        onclick={e=>{if(press.toggle(e,bottle))expanded=expanded===bottle.id?'':bottle.id}}>
        <strong title={bottle.declaration.name}>{bottle.declaration.name}</strong>
        {#if bottle.declaration.brand}<small>{bottle.declaration.brand}</small>{/if}
       <span class="balance" class:untracked={bottle.stock===null} class:depleted={bottle.stock!==null&&Number(bottle.stock)===0}>{bottle.stock===null?'Zaliha se ne prati':fmt(bottle.stock,3)+' '+supplementUnits[bottle.declaration.unit]}</span>
       <small class="stock-note">{supplementStrength(bottle.declaration)}</small>
       </button>
-      <button class="btn supplement-actions-trigger" type="button" aria-haspopup="dialog" aria-label={'Radnje dodatka: '+bottle.declaration.name} title="Dopuni, Uredi, Obriši"
-        onclick={e=>{e.currentTarget.focus({preventScroll:true});openActions(bottle)}}>
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
-      </button>
+      {@render catalogTrigger('Radnje dodatka: '+bottle.declaration.name,'supplement-actions-trigger',busy||loading,()=>openActions(bottle))}
      </div>
      {#if expanded===bottle.id}<div class="supplement-info">
       <strong>Porcija i sastojci</strong>
@@ -215,16 +205,8 @@
 {#if searchOpen}<SupplementCatalogueSearch initialQuery={searchSeed} close={closeSearchOwned} onai={()=>newEditor(true)} onmanual={()=>newEditor()} onselect={(draft,warnings)=>newEditor(false,draft,warnings)}/>{/if}
 {#if editorOpen}<SupplementProductEditor initial={editor} {photos} {seed} {sourceWarnings} draftKey={editor?'supplement-editor-draft':'stock-supplement-new'} close={closeEditorOwned} saved={bottle=>{update(bottle);closeEditor()}}/>{/if}
 {#if actions}
- <SupplementDialog title={confirmArchive?'Obriši dodatak':'Radnje dodatka'} busy={archiveBusy} close={closeActionOwned}>
-  <p>{actions.declaration.name}</p>
-  {#if confirmArchive}
-   <p>Dodatak se uklanja iz zaliha. Povijest doza i deklaracije ostaju sačuvane. Aktivni raspored ili pozitivna zaliha sprečavaju brisanje.</p>
-   {#if archiveError}<p role="alert">{archiveError}</p>{/if}
-   <div class="supplement-menu"><button class="btn danger" disabled={archiveBusy} onclick={()=>actions&&archive(actions)}>Potvrdi brisanje</button><button class="btn" disabled={archiveBusy} onclick={()=>{confirmArchive=false;archiveError=''}}>Odustani</button></div>
-  {:else}
-   <div class="supplement-menu"><button class="btn" onclick={()=>actions&&chooseAction(actions,'receive')}>Dopuni</button><button class="btn" onclick={()=>actions&&chooseAction(actions,'edit')}>Uredi</button><button class="btn danger" onclick={()=>confirmArchive=true}>Obriši</button></div>
-  {/if}
- </SupplementDialog>
+ <CatalogActions kind="supplement" name={actions.declaration.name} busy={archiveBusy} error={archiveError} close={closeActionOwned}
+   choose={action=>actions&&chooseAction(actions,action)} archive={()=>actions&&archive(actions)}/>
 {/if}
 {#if stock}
  <SupplementDialog title={stock.mode==='add'?'Dodaj na zalihu':stock.mode==='set'?'Ispravi stanje':'Prati zalihu'} {busy} close={()=>stock=null}>
@@ -264,7 +246,6 @@
 
 <style>
  p{margin:0}
- input[type=search]{width:100%;min-width:0;min-height:var(--nutrition-touch,44px)}
 
  .bottles{display:grid;grid-template-columns:minmax(0,1fr);gap:0;max-height:none;overflow:visible}
  .bottles>li{padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;gap:var(--nutrition-space-2,8px)}
@@ -279,8 +260,6 @@
  .supplement-identity::after{content:"";position:absolute;right:4px;top:calc(50% - 5px);border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;transform:rotate(45deg)}
  .expanded .supplement-identity::after{transform:rotate(225deg);border-color:var(--cyan)}
  .supplement-identity:hover,.expanded .supplement-identity strong{color:var(--cyan)}
- .supplement-actions-trigger{width:44px;min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;display:grid;place-items:center;color:var(--cyan)}
- .supplement-menu{display:grid;gap:var(--nutrition-space-2,8px);margin-top:12px}.supplement-menu button{text-align:left;min-height:var(--nutrition-touch,44px)}.danger{color:#f18a8a}
  @container item (max-width:16rem){.stock-product{--stock-image:44px;column-gap:6px}}
 
  .actions,.switches{display:flex;align-items:center;gap:var(--nutrition-space-2,8px);flex-wrap:wrap}

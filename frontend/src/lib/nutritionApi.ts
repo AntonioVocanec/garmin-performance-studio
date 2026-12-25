@@ -1,3 +1,4 @@
+import {numberFormat} from './numberFormat';
 import type {SupplementItem} from './supplements';
 import { DashboardApiError, requestJson } from './api';
 export type LabelNutrient = 'sugars'|'addedSugars'|'saturatedFat';
@@ -284,15 +285,9 @@ export function prepareDiary(date:string, controller:AbortController) {
   };
 }
 
-const numberFormats = new Map<number, Intl.NumberFormat>();
 export function fmt(value: unknown, digits = 0): string {
   if (value === null || value === undefined || value === '') return '—';
-  let format = numberFormats.get(digits);
-  if (!format) {
-    format = new Intl.NumberFormat('hr-HR', { maximumFractionDigits: digits });
-    numberFormats.set(digits, format);
-  }
-  return format.format(Number(value));
+  return numberFormat(digits).format(Number(value));
 }
 // Compact diary labels only. Report whole logged carbohydrate grams without
 // rounding up when sources use different definitions. Never round the data.

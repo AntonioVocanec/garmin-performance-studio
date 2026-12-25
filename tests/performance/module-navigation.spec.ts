@@ -70,9 +70,9 @@ for(const mode of modes) test('module navigation '+mode, async({browser,baseURL}
         if(!s||s.dataset.activeView!==v||document.getElementById('startup-status'))return false;
         if(v==='nutrition')return document.querySelector('.nutrition')?.getAttribute('aria-busy')==='false'&&!!document.querySelector('[aria-label="Dodaj unos · Ručak"]')?.getClientRects().length;
         if(['pending','visible','slow','error'].includes(s.dataset.dayLoad||''))return false;
-        if(v==='overview')return !!document.querySelector('#daily-signals .daily-signal-card, #overview .snapshot-card');
+        if(v==='overview')return !!document.querySelector('#dashboard-view-overview[data-ready-state=ready] #day-studio .v1-card');
         if(v==='performance')return !!document.querySelector('#training-calendar .calendar-day');
-        return !!document.querySelector('#skin-temperature-period')?.textContent?.trim() && document.querySelector('#skin-temperature-period')?.textContent?.trim()!=='—';
+        return !!document.querySelector('#blood-lab-history')?.textContent?.includes('nema spremljenih nalaza');
       },view,{polling:'raf',timeout:15000});
       const click=(view:string)=>page.locator('#dashboard-tab-'+view).dispatchEvent('click');
       const setDate=(day:string,rapid=false)=>page.evaluate(({day,rapid})=>{

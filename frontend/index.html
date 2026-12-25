@@ -23,7 +23,9 @@
       const daily = hash.startsWith('#nutrition-') || hash === '#view-nutrition';
       document.documentElement.toggleAttribute('data-daily-entry', daily);
       // Start only the selected view's stylesheet. Vite still applies it in order.
-      const styles = daily ? 'meta[name="gps-diary-style"]' : 'meta[name="gps-dashboard-style"]';
+      const overview = ['', '#overview-today', '#view-overview'].includes(hash);
+      const styles = daily ? 'meta[name="gps-diary-style"]' : 'meta[name="gps-dashboard-style"]' +
+        (overview ? ',meta[name="gps-overview-style"]' : '');
       for (const style of document.querySelectorAll(styles)) {
         const hint = document.createElement('link');
         hint.rel = 'preload';

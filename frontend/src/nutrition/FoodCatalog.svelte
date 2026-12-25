@@ -1,6 +1,8 @@
 <script lang="ts">
-  import {onDestroy,tick} from 'svelte';
-  import SupplementDialog from './SupplementDialog.svelte';
+  import {tick} from 'svelte';
+  import CatalogActions,{catalogTrigger} from './CatalogActions.svelte';
+  import CatalogSearch from './CatalogSearch.svelte';
+  import {catalogPress} from './catalogPress';
   import {knownPieceMass,preferredPieceUnit} from '../lib/pieceQuantity';
   import {perPiece} from '../lib/declarationBasis';
   import MatvaretabellenCredit from './MatvaretabellenCredit.svelte';
@@ -33,48 +35,18 @@
   let actionFood=$state<Food|null>(null);
   let actionOwner=0;
   let ownedClose=$state<()=>void>(()=>{});
-  let confirmArchive=$state(false), archiveBusy=$state(false), archiveError=$state('');
-  let hold:ReturnType<typeof setTimeout>|null=null;
-  let press:{id:number;x:number;y:number}|null=null;
-  let suppressClick='';
-  function cancelHold(){
-    if(hold!==null)clearTimeout(hold);
-    hold=null;press=null;
-  }
-  onDestroy(cancelHold);
+  let archiveBusy=$state(false), archiveError=$state('');
+  const press=catalogPress(openActions,()=>busy||loading);
   function openActions(food:Food){
     if(busy||loading||actionFood)return;
-    cancelHold();
+    press.cancel();
     const owner=++actionOwner;
     ownedClose=()=>{if(owner===actionOwner)closeActions()};
-    confirmArchive=false;archiveError='';actionFood=food;
-  }
-  function pointerDown(event:PointerEvent,food:Food){
-    cancelHold();
-    if(event.button!==0||!event.isPrimary||busy||loading)return;
-    suppressClick='';
-    press={id:event.pointerId,x:event.clientX,y:event.clientY};
-    hold=setTimeout(()=>{
-      if(!press)return;
-      suppressClick=food.id;
-      openActions(food);
-    },550);
-  }
-  function pointerMove(event:PointerEvent){
-    if(press?.id===event.pointerId && Math.hypot(event.clientX-press.x,event.clientY-press.y)>12)cancelHold();
-  }
-  function contextActions(event:MouseEvent,food:Food){
-    event.preventDefault();
-    openActions(food);
-  }
-  function keyActions(event:KeyboardEvent,food:Food){
-    if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
-      event.preventDefault();suppressClick='';openActions(food);
-    }
+    archiveError='';actionFood=food;
   }
   function closeActions(){
     if(archiveBusy)return;
-    actionOwner++;actionFood=null;confirmArchive=false;archiveError='';
+    actionOwner++;actionFood=null;archiveError='';
   }
   async function chooseAction(food:Food,action:'edit'|'receive'){
     closeActions();
@@ -95,7 +67,8 @@
   }
   let query=$state('');
   let selected=$state('');
-  let searchField:HTMLInputElement;
+  let searchField=$state<HTMLInputElement>();
+  let qualityMounted=$state(false);
   let filter=$state<'all'|'stock'|'low'>('all');
   const inventory=$derived.by(()=>{
     // Match the ledger's integer thousandths. Physical and available stock can differ.
@@ -177,11 +150,6 @@
   }
   const dateFormat=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'Europe/Zagreb'});
   const nutrients=[['protein','Proteini'],['carbs','Ugljikohidrati'],['fat','Masti'],['fiber','Vlakna']] as const;
-  function clearSearch(){
-    query='';
-    selected='';
-    searchField.focus();
-  }
 </script>
 
 <details class="panel nutrition-details catalog" open>
@@ -191,7 +159,7 @@
     <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onbarcode}>Skeniraj barkod</button>
     <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onphoto}>Skeniraj deklaraciju</button>
   </div>
-  <details class="quality" ontoggle={e=>{if(e.currentTarget.open)void loadUsage()}}>
+  <details class="quality" ontoggle={e=>{if(e.currentTarget.open){qualityMounted=true;void loadUsage()}}}>
     <summary>Kvaliteta nutritivnih podataka</summary>
     <div class="priorities">
       <button type="button" class="btn" aria-pressed={prioritize} disabled={loadingUsage||!usage}
@@ -204,14 +172,16 @@
         <p>Zadnjih 30 dana · {usage.first} – {usage.last}. Broj evidentiranih unosa uključuje recepte i pripremljene porcije. Isti sastojak broji se jednom po unosu.</p>
       {/if}
     </div>
-    <div class="categories" role="group" aria-label="Kvaliteta u cijelom katalogu">
-      {#each categories as [key,title]}
-        <button type="button" class="btn" aria-pressed={quality===key}
-          onclick={()=>{quality=quality===key?'':key;selected='';filter='all';query=''}}>
-          <span>{title}</span><b>{foods.filter(food=>reports.get(food.id)?.[key]).length}</b>
-        </button>
-      {/each}
-    </div>
+    {#if qualityMounted}
+      <div class="categories" role="group" aria-label="Kvaliteta u cijelom katalogu">
+        {#each categories as [key,title]}
+          <button type="button" class="btn" aria-pressed={quality===key}
+            onclick={()=>{quality=quality===key?'':key;selected='';filter='all';query=''}}>
+            <span>{title}</span><b>{foods.filter(food=>reports.get(food.id)?.[key]).length}</b>
+          </button>
+        {/each}
+      </div>
+    {/if}
     <p>Skupine se mogu preklapati. Nula je poznata vrijednost.</p>
     <details class="criteria">
       <summary>Kako se provjeravaju podaci?</summary>
@@ -222,15 +192,8 @@
     </details>
   </details>
   {#if quality}<button class="btn" type="button" onclick={()=>{quality='';selected=''}}>{categories.find(c=>c[0]===quality)?.[1]} · Ukloni filtar ×</button>{/if}
-  <div class="search">
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-    <input type="search" aria-label="Pretraži katalog" placeholder="Naziv, brend ili barkod"
-      bind:this={searchField} bind:value={query} oninput={()=>selected=''}/>
-    {#if query}
-      <button type="button" class="clear" aria-label="Očisti pretragu" onclick={clearSearch}>×</button>
-    {/if}
-  </div>
+  <CatalogSearch label="Pretraži katalog" placeholder="Naziv, brend ili barkod"
+    bind:field={searchField} bind:query oninput={()=>selected=''}/>
   {#if stockKnown}
     <div class="filters" role="group" aria-label="Filtriraj po stanju">
       {#each options.filter(option=>option.key!=='low'||option.count||filter==='low') as option}
@@ -268,10 +231,9 @@
       <CatalogFoodIcon name={food.name} labelIcon={food.nutritionData?.labelIcon}/>
       <button type="button" class="identity" id={'catalog-food-'+food.id} aria-expanded={open} aria-label={'Detalji namirnice · '+food.name}
         aria-describedby={'catalog-reading-'+food.id} aria-keyshortcuts="Shift+F10" title="Dugi pritisak za radnje"
-        onpointerdown={e=>pointerDown(e,food)} onpointermove={pointerMove} onpointerup={cancelHold}
-        onpointercancel={cancelHold} onpointerleave={cancelHold} oncontextmenu={e=>contextActions(e,food)}
-        onkeydown={e=>keyActions(e,food)}
-        onclick={()=>{if(suppressClick===food.id){suppressClick='';return;}selected=open?'':food.id}}>
+        onpointerdown={e=>press.down(e,food)} onpointermove={press.move} onpointerup={press.cancel}
+        oncontextmenu={e=>press.context(e,food)} onkeydown={e=>press.key(e,food)}
+        onclick={e=>{if(press.toggle(e,food))selected=open?'':food.id}}>
         <strong>{food.name}</strong>
         <small class="reading" id={'catalog-reading-'+food.id}>
           {#if usage&&(prioritize||quality)}<span class="balance">U 30 dana · {uses(food)} unosa</span>{/if}
@@ -292,11 +254,7 @@
           {:else if food.state}{foodStateLabels[food.state]??food.state}{/if}
         </small>
       </button>
-      <button type="button" class="btn catalog-actions-trigger" disabled={busy||loading} aria-haspopup="dialog"
-        aria-label={'Radnje namirnice: '+food.name} title="Dopuni, Uredi, Obriši"
-        onclick={event=>{event.currentTarget.focus({preventScroll:true});openActions(food)}}>
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
-      </button>
+      {@render catalogTrigger('Radnje namirnice: '+food.name,'catalog-actions-trigger',busy||loading,()=>openActions(food))}
       {#if notice?.id===food.id}<span class="confirmation" role="status">{notice.text}</span>{/if}
       {#if open}
         {@const report=reports.get(food.id)!}
@@ -383,33 +341,11 @@
 </details>
 
 {#if actionFood}
-  <SupplementDialog title={confirmArchive?'Obriši namirnicu':'Radnje namirnice'} busy={archiveBusy} close={ownedClose}>
-    <p class="action-name">{actionFood.name}</p>
-    {#if confirmArchive}
-      <p>Namirnica se uklanja iz kataloga. Raniji unosi, recepti i povijest zaliha ostaju sačuvani. Ako je koristi aktivan recept ili ima zalihe, potrebno je prvo njih ispraviti.</p>
-      {#if archiveError}<p class="archive-error" role="alert">{archiveError}</p>{/if}
-      <div class="action-list">
-        <button type="button" class="btn archive-remove" disabled={busy||archiveBusy} onclick={()=>actionFood&&archiveSelected(actionFood)}>Potvrdi brisanje</button>
-        <button type="button" class="btn" disabled={archiveBusy} onclick={()=>{confirmArchive=false;archiveError=''}}>Odustani</button>
-      </div>
-    {:else}
-      <div class="action-list">
-        <button type="button" class="btn" disabled={busy||loading} onclick={()=>actionFood&&chooseAction(actionFood,'receive')}>Dopuni</button>
-        <button type="button" class="btn" disabled={busy||loading} onclick={()=>actionFood&&chooseAction(actionFood,'edit')}>Uredi</button>
-        <button type="button" class="btn archive-remove" disabled={busy||loading} onclick={()=>confirmArchive=true}>Obriši</button>
-      </div>
-    {/if}
-  </SupplementDialog>
+  <CatalogActions kind="food" name={actionFood.name} busy={archiveBusy} {loading} disabled={busy} error={archiveError} close={ownedClose}
+    choose={action=>actionFood&&chooseAction(actionFood,action)} archive={()=>actionFood&&archiveSelected(actionFood)}/>
 {/if}
 
 <style>
-
-  .action-name{font-weight:650;overflow-wrap:anywhere}
-  .action-list{display:grid;gap:var(--nutrition-space-2,8px);margin-top:12px}
-  .action-list button{min-height:var(--nutrition-touch,44px);text-align:left}
-  .archive-remove,.archive-error{color:#f18a8a}
-  .archive-error{overflow-wrap:anywhere}
-
   .quality,.coverage {margin:8px 0 12px;color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail));overflow-wrap:anywhere}
   .quality summary {cursor:pointer;min-height:var(--nutrition-touch,44px);align-content:center;color:var(--text)}
   .priorities{margin-bottom:10px}
@@ -422,12 +358,8 @@
   .coverage div {margin-top:4px}
 
   .catalog {container-type:inline-size}
-  .search {margin-top:10px;position:relative;display:flex;align-items:center;color:var(--muted)}
-  .search svg {position:absolute;left:14px;pointer-events:none}
-  .search input {padding-inline:42px 48px;min-height:46px;font-size:1rem}
-  .search input::-webkit-search-cancel-button {display:none}
-  .clear,.identity {border:none;background:none;cursor:pointer;color:inherit;font:inherit}
-  .clear {position:absolute;right:2px;height:44px;width:44px;font-size:1.45rem;border-radius:var(--nutrition-radius-control,10px)}
+  .catalog :global(.catalog-search) {margin-top:10px}
+  .identity {border:none;background:none;cursor:pointer;color:inherit;font:inherit}
   .filters,.reading {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
   .filters {margin-top:10px;gap:6px}
   .filters button {font-size:var(--nutrition-text-detail,var(--text-detail));padding:6px 10px;min-height:var(--nutrition-touch,44px)}
@@ -445,10 +377,9 @@
   .identity::after {content:"";border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;
     grid-row:1/3;grid-column:2;transform:rotate(45deg)}
   .expanded .identity::after {transform:rotate(225deg);border-color:var(--cyan)}
-  .identity:hover,.expanded strong,.catalog-actions-trigger,.clear:hover,.meta span:last-child {color:var(--cyan)}
+  .identity:hover,.expanded strong,.meta span:last-child {color:var(--cyan)}
   small,.info,.confirmation {font-size:var(--nutrition-text-detail,var(--text-detail))}
   small,.info p,dt {color:var(--muted)}
-  .catalog-actions-trigger {width:44px;min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;display:grid;place-items:center}
   .confirmation,.info {grid-column:1/-1}
   .confirmation {color:var(--cyan);overflow-wrap:anywhere}
   .info {background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px)}

@@ -1,34 +1,7 @@
-import {test, expect, type Page} from '@playwright/test'
-import {dashboardPayload,mockDashboardApi} from './fixtures'
+import {test, expect} from '@playwright/test'
+import {day,shift,toolFor,data,fixture,type Metric} from './nativePerformanceFixture'
 import {mkdir,readFile} from 'node:fs/promises'
 
-const day='2026-12-19'
-const shift=(on:string,n:number)=>new Date(Date.parse(on)+n*86400000).toISOString().slice(0,10)
-const toolFor={endurance:'endurance-score',tolerance:'running-tolerance'} as const
-const source='garmin-connect-sdk-0.3.20-daily'
-type Metric='endurance'|'tolerance'
-function data(metric:Metric,on:string){
- const coverage=metric==='endurance'?365:205
- const rows=Array.from({length:coverage},(_,i)=>{
-  const date=shift(day,i+1-coverage)
-  return metric==='endurance'?{date,score:6850+(i%21)*10}:{date,acuteImpactLoadKm:i===0?0:25+i%18,acuteToleranceKm:40+i%11}
- }).filter(r=>r.date<=on&&r.date>=shift(on,-364))
- return {ok:true,metric,day:on,from:shift(on,-364),source,scope:'garmin-account',snapshotThrough:day,rows}
-}
-async function fixture(page:Page,verified=true){
- await mockDashboardApi(page)
- await page.clock.setFixedTime(new Date(day+'T15:00:00+01:00'))
- await page.route('**/api/dashboard?**', r=>{
-  const on=new URL(r.request().url()).searchParams.get('date')!
-  const p=dashboardPayload(on)
-  if(verified)(p.normalized.garminTraining as any).nativeDailyHistoryVersion=1
-  p.normalized.garminTraining.enduranceScore={date:on,score:7011,periodAverage:6950,periodMax:7090,
-   classification:{key:'trained',label:'Utreniran'},history:[{date:on,score:7011}]}
-  p.normalized.garminTraining.runningTolerance={date:on,acuteImpactLoadKm:28.2,acuteToleranceKm:38,acuteDistanceKm:25,
-   usedPercent:74.21,status:'within',feedback:'MEDIUM_LOAD',history:[]}
-  return r.fulfill({json:p})
- })
-}
 test.use({serviceWorkers:'block',reducedMotion:'reduce'})
 for(const width of [320,390,1366])for(const metric of ['endurance','tolerance'] as const){
  test(`scoped native ${metric} exact ranges, archived coverage and existing detail on ${width}`,async({page})=>{
@@ -94,6 +67,45 @@ for(const width of [320,390,1366])for(const metric of ['endurance','tolerance'] 
   expect(await box.getByRole('button',{name:'7 dana',exact:true}).evaluate(e=>e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(43.9)
  })
 }
+
+for(const metric of ['endurance','tolerance'] as const) test(`${metric} reuses a single chart, releases it on close and reopens from local rows`,async({page})=>{
+ await fixture(page)
+ let reads=0
+ await page.route('**/api/analytics/native-performance-history?**',r=>{
+   reads++
+   return r.fulfill({json:data(metric,day)})
+ })
+ const id=toolFor[metric], box=page.locator('#'+id), chart=box.locator('#'+id+'-chart')
+ await page.goto('/#'+id)
+ await expect(box.locator('.native-performance-coverage')).toContainText('7/7')
+ await expect(chart.locator('canvas')).toBeVisible()
+ const instance=await chart.getAttribute('_echarts_instance_')
+ expect(instance).toBeTruthy()
+ const initialWidth=await chart.locator('canvas').evaluate(canvas=>canvas.clientWidth)
+ for(const days of [365,7,90,28,365]){
+   await box.locator('[data-native-performance-period="'+days+'"]').click()
+   await expect(chart).toHaveAttribute('aria-label',new RegExp(days+' dana'))
+   await expect(chart).toHaveAttribute('_echarts_instance_',instance!)
+ }
+ await page.setViewportSize({width:390,height:860})
+ await expect.poll(()=>chart.locator('canvas').evaluate(canvas=>canvas.clientWidth)).toBeLessThan(initialWidth)
+ await chart.press('End')
+ await chart.press('ArrowLeft')
+ const readout=box.locator('.chart-date-readout time')
+ await expect(readout).toHaveAttribute('datetime',shift(day,-1))
+ const table=box.locator('[data-chart-inspector-for="'+id+'-chart"]')
+ await table.locator('summary').click()
+ await expect(table.locator('tbody tr')).toHaveCount(365)
+ await page.evaluate(()=>{location.hash='training-load'})
+ await expect(page.locator('#training-load')).toBeVisible()
+ await expect(chart.locator('canvas')).toHaveCount(0)
+ await expect(table).toHaveCount(0)
+ await page.evaluate(id=>{location.hash=id},id)
+ await expect(chart.locator('canvas')).toBeVisible()
+ await expect(chart).toHaveAttribute('aria-label',/365 dana/)
+ await expect(readout).toHaveAttribute('datetime',shift(day,-1))
+ expect(reads).toBe(1)
+})
 
 test('date changes invalidate held archive and allow an honest empty window',async({page})=>{
  await fixture(page)

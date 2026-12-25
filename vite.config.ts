@@ -65,6 +65,7 @@ export default defineConfig({
           // Fetch shared styles early, preserving Vite's stylesheet insertion order.
           const styles = [...assets].filter(a => !startup.has(a) && a.endsWith(".css"));
           const renderer = chunks.find(c => c.fileName === dashboardRendererFile);
+          const overview = chunks.find(c => Object.keys(c.modules).some(id => id.replaceAll("\\", "/").endsWith("/src/overview/mount.ts")));
           const diary = chunks.find(c => Object.keys(c.modules).some(id => id.replaceAll("\\", "/").endsWith("/src/nutrition/NutritionShell.svelte")));
           const viewStyles = (chunk: typeof renderer, name: string) =>
             [...(chunk?.viteMetadata?.importedCss ?? [])].map(css => ({
@@ -86,6 +87,7 @@ export default defineConfig({
             {tag:"meta",attrs:{name:"gps-build-hashes",content:assetHashes.sort().join(" ")},injectTo:"head"},
             ...viewStyles(diary, "gps-diary-style"),
             ...viewStyles(renderer, "gps-dashboard-style"),
+            ...viewStyles(overview, "gps-overview-style"),
             ...styles.map(a => ({
               tag: "link", attrs: { rel: "preload", as: "style", crossorigin: "", href: "/" + a },
               injectTo: "head" as const,

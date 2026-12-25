@@ -56,7 +56,7 @@ for (const mode of modes) test('daily load comparison '+mode, async({browser},in
               const shell=document.querySelector<HTMLElement>('main.shell');
               if(shell?.dataset.activeView!==(v==='catalog'?'nutrition':v))return false;
               if(v==='overview'){
-                if(!document.querySelector('#dashboard-view-overview[data-ready-state=ready] #today-energy')?.getClientRects().length)return false;
+                if(!document.querySelector('#dashboard-view-overview[data-ready-state=ready] #day-studio .v1-card')?.getClientRects().length)return false;
               }else{
                 if(!document.querySelector('.nutrition[aria-busy=false]'))return false;
                 if(v==='catalog'?!document.querySelector('.nutrition .nutrition-details summary')?.getClientRects().length:

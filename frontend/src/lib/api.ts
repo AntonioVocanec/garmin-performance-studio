@@ -1,4 +1,4 @@
-import {changedNutrition, dailyRead} from './dailyNutritionCache';
+import {changedNutrition, dailyRead, dailyRevision, sourceCycleCompleted} from './dailyNutritionCache';
 import type { Point as EconomyPoint } from '../economy/model';
 const localDateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Zagreb", year: "numeric", month: "2-digit", day: "2-digit",
@@ -130,7 +130,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+let analysisRevision = 0;
+// Only these concurrent, read-only projections can share a response. An explicit
+// retry, a write or an invalidation separates the readers on either side of it.
+const shareable = /^\/api\/(?:activities\/[^/?]+\/conditions$|analytics\/(?:health|run-review|activity-review\/[^/?]+)\?)/;
+export function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  if ((init?.method ?? "GET") !== "GET" || /[?&](?:force|retry|continuation)=/.test(url)) {
+    return fetchJson<T>(url, init).finally(() => { analysisRevision++; });
+  }
+  if (shareable.test(url) && (!init?.cache || init.cache === "no-store") &&
+      Object.keys(init ?? {}).every(k => k === "signal" || k === "method" || k === "cache")) {
+    return dailyRead("analytics", init?.signal ?? new AbortController().signal,
+      signal => fetchJson<T>(url, {...init, signal}), () => false, 0, false,
+      `${analysisRevision}:${dailyRevision()}:${url}`);
+  }
+  return fetchJson<T>(url, init);
+}
+
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   let payload: unknown;
   const deadline = (init?.method ?? "GET") === "GET" ? new AbortController() : null;
@@ -187,22 +204,31 @@ export interface SourceRefreshStatus {
   accepted?: boolean;
 }
 
-// Only the explicit refresh button calls this POST; passive date/navigation
-// reads must never admit a provider request in server-owned refresh mode.
-export function requestSourceRefresh(): Promise<SourceRefreshStatus> {
-  return requestJson('/api/source-refresh', {method:'POST', headers:{'Content-Type':'application/json'},
-    body:'{}', signal:AbortSignal.timeout(10_000)});
+// Both explicit refresh buttons join the same admission and its status checks.
+// Navigation and the minute clock must never call this POST.
+let requested: Promise<SourceRefreshStatus> | undefined;
+export function refreshSources(): Promise<SourceRefreshStatus> {
+  return requested ??= runRefresh().finally(() => { requested = undefined; });
 }
 
-export async function waitForSourceRefresh(initial: SourceRefreshStatus): Promise<SourceRefreshStatus> {
-  let status = initial;
+async function runRefresh(): Promise<SourceRefreshStatus> {
+  let status = await requestJson<SourceRefreshStatus>('/api/source-refresh', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:'{}', signal:AbortSignal.timeout(10_000)
+  });
+  const initial = status;
   const deadline = performance.now() + 20 * 60_000;
   while (status.enabled && (status.pending || status.running) && performance.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 5_000));
-    // Status is a local read, never another manual request or provider refresh.
     status = await requestJson('/api/source-refresh', {signal:AbortSignal.timeout(10_000)});
   }
-  return status;
+  // A declined idle request (cooldown or maintenance) reports the previous
+  // counter too. Never advertise it as a new cycle in other windows.
+  const previous = initial.pending || initial.running || initial.accepted === false ? initial.completedCycles : 0;
+  if (status.enabled && !status.pending && !status.running && status.completedCycles > previous) {
+    sourceCycleCompleted(zagrebToday());
+  }
+  // Only an initially disabled registry may use the legacy force fallback.
+  return initial;
 }
 export function getDashboard(date: string, force = false, signal?: AbortSignal, continuation?: string, recover = false): Promise<DashboardPayload> {
   const query = new URLSearchParams({ date });
@@ -352,6 +378,10 @@ export async function analyzeBloodLabPdfs(files: readonly File[], signal?: Abort
 
 // A generic successful envelope does not acknowledge the user's own report.
 export const labArchiveRevisionKey = 'gps:lab-archive-revision';
+export function readLabRevision() {
+  try { return localStorage.getItem(labArchiveRevisionKey); }
+  catch { return undefined; } // Local storage can be disabled.
+}
 function broadcastLabRevision() {
   // Only an opaque revision crosses tabs, never filenames, IDs, dates or results.
   try { localStorage.setItem(labArchiveRevisionKey, crypto.randomUUID()); } catch { /* explicit refresh still works */ }

@@ -1,3 +1,5 @@
+import {mount} from 'svelte';
+import DashboardTabs from './DashboardTabs.svelte';
 import {isOverviewRunFragment,readOverviewRun} from './overviewRunRoute';
 import {zagrebToday} from './api';
 import {get} from 'svelte/store';
@@ -8,7 +10,7 @@ import {cards,catalog} from '../overview/presentation';
 import { nutritionGroups, nutritionGroupFor, nutritionSectionIds } from "./nutritionViews";
 import "./overviewDetails.css";
 
-type ViewId = "overview" | "performance" | "nutrition" | "lab";
+export type ViewId = "overview" | "performance" | "nutrition" | "lab";
 
 export function viewIsActive(view: ViewId): boolean {
   return document.querySelector<HTMLElement>("main.shell")?.dataset.activeView === view;
@@ -269,34 +271,13 @@ export function initializeDashboardViews(): void {
   tabs.setAttribute("aria-label", "Glavni pogledi dashboarda");
 
   const panels = new Map<ViewId, HTMLElement>();
-  const tabButtons = new Map<ViewId, HTMLButtonElement>();
-  const glyphs: Record<ViewId, string> = {
-      overview: 'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
-      performance: 'M2 12h5l3-9 4 18 3-9h5',
-      nutrition: 'M4 3v5a3 3 0 0 0 6 0V3 M7 3v18 M20 21V3c-3 1-5 5-5 10h5',
-      lab: 'M9 3h6 M10 3v6L3.8 19a1.4 1.4 0 0 0 1.2 2h14a1.4 1.4 0 0 0 1.2-2L14 9V3 M7 15h10',
-    };
+  const dockTabs = mount(DashboardTabs, {target: tabs, props: {views, onselect: selectTab}});
   for (const [index, view] of views.entries()) {
-    const tab = document.createElement("button");
-    tab.type = "button";
-    tab.className = "dashboard-tab";
-    tab.id = `dashboard-tab-${view.id}`;
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", `dashboard-view-${view.id}`);
-    tab.setAttribute("aria-selected", String(index === 0));
-    tab.tabIndex = index === 0 ? 0 : -1;
-    tab.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[view.id]}"/></svg>`;
-    const label = document.createElement("span");
-    label.textContent = view.label;
-    tab.append(label);
-    tabs.append(tab);
-    tabButtons.set(view.id, tab);
-
     const panel = document.createElement("section");
     panel.className = "dashboard-view";
     panel.id = `dashboard-view-${view.id}`;
     panel.setAttribute("role", "tabpanel");
-    panel.setAttribute("aria-labelledby", tab.id);
+    panel.setAttribute("aria-labelledby", `dashboard-tab-${view.id}`);
     panel.tabIndex = -1;
     panel.hidden = index !== 0;
 
@@ -975,15 +956,9 @@ export function initializeDashboardViews(): void {
     activeView = viewId;
     quickNav.toggleAttribute('data-v1',v1&&viewId==='overview');
     if (viewId === "performance") initializeDetailViews();
-    for (const view of views) {
-      const selected = view.id === activeView;
-      const panel = panels.get(view.id);
-      const tab = tabButtons.get(view.id);
-      if (panel) panel.hidden = !selected;
-      if (tab) {
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-      }
+    dockTabs.select(viewId);
+    for (const [id, panel] of panels) {
+      if (panel.hidden !== (id !== viewId)) panel.hidden = id !== viewId;
     }
     for (const anchor of quickNavLinks.querySelectorAll<HTMLAnchorElement>("a[data-dashboard-view]")) {
       anchor.hidden = anchor.dataset.dashboardView !== activeView;
@@ -1011,16 +986,14 @@ export function initializeDashboardViews(): void {
     window.dispatchEvent(new CustomEvent("dashboard:navigation", {detail:{view:activeView,hash:location.hash}}));
   };
 
-  for (const [viewId, tab] of tabButtons) {
-    tab.addEventListener("click", () => {
-      if (viewId === "nutrition" && activeView === viewId) {
-        lastSection.delete(viewId);
-        positions.delete(viewId);
-      }
-      writeViewHash(viewId);
-      activateView(viewId, true);
-      setCurrentSection(lastSection.get(viewId)?.slice(1) ?? null);
-    });
+  function selectTab(viewId: ViewId) {
+    if (viewId === "nutrition" && activeView === viewId) {
+      lastSection.delete(viewId);
+      positions.delete(viewId);
+    }
+    writeViewHash(viewId);
+    activateView(viewId, true);
+    setCurrentSection(lastSection.get(viewId)?.slice(1) ?? null);
   }
   // WebKit can lose focus to the body between a main-tab keydown and keyup.
   // Complete only that same navigation gesture; never reclaim focus after another intent.
@@ -1077,7 +1050,7 @@ export function initializeDashboardViews(): void {
     writeViewHash(next.id);
     activateView(next.id, true);
     setCurrentSection(lastSection.get(next.id)?.slice(1) ?? null);
-    const tab = tabButtons.get(next.id);
+    const tab = tabs.querySelector<HTMLButtonElement>(`#dashboard-tab-${next.id}`);
     tab?.focus();
     if (changing && tab && document.activeElement === tab) pendingDockKey = {key:event.key, tab, hash:location.hash};
   });
