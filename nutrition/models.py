@@ -361,6 +361,11 @@ class RecipeReviewUpdate(Recipe):
         return self
 
 
+class RecipeReviewConfirm(RecipeReviewUpdate):
+    draftId: Annotated[str, StringConstraints(min_length=1, max_length=150)] = Field(exclude=True)
+    confirmed: Literal[True] = Field(exclude=True)
+
+
 class Scale(Input):
     portions: Positive | None = None
     byInventory: bool = False
@@ -649,6 +654,18 @@ class AIManualRecipeStep(Input):
 
 class AIManualRecipeReview(Input):
     steps: list[AIManualRecipeStep] = Field(min_length=1, max_length=40)
+
+
+class AIRecipeNoteCheck(Input):
+    quote: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+    status: Literal['fulfilled','unfulfilled','uncertain']
+    stepRefs: list[Annotated[int, Field(strict=True, ge=1, le=40)]] = Field(max_length=40)
+    evidence: Annotated[str, StringConstraints(max_length=1000)]
+    reason: Annotated[str, StringConstraints(max_length=500)]
+
+
+class AIManualRecipeReviewWithNotes(AIManualRecipeReview):
+    noteChecks: list[AIRecipeNoteCheck] = Field(max_length=40)
 
 
 class AICreativeOutput(Input):

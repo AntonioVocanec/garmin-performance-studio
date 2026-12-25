@@ -2782,12 +2782,13 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT count(*) FROM nutrition_recipes').fetchone()[0], 2)
 
     def test_reviewing_an_existing_recipe_keeps_versions_and_diary_history(self):
-        from nutrition.models import AIManualRecipeReview
+        from nutrition.models import AIManualRecipeReviewWithNotes, RecipeReviewConfirm
         from nutrition.routes import create_router
 
         core=SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
             initialize_archive=lambda:None,ENV={},OPENAI_API_KEY='synthetic',OPENAI_LAB_MODEL='synthetic')
-        review=next(route.endpoint for route in create_router(core).routes if route.name=='review_and_update')
+        endpoints={route.name:route.endpoint for route in create_router(core).routes}
+        review,confirm=endpoints['review_and_update'],endpoints['confirm_review']
         day=self.service.today()
         old=self.recipe
         self.service.log('before-review',Log(date=day,meal='lunch',kind='recipe',
@@ -2796,45 +2797,100 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             prior_diary=self.service.diary(db,day)
         oil=self.service.save_food(Food(name='Probno ulje',unit='ml',source='Synthetic declaration').model_dump())
-        notes='70 ml ulja predstavlja ukupnu upijenu količinu za 14 krafni.'
+        notes='70 ml ulja predstavlja ukupnu upijenu kolicinu za 14 krafni.'
         edited=Recipe(name='Izmijenjeni recept',portions=14,aiReviewNotes=notes,
             ingredients=[{'foodId':self.food['id'],'quantity':140},{'foodId':oil['id'],'quantity':70}],
-            steps=['Posluži.','Skuhaj.'],expectedVersion=old['version'])
-        result=AIManualRecipeReview(steps=[
+            steps=['Posluzi.','Skuhaj.'],expectedVersion=old['version'])
+        result=AIManualRecipeReviewWithNotes(steps=[
             {'instruction':'Skuhaj 140 g zobenih pahuljica.','ingredientRefs':[1]},
-            {'instruction':'Prži u dovoljno ulja.','ingredientRefs':[2]},
-            {'instruction':'Posluži.','ingredientRefs':[]}])
+            {'instruction':'Przi u dovoljno ulja.','ingredientRefs':[2]},
+            {'instruction':'Posluzi.','ingredientRefs':[]}],noteChecks=[
+                {'quote':notes,'status':'fulfilled','stepRefs':[2],'evidence':'Przi u dovoljno ulja.','reason':''}])
 
         with patch('nutrition.ai_recipe_review.request_ai_output',side_effect=[
-            DomainError('Privremena greška AI provjere.',503),result,result]) as provider:
+            DomainError('Privremena greska AI provjere.',503),result,result]) as provider:
             with self.assertRaises(HTTPException) as unavailable:
                 review(old['id'],edited,'same-edit')
             self.assertEqual(unavailable.exception.status_code,503)
-            with self.connection() as db:
-                self.assertEqual(self.service.recipe(db,old['id'])['versionId'],old['versionId'])
-            new=review(old['id'],edited,'same-edit')['data']
-            replay=review(old['id'],edited,'same-edit')['data']
-            with self.assertRaises(HTTPException) as stale:
-                review(old['id'],edited,'stale-edit')
-            self.assertEqual(stale.exception.status_code,409)
+            pending=review(old['id'],edited,'same-edit')
+            self.assertEqual(pending.status_code,409)
+            view=json.loads(pending.body)['details']
+            self.assertEqual(view['code'],'recipe_review_pending')
+            self.assertEqual(view['checks'][0]['status'],'fulfilled')
+            self.assertFalse(view['issues'])
+            self.assertEqual(json.loads(review(old['id'],edited,'same-edit').body)['details'],view)
+            self.assertEqual(json.loads(review(old['id'],edited,'new-browser-key').body)['details'],view)
             self.assertEqual(provider.call_count,2)
             payload=provider.call_args.args[2]
-            self.assertEqual(payload['steps'],['Posluži.','Skuhaj.'])
+            self.assertEqual(payload['steps'],['Posluzi.','Skuhaj.'])
             self.assertEqual(payload['ingredients'][0]['quantity'],'140')
             self.assertEqual((payload['ingredients'][1]['quantity'],payload['ingredients'][1]['unit']),('70','ml'))
             self.assertEqual(payload['aiReviewNotes'],notes)
+            with self.connection() as db:
+                self.assertEqual(self.service.recipe(db,old['id'])['versionId'],old['versionId'])
+            decision=RecipeReviewConfirm(**{**edited.version_data(),'steps':view['steps'],
+                'stepIngredients':view['stepIngredients'],'stepMinutes':view['stepMinutes']},
+                draftId=view['draftId'],confirmed=True)
+            new=confirm(decision)['data']
+            replay=confirm(decision)['data']
+            self.assertEqual(provider.call_count,2)
+            self.assertEqual(new,replay)
+            with self.assertRaises(HTTPException) as stale:
+                review(old['id'],edited,'stale-edit')
+            self.assertEqual(stale.exception.status_code,409)
             older_editor=Recipe.model_validate({**edited.model_dump(exclude={'aiReviewNotes'}),'expectedVersion':new['version']})
-            kept=review(old['id'],older_editor,'legacy-edit')['data']
+            kept=review(old['id'],older_editor,'legacy-edit')
+            self.assertEqual(kept.status_code,409)
             self.assertEqual(provider.call_args.args[2]['aiReviewNotes'],notes)
-            self.assertEqual(kept['aiReviewNotes'],notes)
-
-        self.assertEqual(new,replay)
+            self.assertEqual(json.loads(kept.body)['details']['notes'],notes)
         self.assertEqual((new['id'],new['version']), (old['id'],old['version']+1))
-        self.assertEqual(new['steps'], ['Skuhaj 140 g zobenih pahuljica.','Prži u dovoljno ulja.','Posluži.'])
+        self.assertEqual(new['steps'], ['Skuhaj 140 g zobenih pahuljica.','Przi u dovoljno ulja.','Posluzi.'])
         self.assertEqual(new['aiReviewNotes'],notes)
         with self.connection() as db:
             self.assertEqual(self.service.recipe(db,version_id=old['versionId'])['steps'],old['steps'])
             self.assertEqual(self.service.diary(db,day),prior_diary)
+
+    def test_ai_note_ignored_draft_retained_and_corrected_locally_without_second_ai_call(self):
+        from nutrition.models import AIManualRecipeReviewWithNotes, RecipeReviewConfirm
+        from nutrition.routes import create_router
+        core=SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
+            initialize_archive=lambda:None,ENV={},OPENAI_API_KEY='synthetic',OPENAI_LAB_MODEL='synthetic')
+        endpoints={route.name:route.endpoint for route in create_router(core).routes}
+        review,confirm=endpoints['review_and_update'],endpoints['confirm_review']
+        old=self.recipe; day=self.service.today()
+        self.service.save_profile(Profile(effectiveDate=day,aiDailyRequests=2,aiDailyTokens=12000).model_dump())
+        note='Koristi termometar. Snijeg dodaj na 75-80 C.'
+        edit=Recipe(name=old['name'],portions=2,expectedVersion=old['version'],aiReviewNotes=note,
+                    ingredients=old['ingredients'],steps=['Izmiksaj.'])
+        result=AIManualRecipeReviewWithNotes(steps=[
+            {'instruction':'Promijesaj i posluzi.','ingredientRefs':[],'durationMinutes':1}],
+            noteChecks=[{'quote':'Koristi termometar.','status':'fulfilled','stepRefs':[1],
+                         'evidence':'Izmjeri temperaturu','reason':''}])
+        with patch('nutrition.ai_recipe_review.request_ai_output',return_value=result) as provider:
+            response=review(old['id'],edit,'thermometer')
+            self.assertEqual(response.status_code,409)
+            draft=json.loads(response.body)['details']
+            self.assertEqual(draft['checks'][0]['status'],'uncertain')
+            self.assertGreaterEqual(len(draft['issues']),2)
+            self.assertEqual(draft['steps'],['Promijesaj i posluzi.'])
+            response2=review(old['id'],edit,'fresh-key')
+            self.assertEqual(json.loads(response2.body)['details'],draft)
+            def decision(steps,**changes):
+                return RecipeReviewConfirm(**{**edit.version_data(),'steps':steps,**changes},
+                                           draftId=draft['draftId'],confirmed=True)
+            with self.assertRaises(HTTPException) as unresolved:
+                confirm(decision(draft['steps']))
+            self.assertEqual(unresolved.exception.status_code,422)
+            with self.assertRaises(HTTPException):
+                confirm(decision(['Koristi termometar i dodaj snijeg na 75-80 C.'],portions=3))
+            with self.connection() as db:
+                self.assertEqual(self.service.recipe(db,old['id'])['version'],old['version'])
+            fixed=decision(['Koristi termometar i dodaj snijeg na 75-80 C.'])
+            saved=confirm(fixed)['data']
+            self.assertEqual(saved,confirm(fixed)['data'])
+            self.assertEqual(saved['steps'],fixed.steps)
+            self.assertEqual(saved['version'],old['version']+1)
+            self.assertEqual(provider.call_count,1)
 
     def test_manual_recipe_review_replaces_instructions_but_keeps_metadata(self):
         from nutrition.ai_recipe_review import reviewed_recipe
@@ -3298,8 +3354,17 @@ class NutritionTests(unittest.TestCase):
             body.ingredients[1].foodId = self.food['id']
             provider.return_value = AIManualRecipeReview(steps=[{
                 'instruction':'Dodaj zob u vodu.', 'ingredientRefs':[1,2], 'durationMinutes':1}])
-            updated = review(saved['id'], body, 'corrected')['data']
+            pending = review(saved['id'], body, 'corrected')
+            self.assertEqual(pending.status_code,409)
+            view=json.loads(pending.body)['details']
             self.assertNotIn('substitutionPositions', provider.call_args.args[2])
+            from nutrition.models import RecipeReviewConfirm
+            decision=RecipeReviewConfirm(**{**body.version_data(),
+                'steps':['Dodaj zob u vodu. Provjeri privatni naputak prije posluzivanja.'],
+                'aiReviewNotes':view['notes']}, substitutionPositions=body.substitutionPositions,
+                draftId=view['draftId'],confirmed=True)
+            updated=endpoints['/recipes/review-confirm'](decision)['data']
+            provider.assert_called_once()
         self.assertNotIn('substitutionPositions', updated)
         self.assertEqual(updated['version'], saved['version']+1)
         with self.connection() as db:

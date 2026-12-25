@@ -31,6 +31,16 @@
  }=$props();
  const editorId=$props.id();
  const reviewRecipe=$derived(mode==='recipe'&&!recipeDraft);
+ type PendingReview = {code:'recipe_review_pending';draftId:string;steps:string[];stepMinutes:(number|null)[];stepIngredients:number[][];notes:string;
+   checks:{quote:string;status:'fulfilled'|'unfulfilled'|'uncertain';stepRefs:number[];evidence:string;reason:string}[];issues:string[]};
+ let pendingReview=$state<PendingReview|null>(null),reviewConfirmed=$state(false),reviewOriginalSteps=$state('');
+ function pendingFrom(error:unknown):PendingReview|null {
+   if(!(error instanceof DashboardApiError)||error.status!==409||!error.details||typeof error.details!=='object')return null;
+   const d=error.details as PendingReview;
+   return d.code==='recipe_review_pending'&&typeof d.draftId==='string'&&Array.isArray(d.steps)&&d.steps.every(x=>typeof x==='string')
+     &&Array.isArray(d.stepMinutes)&&Array.isArray(d.stepIngredients)&&Array.isArray(d.checks)&&Array.isArray(d.issues)&&typeof d.notes==='string'?d:null;
+ }
+ function discardReview(){if(saving)return;steps=reviewOriginalSteps;replacementTiming=null;pendingReview=null;reviewConfirmed=false;error='';}
  let destroyed=false;
  onDestroy(()=>{destroyed=true});
  let name=$state(''),source=$state(''),foodState=$state('label'),unit=$state('g'),grams=$state(''),minimum=$state('0'),allergens=$state(''),tags=$state(''),known=$state(false);
@@ -413,11 +423,12 @@
    if(mode!=='recipe')return;
    const key=editorKey;
    const capture=()=>saving ? null : ({name,author,website,iconId,aiReviewNotes,portions,minutes,method,category,
-     steps,tags,ingredients,replacementTiming,substitutionUndo,portionDialogOpen,draftPortions,portionMode,cookedMass,servingMass,draftMode,draftCookedMass,draftServingMass});
+     steps,tags,ingredients,replacementTiming,substitutionUndo,portionDialogOpen,draftPortions,portionMode,cookedMass,servingMass,draftMode,draftCookedMass,draftServingMass,pendingReview,reviewOriginalSteps});
    const saved=takeCheckpoint<ReturnType<typeof capture>>(key);
    if(saved){
      ({name,author,website,iconId,aiReviewNotes,portions,minutes,method,category,steps,tags,ingredients,
        replacementTiming,substitutionUndo,draftPortions}=saved);
+     pendingReview=saved.pendingReview??null;reviewOriginalSteps=saved.reviewOriginalSteps??'';reviewConfirmed=false;
      portionMode=saved.portionMode??'count';cookedMass=saved.cookedMass??'';servingMass=saved.servingMass??'';draftMode=saved.draftMode??portionMode;draftCookedMass=saved.draftCookedMass??cookedMass;draftServingMass=saved.draftServingMass??servingMass;
      if(saved.portionDialogOpen){
        portionDialogOpen=true;
@@ -429,6 +440,7 @@
  async function save(e:SubmitEvent){e.preventDefault();if(conflicts.length||(scannedLabel&&food&&!confirmed)||saving || selectingUsda || (matches.length && !allowDuplicate))return;
  if(mode==='recipe'&&(!validAmount(portions)||(remainingConstraints.length&&!acceptConstraints))){error='Provjeri broj porcija i označena polja AI prijedloga prije spremanja.';return;}
  if(invalidWeighed){error='Provjeri kolicine izvaganih sastojaka prije spremanja.';return;}
+ if(pendingReview&&!reviewConfirmed){error='Potvrdi da si provjerio i po potrebi ispravio naputak.';return;}
  if(mode==='recipe'&&(!ingredients.length||unresolved)){
    error=unresolved?'Poveži deklaracije za sve sastojke ili ukloni sastojke koje ne želiš.':'Dodaj barem jedan sastojak.';
    return;
@@ -456,19 +468,34 @@
  }
  else {
    const selectedDate=recipeLogDate;
-   const path=recipe?`/recipes/${recipe.id}/review-and-save`:recipeDraft?`/ai/drafts/${recipeDraft.id}/adopt`:'/recipes/review-and-save';
+   const path=pendingReview?'/recipes/review-confirm':recipe?`/recipes/${recipe.id}/review-and-save`:recipeDraft?`/ai/drafts/${recipeDraft.id}/adopt`:'/recipes/review-and-save';
    const proposal=recipeDraft?.recipe;
    const sameSequence=proposal&&ingredients.length===proposal.ingredients.length&&ingredients.every((item,i)=>
      item.foodId===proposal.ingredients[i].foodId&&item.proposal?.searchName===proposal.ingredients[i].searchName);
    const instructions=stepLines(steps);
-   const references=sameSequence&&proposal?.steps.join('\n')===instructions.join('\n')?proposal.stepIngredients:null;
-   const saved=await nutritionApi<Recipe>(path,'POST',{
+   const references=pendingReview&&pendingReview.steps.join('\n')===instructions.join('\n')&&!pendingReview.issues.length?pendingReview.stepIngredients:
+     sameSequence&&proposal?.steps.join('\n')===instructions.join('\n')?proposal.stepIngredients:null;
+   const body={
+
      name,author:author.trim()||null,website:website.trim()||null,iconId,portions,portionMode,cookedMassGrams:portionMode==='mass'?cookedMass:null,portionMassGrams:portionMode==='mass'?servingMass:null,minutes:minutes.trim()?Number(minutes):null,method,category,
      steps:instructions,stepMinutes:minutesFor(instructions),stepIngredients:references??null,ingredients:linkedIngredients,
      ...(reviewRecipe?{aiReviewNotes:aiReviewNotes.trim()||null}:{}),
      ...(recipe&&substitutionPositions.length?{substitutionPositions}:{}),
      tags:tags.split(',').map(tag=>tag.trim()).filter(Boolean),expectedVersion:recipe?.version??1,
-   });
+     ...(pendingReview?{draftId:pendingReview.draftId,confirmed:true}:{})
+   };
+   let saved:Recipe;
+   try{saved=await nutritionApi<Recipe>(path,'POST',body);}
+   catch(e){
+     const preview=pendingFrom(e);
+     if(!preview||!reviewRecipe||destroyed)throw e;
+     reviewOriginalSteps=steps;pendingReview=preview;reviewConfirmed=false;
+     if(stepLines(steps).join('\n')===instructions.join('\n')){
+       steps=preview.steps.join('\n');replacementTiming={steps:preview.steps,stepMinutes:preview.stepMinutes};
+     }
+     error='';return;
+   }
+   pendingReview=null;reviewConfirmed=false;
    if(!destroyed)await onRecipeSaved?.(saved,selectedDate===recipeLogDate&&e.submitter?.getAttribute('value')==='log');
  }
  if(destroyed)return;
@@ -863,15 +890,29 @@
  {#if recipeDraft?.recipe.targets.kcalPerPortion!=null}
      <p class="quiet">Cilj iz AI naputaka · {fmt(recipeDraft.recipe.targets.kcalPerPortion)} kcal po porciji</p>
    {/if}
-   <label>Upute za pripremu · svaki korak u novom retku<textarea class="recipe-instructions" rows="7" bind:value={steps}></textarea></label>
+   <label>Upute za pripremu · svaki korak u novom retku<textarea class="recipe-instructions" rows="7" bind:value={steps} oninput={()=>reviewConfirmed=false}></textarea></label>
  {/if}
  {#if reviewRecipe}
    <label>Naputak za AI <span class="quiet">(neobavezno)</span>
-     <textarea rows="3" maxlength="1500" bind:value={aiReviewNotes} readonly={saving}
+     <textarea rows="3" maxlength="1500" bind:value={aiReviewNotes} readonly={saving} oninput={()=>reviewConfirmed=false}
        placeholder="Npr. 70 ml ulja je procjena koliko upije svih 14 krafni. Za prženje koristi dovoljno ulja."></textarea>
    </label>
    <p class="quiet">Opiši namjenu sastojka ili količinu.</p>
-   <p class="quiet">Pri spremanju AI provjerava redoslijed koraka i dopunjava upute za pripremu.</p>
+   <p class="quiet">Naputak je obavezan. AI priprema nacrt za tvoju provjeru; mozes ga ispraviti i spremiti bez novog poziva.</p>
+   {#if pendingReview}
+     <section class="review-checks" aria-label="Provjera AI naputka">
+       <h4>Provjeri naputak prije spremanja</h4>
+       {#each pendingReview.issues as issue}<p class="error" role="alert">{issue}</p>{/each}
+       {#each pendingReview.checks as item}
+         <p><strong>{item.status==='fulfilled'?'AI navodi ispunjen zahtjev':item.status==='unfulfilled'?'Nije ispunjen':'Nije potvrden'}:</strong> {item.quote}</p>
+         {#if item.evidence}<p class="quiet">Korak {item.stepRefs.join(', ')}: {item.evidence}</p>{/if}
+         {#if item.reason}<p class="quiet">{item.reason}</p>{/if}
+       {/each}
+       <p>Uredi korake iznad ako AI nije izvrsio naputak. Potvrda ne pokrece novi AI poziv.</p>
+       <label class="inline"><input type="checkbox" bind:checked={reviewConfirmed}/> Provjerio/la sam naputak i korake.</label>
+       <button type="button" class="btn" disabled={saving} onclick={discardReview}>Odbaci nacrt</button>
+     </section>
+   {/if}
 
  {/if}
  {#if conflicts.length}
@@ -886,10 +927,10 @@
  {/if}
  {#if error}<p class="error" role="alert">{error}</p>{/if}
  <div class="nutrition-actions">
-   {#if saving}<RecipeProgress status={mode==='food'?'Spremam namirnicu…':recipeDraft?'Spremam AI recept…':'AI provjerava pripremu i sprema recept…'}/>{/if}
-   <button class="btn nutrition-primary" disabled={saving || conflicts.length>0 || !!(food&&scannedLabel&&!confirmed) || selectingUsda || (matches.length>0 && !allowDuplicate)}>{food||recipe?'Spremi novu verziju':mode==='recipe'?'Spremi recept':savedLabel}</button>
+   {#if saving}<RecipeProgress status={mode==='food'?'Spremam namirnicu…':recipeDraft?'Spremam AI recept.':pendingReview?'Spremam potvrdene korake.':'AI provjerava pripremu i naputak.'}/>{/if}
+   <button class="btn nutrition-primary" disabled={saving || conflicts.length>0 || !!(food&&scannedLabel&&!confirmed) || selectingUsda || (matches.length>0 && !allowDuplicate) || !!(pendingReview&&!reviewConfirmed)}>{pendingReview?'Spremi bez AI-ja':food||recipe?'Spremi novu verziju':mode==='recipe'?'Spremi recept':savedLabel}</button>
    {#if mode==='recipe'&&!recipe}
-     <button type="submit" value="log" class="btn" disabled={saving}>Spremi i evidentiraj porciju</button>
+     <button type="submit" value="log" class="btn" disabled={saving||!!(pendingReview&&!reviewConfirmed)}>{pendingReview?'Spremi i evidentiraj bez AI-ja':'Spremi i evidentiraj porciju'}</button>
    {/if}
  </div>
 </form>
@@ -986,6 +1027,8 @@
  .recipe-portion-field { display:grid; gap:6px; color:var(--muted); font-size:var(--nutrition-text-detail,var(--text-detail)); }
  .recipe-portion-field .btn { text-align:left; }
  .recipe-instructions {width:100%; min-height:10rem; resize:vertical}
+ .review-checks {display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px);overflow-wrap:anywhere}
+ .review-checks p {margin:0}
  /* A live nutrient table must never recenter the action halfway through a press. */
  .recipe-portion-dialog {
    background:var(--surface);

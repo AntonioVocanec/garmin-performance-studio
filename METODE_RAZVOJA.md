@@ -146,3 +146,9 @@ Službeni postupak production_publish.py potvrdio GPS-20261225-mcp13-01 na lokal
 
 ## MCP-13 — završna potvrda redovnog rada 25.12.2026. 14:15 CET
 Dva kompletna prirodna automatska ciklusa, bez ručnog okidanja: 13:57:08–14:04:53 (465,014 s; 17 primljeno, 3 prazno, 0 grešaka/blokada) i 14:07:08–14:14:53 (465,034 s; 16 primljeno, 3 prazno, 1 odgođeno, 0 grešaka/blokada). Oba obradila svih 20 dospjelih od 29, po 19 logičkih MCP poziva/rezervacija. Guard clear 1757–1776–1795; stvarni fizički HTTP broj nije utvrđen. 600 s između početaka, trajanje 7:45 nije ispunilo željenu brzinu <7 min; većina vremena odlazi na raspored i razmake, ne na 6,3/7,0 s izvršavanja poslova. Health Status otvoren pasivno: lokalni odgovor izmijenjen jednom, 33 uspješna čitanja, odabrani datum očuvan, 0 pogrešaka; promjena prikazanih brojki nije opažena. Arhiva 56/56 potvrđena, privremeni radnik uklonjen. Oba origin HTTP 200 i isti HTML SHA, Studio i Tunnel Running. Ne mijenjati zaštite niti radnik bez zasebnog opravdanja i odobrenja.
+
+## AI naputci za recepte (25. prosinca 2026.)
+- Izolirani kandidat: naputci su obvezni u AI nacrtu; neispunjeni dijelovi pokazuju se korisniku prije spremanja.
+- Naplatni AI odgovor čuva se kao nacrt. Ispravak koraka i potvrda lokalno ne zahtijevaju novi AI poziv; postojeći recept i dnevnik ostaju zaštićeni.
+- Provjere: 155/155 backend Prehrana, 8/8 ciljanih Chromium scenarija (320, 390, 1366, 1440 px), Svelte 0 pogrešaka/0 upozorenja. AI odgovori su simulirani, ne stvarno plaćeni.
+- Redovni MCP-13 i Garminova autentifikacija nisu mijenjani. Aktivacija tek prema provjerenom službenom postupku.
