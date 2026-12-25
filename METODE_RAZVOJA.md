@@ -122,3 +122,4 @@ Jednokratna dopuna samo sest odobrenih nocnih zapisa, bez trajnog radnika. Aktiv
 
 ### 2026-12-25 | Prehrana | Tri nacina porcioniranja
 Kandidat na frontend-02: zadani broj, masa, AI prijedlog; validacija i ocuvanje AI nacrta s konkretnim odstupanjem, lokalni ispravak. 162/162 Python, 11/11 Chromium, Svelte 0/0, build. Neobjavljen; aktivna produkcija vracena, MCP-12 neizmijenjen. Wiki gps-recipe-portions-20261225.
+Objava GPS-20261225-recipe-portions-01 potvrdena 12:20:59 CET: 216 resursa na svakoj adresi, 25 prethodnih runtime putova provjereno, kontrolirani restart, 24 MCP posla netaknuta, API ugovor potvrden, Wiki verified. Izvorni commit fee67d35; 162/162 Python, 11/11 Chromium, dodatna kontrola zbroja energije i ostatka.
