@@ -81,7 +81,8 @@ test('catalog searches a large local collection and opens only the selected decl
   for(const width of [320,390,862,1366]){
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-    await rows.getByRole('button',{name:/Dopuni zalihu/}).click();
+    await rows.getByRole('button',{name:/Radnje namirnice/}).click();
+  await page.getByRole('dialog',{name:'Radnje namirnice'}).getByRole('button',{name:'Dopuni',exact:true}).click();
     const receipt=page.getByRole('dialog',{name:'Prijem namirnica'});
     await expect(receipt).toContainText(foods[90].name);
     await expect(receipt.getByLabel('Količina za prijem · g')).toBeFocused();
@@ -110,7 +111,8 @@ test('catalog replenishment and explicit edit change the selected food only, kee
   await search.fill(prefix);
   const row=page.locator('.catalog-row').filter({hasText:second.name});
   await page.getByRole('button',{name:/Ispod minimuma/}).click();
-  await row.getByRole('button',{name:/Dopuni zalihu/}).click();
+  await row.getByRole('button',{name:/Radnje namirnice/}).click();
+  await page.getByRole('dialog',{name:'Radnje namirnice'}).getByRole('button',{name:'Dopuni',exact:true}).click();
   const receipt=page.getByRole('dialog',{name:'Prijem namirnica'});
   await expect(receipt.getByRole('combobox',{name:'Namirnica',exact:true})).toHaveCount(0);
   await expect(receipt).toContainText(second.name);

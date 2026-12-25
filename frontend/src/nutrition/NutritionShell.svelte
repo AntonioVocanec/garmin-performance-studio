@@ -2,7 +2,7 @@
  import PieceQuantityHint from './PieceQuantityHint.svelte';
  import {knownPieceMass,preferredPieceUnit,piecesToGramInput,weighedPieceQuantity,type PieceQuantityUnit} from '../lib/pieceQuantity';
  import {syncDashboardDay} from '../lib/dashboardDate';
- import {captureOnBackground,captureToday,takeCheckpoint,takeToday} from '../lib/tabResume';
+ import {captureOnBackground,captureToday,takeCheckpoint,takeToday,checkpointTab} from '../lib/tabResume';
  import {onMount,tick} from 'svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
  import ConsumptionShoppingList from './ConsumptionShoppingList.svelte';
@@ -34,6 +34,7 @@
  import FoodSearchPicker from './UsdaFoodPicker.svelte';
  import CatalogEditor from './LazyCatalogEditor.svelte';
  import BarcodePicker from './BarcodePicker.svelte';
+ import StockFoodSearch from './StockFoodSearch.svelte';
  import NutritionCalendar, {type CalendarPreference} from './NutritionCalendar.svelte';
  let {openingDay=null}:{openingDay?:ReturnType<typeof prepareDiary>|null}=$props();
  const calendarPreferenceKey='nutrition-calendar-reference';
@@ -102,6 +103,27 @@
    return changeLabels[change.reason]??change.reason.replace(/^waste: /,'Otpis · ');
  }
  let photoFood=$state(false);
+ let stockBarcodeOpen=$state(false), stockSearchOpen=$state(false);
+ let stockBarcode=$state<{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null>(null);
+ let stockDraft=$state<FoodSearchDraft|null>(null);
+ let stockDialogOwner=0;
+ let closeOwnedStockDialog=$state<()=>void>(()=>{});
+ function closeStockFood(){stockDialogOwner++;foodEdit=null;photoFood=false;stockBarcodeOpen=false;stockBarcode=null;stockSearchOpen=false;stockDraft=null}
+ function openStockFood(mode:'barcode'|'photo'|'search'|'edit',food:Food|null=null){
+   catalogNotice=null;closeStockFood();
+   const owner=stockDialogOwner;
+   closeOwnedStockDialog=()=>{if(owner===stockDialogOwner)closeStockFood()};
+   if(mode==='barcode')stockBarcodeOpen=true;
+   else if(mode==='photo')photoFood=true;
+   else if(mode==='search')stockSearchOpen=true;
+   else foodEdit=food;
+ }
+ async function chooseStockBarcode(food:Food){
+   const revision=contextRevision;
+   closeStockFood();
+   await tick();
+   if(active && revision===contextRevision && view==='catalog')await openReceipt(food);
+ }
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
  let savingDeclaration=$state(false);
  let catalogNotice=$state<{id:string;text:string}|null>(null);
@@ -115,6 +137,21 @@
  // Keep the user's expansion independent of late recipe list updates.
  let recipeOpen=$derived(Boolean(recipeDraft));
  let newRecipeDetails=$state<HTMLDetailsElement>();
+ let confirmRecipeDiscard=$state(false);
+ let recipeDiscardOwner=0;
+ let closeRecipeDiscard=$state<()=>void>(()=>{});
+ function askRecipeDiscard(event?:MouseEvent){
+   if(!recipeOpen)return;
+   event?.preventDefault();if(savingRecipe||confirmRecipeDiscard)return;
+   const owner=++recipeDiscardOwner;
+   closeRecipeDiscard=()=>{if(owner===recipeDiscardOwner){recipeDiscardOwner++;confirmRecipeDiscard=false}};
+   confirmRecipeDiscard=true;
+ }
+ async function discardRecipe(){
+   if(savingRecipe)return;
+   recipeDiscardOwner++;confirmRecipeDiscard=false;recipeDraft=null;recipeOpen=false;
+   await tick();checkpointTab();newRecipeDetails?.querySelector('summary')?.focus({preventScroll:true});
+ }
  let adoptedDrafts=$state<Record<string,boolean>>({});
  let ingredientDialog:HTMLDialogElement;
  let ingredientDraft=$state<FoodSearchDraft|null>(null);
@@ -159,8 +196,8 @@
  let controller:AbortController|undefined,energyController:AbortController|undefined;
  const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Moji recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',catalog:'Zalihe namirnica','catalog-supplements':'Zalihe dodataka prehrani','inventory-history':'Povijest zaliha'};
  const stockDescriptions:Partial<Record<string,string>>={
-   catalog:'Ovdje dopuni zalihu ili uredi deklaraciju. Novu namirnicu dodaj u „Moj dan” preko „Dodaj unos”.',
-   'catalog-supplements':'Ovdje dopuni zalihu ili uredi deklaraciju. Novi suplement dodaj u „Moj dan” preko „Dodaj suplement”.',
+   catalog:'Preko tri točkice ili dugog pritiska dopuni zalihu, uredi deklaraciju ili obriši namirnicu. Novu zalihu dodaj pretragom baze, barkodom ili deklaracijom.',
+   'catalog-supplements':'Dodaj suplement iz lokalne NIH baze ili putem AI-ja. Tri točkice i dugi pritisak otvaraju radnje dodatka.',
    consumption:'Pregledaj potrošnju namirnica u 30 dana do odabranog datuma. Označi što želiš kupiti i prilagodi količine na popisu.',
    'inventory-history':'Pregledaj primitke, potrošnju i premještanja zaliha. Pojedine promjene možeš poništiti.',
  };
@@ -579,7 +616,7 @@
   photoMeal=null;
   mealDialog?.close();
   receiptDialog?.close();
-  photoFood=false;foodEdit=null;catalogNotice=null;
+  closeStockFood();catalogNotice=null;
   ingredientDialog?.close();
   recipeDialog?.close();
   profileEditor?.closeSettings();
@@ -636,6 +673,7 @@
      adoptedDrafts[recipeDraft.id]=true;
      recipeDraft=null;
    }
+   recipeOpen=false;
    if(logPortion){
      location.hash='#nutrition-diary';
      openLinkedMeal({recipe:saved});
@@ -1725,18 +1763,29 @@
  <catalog.default {foods} onreference={()=>load()} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
    save={lotAction} retry={()=>physicalStockRetry?void refreshReturnedPhysicalStock(date):void load()} notice={catalogNotice} onreceive={openReceipt}
    onarchive={archiveFood}
-   onphoto={()=>{catalogNotice=null;foodEdit=null;photoFood=true}}
-   onedit={food=>{catalogNotice=null;photoFood=false;foodEdit=food}}/>
+   onbarcode={()=>openStockFood('barcode')}
+   onphoto={()=>openStockFood('photo')}
+   onsearch={()=>openStockFood('search')}
+   onedit={food=>openStockFood('edit',food)}/>
  {:catch}<p role="alert">Katalog nije dostupan. Ponovno učitaj stranicu.</p>{/await}
  {/if}
- {#if foodEdit||photoFood}
-   <SupplementDialog title={photoFood?'Nova namirnica':'Uredi deklaraciju'} busy={savingDeclaration} close={()=>{foodEdit=null;photoFood=false}}>
-     <CatalogEditor mode="food" {foods} startPhoto={photoFood} food={foodEdit} bind:saving={savingDeclaration} onrefresh={load}
-       onchange={async saved=>{
-         foodEdit=null;photoFood=false;
-         if(saved)catalogNotice={id:saved.id,text:'Deklaracija je spremljena.'};
-         await load();
-       }}/>
+ {#if foodEdit||photoFood||stockBarcodeOpen||stockBarcode||stockSearchOpen||stockDraft}
+   <SupplementDialog title={stockBarcodeOpen?'Skeniraj barkod':stockSearchOpen?'Pretraži bazu':foodEdit?'Uredi deklaraciju':'Nova namirnica'} busy={savingDeclaration} close={closeOwnedStockDialog}>
+     {#if stockBarcodeOpen}
+       <BarcodePicker {foods} onchoose={chooseStockBarcode} backLabel="Natrag na zalihe" onback={closeStockFood}
+         oncreate={(code,product,scanLabel)=>{stockBarcode={code,product,scanLabel};stockBarcodeOpen=false}}/>
+     {:else if stockSearchOpen}
+       <StockFoodSearch {foods} onchoose={chooseStockBarcode} onpreview={draft=>{stockDraft=draft;stockSearchOpen=false}}/>
+     {:else}
+       <CatalogEditor mode="food" {foods} startPhoto={photoFood} allowLabelHint={!foodEdit} barcode={stockBarcode} initialDraft={stockDraft} food={foodEdit} onexisting={chooseStockBarcode} bind:saving={savingDeclaration} onrefresh={load}
+         onchange={async saved=>{
+           const newFood=!foodEdit,revision=contextRevision;
+           closeStockFood();
+           if(saved)catalogNotice={id:saved.id,text:'Deklaracija je spremljena.'};
+           await load();
+           if(saved&&newFood&&active&&revision===contextRevision&&view==='catalog')await openReceipt(saved);
+         }}/>
+     {/if}
    </SupplementDialog>
  {/if}
  {:else if view==='inventory-history'}
@@ -1772,16 +1821,19 @@
      <button class="btn" type="button" onclick={()=>void refreshReturnedPhysicalStock(date)}>Ponovno učitaj zalihe</button>
    </div>
   {/if}
- <div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>
+ {#if !recipeOpen}<div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>{/if}
  <details class="panel nutrition-details new-recipe" bind:this={newRecipeDetails} bind:open={recipeOpen}>
-   <summary class="nutrition-create">
+   <summary class="nutrition-create" aria-label={recipeOpen?'Zatvori novi recept i vrati se na spremljene recepte':'Novi recept'} onclick={askRecipeDiscard}>
      <AddLabel label="Novi recept"/>
+     {#if recipeOpen}<span class="recipe-return">Zatvori · povratak na recepte</span>{/if}
    </summary>
-   {#key recipeDraft?.id}
-     {@render recipeEditor(null,recipeDraft)}
-   {/key}
-   {#if recipeDraft}<button class="btn" disabled={savingRecipe} onclick={()=>recipeDraft=null}>Zatvori nacrt</button>{/if}
+   {#if recipeOpen}
+     {#key recipeDraft?.id}
+       {@render recipeEditor(null,recipeDraft)}
+     {/key}
+   {/if}
  </details>
+ {#if !recipeOpen}
  <div class="saved-recipes"><h3>Spremljeni recepti</h3><span>{shownRecipes.length}</span></div>
  <div class="nutrition-grid">{#each shownRecipes as r (r.id)}
    {@const energy=r.nutritionPerPortion?.nutrients.kcal??r.perPortion.kcal}
@@ -1826,6 +1878,13 @@
      <p class="quiet" role="status">Učitavam…</p>
      {:then tool}<tool.default recipe={r} {date}/>
      {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
+ {/if}
+ {#if confirmRecipeDiscard}
+ <SupplementDialog title="Odustani od novog recepta?" close={closeRecipeDiscard}>
+   <p>Nespremljene izmjene bit će odbačene. Postojeći recepti ostaju sačuvani.</p>
+   <div class="nutrition-actions"><button class="btn nutrition-primary" type="button" onclick={closeRecipeDiscard}>Nastavi uređivanje</button><button class="btn" type="button" onclick={discardRecipe}>Odustani i vrati se</button></div>
+ </SupplementDialog>
+ {/if}
  </section>
  {:else if view==='prep'}
  <article class="panel">
@@ -2389,7 +2448,8 @@
  .recipe-library {display:grid;gap:14px;min-width:0}
  .recipe-library .new-recipe {padding:0;border:0;background:transparent;box-shadow:none}
  .new-recipe[open]>summary :global(svg) {transform:rotate(45deg)}
- .new-recipe[open]>summary {margin-bottom:14px}
+ .new-recipe[open]>summary {margin-bottom:14px;flex-wrap:wrap}
+ .recipe-return{margin-left:auto;color:var(--muted);font-size:var(--text-detail);overflow-wrap:anywhere}
  .saved-recipes {display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--line);padding-top:16px}
  .saved-recipes h3 {margin:0}
  .saved-recipes span {color:var(--muted);font-variant-numeric:tabular-nums}

@@ -27,7 +27,7 @@ test('Moj dan handles creation and the catalog only replenishes selected foods',
  }
 
  await page.evaluate(()=>location.hash='nutrition-inventory');
- const receive=page.getByRole('button',{name:'Dopuni zalihu · Riža',exact:true});
+ const receive=page.getByRole('button',{name:'Radnje namirnice: Riža',exact:true});
  await expect(page.getByRole('button',{name:'Zaprimi namirnicu'})).toHaveCount(0);
  await expect(page.getByText('Nova namirnica',{exact:true})).toHaveCount(0);
  await expect(page.locator('.nutrition')).not.toContainText('Provjereni nutritivni izvori');
@@ -38,11 +38,12 @@ test('Moj dan handles creation and the catalog only replenishes selected foods',
  for(const width of [320,390,1366]){
   await page.setViewportSize({width,height:844});
   await expect(receive).toBeEnabled();
-  await expect(page.locator('.catalog-description')).toContainText('Moj dan');
+  await expect(page.locator('.catalog-description')).toContainText('pretragom baze');
   await expect(page.getByRole('heading',{name:'Zalihe namirnica',level:2})).toBeVisible();
   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   if(width!==320 && info.project.name==='chromium') await page.screenshot({path:info.outputPath('zalihe-'+width+'.png')});
   await receive.press('Enter');
+  await page.getByRole('dialog',{name:'Radnje namirnice'}).getByRole('button',{name:'Dopuni',exact:true}).click();
   await expect(receipt.getByLabel('Količina za prijem · g')).toBeFocused();
   await expect(receipt.getByRole('searchbox')).toHaveCount(0);
   await expect(receipt).toContainText('Riža');

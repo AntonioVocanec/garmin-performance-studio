@@ -25,7 +25,8 @@ for (const width of [390, 1440]) {
     }}}));
     await page.goto('/#nutrition-catalog');
     const nutrition = page.locator('.nutrition');
-    await page.getByRole('button', { name: 'Dopuni zalihu · '+foodName, exact:true }).click();
+    await page.getByRole('button', { name: 'Radnje namirnice: '+foodName, exact:true }).click();
+  await page.getByRole('dialog',{name:'Radnje namirnice'}).getByRole('button',{name:'Dopuni',exact:true}).click();
     const receipt = page.getByRole('dialog', { name: 'Prijem namirnica' });
     await expect(receipt).toContainText(foodName);
     await receipt.getByLabel('Količina za prijem · g').fill('500');

@@ -4,12 +4,15 @@
  let dialog:HTMLDialogElement;
  onMount(()=>{
    const opener=document.activeElement instanceof HTMLElement ? document.activeElement : null;
-   dialog.showModal();
-   return ()=>{if(dialog.open)dialog.close();opener?.focus({preventScroll:true})};
+   // A delayed native close from an unmounted dialog must not close a newer one.
+   const nativeClose=()=>close(), element=dialog;
+   element.addEventListener('close',nativeClose);
+   element.showModal();
+   return ()=>{element.removeEventListener('close',nativeClose);if(element.open)element.close();opener?.focus({preventScroll:true})};
  });
 </script>
 
-<dialog bind:this={dialog} class="panel nutrition-dialog" aria-label={title} onclose={close} oncancel={event=>{if(busy)event.preventDefault()}}>
+<dialog bind:this={dialog} class="panel nutrition-dialog" aria-label={title} oncancel={event=>{if(busy)event.preventDefault()}}>
  <header>
   <h3>{title}</h3>
   <button class="btn" type="button" disabled={busy} onclick={close}>Zatvori</button>

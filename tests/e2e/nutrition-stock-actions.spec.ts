@@ -13,6 +13,30 @@ test('stock actions use long press, keyboard, confirmation and cross-tab refresh
   const row=page.locator('.catalog-row').filter({hasText:name});
   const identity=row.getByRole('button',{name:/Detalji namirnice/});
   await expect(identity).toBeVisible();
+  const trigger=row.getByRole('button',{name:'Radnje namirnice: '+name,exact:true});
+  const menu=page.getByRole('dialog',{name:'Radnje namirnice'});
+  for(const width of [320,390,1366]){
+    await page.setViewportSize({width,height:844});
+    await expect(trigger).toBeVisible();
+    const box=await trigger.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    await expect(row.getByRole('button',{name:/Dopuni zalihu/})).toHaveCount(0);
+    await trigger.click();
+    await expect(menu).toBeVisible();
+    for(const action of ['Dopuni','Uredi','Obriši'])await expect(menu.getByRole('button',{name:action,exact:true})).toBeVisible();
+    await menu.getByRole('button',{name:'Zatvori'}).click();
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+  await page.setViewportSize({width:390,height:844});
+  await trigger.press('Enter');
+  await menu.getByRole('button',{name:'Uredi',exact:true}).click();
+  const edit=page.getByRole('dialog',{name:'Uredi deklaraciju'});
+  await expect(edit).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeHidden();
+  await expect(trigger).toBeFocused();
   // Ordinary tap continues to expand details, not the action dialog.
   await identity.click();
   await expect(identity).toHaveAttribute('aria-expanded','true');
@@ -27,7 +51,6 @@ test('stock actions use long press, keyboard, confirmation and cross-tab refresh
   if(!box)throw new Error('row missing');
   await page.mouse.move(box.x+10,box.y+10);
   await page.mouse.down();
-  const menu=page.getByRole('dialog',{name:'Radnje namirnice'});
   await expect(menu).toBeVisible();
   await page.mouse.up();
   for(const action of ['Dopuni','Uredi','Obriši'])await expect(menu.getByRole('button',{name:action,exact:true})).toBeVisible();

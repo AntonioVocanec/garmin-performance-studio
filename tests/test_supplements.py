@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 
-from nutrition.migrations import MIGRATIONS, migration_19
+from nutrition.migrations import MIGRATIONS, migration_19, migration_22
 from nutrition.repository import DomainError
 from nutrition.service import NutritionService
 from nutrition.supplement_micros import diary_micros, supplement_micros
@@ -26,6 +26,7 @@ class SupplementTests(unittest.TestCase):
                     migration(db)
             db.execute("INSERT INTO nutrition_diary_days VALUES ('2026-10-24',1)")
             migration_19(db)
+            migration_22(db)
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
             self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
             self.assertEqual(db.execute('SELECT * FROM nutrition_diary_days').fetchall(), [('2026-10-24', 1)])
@@ -75,6 +76,28 @@ class SupplementTests(unittest.TestCase):
     def finish(self, token=None, day=None, complete=True):
         with self.connection() as db:
             return self.nutrition.complete_day(db, day or self.today, complete, {}, token)
+
+    def test_archive_preserves_history_and_reactivation_after_undo(self):
+        bottle=self.package('archive test',stock=2)
+        dose=self.one('archive-dose',bottle,quantity=2)['dose']
+        data={'expectedDeclarationId':bottle['declarationId'],'expectedStock':'0'}
+        result=self.s.archive('archive-once',bottle['id'],data)
+        self.assertTrue(result['archived'])
+        self.assertEqual(self.s.archive('archive-once',bottle['id'],data),result)
+        with self.connection() as db:
+            self.assertFalse(any(x['id']==bottle['id'] for x in self.s.catalogue(db)))
+        self.assertEqual(self.items()[0]['ingredients'][0]['amount'],'100')
+        with self.assertRaises(DomainError):self.s.stock('stale-add',bottle['id'],{'mode':'add','quantity':1})
+        self.s.change_dose('undo-archive',dose['id'],{'expectedRevision':dose['revision']})
+        self.assertEqual(self.stock(bottle),'2')
+
+    def test_archive_rejects_positive_stock_active_plan_and_stale_version(self):
+        bottle=self.package('positive test',stock=2)
+        with self.assertRaises(DomainError):self.s.archive('pos',bottle['id'],{'expectedDeclarationId':bottle['declarationId'],'expectedStock':'2'})
+        empty=self.package('scheduled test',stock=0)
+        self.slot('future',empty,'breakfast',1)
+        with self.assertRaises(DomainError):self.s.archive('plan',empty['id'],{'expectedDeclarationId':empty['declarationId'],'expectedStock':'0'})
+        with self.assertRaises(DomainError):self.s.archive('stale',empty['id'],{'expectedDeclarationId':bottle['declarationId'],'expectedStock':'0'})
 
     def test_day_toggle_skip_restore_stock_and_declared_energy(self):
         declaration = Declaration(name='QA', unit='capsule', servingSize=3, basis='serving',

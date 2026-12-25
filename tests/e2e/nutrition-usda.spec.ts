@@ -144,8 +144,9 @@ test('USDA name is entered once and a confirmed receipt adds exactly 500 g', asy
   await meal.getByRole('button',{name:'Zatvori'}).click();
   await expect(page.locator('.nutrition-day')).not.toContainText(name);
   await page.locator('.quick-nav [href="#nutrition-catalog"]').click();
-  const trigger=page.getByRole('button',{name:'Dopuni zalihu · '+name,exact:true});
+  const trigger=page.getByRole('button',{name:'Radnje namirnice: '+name,exact:true});
   await trigger.click();
+  await page.getByRole('dialog',{name:'Radnje namirnice'}).getByRole('button',{name:'Dopuni',exact:true}).click();
   const receipt=page.getByRole('dialog',{name:'Prijem namirnica'});
   await expect(receipt).toContainText(name);
   await expect(receipt.getByRole('searchbox')).toHaveCount(0);

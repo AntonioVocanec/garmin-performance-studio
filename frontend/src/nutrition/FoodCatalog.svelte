@@ -13,7 +13,7 @@
   import FoodStockLots from './FoodStockLots.svelte';
   import CatalogFoodIcon from './CatalogFoodIcon.svelte';
 
-  let {onreference,foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit,onarchive,onphoto}:{
+  let {onreference,foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit,onarchive,onphoto,onbarcode,onsearch}:{
     onreference:()=>Promise<unknown>;
     foods:Food[];
     lots:Lot[];
@@ -27,6 +27,8 @@
     onedit:(food:Food)=>void;
     onarchive:(food:Food)=>Promise<string>;
     onphoto:()=>void;
+    onbarcode:()=>void;
+    onsearch:()=>void;
   }=$props();
   let actionFood=$state<Food|null>(null);
   let actionOwner=0;
@@ -184,7 +186,11 @@
 
 <details class="panel nutrition-details catalog" open>
   <summary>Katalog namirnica · {foods.length}</summary>
-  <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onphoto}>Dodaj iz fotografije deklaracije</button>
+  <div class="catalog-add-actions">
+    <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onsearch}>Pretraži bazu</button>
+    <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onbarcode}>Skeniraj barkod</button>
+    <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onphoto}>Skeniraj deklaraciju</button>
+  </div>
   <details class="quality" ontoggle={e=>{if(e.currentTarget.open)void loadUsage()}}>
     <summary>Kvaliteta nutritivnih podataka</summary>
     <div class="priorities">
@@ -286,9 +292,10 @@
           {:else if food.state}{foodStateLabels[food.state]??food.state}{/if}
         </small>
       </button>
-      <button type="button" class="btn replenish" disabled={busy||loading} aria-haspopup="dialog"
-        aria-label={'Dopuni zalihu · '+food.name} onclick={()=>onreceive(food)}>
-        <span aria-hidden="true">+</span> Dopuni
+      <button type="button" class="btn catalog-actions-trigger" disabled={busy||loading} aria-haspopup="dialog"
+        aria-label={'Radnje namirnice: '+food.name} title="Dopuni, Uredi, Obriši"
+        onclick={event=>{event.currentTarget.focus({preventScroll:true});openActions(food)}}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
       </button>
       {#if notice?.id===food.id}<span class="confirmation" role="status">{notice.text}</span>{/if}
       {#if open}
@@ -396,6 +403,8 @@
 {/if}
 
 <style>
+  .catalog-add-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
+  .catalog-add-actions button{min-height:44px;white-space:normal}
   .action-name{font-weight:650;overflow-wrap:anywhere}
   .action-list{display:grid;gap:8px;margin-top:12px}
   .action-list button{min-height:44px;text-align:left}
@@ -437,10 +446,10 @@
   .identity::after {content:"";border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;
     grid-row:1/3;grid-column:2;transform:rotate(45deg)}
   .expanded .identity::after {transform:rotate(225deg);border-color:var(--cyan)}
-  .identity:hover,.expanded strong,.replenish,.clear:hover,.meta span:last-child {color:var(--cyan)}
+  .identity:hover,.expanded strong,.catalog-actions-trigger,.clear:hover,.meta span:last-child {color:var(--cyan)}
   small,.info,.confirmation {font-size:var(--text-detail)}
   small,.info p,dt {color:var(--muted)}
-  .replenish {font-weight:600;white-space:nowrap}
+  .catalog-actions-trigger {width:44px;min-width:44px;min-height:44px;padding:0;display:grid;place-items:center}
   .confirmation,.info {grid-column:1/-1}
   .confirmation {color:var(--cyan);overflow-wrap:anywhere}
   .info {background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:12px}
@@ -454,12 +463,10 @@
   @container(max-width:32rem){
     .catalog-row {gap:8px}
     .identity {font-size:.92rem;gap:4px 7px}
-    .replenish {padding-inline:8px}
     dl {grid-template-columns:repeat(2,minmax(0,1fr))}
   }
   @container(max-width:19rem){
     .filters button {font-size:.8rem;padding:5px 7px}
-    .replenish span {display:none}
     .identity {padding-inline-end:0;gap:4px}
     .filters button:last-child:nth-child(3){flex:auto}
   }

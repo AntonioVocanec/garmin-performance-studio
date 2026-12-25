@@ -2,7 +2,7 @@
  import PhotoSourceActions from "./PhotoSourceActions.svelte";
  import {onMount,untrack} from 'svelte';
  import {nutritionApi, fmt} from '../lib/nutritionApi';
- import {bottlePhoto, ingredientUnits, supplementUnits, type Bottle, type Declaration, type Ingredient} from '../lib/supplements';
+ import {bottlePhoto, ingredientUnits, supplementUnits, type Bottle, type Declaration, type Ingredient, type SupplementDraft} from '../lib/supplements';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import RecipeProgress from './RecipeProgress.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
@@ -10,18 +10,18 @@
  type Form = Omit<Declaration,'unit'|'basis'> & {unit:Declaration['unit']|'';basis:Declaration['basis']|''};
  type Draft = Partial<Omit<Declaration,'ingredients'>> & {ingredients:(Omit<Ingredient,'unit'> & {unit:Ingredient['unit']|null})[]; needsReview:string[]};
  type Review = {draft:Draft; verified:boolean; corrections:{field:string;original:string|null;corrected:string|null}[]};
- let {initial=null, photos=false, draftKey='supplement-draft', close, saved}: {initial?:Bottle|null;photos?:boolean;draftKey?:string;close:()=>void;saved:(bottle:Bottle)=>void} = $props();
+ let {initial=null, photos=false, seed=null, sourceWarnings=[], draftKey='supplement-draft', close, saved}: {initial?:Bottle|null;photos?:boolean;seed?:SupplementDraft|null;sourceWarnings?:string[];draftKey?:string;close:()=>void;saved:(bottle:Bottle)=>void} = $props();
  const blank=():Ingredient=>({name:'',amount:null,unit:'mg'});
- let draft=$state<Form>(untrack(()=>initial?structuredClone($state.snapshot(initial.declaration)):
+ let draft=$state<Form>(untrack(()=>initial?structuredClone($state.snapshot(initial.declaration)):seed?structuredClone($state.snapshot(seed)):
    {name:'',brand:'',unit:'capsule',servingSize:'1',basis:'serving',ingredients:[blank()]}));
  let showPhotos=$state(untrack(()=>photos)), front=$state(''), label=$state(''), consent=$state(false);
- let tracking=$state(untrack(()=>initial?.stock!=null)), stock=$state(''), extraBottle=$state(false);
+ let tracking=$state(untrack(()=>initial?.stock!=null||!!seed)), stock=$state(''), extraBottle=$state(false);
  let result=$state<Review|null>(null), checked=$state(false), busy=$state(false), error=$state('');
  let reviewing=$state(false);
  const captureDraft=()=>({draft:$state.snapshot(draft),showPhotos,tracking,stock,extraBottle,checked,result:$state.snapshot(result)});
  onMount(()=>{
    const saved=takeCheckpoint<ReturnType<typeof captureDraft>>(draftKey);
-   if(saved)({draft,showPhotos,tracking,stock,extraBottle,checked,result}=saved);
+   if(saved&&!seed)({draft,showPhotos,tracking,stock,extraBottle,checked,result}=saved);
    return captureOnBackground(draftKey,captureDraft);
  });
  const needsUnit=$derived(draft.ingredients.some(row=>!!row.amount&&!row.unit));
@@ -81,7 +81,7 @@
  }
  async function save(event:SubmitEvent){
   event.preventDefault();
-  if(busy||(result&&!checked)||needsUnit||!draft.ingredients.length||!draft.unit||!draft.basis)return;
+  if(busy||((result||seed)&&!checked)||needsUnit||!draft.ingredients.length||!draft.unit||!draft.basis)return;
   busy=true;error='';
   try{
    const body={declaration:{...draft,kcal:draft.kcal||null,fat:draft.fat||null,
@@ -126,6 +126,11 @@
     {#if result.draft.needsReview.length}<p>Provjeri na slici: {result.draft.needsReview.join(' · ')}</p>{/if}
   {/if}
  {/if}
+ {#if seed}<div class="nutrition-notice">
+   <p>Izvor početnog predloška: NIH DSLD, <a href={'https://dsld.od.nih.gov/label/'+seed.dsldRef?.labelId} target="_blank" rel="noreferrer">deklaracija {seed.dsldRef?.labelId}</a>, izdanje {seed.dsldRef?.release}.</p>
+   <p>Usporedi s vlastitom ambalažom. Izvor ne potvrđuje sigurnost ili stvarni sastav.</p>
+   {#each sourceWarnings as message}<p role="status">{message}</p>{/each}
+ </div>{/if}
  <form class="nutrition-form" onsubmit={save}>
   <fieldset disabled={busy}>
    <legend>Podaci s deklaracije</legend>
@@ -174,9 +179,9 @@
    <label class="inline"><input type="checkbox" bind:checked={tracking}/> Prati zalihu</label>
    {#if tracking}<label>Količina na zalihi · {(draft.unit?supplementUnits[draft.unit]:'jedinica proizvoda')}<input bind:value={stock} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} required/></label>{/if}
   {/if}
-  {#if result}<label class="inline"><input type="checkbox" bind:checked={checked}/> Pregledao/la sam očitanje i deklaraciju.</label>{/if}
+  {#if result||seed}<label class="inline"><input type="checkbox" bind:checked={checked}/> Pregledao/la sam očitanje i deklaraciju.</label>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
-  <button class="btn" disabled={busy||(result!==null&&!checked)||needsUnit||!draft.ingredients.length||!draft.unit||!draft.basis}>Spremi proizvod</button>
+  <button class="btn" disabled={busy||((result!==null||seed!==null)&&!checked)||needsUnit||!draft.ingredients.length||!draft.unit||!draft.basis}>Spremi proizvod</button>
  </form>
 </SupplementDialog>
 

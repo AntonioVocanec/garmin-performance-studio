@@ -1217,9 +1217,11 @@ class NutritionService:
         for day, raw in targets_by_day.items():
             targets = dict(raw)
             if day in auto_days:
-                value = garmin.get(date.fromisoformat(day), {}).get('targetCalories')
+                goal = garmin.get(date.fromisoformat(day), {})
+                value = goal.get('targetCalories')
                 targets['calories'] = frozen.get(day, text(Decimal(str(value))) if value is not None else None)
-                targets['calorieGoalProvisional'] = date.fromisoformat(day) >= self.today()
+                targets['calorieGoalProvisional'] = day not in frozen and (
+                    date.fromisoformat(day) >= self.today() or goal.get('provisional') is True)
             if shares := targets.get('macroShares'):
                 calories = targets.get('calories')
                 for key, factor in (('carbs', 4), ('protein', 4), ('fat', 9)):
@@ -1228,14 +1230,16 @@ class NutritionService:
             resolved[day] = targets
         return resolved
 
-    def freeze_completed_goal(self, db, day, targets):
-        if day < self.today() and targets.get('calorieGoalMode') == 'garmin' and targets.get('calories') is not None:
+    def freeze_completed_goal(self, db, day, targets, *, provisional=False):
+        if (not provisional and day < self.today() and targets.get('calorieGoalMode') == 'garmin'
+                and targets.get('calories') is not None):
             db.execute('INSERT OR IGNORE INTO nutrition_final_garmin_targets VALUES (?,?)', (str(day), targets['calories']))
 
     def finalize_resolved_goals(self, summaries):
         today = str(self.today())
         completed = {item['date']: item['targets']['calories'] for item in summaries
                      if item['complete'] and item['date'] < today
+                     and not item.get('calorieGoalProvisional', False)
                      and item['targets'].get('calorieGoalMode') == 'garmin'
                      and item['targets'].get('calories') is not None}
         if not completed:
@@ -1699,7 +1703,8 @@ class NutritionService:
                    (str(day), int(complete)))
         diary = self.diary(db, day, garmin=garmin)
         if complete:
-            self.freeze_completed_goal(db, day, diary['targets'])
+            self.freeze_completed_goal(db, day, diary['targets'],
+                                       provisional=diary['calorieGoalProvisional'])
             diary['completionSummary'] = {**self.diary_completion_summary(db, day, garmin), **confirmed}
         else:
             diary['supplementsReopened'] = reopened

@@ -2,6 +2,8 @@
 import base64
 import hashlib
 import json
+import re
+from urllib.parse import unquote
 from io import BytesIO
 from urllib.request import Request as OpenAIRequest, urlopen
 
@@ -210,6 +212,18 @@ def attach_photo_routes(router, core, service, run):
         request: Request,
         key: Annotated[str, Header(alias='Idempotency-Key', min_length=1, max_length=150)],
         consent: Annotated[str | None, Header(alias='X-Photo-Consent')] = None,
+        hint: Annotated[str | None, Header(alias='X-Nutrition-Product-Hint', max_length=1440)] = None,
     ):
         raw = await read_confirmed_image(request, consent)
-        return await run_in_threadpool(run, lambda: analyze_label(core, service, raw, key))
+        product_hint = ''
+        if hint:
+            try:
+                if re.search(r'%(?![0-9A-Fa-f]{2})', hint):
+                    raise ValueError('Malformed encoding')
+                decoded = unquote(hint, encoding='utf-8', errors='strict')
+                if len(decoded) > 120 or any(ord(c) < 32 or ord(c) == 127 for c in decoded):
+                    raise ValueError('Invalid product hint')
+                product_hint = decoded.strip()
+            except (UnicodeError, ValueError):
+                raise HTTPException(422, 'Unesi kratak naziv proizvoda (do 120 znakova).') from None
+        return await run_in_threadpool(run, lambda: analyze_label(core, service, raw, key, product_hint))

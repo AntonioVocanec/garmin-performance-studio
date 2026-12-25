@@ -183,4 +183,10 @@ def migration_19(db: sqlite3.Connection) -> None:
 
 
 
-MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16, 17:migration_17, 18:migration_18, 19:migration_19}
+def migration_22(db: sqlite3.Connection) -> None:
+    # Separate tombstones retain all declarations, doses and inventory row IDs.
+    db.execute("""CREATE TABLE IF NOT EXISTS nutrition_supplement_archives (
+        bottle_id TEXT PRIMARY KEY NOT NULL REFERENCES supplement_bottles(id), archived_at TEXT NOT NULL)""")
+
+
+MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16, 17:migration_17, 18:migration_18, 19:migration_19, 22:migration_22}

@@ -201,7 +201,7 @@ test.describe('mobile camera in catalog',()=>{
       let release!:()=>void;
       await mockCamera(page,new Promise<void>(resolve=>release=resolve));
       await page.goto('/#nutrition-catalog');
-      await page.getByRole('button',{name:'Dodaj iz fotografije deklaracije'}).click();
+      await page.getByRole('button',{name:'Skeniraj deklaraciju'}).click();
       const modal=page.getByRole('dialog',{name:'Nova namirnica'});
       await modal.getByRole('button',{name:'Fotografiraj',exact:true}).click();
       if(!await page.evaluate(()=>!!navigator.mediaDevices?.getUserMedia)){
@@ -231,7 +231,7 @@ test.describe('mobile camera in catalog',()=>{
       return route.fulfill({json:{ok:true,data:{basis:'100ml',productName:'Monster Energy Original',labelIcon:'monster',carbDefinition:'eu_available',nutrients:{carbs:5,fiber:0},micronutrients:{},note:null}}});
     });
     await page.goto('/#nutrition-catalog');
-    await page.getByRole('button',{name:'Dodaj iz fotografije deklaracije'}).click();
+    await page.getByRole('button',{name:'Skeniraj deklaraciju'}).click();
     const modal=page.getByRole('dialog',{name:'Nova namirnica'});
     const button=modal.getByRole('button',{name:'Fotografiraj',exact:true});
     await button.click();
@@ -258,6 +258,10 @@ test.describe('mobile camera in catalog',()=>{
     await expect(modal.locator('.scan-icon img')).toHaveAttribute('src',/monster-/);
     await modal.getByRole('button',{name:'Spremi',exact:true}).click();
     await expect(modal).toBeHidden();
+    const receipt=page.getByRole('dialog',{name:'Prijem namirnica'});
+    await expect(receipt).toContainText(name);
+    await page.keyboard.press('Escape');
+    await expect(receipt).toBeHidden();
     expect(count).toBe(1);
     const foods=(await (await request.get('/api/nutrition/foods')).json()).data;
     expect(foods.filter((f:{name:string})=>f.name===name)).toEqual([expect.objectContaining({

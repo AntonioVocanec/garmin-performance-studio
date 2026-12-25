@@ -67,7 +67,7 @@ test('catalog groups physical stock by food and distinguishes zero from missing 
   await page.evaluate(()=>document.documentElement.style.fontSize='125%');
   await expect.poll(()=>page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
   await expect(page.locator('#refresh')).toBeVisible();
-  expect(await cards.last().locator('.replenish').evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  expect(await cards.last().locator('.catalog-actions-trigger').evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
 });
 
 test('keyboard opens the right lot, Escape restores focus and an invalid transfer remains editable', async ({page}) => {

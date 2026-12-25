@@ -458,7 +458,8 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   const diaryBefore=await (await request.get('/api/nutrition/diary?date=2018-05-07')).json();
   expect(diaryBefore.data.entries.some((entry:{name:string})=>entry.name===name)).toBe(false);
   await go(page,'catalog');
-  await page.getByRole('button',{name:'Dopuni zalihu · '+name,exact:true}).click();
+  await page.getByRole('button',{name:'Radnje namirnice: '+name,exact:true}).click();
+  await page.getByRole('dialog',{name:'Radnje namirnice'}).getByRole('button',{name:'Dopuni',exact:true}).click();
   const receipt = page.getByRole('dialog', { name: 'Prijem namirnica' });
   await expect(receipt).toContainText(name);
   await receipt.getByLabel('Količina za prijem · g', { exact: true }).fill('200');
@@ -481,7 +482,7 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   await expect(edit.getByLabel('Proteini · g na 100 g', { exact: true })).toHaveValue('10');
   await edit.getByRole('button', { name: 'Spremi novu verziju' }).click();
   await expect(edit).toBeHidden();
-  await expect(page.getByRole('button',{name:'Dopuni zalihu · '+name,exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Radnje namirnice: '+name,exact:true})).toBeVisible();
   await go(page, 'recipes');
   await page.getByText('Novi recept',{exact:true}).click();
   const recipeName = 'UX recept ' + crypto.randomUUID();

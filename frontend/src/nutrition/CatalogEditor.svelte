@@ -19,8 +19,8 @@
  import FoodSearchPicker from './UsdaFoodPicker.svelte';
  import {DashboardApiError} from '../lib/api';
  import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type FoodSearchDraft,type UsdaDraft,foodDraftName,type BarcodeProduct,type ScannedNutritionLabel,type AiRecipeDraft,type AiRecipeIngredient,type AiSubstitutionRecipe,type AiSubstitutionOption,recipeMethodLabels,substitutionMinutes,substitutionSteps,recipeIngredientName} from '../lib/nutritionApi';
- let {mode,foods,onchange,startPhoto=false,recipe=null,recipeDraft=null,food=null,showLookup=false,initialName='',initialDraft=null,savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,onIngredientReceipt,recipeLogDate,categories=mealLabels}:{
-   startPhoto?:boolean;mode:'food'|'recipe';foods:Food[];onchange?:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;recipeDraft?:AiRecipeDraft|null;food?:Food|null;
+ let {mode,foods,onchange,startPhoto=false,allowLabelHint=false,recipe=null,recipeDraft=null,food=null,showLookup=false,initialName='',initialDraft=null,savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,onIngredientReceipt,recipeLogDate,categories=mealLabels}:{
+   startPhoto?:boolean;allowLabelHint?:boolean;mode:'food'|'recipe';foods:Food[];onchange?:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;recipeDraft?:AiRecipeDraft|null;food?:Food|null;
    showLookup?:boolean;initialName?:string;initialDraft?:FoodSearchDraft|null;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;
    saving?:boolean;onexisting?:(f:Food)=>void;onrefresh?:()=>Promise<void>;barcode?:{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null;
    onRecipeSaved?:(saved:Recipe,log:boolean)=>Promise<void>;
@@ -499,7 +499,7 @@
 {/snippet}
 
 {#if scanOpen}
- <NutritionLabelScanner {expected} product={name} onread={applyScannedLabel} onback={()=>scanOpen=false}/>
+ <NutritionLabelScanner {expected} product={name} allowProductHint={allowLabelHint&&!food} onread={applyScannedLabel} onback={()=>scanOpen=false}/>
 {:else}
 <form class="nutrition-form" class:declaration={mode==='food' && !!food} onsubmit={save}>
  {#if mode==='food' && !food}<p class="quiet">Nutritivne vrijednosti unesi na {basisLabel}. Zalihu možeš dodati nakon spremanja namirnice.</p>{/if}

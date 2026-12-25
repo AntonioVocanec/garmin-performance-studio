@@ -21,6 +21,18 @@ def scan(*, product=None, beverage=None, packaging=None, basis='100g', definitio
 
 
 class LabelReviewTests(unittest.TestCase):
+    def test_product_hint_fallback_does_not_infer_values(self):
+        draft = LabelDraft(productName=None, beverage=None, packaging=None, basis='100g',
+            carbDefinition='unknown', addedSugarsLine=None, energyLine='60 kcal',
+            saltLine=None, sodiumLine=None, nutrients=dict.fromkeys(LabelValues.model_fields) | {'kcal':60},
+            saltGrams=None, sodiumMg=None, micronutrients=[], note=None)
+        with patch('nutrition.label_scan.request_image', return_value=draft):
+            result = request_label('test', 'test', b'', 'Grčki jogurt')
+        self.assertEqual(result['productName'], 'Grčki jogurt')
+        self.assertEqual(result['nutrients']['kcal'], 60)
+        self.assertIsNone(result['nutrients']['protein'])
+        self.assertNotIn('labelIcon', result)
+
     def test_milk_does_not_turn_total_into_added(self):
         for fiber, grams in [(None, 4.5), (0, 4.8)]:
             for line in (None, 'od kojih šećeri 4,5 g', 'Total Sugars 4.5g',

@@ -1,20 +1,59 @@
 <script lang="ts">
- import {onMount,tick} from 'svelte';
+ import {onMount,onDestroy,tick} from 'svelte';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {DashboardApiError} from '../lib/api';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
- import {bottlePhoto, supplementNutrition, supplementStrength, supplementUnits, type Bottle} from '../lib/supplements';
+ import {bottlePhoto, supplementNutrition, supplementStrength, supplementUnits, type Bottle, type SupplementDraft} from '../lib/supplements';
  import {normalizeSearchText} from '../lib/foodSearch';
  import {limitStockList} from './stockList';
  import './stock.css';
  import StockSection from './StockSection.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
  import SupplementProductEditor from './SupplementProductEditor.svelte';
+ import SupplementCatalogueSearch from './SupplementCatalogueSearch.svelte';
 
  let {sourceRefresh}:{sourceRefresh:number}=$props();
  let query=$state(''), stockError=$state('');
  let bottles=$state<Bottle[]>([]), loading=$state(false), error=$state('');
- let editor=$state<Bottle|null>(null);
+ let editor=$state<Bottle|null>(null),editorOpen=$state(false),searchOpen=$state(false),photos=$state(false);
+ let seed=$state<SupplementDraft|null>(null),sourceWarnings=$state<string[]>([]);
+ let dialogOwner=0;
+ let closeEditorOwned=$state<()=>void>(()=>{}),closeSearchOwned=$state<()=>void>(()=>{});
+ let actions=$state<Bottle|null>(null),confirmArchive=$state(false),archiveError=$state(''),archiveBusy=$state(false);
+ let actionOwner=0,closeActionOwned=$state<()=>void>(()=>{});
+ let hold:ReturnType<typeof setTimeout>|null=null, press:{id:number;x:number;y:number}|null=null,suppress='';
+ let expanded=$state('');
+ function cancelHold(){if(hold!==null)clearTimeout(hold);hold=null;press=null}
+ onDestroy(cancelHold);
+ function openActions(bottle:Bottle){
+   if(actions||loading||busy)return;
+   cancelHold();const owner=++actionOwner;
+   closeActionOwned=()=>{if(owner===actionOwner)closeActions()};
+   actions=bottle;confirmArchive=false;archiveError='';
+ }
+ function closeActions(){if(archiveBusy)return;actionOwner++;actions=null;confirmArchive=false;archiveError=''}
+ function down(e:PointerEvent,bottle:Bottle){cancelHold();if(e.button!==0||!e.isPrimary||loading||busy)return;suppress='';press={id:e.pointerId,x:e.clientX,y:e.clientY};hold=setTimeout(()=>{if(press){suppress=bottle.id;openActions(bottle)}},550)}
+ function move(e:PointerEvent){if(press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)cancelHold()}
+ function context(e:MouseEvent,bottle:Bottle){e.preventDefault();openActions(bottle)}
+ function key(e:KeyboardEvent,bottle:Bottle){if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();suppress='';openActions(bottle)}}
+ function toggle(bottle:Bottle){if(suppress===bottle.id){suppress='';return}expanded=expanded===bottle.id?'':bottle.id}
+ function closeEditor(){dialogOwner++;editorOpen=false;editor=null;seed=null;photos=false;sourceWarnings=[]}
+ function openEditor(bottle:Bottle|null=null,withPhotos=false,draft:SupplementDraft|null=null,warnings:string[]=[]){
+   dialogOwner++;searchOpen=false;const owner=dialogOwner;
+   closeEditorOwned=()=>{if(owner===dialogOwner)closeEditor()};
+   editor=bottle;seed=draft;photos=withPhotos;sourceWarnings=warnings;editorOpen=true;
+ }
+ function openSearch(){const owner=++dialogOwner;closeSearchOwned=()=>{if(owner===dialogOwner){dialogOwner++;searchOpen=false}};searchOpen=true}
+ async function newEditor(withPhotos=false,draft:SupplementDraft|null=null,warnings:string[]=[]){dialogOwner++;searchOpen=false;await tick();openEditor(null,withPhotos,draft,warnings)}
+ async function chooseAction(bottle:Bottle,kind:'receive'|'edit'){
+   closeActions();await tick();if(kind==='edit')openEditor(bottle);else openStock(bottle,bottle.stock===null?'enable':'add');
+ }
+ async function archive(bottle:Bottle){
+   if(archiveBusy)return;archiveBusy=true;archiveError='';
+   try{await nutritionApi('/supplements/bottles/'+bottle.id,'DELETE',{expectedDeclarationId:bottle.declarationId,expectedStock:bottle.stock});archiveBusy=false;closeActions();request?.abort();bottles=bottles.filter(x=>x.id!==bottle.id);if(expanded===bottle.id)expanded='';await load(true);await tick();document.getElementById('supplement-stock-title')?.focus({preventScroll:true})}
+   catch(e){archiveError=e instanceof Error?e.message:'Dodatak nije uklonjen.'}
+   finally{archiveBusy=false}
+ }
  let photo=$state<Bottle|null>(null), zoom=$state(100);
  let stock=$state<{bottle:Bottle;mode:'add'|'set'|'enable'}|null>(null), quantity=$state(''), busy=$state(false);
  let side=$state<'front'|'label'>('front'), original=$state(false), failed=$state(false);
@@ -55,7 +94,7 @@
   finally{if(!signal.aborted)loading=false}
  }
  onMount(()=>{
-  editor=takeCheckpoint<{bottle?:Bottle}>('supplement-editor')?.bottle??null;
+  const restored=takeCheckpoint<{bottle?:Bottle}>('supplement-editor')?.bottle??null;if(restored)openEditor(restored);
   const stop=captureOnBackground('supplement-editor',()=>editor?{bottle:editor}:null);
   return ()=>{stop();request?.abort()};
  });
@@ -97,6 +136,7 @@
 </script>
 
 <StockSection count={loading||error?null:visible.length}>
+ <button class="btn supplement-add" type="button" aria-haspopup="dialog" disabled={loading||busy} onclick={e=>{e.currentTarget.focus({preventScroll:true});openSearch()}}>+ Dodaj suplement</button>
  {#if bottles.length}
   <input type="search" aria-label="Pretraži dodatke prehrani" placeholder="Naziv, brend ili sastojak" bind:value={query}/>
  {/if}
@@ -122,19 +162,22 @@
         </svg>
        </span>
       {/if}
-      <div class="stock-identity">
+      <button type="button" class="stock-identity supplement-identity" aria-label={'Detalji dodatka: '+bottle.declaration.name}
+        aria-expanded={expanded===bottle.id} aria-keyshortcuts="Shift+F10" title="Dugi pritisak za radnje"
+        onpointerdown={e=>down(e,bottle)} onpointermove={move} onpointerup={cancelHold} onpointercancel={cancelHold} onpointerleave={cancelHold}
+        oncontextmenu={e=>context(e,bottle)} onkeydown={e=>key(e,bottle)} onclick={()=>toggle(bottle)}>
        <strong title={bottle.declaration.name}>{bottle.declaration.name}</strong>
        {#if bottle.declaration.brand}<small>{bottle.declaration.brand}</small>{/if}
-      </div>
       <span class="balance" class:untracked={bottle.stock===null} class:depleted={bottle.stock!==null&&Number(bottle.stock)===0}>{bottle.stock===null?'Zaliha se ne prati':fmt(bottle.stock,3)+' '+supplementUnits[bottle.declaration.unit]}</span>
+      </button>
+      <button class="btn supplement-actions-trigger" type="button" aria-haspopup="dialog" aria-label={'Radnje dodatka: '+bottle.declaration.name} title="Dopuni, Uredi, Obriši"
+        onclick={e=>{e.currentTarget.focus({preventScroll:true});openActions(bottle)}}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+      </button>
      </div>
      <small class="stock-note">{supplementStrength(bottle.declaration)}</small>
-     <button class="btn replenish" type="button" aria-haspopup="dialog" aria-label={(bottle.stock===null?'Prati zalihu':'Dopuni zalihu')+' · '+bottle.declaration.name}
-       onclick={()=>openStock(bottle,bottle.stock===null?'enable':'add')}>
-      {bottle.stock===null?'Prati zalihu':'+ Dopuni'}
-     </button>
-     <details class="stock-actions">
-      <summary>Detalji i radnje</summary>
+     <details class="stock-actions" open={expanded===bottle.id}>
+      <summary onclick={e=>{e.preventDefault();toggle(bottle)}}>Detalji i radnje</summary>
       <strong>Porcija i sastojci</strong>
       <p>Porcija {fmt(bottle.declaration.servingSize,3)} {supplementUnits[bottle.declaration.unit]} · količine {({unit:'po jedinici',serving:'po porciji','100g':'na 100 g','100ml':'na 100 ml'})[bottle.declaration.basis]}</p>
       <p>{supplementNutrition(bottle.declaration)}</p>
@@ -151,7 +194,7 @@
        {#if bottle.stock!==null}
         <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>openStock(bottle,'set')}>Ispravi stanje</button>
        {/if}
-       <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>editor=bottle}>Ažuriraj deklaraciju</button>
+       <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>openEditor(bottle)}>Ažuriraj deklaraciju</button>
       </div>
      </details>
     </li>
@@ -160,7 +203,20 @@
  {/if}
 </StockSection>
 
-{#if editor}<SupplementProductEditor initial={editor} close={()=>editor=null} saved={bottle=>{update(bottle);editor=null}}/>{/if}
+{#if searchOpen}<SupplementCatalogueSearch close={closeSearchOwned} onai={()=>newEditor(true)} onmanual={()=>newEditor()} onselect={(draft,warnings)=>newEditor(false,draft,warnings)}/>{/if}
+{#if editorOpen}<SupplementProductEditor initial={editor} {photos} {seed} {sourceWarnings} draftKey={editor?'supplement-editor-draft':'stock-supplement-new'} close={closeEditorOwned} saved={bottle=>{update(bottle);closeEditor()}}/>{/if}
+{#if actions}
+ <SupplementDialog title={confirmArchive?'Obriši dodatak':'Radnje dodatka'} busy={archiveBusy} close={closeActionOwned}>
+  <p>{actions.declaration.name}</p>
+  {#if confirmArchive}
+   <p>Dodatak se uklanja iz zaliha. Povijest doza i deklaracije ostaju sačuvane. Aktivni raspored ili pozitivna zaliha sprečavaju brisanje.</p>
+   {#if archiveError}<p role="alert">{archiveError}</p>{/if}
+   <div class="supplement-menu"><button class="btn danger" disabled={archiveBusy} onclick={()=>actions&&archive(actions)}>Potvrdi brisanje</button><button class="btn" disabled={archiveBusy} onclick={()=>{confirmArchive=false;archiveError=''}}>Odustani</button></div>
+  {:else}
+   <div class="supplement-menu"><button class="btn" onclick={()=>actions&&chooseAction(actions,'receive')}>Dopuni</button><button class="btn" onclick={()=>actions&&chooseAction(actions,'edit')}>Uredi</button><button class="btn danger" onclick={()=>confirmArchive=true}>Obriši</button></div>
+  {/if}
+ </SupplementDialog>
+{/if}
 {#if stock}
  <SupplementDialog title={stock.mode==='add'?'Dodaj na zalihu':stock.mode==='set'?'Ispravi stanje':'Prati zalihu'} {busy} close={()=>stock=null}>
   <p>{stock.bottle.declaration.name} · {stock.bottle.stock===null?'stanje nije praćeno':fmt(stock.bottle.stock,3)+' '+supplementUnits[stock.bottle.declaration.unit]}</p>
@@ -200,8 +256,14 @@
 <style>
  p{margin:0}
  input[type=search]{width:100%;min-width:0;min-height:44px}
- .replenish{margin-top:auto;color:var(--cyan);font-size:var(--text-detail);font-weight:600}
- .replenish+.stock-actions{margin-top:0}
+ .supplement-add{min-height:44px;justify-self:start}
+ .stock-product{grid-template-columns:var(--stock-image) minmax(0,1fr) 44px;column-gap:8px;align-items:center}
+ .stock-product .stock-image{grid-row:auto}
+ .supplement-identity{min-width:0;min-height:44px;border:0;background:none;color:inherit;text-align:left;font:inherit;padding:0;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-touch-callout:none;align-self:center;overflow-wrap:anywhere}
+ .supplement-actions-trigger{width:44px;min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;color:var(--cyan)}
+ .supplement-menu{display:grid;gap:8px;margin-top:12px}.supplement-menu button{text-align:left;min-height:44px}.danger{color:#f18a8a}
+ @container item (max-width:16rem){.stock-product{--stock-image:44px;column-gap:6px}}
+
  .actions,.switches{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .actions button{font-size:.875rem;white-space:normal;padding:.4rem .65rem}
  .limited>li:nth-child(5){grid-column:1/-1}

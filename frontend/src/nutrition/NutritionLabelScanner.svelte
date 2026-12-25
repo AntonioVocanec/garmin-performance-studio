@@ -6,7 +6,8 @@
  import type {ScannedNutritionLabel} from '../lib/nutritionApi';
  import RecipeProgress from './RecipeProgress.svelte';
 
- let {onread,onback,expected='',product=''}:{onread:(label:ScannedNutritionLabel,jpeg:string)=>void;onback:()=>void;expected?:string;product?:string}=$props();
+ let {onread,onback,expected='',product='',allowProductHint=false}:{onread:(label:ScannedNutritionLabel,jpeg:string)=>void;onback:()=>void;expected?:string;product?:string;allowProductHint?:boolean}=$props();
+ let productHint=$state('');
  let image=$state<Blob|null>(null),preview=$state(''),consent=$state(false);
  let preparing=$state(false),loading=$state(false),error=$state('');
  let key='',revision=0,request:AbortController|undefined;
@@ -47,7 +48,8 @@
    try{
      const response=await requestJson<{ok:true;data:ScannedNutritionLabel}>('/api/nutrition/ai/nutrition-label',{
        method:'POST',body:await image.arrayBuffer(),signal:controller.signal,
-       headers:{'Content-Type':'image/jpeg','Idempotency-Key':key,'X-Photo-Consent':'1'},
+       headers:{'Content-Type':'image/jpeg','Idempotency-Key':key,'X-Photo-Consent':'1',
+         ...(productHint.trim()?{'X-Nutrition-Product-Hint':encodeURIComponent(productHint.trim())}:{})},
      });
      if(controller.signal.aborted)return;
      if(expected && expected!==response.data.basis){
@@ -72,12 +74,19 @@
 <section class="nutrition-form" aria-label="Skeniraj nutritivnu deklaraciju">
  {#if product}<strong>{product}</strong>{/if}
  <p>Snimi cijelu nutritivnu tablicu s oznakom <strong>100 g</strong>, <strong>100 ml</strong> ili veličinom porcije u gramima ili mililitrima. Za odabir ikone pića uključi i naziv ako tablica ostaje čitljiva.</p>
+ {#if allowProductHint}
+   <label>Kratki naziv proizvoda (opcionalno)
+     <input type="text" maxlength="120" placeholder="Npr. grčki jogurt, naziv i marka" bind:value={productHint}
+       disabled={loading} oninput={()=>{key=crypto.randomUUID();consent=false;error=''}}/>
+   </label>
+   <p class="quiet">AI koristi naziv samo za identifikaciju proizvoda, a nutritivne vrijednosti čita s fotografije.</p>
+ {/if}
  <PhotoSourceActions label="Odaberi fotografiju deklaracije" onpick={choose} disabled={loading||preparing}/>
  {#if preview}
    <img src={preview} alt="Nutritivna deklaracija prije slanja"/>
    <p class="quiet">Fotografija se sprema lokalno tek kad spremiš namirnicu.</p>
    <label class="nutrition-check">
-     <input type="checkbox" bind:checked={consent} disabled={loading}/>Potvrđujem slanje fotografije deklaracije OpenAI-ju
+     <input type="checkbox" bind:checked={consent} disabled={loading}/>Potvrđujem slanje fotografije deklaracije OpenAI-ju{productHint.trim()?' uz uneseni naziv proizvoda':''}
    </label>
    <button class="btn nutrition-primary" type="button" disabled={!consent||loading} onclick={scan}>Očitaj deklaraciju</button>
  {/if}

@@ -152,6 +152,33 @@ class NutritionModelContracts(unittest.TestCase):
             self.assertEqual(data['nutrients']['kcal'], 42)
             self.contract('nutrition_panel', model, 2200, 25, image=['high'])
 
+    def test_food_label_hint_is_name_only_and_part_of_idempotency(self):
+        from urllib.parse import quote
+        hint = 'Grčki jogurt – QA'
+        headers = {'Content-Type': 'image/jpeg', 'X-Photo-Consent': '1',
+                   'X-Nutrition-Product-Hint': quote(hint)}
+        first = self.post('/ai/nutrition-label', 'hint-key', content=self.jpeg, headers=headers)
+        self.assertEqual(first['nutrients']['kcal'], 42)
+        self.assertEqual(first['productName'], LABEL['productName'])
+        self.assertEqual(first, self.post('/ai/nutrition-label', 'hint-key', content=self.jpeg, headers=headers))
+        self.assertEqual(len(self.calls), 1)
+        _, body, _ = self.calls[0]
+        content = body['input'][0]['content']
+        self.assertIn(hint, content[0]['text'])
+        self.assertIn('iskljucivo za productName', body['instructions'])
+        self.assertEqual(content[1]['type'], 'input_image')
+        response = self.client.post('/api/nutrition/ai/nutrition-label', content=self.jpeg,
+            headers={**headers, 'Idempotency-Key':'hint-key', 'X-Nutrition-Product-Hint':'Other'})
+        self.assertNotEqual(response.status_code, 200)
+        for invalid in ['%XX', '%FF', '%0Aabc', 'a'*121]:
+            response = self.client.post('/api/nutrition/ai/nutrition-label', content=self.jpeg,
+                headers={**headers,'Idempotency-Key':'invalid'+invalid,'X-Nutrition-Product-Hint':invalid})
+            self.assertEqual(response.status_code, 422)
+        response = self.client.post('/api/nutrition/ai/nutrition-label', content=self.jpeg,
+            headers={**headers,'Idempotency-Key':'no-consent','X-Photo-Consent':'0'})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(len(self.calls), 1)
+
     def test_both_supplement_ocr_passes(self):
         for i, model in enumerate([LUNA, 'custom-vision']):
             self.core.ENV['NUTRITION_LABEL_MODEL'] = 'food-label-only'

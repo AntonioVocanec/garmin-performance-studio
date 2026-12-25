@@ -5,7 +5,7 @@ from datetime import date
 from io import BytesIO
 from typing import Annotated, Literal
 
-from fastapi import BackgroundTasks, Header, HTTPException
+from fastapi import BackgroundTasks, Header, HTTPException, Query
 from fastapi.responses import Response
 from PIL import Image, ImageChops, ImageOps
 
@@ -101,13 +101,29 @@ def package_images(body):
 def attach_supplement_routes(router, core, nutrition, run, read):
     service = SupplementService(nutrition)
 
+    from . import dsld_catalog
+
+    @router.get('/supplements/dsld/search')
+    def dsld_search(q: Annotated[str, Query(min_length=2,max_length=100)]):
+        try:return {'ok':True,'data':dsld_catalog.search(core,q)}
+        except DomainError as e:raise HTTPException(e.status,str(e)) from e
+
+    @router.get('/supplements/dsld/{label_id}')
+    def dsld_preview(label_id: int):
+        try:return {'ok':True,'data':dsld_catalog.preview(core,label_id)}
+        except DomainError as e:raise HTTPException(e.status,str(e)) from e
+
+    @router.delete('/supplements/bottles/{bottle_id}')
+    def archive_bottle(bottle_id: m.Id, body: m.ArchiveBottle, key: Key):
+        return run(lambda: service.archive(key,bottle_id,body.model_dump()))
+
     @router.get('/supplements/catalogue')
     def catalogue():
         return read(service.catalogue)
 
     def save_with_purpose(body, key, background, bottle_id=None):
         response = run(lambda: service.save_package(key, body.model_dump(), package_images(body), bottle_id))
-        if isinstance(response, dict) and response.get('ok'):
+        if isinstance(response, dict) and response.get('ok') and not body.declaration.dsldRef:
             background.add_task(prepare_purpose, core, nutrition, response['data']['bottle']['declaration']['ingredients'])
         return response
 

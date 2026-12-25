@@ -9,7 +9,11 @@ export type Declaration = {
   name:string; brand:string; unit:SupplementUnit; servingSize:string;
   kcal?:string|null; fat?:string|null;
   basis:'serving'|'unit'|'100g'|'100ml'; ingredients:Ingredient[];
+  dsldRef?:{labelId:string;release:string};
 };
+export type SupplementDraft=Omit<Declaration,'unit'|'basis'> & {unit:Declaration['unit']|'';basis:Declaration['basis']|''};
+export type DsldProduct={id:string;name:string;brand:string;barcode:string;market:string;updated:string;serving:string;form:string;contents:string;release:string};
+export type DsldPreview={product:DsldProduct;facts:{serving:string;name:string;amount:string;unit:string;dv:string;category:string}[];draft:SupplementDraft|null;warnings:string[]};
 export type Bottle = {
   id:string; productId:string; declarationId:string; declaration:Declaration;
   stock:string|null; hasFront:boolean; hasLabel:boolean;

@@ -40,11 +40,13 @@ test('supplement catalog supports search, tracking, refills and declarations in 
     await dialog.getByRole('button',{name:'Spremi stanje'}).click();
     await expect(dialog).toBeHidden();
   };
-  await card.getByRole('button',{name:/Prati zalihu/}).click();
+  await card.getByRole('button',{name:/Radnje dodatka/}).click();
+  await page.getByRole('dialog',{name:'Radnje dodatka'}).getByRole('button',{name:'Dopuni',exact:true}).click();
   await save('Prati zalihu','5');
   await expect(card.locator('.balance')).toHaveText('5 kaps.');
-  const refill=card.getByRole('button',{name:/Dopuni zalihu/});
+  const refill=card.getByRole('button',{name:/Radnje dodatka/});
   await refill.click();
+  await page.getByRole('dialog',{name:'Radnje dodatka'}).getByRole('button',{name:'Dopuni',exact:true}).click();
   const amount=page.getByRole('dialog',{name:'Dodaj na zalihu'});
   await amount.getByRole('textbox').fill('0');
   await amount.getByRole('button',{name:'Spremi stanje'}).click();
@@ -92,8 +94,9 @@ test('failed refill can be closed and retried without losing the list',async({pa
   await page.route('**/api/nutrition/supplements/catalogue',route=>route.fulfill({json:{ok:true,data:[item]}}));
   await page.route('**/api/nutrition/supplements/bottles/retry/stock',route=>route.fulfill({status:409,json:{detail:'Provjeri stanje.'}}));
   await page.goto('/#nutrition-catalog-supplements');
-  const refill=page.getByRole('button',{name:/Dopuni zalihu/});
+  const refill=page.getByRole('button',{name:/Radnje dodatka/});
   await refill.click();
+  await page.getByRole('dialog',{name:'Radnje dodatka'}).getByRole('button',{name:'Dopuni',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Dodaj na zalihu'});
   await dialog.getByRole('textbox').fill('4');
   await dialog.getByRole('button',{name:'Spremi stanje'}).click();
@@ -102,6 +105,7 @@ test('failed refill can be closed and retried without losing the list',async({pa
   await expect(refill).toBeFocused();
   await expect(page.locator('.bottles .balance')).toHaveText('3 tabl.');
   await refill.click();
+  await page.getByRole('dialog',{name:'Radnje dodatka'}).getByRole('button',{name:'Dopuni',exact:true}).click();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 

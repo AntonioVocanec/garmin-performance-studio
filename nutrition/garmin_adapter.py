@@ -94,10 +94,14 @@ def _daily_goal(core, day, source, today):
     # calorie day. Do not freeze yesterday from its last pre-midnight sample.
     if day.toordinal()==1 or not local_garmin.finalized(source, day-timedelta(days=1), 'restingCalories', core.LOCAL_TZ):
         summary['previousDayRestingCalories'] = None
-    if day < today and not local_garmin.finalized(source, day, 'activeCalories', core.LOCAL_TZ):
-        summary['activeCalories'] = None
+    # Preserve the last genuine intraday target across midnight, but never
+    # turn it into a completed target until the source confirms active energy
+    # after midnight. A missing prior-day base remains genuinely unknown.
     resting, active, target = _daily_energy_parts(summary)
+    awaiting_close = day < today and target is not None and not local_garmin.finalized(
+        source, day, 'activeCalories', core.LOCAL_TZ)
     return {**result, 'restingCalories':resting, 'activeCalories':active, 'targetCalories':target,
+            'provisional':result['provisional'] or awaiting_close,
             'daysUsed':int(resting is not None), 'fetchedAt':source.get('_fetchedAt'),
             'status':'missingBase' if resting is None else 'missingActivity' if active is None else 'available'}
 

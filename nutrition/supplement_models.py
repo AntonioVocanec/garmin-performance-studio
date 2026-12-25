@@ -27,6 +27,11 @@ class Ingredient(Input):
         return self
 
 
+class DsldReference(Input):
+    labelId: Annotated[str, Field(pattern=r'^[0-9]{1,10}$')]
+    release: Annotated[str, Field(pattern=r'^\d{4}-\d{2}-\d{2}$')]
+
+
 class Declaration(Input):
     name: Name
     brand: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ''
@@ -37,6 +42,7 @@ class Declaration(Input):
     kcal: Amount | None = Field(default=None, exclude_if=lambda value: value is None)
     fat: Amount | None = Field(default=None, exclude_if=lambda value: value is None)
     ingredients: list[Ingredient] = Field(min_length=1, max_length=50)
+    dsldRef: DsldReference | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def validate_measurement(self):
@@ -59,6 +65,11 @@ class Package(Input):
 class RevisePackage(Package):
     expectedDeclarationId: Id
     addBottle: bool = False
+
+
+class ArchiveBottle(Input):
+    expectedDeclarationId: Id
+    expectedStock: Number | None
 
 
 class StockChange(Input):

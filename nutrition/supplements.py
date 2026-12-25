@@ -37,6 +37,20 @@ def _bottle(db, bottle_id, declaration_id=None):
         (declaration_id, bottle_id))
 
 
+def _active_bottle(db, bottle_id):
+    item=_bottle(db,bottle_id)
+    if db.execute('SELECT 1 FROM nutrition_supplement_archives WHERE bottle_id=?',(bottle_id,)).fetchone():
+        raise DomainError('Dodatak je uklonjen iz zaliha. Ponovno otvori katalog.')
+    return item
+
+
+def _credit_stock(db, bottle_id, amount):
+    db.execute('UPDATE supplement_bottles SET quantity=quantity+? WHERE id=?',(amount,bottle_id))
+    if amount>0:
+        # Undo/reopen of a real previous receipt must not hide returned physical stock.
+        db.execute('DELETE FROM nutrition_supplement_archives WHERE bottle_id=?',(bottle_id,))
+
+
 def _plan_rows(db, day, slot_id=None):
     filters = {'day': str(day), 'weekday': 1 << day.weekday(), 'slot': slot_id}
     sql = PLAN_SQL + (' AND s.id=:slot' if slot_id else '') + ' ORDER BY s.rowid'
@@ -136,14 +150,36 @@ class SupplementService:
 
     def catalogue(self, db):
         return [_public_bottle(item) for item in rows(db, f'''
-            SELECT {BOTTLE_COLUMNS} FROM supplement_bottles b {BOTTLE_JOIN} ORDER BY b.created_at,b.rowid''')]
+            SELECT {BOTTLE_COLUMNS} FROM supplement_bottles b {BOTTLE_JOIN}
+            WHERE NOT EXISTS(SELECT 1 FROM nutrition_supplement_archives a WHERE a.bottle_id=b.id)
+            ORDER BY b.created_at,b.rowid''')]
 
     def _operation(self, kind, key, payload, action):
         return self.repo.operation('supplement_' + kind, key, payload, action)
 
+    def archive(self, key, bottle_id, data):
+        def apply(db,_operation):
+            b=_active_bottle(db,bottle_id)
+            if b['declaration_id']!=data['expectedDeclarationId'] or (fixed(data['expectedStock']) if data['expectedStock'] is not None else None)!=(b['stock'] if b['tracking'] else None):
+                raise DomainError('Deklaracija ili zaliha promijenjena je. Ponovno otvori dodatak.')
+            if b['stock']>0:
+                raise DomainError('Dodatak jos ima zalihu. Prvo ispravi stvarno stanje.')
+            today=str(self.today())
+            # Refuse any version or override that may govern today or a future active slot.
+            used=db.execute("""SELECT 1 FROM supplement_slot_versions v JOIN supplement_slots s ON s.id=v.slot_id
+                WHERE v.bottle_id=? AND max(?,v.effective_date,s.start_date)<min(coalesce(s.end_date,'9999-12-31'),
+                  coalesce((SELECT min(v2.effective_date) FROM supplement_slot_versions v2 WHERE v2.slot_id=v.slot_id AND v2.effective_date>v.effective_date),'9999-12-31'))
+                UNION ALL SELECT 1 FROM supplement_slot_overrides o JOIN supplement_slots s ON s.id=o.slot_id
+                WHERE o.bottle_id=? AND o.entry_date>=? AND o.entry_date>=s.start_date AND (s.end_date IS NULL OR o.entry_date<s.end_date) LIMIT 1""",
+                (bottle_id,today,bottle_id,today)).fetchone()
+            if used:raise DomainError('Dodatak je u aktivnom ili buducem rasporedu. Prvo izmijeni ili zavrsi raspored.')
+            db.execute('INSERT INTO nutrition_supplement_archives VALUES (?,?)',(bottle_id,now()))
+            return {'bottleId':bottle_id,'archived':True}
+        return self._operation('archive',key,{'bottle':bottle_id,**data},apply)
+
     def save_package(self, key, data, images, bottle_id=None):
         def save(db, _operation):
-            active = _bottle(db, bottle_id) if bottle_id else None
+            active = _active_bottle(db, bottle_id) if bottle_id else None
             if active and active['declaration_id'] != data['expectedDeclarationId']:
                 raise DomainError('Deklaracija je u međuvremenu izmijenjena. Ponovno otvori proizvod.')
             separate = not active or data.get('addBottle')
@@ -182,7 +218,7 @@ class SupplementService:
 
     def stock(self, key, bottle_id, data):
         def change(db, _operation):
-            b = _bottle(db, bottle_id)
+            b = _active_bottle(db, bottle_id)
             mode = data['mode']
             if data.get('expectedDeclarationId') not in (None, b['declaration_id']):
                 raise DomainError('Deklaracija je promijenjena. Ponovno otvori stanje dodatka.')
@@ -210,7 +246,7 @@ class SupplementService:
     def create_slot(self, key, data):
         def create(db, _operation):
             self.nutrition._require_enabled_meal(db, data['meal'])
-            _bottle(db, data['bottleId'])
+            _active_bottle(db, data['bottleId'])
             slot_id = uid()
             db.execute('INSERT INTO supplement_slots VALUES (?,?,?,NULL)',
                        (slot_id, sum(1 << d for d in data['weekdays']), str(data['start'])))
@@ -231,7 +267,7 @@ class SupplementService:
             if data['meal']:
                 self.nutrition._require_enabled_meal(db, data['meal'])
             if data['bottleId']:
-                _bottle(db, data['bottleId'])
+                _active_bottle(db, data['bottleId'])
             quantity = fixed(data['quantity']) if data['quantity'] is not None else None
             if data['scope'] == 'today':
                 db.execute('''INSERT INTO supplement_slot_overrides VALUES (?,?,?,?,?)
@@ -358,8 +394,7 @@ class SupplementService:
     @staticmethod
     def _void_dose(db, item):
         # A shortage or a newer physical count may have reduced the debit to zero.
-        db.execute('UPDATE supplement_bottles SET quantity=quantity+? WHERE id=?',
-                   (item['deducted'], item['bottle_id']))
+        _credit_stock(db,item['bottle_id'],item['deducted'])
         db.execute("UPDATE supplement_doses SET deducted=0, status='voided', revision=revision+1 WHERE id=?",
                    (item['id'],))
 
@@ -389,7 +424,7 @@ class SupplementService:
         else:
             bottle_id, meal, quantity = data['bottleId'], data['meal'], fixed(data['quantity'])
         self.nutrition._require_enabled_meal(db, meal)
-        bottle = _bottle(db, bottle_id)
+        bottle = _active_bottle(db, bottle_id)
         if bottle['declaration_id'] != data['expectedDeclarationId']:
             raise DomainError('Deklaracija je promijenjena. Provjeri dozu prije spremanja.')
         deducted = self._consume(db, bottle, quantity) if status == 'taken' else 0
@@ -446,8 +481,7 @@ class SupplementService:
             else:
                 ranges = [[start, min(end, quantity)] for start, end in ranges if start < quantity]
                 deduction = sum(end - start for start, end in ranges)
-                db.execute('UPDATE supplement_bottles SET quantity=quantity+? WHERE id=?',
-                           (old_deduction-deduction, item['bottle_id']))
+                _credit_stock(db,item['bottle_id'],old_deduction-deduction)
             if ranges and ranges != [[0, deduction]]:
                 # A later physical count zeroes deducted; a newly confirmed dose
                 # gets a different revision. Normal contiguous debits need no marker.

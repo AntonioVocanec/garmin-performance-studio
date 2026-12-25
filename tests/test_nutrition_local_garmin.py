@@ -134,14 +134,45 @@ class LocalNutritionTests(unittest.TestCase):
         self.assertEqual(newer['history'][0]['totalCalories'],2200)
         self.assertEqual(newer['history'][0]['source'],'mcp')
 
-    def test_past_undercovered_active_never_used_as_completed_target(self):
+    def test_midnight_preserves_provisional_target_but_never_freezes_it(self):
         prev=YESTERDAY-timedelta(days=1)
         self.save(prev,{'restingCalories':1800},self.stamp(YESTERDAY,1))
         self.save(YESTERDAY,{'activeCalories':400,'totalCalories':1400},self.stamp(YESTERDAY,20))
-        self.assertEqual(self.get('/profile/calorie-goal',date=str(YESTERDAY))['status'],'missingActivity')
+        service=NutritionService(core.archive_connection,core.iso_today)
+        service.save_profile(Profile(effectiveDate=YESTERDAY,calories=2200,calorieGoalMode='garmin').model_dump())
+        with patch.object(core,'iso_today',return_value=YESTERDAY):
+            before=self.get('/profile/calorie-goal',date=str(YESTERDAY))
+        after=self.get('/profile/calorie-goal',date=str(YESTERDAY))
+        self.assertEqual(before['targetCalories'],2200)
+        self.assertEqual(after['targetCalories'],before['targetCalories'])
+        self.assertTrue(after['provisional'])
         self.assertEqual(self.get('/energy',date=str(YESTERDAY))['totalCalories'],1400)
+        r=self.client.put('/api/nutrition/diary/days/'+str(YESTERDAY),json={'complete':True})
+        self.assertEqual(r.status_code,200,r.text[:300])
+        self.assertTrue(r.json()['data']['calorieGoalProvisional'])
+        diary=self.get('/diary',date=str(YESTERDAY),force=True)
+        self.assertTrue(diary['calorieGoalProvisional'])
+        self.assertEqual(diary['targets']['calories'],'2200')
+        with core.archive_connection() as db:
+            self.assertIsNone(db.execute('SELECT calories FROM nutrition_final_garmin_targets WHERE entry_date=?',(str(YESTERDAY),)).fetchone())
         self.save(YESTERDAY,{'activeCalories':500},self.stamp(TODAY,1))
-        self.assertEqual(self.get('/profile/calorie-goal',date=str(YESTERDAY))['targetCalories'],2300)
+        final=self.get('/diary',date=str(YESTERDAY))
+        self.assertEqual(final['targets']['calories'],'2300')
+        self.assertFalse(final['calorieGoalProvisional'])
+        with core.archive_connection() as db:
+            self.assertEqual(db.execute('SELECT calories FROM nutrition_final_garmin_targets WHERE entry_date=?',(str(YESTERDAY),)).fetchone()[0],'2300')
+        self.save(YESTERDAY,{'activeCalories':600},self.stamp(TODAY,2))
+        self.assertEqual(self.get('/diary',date=str(YESTERDAY))['targets']['calories'],'2300')
+        self.assertEqual(self.mcp.calls,[])
+
+    def test_missing_base_or_activity_is_not_invented_for_old_day(self):
+        prior=YESTERDAY-timedelta(days=1)
+        self.save(prior,{'restingCalories':1900},self.stamp(prior,20))
+        self.save(YESTERDAY,{'activeCalories':0},self.stamp(YESTERDAY,21))
+        self.assertIsNone(self.get('/profile/calorie-goal',date=str(YESTERDAY))['targetCalories'])
+        self.save(prior,{'restingCalories':1900},self.stamp(YESTERDAY,1))
+        self.assertEqual(self.get('/profile/calorie-goal',date=str(YESTERDAY))['targetCalories'],1900)
+        self.assertTrue(self.get('/profile/calorie-goal',date=str(YESTERDAY))['provisional'])
 
     def test_same_day_source_precedence_and_no_mixed_energy_group(self):
         self.save(TODAY,{'activeCalories':8,'restingCalories':9,'totalCalories':17},

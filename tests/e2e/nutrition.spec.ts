@@ -206,7 +206,7 @@ test('nutrition catalogue and recipe editor create real local records without ex
  await editor.getByRole('button',{name:'Spremi i odaberi',exact:true}).click();
  await page.getByRole('dialog',{name:'Dodaj obrok'}).getByRole('button',{name:'Zatvori'}).click();
  await openNutritionSection(page,'catalog');
- await expect(page.getByRole('button',{name:'Dopuni zalihu · '+name,exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Radnje namirnice: '+name,exact:true})).toBeVisible();
  await openNutritionSection(page, 'recipes');
  await page.locator('.nutrition summary').filter({hasText:'Novi recept'}).click();
  const recipeName='Synthetic edited '+crypto.randomUUID();
