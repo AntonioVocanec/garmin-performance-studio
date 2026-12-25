@@ -155,15 +155,15 @@
 <style>
  aside{border:1px solid var(--line);background:var(--surface-hi);border-radius:.9rem;padding:clamp(.65rem,2vw,1.1rem);margin:.3rem 0}
  .food-history>summary{color:var(--cyan);font-weight:600}
- .fuel-label{display:flex;gap:.15rem .65rem;flex-wrap:wrap;justify-content:space-between;font-size:var(--text-detail);font-weight:650;color:var(--mint);margin-bottom:.22rem}
+ .fuel-label{display:flex;gap:.15rem .65rem;flex-wrap:wrap;justify-content:space-between;font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:650;color:var(--mint);margin-bottom:.22rem}
  .fuel-label span{color:var(--muted);font-weight:500}
  .fix{display:flex;flex-wrap:wrap;column-gap:1rem}
- .fix a{display:inline-flex;align-items:center;min-height:44px;font-size:var(--text-detail)}
- .reading{border-top:1px solid var(--line);padding-top:.5rem;font-size:var(--text-detail)}
+ .fix a{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);font-size:var(--studio-ui-text-detail,var(--text-detail))}
+ .reading{border-top:1px solid var(--line);padding-top:.5rem;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  button+button{margin-inline-start:.25rem}
- button{max-width:98%;margin-top:.7rem;min-height:44px;white-space:normal;color:var(--cyan)}
- summary{cursor:pointer;min-height:44px;align-content:center;color:var(--muted);font-size:var(--text-detail)}
+ button{max-width:98%;margin-top:.7rem;min-height:var(--studio-ui-touch,44px);white-space:normal;color:var(--cyan)}
+ summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--muted);font-size:var(--studio-ui-text-detail,var(--text-detail))}
  h4,p{margin:0}h4{font-size:clamp(1.05rem,2vw,1.2rem);line-height:1.35}p{margin-top:.35rem}
  .context{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem;border-top:1px solid var(--line);margin:.7rem 0 0;padding-top:.7rem}
- small,.limit{display:block;color:var(--muted);font-size:var(--text-detail)}
+ small,.limit{display:block;color:var(--muted);font-size:var(--studio-ui-text-detail,var(--text-detail))}
 </style>

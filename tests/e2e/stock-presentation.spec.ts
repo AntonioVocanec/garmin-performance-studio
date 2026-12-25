@@ -35,7 +35,7 @@ test('supplement catalog preserves touch targets without duplicate creation tool
   await expect(page.locator('.bottles .balance')).toHaveText(['0 tabl.','Zaliha se ne prati']);
   for(const name of ['Pretraži bazu','Skeniraj barkod','Skeniraj deklaraciju'])await expect(sections.getByRole('button',{name,exact:true})).toHaveCount(1);
   await expect(page.getByRole('button',{name:/Unesi ručno|Dodaj fotografije deklaracije/})).toHaveCount(0);
-  await expect(page.locator('.catalog-description')).toContainText('Dodaj suplement');
+  await expect(page.locator('.catalog-description')).toContainText('Radnje: ⋮ ili dugi pritisak.');
   for(const width of [320,360,390,430,768,862,1152,1366,1920]){
     await page.setViewportSize({width,height:900});
     await expect.poll(()=>sections.evaluateAll(els=>{

@@ -147,7 +147,7 @@
      onkeydown={e=>{if(e.key==='Enter'){e.preventDefault();void lookup()}}}/></label>
    <button type="button" class="btn" onclick={()=>lookup()}>Pretrazi namirnice</button>
  </div>
- <p class="quiet">Odabir rezultata popunjava deklaraciju. Drugi rezultat zamjenjuje vrijednosti prethodnog izvora.</p>
+ <p class="quiet">Odaberi rezultat za popunjavanje deklaracije. Novi odabir zamjenjuje prethodni.</p>
  {/if}
  <h4 class="result-title">Rezultati pretrage</h4>
  {#if translating||loading}<RecipeProgress status={translating?'Prevodim naziv namirnice.':'Trazim podatke o namirnicama.'}/>

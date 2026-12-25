@@ -97,5 +97,5 @@
  .marked{border-color:var(--cyan)}
  .line{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.12rem .5rem;margin:.5rem 0}
  small{display:block;color:var(--muted);flex-basis:100%}
- summary{min-height:44px;cursor:pointer;color:var(--cyan);padding:.6rem 0}
+ summary{min-height:var(--studio-ui-touch,44px);cursor:pointer;color:var(--cyan);padding:.6rem 0}
 </style>

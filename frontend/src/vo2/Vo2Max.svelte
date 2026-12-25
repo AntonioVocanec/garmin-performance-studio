@@ -295,9 +295,9 @@
 <style>
   .vo{min-width:0;container-type:inline-size;color:var(--text,#edf5f4);font:15px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark;overflow-wrap:anywhere}
   .vo *{box-sizing:border-box}
-  .vo-tools,.vo-top,.vo-legend,.vo-selector,.vo-hint{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .vo-tools,.vo-top,.vo-legend,.vo-selector,.vo-hint{display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-tight,10px)}
   small,.vo-legend span{font-size:13px;color:var(--ps-muted,#b0c6d0);font-weight:450;letter-spacing:0}
-  .vo-head,.vo-layout,details{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:16px;padding:18px;min-width:0}
+  .vo-head,.vo-layout,details{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:var(--studio-ui-radius-card,14px);padding:18px;min-width:0}
   .vo-head{position:relative;overflow:hidden;background:#102631;display:flex;gap:5%;align-items:center}
   .vo-art{position:absolute;inset:0 0 0 auto;width:46%;mask-image:linear-gradient(to right,transparent,#000 66%)}
   .vo-reading,.vo-change{position:relative;font-size:14px;color:#d9e8e9}
@@ -307,20 +307,20 @@
   .vo-value small{font-size:15px;color:#dbedef}
   .vo-tools{margin:18px 0 12px}
   button,summary{cursor:pointer;font:inherit;font-weight:620}
-  button{border:1px solid #35515a;color:#daedef;background:transparent;border-radius:12px;min-height:44px;padding:0 12px;font-size:14px}
+  button{border:1px solid #35515a;color:#daedef;background:transparent;border-radius:var(--studio-ui-radius-card,14px);min-height:var(--studio-ui-touch,44px);padding:0 12px;font-size:14px}
   button:hover:enabled{background:#294951}button:disabled{opacity:.42;cursor:default}
   .vo-switch{display:flex;background:#122831;border-radius:14px;padding:4px}
   .vo-switch button{border:0;flex:1;white-space:nowrap}
   .vo-switch button[aria-pressed=true]{background:var(--ps-mint,#87e8cb);color:#082322}
   .vo-layout>article{min-width:0}
   @container(min-width:880px){
-    .vo-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,35cqw,344px);align-items:start;gap:20px}
+    .vo-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,35cqw,344px);align-items:start;gap:var(--studio-ui-space-5,20px)}
     .vo-layout > :global(.vo-ratings){border-top:0;border-inline-start:1px solid var(--ps-line,#304851);
       margin-top:0;padding:0 0 0 16px}
     .vo-layout .vo-legend{align-self:flex-start}
     .vo-layout .vo-plot{height:clamp(210px,22cqw,250px)}
   }
-  .vo-legend{font-weight:600;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+  .vo-legend{font-weight:600;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap;justify-content:flex-start}
   .vo-plot span{white-space:nowrap}
   i{background:#7decd6;width:10px;height:10px;border-radius:50%}
   .vo-plot{position:relative;height:184px;margin:26px 20px 46px 52px;font-size:12px;color:#b1c6cb}
@@ -333,7 +333,7 @@
   .vo-data polygon[data-vo-area]{fill:var(--vo-tone)}
   input{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);margin:0;opacity:0;cursor:crosshair}
   .vo :focus-visible,.vo-plot:focus-within{outline:3px solid #ffd09c;outline-offset:4px}
-  .vo-selector{background:#192f37;border-radius:13px;text-align:center;margin-bottom:10px}
+  .vo-selector{background:#192f37;border-radius:var(--studio-ui-radius-card,14px);text-align:center;margin-bottom:10px}
   .vo-selector button{font-size:24px;min-width:46px}
   .vo-point-rating{margin-inline-start:6px}
   strong{color:#ffd09c;margin-left:10px}
@@ -356,8 +356,8 @@
   }
   @container(max-width:650px){
     .vo-tools{align-items:stretch;flex-direction:column;margin:14px 0 10px}
-    .vo-head,.vo-layout,details{padding:14px;border-radius:14px}
-    .vo-head{align-items:start;gap:8px;flex-direction:column}
+    .vo-head,.vo-layout,details{padding:14px;border-radius:var(--studio-ui-radius-card,14px)}
+    .vo-head{align-items:start;gap:var(--studio-ui-space-2,8px);flex-direction:column}
     .vo-art{width:48%;opacity:.4}
     .vo-change{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
     .vo-change div{font-size:16px}

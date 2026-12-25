@@ -223,10 +223,10 @@
   .chosen {margin-top:auto}
   .missing {padding:var(--pad) 0}
   * {box-sizing:border-box}
-  .top,.between,.range,.chosen,.group,.date,.quick,.switch,label {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .top,.between,.range,.chosen,.group,.date,.quick,.switch,label {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap}
   .switch,.quick {gap:4px}
   .switch {border:1px solid var(--line);padding:3px;background:#0b141a;border-radius:13px}
-  button,select {cursor:pointer;font:inherit;font-weight:600;color:var(--mute);min-height:44px;background:transparent;border:0;border-radius:10px;padding:0 12px;font-size:14px}
+  button,select {cursor:pointer;font:inherit;font-weight:600;color:var(--mute);min-height:var(--studio-ui-touch,44px);background:transparent;border:0;border-radius:var(--studio-ui-radius-control,10px);padding:0 12px;font-size:14px}
   button:hover,select,.date button {background:#1b343f;color:white}
   button[aria-pressed=true] {background:var(--mint);color:#0b141a}
   button[aria-pressed=true] b {color:inherit}
@@ -248,19 +248,19 @@
   .metrics div:first-child strong,.quick button,.reset {color:var(--mint)}
   .metrics small {font-size:.64em;margin-left:.15em}
   .compare {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(325px,1fr);gap:var(--gap)}
-  .sensitivity {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .sensitivity {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap}
   .sensitivity div:first-child {flex:1 1 340px}
   .sensitivity div:last-child {display:flex;gap:5px;flex:1 1 225px;max-width:350px}
   .sensitivity button {flex:1;border:1px solid var(--line);padding:6px 3px;font-size:13px}
   .sensitivity button b {display:block;font-size:15px;margin-top:4px}
   .graph p {margin-bottom:8px}
-  .chosen {background:#0b191f;justify-content:center;gap:6px 20px;min-height:44px;border-radius:10px;padding:8px}
+  .chosen {background:#0b191f;justify-content:center;gap:6px 20px;min-height:var(--studio-ui-touch,44px);border-radius:var(--studio-ui-radius-control,10px);padding:8px}
   .chosen b,.hours b {color:var(--mint)}
   .reset,.quick button {font-size:13px;padding:0 7px}
   label {font-size:14px;color:var(--mute);margin-top:5px}
   label b {font-size:18px}
   input {display:block;width:100%;margin:0;accent-color:#87e8cb;height:44px;cursor:pointer}
-  .complete {min-height:44px;justify-content:start;flex-wrap:nowrap;cursor:pointer;width:fit-content}
+  .complete {min-height:var(--studio-ui-touch,44px);justify-content:start;flex-wrap:nowrap;cursor:pointer;width:fit-content}
   .complete input {width:17px;height:17px;flex:none}
   .range {font-size:12px;color:var(--mute);margin-top:-3px}
   .group {padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
@@ -278,7 +278,7 @@
   .date button {font-size:24px;width:44px}
   select {min-width:0;max-width:100%;background:#19333e}
   .hours {display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:7px}
-  .hours div {padding:10px 4px;display:grid;align-content:start;text-align:center;gap:3px;background:#152e38;color:var(--mute);font-size:13px;border-radius:10px}
+  .hours div {padding:10px 4px;display:grid;align-content:start;text-align:center;gap:3px;background:#152e38;color:var(--mute);font-size:13px;border-radius:var(--studio-ui-radius-control,10px)}
   .hours b {font-size:17px}
   .hours span:last-of-type {color:var(--purple)}
   .hours .unused {background:#101f2a;border:1px dashed #476074}
@@ -312,7 +312,7 @@
     .coverage {padding-bottom:4px;font-size:12px}
   }
   @container(max-width:370px){
-    .metrics {grid-template-columns:1fr;gap:12px}
+    .metrics {grid-template-columns:1fr;gap:var(--studio-ui-space-3,12px)}
     .metrics div {display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:5px;border:0;padding:0}
     .metrics strong {grid-area:1/2/3/3;margin:0;font-size:clamp(16px,5.8cqw,20px)}
     .metrics p {margin:0;line-height:1.3}

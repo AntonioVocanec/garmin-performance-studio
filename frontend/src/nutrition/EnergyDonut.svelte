@@ -64,7 +64,7 @@
  .long strong {font-size:min(14cqi,1.55rem)}
  small {font-size:clamp(.7rem,11cqi,.9rem);color:var(--muted)}
  .tip {position:absolute;top:65%;z-index:2;pointer-events:none;max-width:100%;background:var(--bg);color:var(--text);font-size:.82rem;
-   padding:.4rem;border:1px solid var(--line);border-radius:8px;line-height:1.4;text-align:center}
+   padding:.4rem;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);line-height:1.4;text-align:center}
  .legend {display:grid;align-content:start;gap:.13rem;font-size:var(--text-caption);color:var(--muted)}
  .legend span {display:flex;align-items:center;gap:.25rem}
  .legend b {margin-left:auto;padding-left:.5rem}

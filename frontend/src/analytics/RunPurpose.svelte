@@ -101,14 +101,14 @@
  {/if}
 </details>
 <style>
- .purpose{font-size:var(--text-detail);border-top:1px solid var(--line);margin:.5rem 0}
- summary{cursor:pointer;min-height:44px;align-content:center;color:var(--text);font-weight:650}
+ .purpose{font-size:var(--studio-ui-text-detail,var(--text-detail));border-top:1px solid var(--line);margin:.5rem 0}
+ summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--text);font-weight:650}
  summary span{color:var(--cyan);font-size:var(--text-caption);margin-left:.5rem}
  .content{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:.45rem;padding:.15rem 0 .85rem}
  p,h4{margin:.12rem 0}b{color:var(--mint)}small{display:block;color:var(--muted);font-size:var(--text-caption)}
  .actions,.block{display:flex;align-items:end;gap:.4rem;flex-wrap:wrap;width:100%}
  .block{border-top:1px solid var(--line);justify-content:space-between;align-items:center;padding-top:.45rem}
  label{display:grid;min-width:0;gap:.15rem;flex:1}
- button{min-height:44px;max-width:100%;white-space:normal}
+ button{min-height:var(--studio-ui-touch,44px);max-width:100%;white-space:normal}
  .actions label{min-width:min(100%,11rem)}
 </style>

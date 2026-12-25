@@ -227,5 +227,5 @@
 {/if}
 <div class="ov-between ov-footer">
   <small>{Number.isFinite(updated)?'Zadnji dohvat · '+new Date(updated).toLocaleString('hr-HR',{timeZone:'Europe/Zagreb',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):'Vrijeme dohvata nije dostupno'}</small>
-  <a href="#data-sources">{complete}/{sources.length} potpunih izvora ↗</a>
+  <a href="#data-sources" title={complete+'/'+sources.length+' dostupnih izvora'}>{sources.length?(complete===sources.length?'Svi izvori dostupni':'Dio podataka nedostaje'):'Izvori nisu dostupni'} ↗</a>
 </div>

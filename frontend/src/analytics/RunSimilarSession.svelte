@@ -73,5 +73,5 @@
  .caption{display:block;color:var(--muted);font-size:.9rem;font-weight:550;margin-bottom:.14rem}
  small{display:block;color:var(--muted);font-size:inherit;margin:.4rem 0}
  p{margin:.4rem 0}
- button{max-width:100%;min-height:44px;white-space:normal}
+ button{max-width:100%;min-height:var(--studio-ui-touch,44px);white-space:normal}
 </style>

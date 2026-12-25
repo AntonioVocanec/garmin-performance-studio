@@ -520,7 +520,7 @@
    {#if eligible}
      <section class="quality-lookup" aria-label="Dopuna iz USDA">
        {#if applied}
-         <p role="status">Dopune su u obrascu. Provjeri ih i spremi novu verziju. Izvorni uvoz i stari obroci ostaju sačuvani.</p>
+         <p role="status">Provjeri dopune prije spremanja. Raniji unosi ostaju sačuvani.</p>
        {:else}
          <button class="btn" type="button" disabled={saving||checking} onclick={checkUsda}>{checking?'Provjeravam USDA…':'Provjeri dopune u USDA'}</button>
          <small>FDC {food?.sourceId} · samo prazna polja na 100 g</small>
@@ -534,7 +534,7 @@
              </ul>
              <button class="btn" type="button" disabled={saving} onclick={fillMissing}>Primijeni dopune u obrascu</button>
            {:else}
-             <p role="status">Za prazna polja nema novih usporedivih vrijednosti.</p>
+             <p role="status">Nema vrijednosti za dopunu.</p>
            {/if}
          {/if}
        {/if}
@@ -860,15 +860,15 @@
 
 <style>
  .reading{display:block;color:var(--cyan,#69d8eb);font-weight:600}
- .quality-lookup{display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:1/-1;overflow-wrap:anywhere}
+ .quality-lookup{display:flex;flex-wrap:wrap;align-items:center;gap:var(--nutrition-space-2,8px);grid-column:1/-1;overflow-wrap:anywhere}
  .quality-lookup small{color:var(--muted)}
  .quality-lookup ul{width:100%;margin:0;padding-left:1.3rem}
- .label-tools{display:flex;flex-wrap:wrap;gap:8px}
- .label-tools button{min-height:44px;white-space:normal}
- .scan-icon{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .label-tools{display:flex;flex-wrap:wrap;gap:var(--nutrition-space-2,8px)}
+ .label-tools button{min-height:var(--nutrition-touch,44px);white-space:normal}
+ .scan-icon{display:flex;align-items:center;gap:var(--nutrition-space-2,8px);flex-wrap:wrap}
  .scan-icon div{flex:1 1 110px;min-width:0}
  .scan-icon p{color:var(--muted)}
- .label-review{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:var(--surface-hi);border-radius:12px;padding:12px;scroll-margin-block:6rem;overflow-wrap:anywhere}
+ .label-review{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--nutrition-space-2,8px);background:var(--surface-hi);border-radius:var(--nutrition-radius-card,14px);padding:12px;scroll-margin-block:6rem;overflow-wrap:anywhere}
  .label-review p,.comparison{margin:0;font-size:var(--text-caption)}
  .declaration input[aria-invalid=true]{border-color:#efc46d}
  .scan-summary{color:var(--cyan);font-variant-numeric:tabular-nums}
@@ -885,18 +885,18 @@
    display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin:0;
    container-type:inline-size;overflow-wrap:anywhere;
  }
- .food-heading {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:12px}
+ .food-heading {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:var(--nutrition-space-3,12px)}
  .food-badge {display:grid;place-items:center;width:48px;height:48px;border-radius:13px;
    background:var(--surface-hi);border:1px solid var(--line);--food-icon-size:32px}
  .declaration input,.declaration select {font-size:1rem;scroll-margin-block:6rem}
  .food-heading input {height:48px;font-weight:650}
- .values-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+ .values-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--nutrition-space-2,8px);flex-wrap:wrap;margin-bottom:12px}
  .values-heading h4 {margin:0;font-size:1rem}
  .values-heading span,.secondary summary span {
-   padding:3px 9px;border-radius:8px;font-size:var(--text-caption);font-weight:650;
+   padding:3px 9px;border-radius:var(--nutrition-radius-control,10px);font-size:var(--text-caption);font-weight:650;
    color:var(--cyan);background:color-mix(in srgb,var(--cyan) 11%,transparent);
  }
- .values {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+ .values {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--nutrition-space-3,12px);align-items:end}
  .value {--accent:var(--muted)}
  .value[data-key=kcal] {--accent:var(--text)}
  .value[data-key=protein] {--accent:var(--violet)}
@@ -913,11 +913,11 @@
  .amount input:focus {border-color:var(--accent)}
  .amount span {position:absolute;right:11px;pointer-events:none;font-size:var(--text-caption)}
  [data-key=kcal] input {padding-right:42px}
- .secondary {border:1px solid var(--line);border-radius:13px;padding:0 14px}
+ .secondary {border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px);padding:0 14px}
  .secondary details+details {border-top:1px solid var(--line)}
  .secondary summary {
-   display:flex;align-items:center;gap:8px;min-height:48px;font-weight:600;
-   font-size:var(--text-detail);scroll-margin-block:6rem;list-style:none;
+   display:flex;align-items:center;gap:var(--nutrition-space-2,8px);min-height:48px;font-weight:600;
+   font-size:var(--nutrition-text-detail,var(--text-detail));scroll-margin-block:6rem;list-style:none;
  }
  .secondary summary::-webkit-details-marker {display:none}
  .secondary summary::after {
@@ -926,13 +926,13 @@
  }
  .secondary details[open] summary::after {transform:rotate(225deg)}
  .secondary details[open] summary {color:var(--cyan)}
- .extra {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:5px 0 16px}
- .micros .nutrition-ingredient {grid-template-columns:minmax(0,2fr) minmax(0,1fr) 5rem auto;gap:8px}
+ .extra {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--nutrition-space-3,12px);padding:5px 0 16px}
+ .micros .nutrition-ingredient {grid-template-columns:minmax(0,2fr) minmax(0,1fr) 5rem auto;gap:var(--nutrition-space-2,8px)}
  .micros>button {justify-self:start}
  .declaration .nutrition-actions {justify-content:flex-end}
  .declaration .nutrition-primary {padding-inline:20px;min-height:46px}
  @container (max-width:33rem) {
-   .values {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+   .values {grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--nutrition-space-3,12px)}
    .micros .nutrition-ingredient {grid-template-columns:repeat(2,minmax(0,1fr))}
    .micros .nutrition-ingredient label:first-child,.micros .nutrition-ingredient button {grid-column:1/-1}
    .declaration .nutrition-primary {width:100%}
@@ -943,10 +943,10 @@
    .values-heading h4 {font-size:.9rem}
  }
 
- .recipe-detail-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; max-width:52rem; }
+ .recipe-detail-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--nutrition-space-3,12px); align-items:start; max-width:52rem; }
  .recipe-name-field { grid-column:1/-1; }
  @media(max-width:760px){.recipe-detail-fields { grid-template-columns:minmax(0,1fr); }}
- .recipe-portion-field { display:grid; gap:6px; color:var(--muted); font-size:var(--text-detail); }
+ .recipe-portion-field { display:grid; gap:6px; color:var(--muted); font-size:var(--nutrition-text-detail,var(--text-detail)); }
  .recipe-portion-field .btn { text-align:left; }
  .recipe-instructions {width:100%; min-height:10rem; resize:vertical}
  /* A live nutrient table must never recenter the action halfway through a press. */

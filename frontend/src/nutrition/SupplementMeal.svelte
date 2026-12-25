@@ -323,40 +323,40 @@
 {/if}
 
 <style>
- .new-product{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
- .create-actions{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .new-product{display:flex;align-items:center;gap:var(--nutrition-space-2,8px);flex-wrap:wrap;justify-content:space-between}
+ .create-actions{display:grid;gap:var(--nutrition-space-2,8px);grid-template-columns:repeat(2,minmax(0,1fr))}
  @media(max-width:540px){
   .create-actions{width:100%;gap:6px}
-  .create-actions button.nutrition-create{font-size:var(--text-detail);padding-inline:4px;gap:4px}
+  .create-actions button.nutrition-create{font-size:var(--nutrition-text-detail,var(--text-detail));padding-inline:4px;gap:4px}
  }
- .supplements-content,form,fieldset,.meal-supplements li{display:grid;gap:8px;min-width:0}
+ .supplements-content,form,fieldset,.meal-supplements li{display:grid;gap:var(--nutrition-space-2,8px);min-width:0}
  .meal-supplements{margin-top:6px;border-top:1px solid var(--line);min-width:0}
- .meal-supplements > .supplements-summary{padding:0 2px;color:var(--muted);font-size:var(--text-detail)}
+ .meal-supplements > .supplements-summary{padding:0 2px;color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail))}
  .supplements-summary small{margin-inline-start:.5rem;font-variant-numeric:tabular-nums}
  .supplements-content{padding:0 2px 6px}
- .supplements-content .btn{font-size:var(--text-detail);background:transparent}
- .meal-supplements ul,.descriptions{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+ .supplements-content .btn{font-size:var(--nutrition-text-detail,var(--text-detail));background:transparent}
+ .meal-supplements ul,.descriptions{list-style:none;padding:0;margin:0;display:grid;gap:var(--nutrition-space-2,8px)}
  .supplement-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
  @media(max-width:300px){.supplement-tiles{grid-template-columns:minmax(0,1fr)}}
- .supplement-tiles > li{align-content:space-between;border:1px solid var(--line);border-radius:10px;padding:7px;overflow-wrap:anywhere;font-size:var(--text-detail)}
+ .supplement-tiles > li{align-content:space-between;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);padding:7px;overflow-wrap:anywhere;font-size:var(--nutrition-text-detail,var(--text-detail))}
  .supplement-tiles .btn{max-width:100%;padding-inline:7px;text-align:start}
- .descriptions li{border:1px solid var(--line);border-radius:8px;padding:8px;overflow-wrap:anywhere}
- .row-title{display:flex;align-items:flex-start;gap:8px}
+ .descriptions li{border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);padding:8px;overflow-wrap:anywhere}
+ .row-title{display:flex;align-items:flex-start;gap:var(--nutrition-space-2,8px)}
  .row-title>div{display:grid;gap:2px;min-width:0;line-height:1.35}
  .row-title img{width:20px;height:24px;flex:none;object-fit:contain;border-radius:6px}
  .actions,.day-options{display:flex;flex-wrap:wrap;gap:6px}
  .meal-supplements details{width:100%}
- .meal-supplements summary{min-height:44px;align-content:center;cursor:pointer}
+ .meal-supplements summary{min-height:var(--nutrition-touch,44px);align-content:center;cursor:pointer}
  .taken-title{padding:0;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-weight:650;cursor:pointer}
  .taken-title:not(:disabled):is(:hover,:focus-visible){text-decoration:underline}
  .descriptions small{display:block}
  .descriptions p{margin:5px 0}
  .descriptions a,.descriptions button{display:inline-flex;align-items:center;margin-right:8px}
- button,.descriptions a{min-height:44px}
+ button,.descriptions a{min-height:var(--nutrition-touch,44px)}
  small{color:var(--muted)}
- fieldset{margin:0;border:1px solid var(--line);border-radius:8px;padding:8px}
+ fieldset{margin:0;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);padding:8px}
  label{display:grid;gap:4px}
- label.inline,.day-options label{display:flex;align-items:center;gap:5px;min-height:44px}
+ label.inline,.day-options label{display:flex;align-items:center;gap:5px;min-height:var(--nutrition-touch,44px)}
  @media(max-width:600px){
   .meal-supplements{margin-top:4px}
   .meal-supplements > .supplements-summary,

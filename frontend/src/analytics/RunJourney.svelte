@@ -258,30 +258,30 @@
 </details>
 <style>
  .baseline{padding:.75rem;border-left:3px solid var(--mint);background:rgba(70,210,165,.055);overflow-wrap:anywhere}
- .baseline summary{cursor:pointer;min-height:44px;color:var(--cyan);align-content:center}
- .journey{container-type:inline-size;border:1px solid var(--line);border-radius:.95rem;background:var(--surface);padding:.35rem .85rem;margin:.75rem 0;font-size:var(--text-detail)}
+ .baseline summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);color:var(--cyan);align-content:center}
+ .journey{container-type:inline-size;border:1px solid var(--line);border-radius:.95rem;background:var(--surface);padding:.35rem .85rem;margin:.75rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  section{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;padding:.5rem 0}
- summary{align-content:center;cursor:pointer;min-height:44px;font-weight:650;color:var(--text)}
+ summary{align-content:center;cursor:pointer;min-height:var(--studio-ui-touch,44px);font-weight:650;color:var(--text)}
  summary span{display:inline-block;font-size:var(--text-caption);margin-left:.5rem;font-weight:500;color:var(--muted)}
  .journey>summary{font-size:1.04rem}
  .top,.actions,.statusline{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
  .actions{justify-content:start}
  .seg{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:.7rem;border:1px solid var(--line);background:var(--bg);padding:.18rem}
- button{background:transparent;cursor:pointer;min-height:44px;color:var(--muted);max-width:100%;border:1px solid transparent;border-radius:.55rem;font:inherit;font-weight:600;white-space:normal}
+ button{background:transparent;cursor:pointer;min-height:var(--studio-ui-touch,44px);color:var(--muted);max-width:100%;border:1px solid transparent;border-radius:.55rem;font:inherit;font-weight:600;white-space:normal}
  .seg button{padding:.25rem .1rem;line-height:1.25}
  button[aria-pressed=true],button.accent{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 34%,var(--line));background:color-mix(in srgb,var(--cyan) 10%,var(--surface))}
  button.btn{width:fit-content;color:var(--cyan);border-color:var(--line);padding:.4rem .8rem}
  .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.25rem}
- label{display:flex;align-items:center;gap:.45rem;min-height:44px}
+ label{display:flex;align-items:center;gap:.45rem;min-height:var(--studio-ui-touch,44px)}
  label input{width:1.18rem;min-height:1.18rem;accent-color:var(--mint)}
  .filters,.method{border-top:1px solid var(--line)}
  small,p{font-size:var(--text-caption);margin:0;color:var(--muted);line-height:1.55}
  .detail{display:grid;gap:.6rem;grid-template-columns:minmax(0,1fr);border-radius:.75rem;background:var(--bg);padding:.75rem}
  .statusline b,.active{color:var(--mint)}
  .method,.method p{padding:.25rem 0}
- .data{display:grid;grid-template-columns:.75fr 1fr 1fr 1fr;align-items:start;gap:.25rem .45rem;font-size:var(--text-detail)}
+ .data{display:grid;grid-template-columns:.75fr 1fr 1fr 1fr;align-items:start;gap:.25rem .45rem;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .data :not(:nth-child(4n+1)){text-align:right}
- .notice,.note{border-left:2px solid var(--cyan);padding:.35rem .7rem;font-size:var(--text-detail);line-height:1.5}
+ .notice,.note{border-left:2px solid var(--cyan);padding:.35rem .7rem;font-size:var(--studio-ui-text-detail,var(--text-detail));line-height:1.5}
  .notice{border-color:#e4b570;color:var(--text)}.note small{display:block}
  :is(button,input,summary,select):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  @container(max-width:30rem){

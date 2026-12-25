@@ -45,8 +45,8 @@
   .readings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.4rem; margin-block:1.25rem; }
   .readings div { display:grid; gap:.75rem; }
   .meal { display:grid; align-content:space-between; height:7.8rem; border:1px solid var(--line);
-    background:var(--surface); border-radius:16px; padding:1rem; margin-block:.625rem; }
+    background:var(--surface); border-radius:var(--nutrition-radius-card,14px); padding:1rem; margin-block:.625rem; }
   .day-skeleton p { position:absolute; inset:auto 0 0; margin:0; padding:.45rem 0;
-    background:var(--surface); color:var(--muted); font-size:var(--text-detail); }
+    background:var(--surface); color:var(--muted); font-size:var(--nutrition-text-detail,var(--text-detail)); }
   @media (max-width:760px) { .day-skeleton:not(.meals):not(.micro) { height:38rem; } }
 </style>

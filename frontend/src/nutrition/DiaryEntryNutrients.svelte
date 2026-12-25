@@ -103,9 +103,9 @@
  h4 {margin:0}
  .compact h4 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .compact p.quiet {margin:0;line-height:1.35}
- .compact > dl {grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.25rem,44%)),1fr));column-gap:12px;margin-top:4px}
+ .compact > dl {grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.25rem,44%)),1fr));column-gap:var(--nutrition-space-3,12px);margin-top:4px}
  .compact > dl div {display:grid;align-content:start;gap:1px;padding:3px 0;line-height:1.15;min-width:0}
- .compact > dl dt {font-size:var(--text-detail);color:var(--muted)}
+ .compact > dl dt {font-size:var(--nutrition-text-detail,var(--text-detail));color:var(--muted)}
  .compact > dl dd {text-align:left;overflow-wrap:anywhere}
  .compact > dl div:first-child dd {color:var(--cyan)}
  .basis {margin-top:.25rem}
@@ -115,5 +115,5 @@
  dd {margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
  .amount {white-space:nowrap}
  .micronutrient-group + .micronutrient-group {margin-top:.9rem}
- h5 {margin:0;color:var(--text);font-size:var(--text-detail)}
+ h5 {margin:0;color:var(--text);font-size:var(--nutrition-text-detail,var(--text-detail))}
 </style>

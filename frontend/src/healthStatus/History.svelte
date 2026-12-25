@@ -147,7 +147,7 @@
   .hs-chart .hs-point:hover {background:#85deff0a}
   .hs-chart .hs-point:focus-visible {outline:2px solid #85deff; outline-offset:0}
   .hs-tooltip {pointer-events:none;position:absolute;top:0;z-index:1;background:#0b141a; border:1px solid var(--line-hs); padding:8px 10px;
-    color:var(--dim);font-size:13px;border-radius:10px;box-shadow:0 6px 16px #0005;width:218px;max-width:100%}
+    color:var(--dim);font-size:13px;border-radius:var(--studio-ui-radius-control,10px);box-shadow:0 6px 16px #0005;width:218px;max-width:100%}
   .hs-tooltip b {color:var(--ink)}
   .hs-tooltip.below {top:auto;bottom:2px}
   .history-key {display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--dim);font-size:13px}

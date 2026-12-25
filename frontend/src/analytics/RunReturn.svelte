@@ -7,5 +7,5 @@
 </script>
 <button class="back" onclick={go}>↑ Natrag na zaključak</button>
 <style>
- .back{border:none;background:none;cursor:pointer;color:var(--cyan);font:inherit;font-size:.88rem;min-height:44px;padding:0;text-align:left}
+ .back{border:none;background:none;cursor:pointer;color:var(--cyan);font:inherit;font-size:.88rem;min-height:var(--studio-ui-touch,44px);padding:0;text-align:left}
 </style>

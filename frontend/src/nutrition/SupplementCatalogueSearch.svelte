@@ -49,11 +49,11 @@
        <button class="btn" type="button" aria-label={'Pregledaj '+item.name+' · '+item.brand+' · '+item.id} onclick={()=>detail(item)}>Pregledaj</button></div>
     {/each}
   {/if}
-  <p class="quiet">NIH Dietary Supplement Label Database. Usporedi deklaraciju s ambalažom prije spremanja.</p>
+  <p class="quiet">Izvor: NIH DSLD. Provjeri deklaraciju na ambalaži.</p>
  </div>
 </SupplementDialog>
 <style>
- .alt{display:flex;flex-wrap:wrap;gap:8px}.alt button{min-height:44px}
- .result{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+ .alt{display:flex;flex-wrap:wrap;gap:var(--nutrition-space-2,8px)}.alt button{min-height:var(--nutrition-touch,44px)}
+ .result{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--nutrition-space-2,8px);padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
  .result small{display:block;color:var(--muted)} h4,p{margin:0} li{overflow-wrap:anywhere}
 </style>

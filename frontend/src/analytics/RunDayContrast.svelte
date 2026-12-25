@@ -229,9 +229,9 @@
  .method{border-top:1px solid var(--line);margin:.55rem 0 .35rem;font-size:.92rem}
  summary span::after{content:'+'}
  details[open] summary span::after{content:'−'}
- summary{display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:44px;cursor:pointer;padding:.65rem 0;font-weight:650;color:var(--cyan)}
+ summary{display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:var(--studio-ui-touch,44px);cursor:pointer;padding:.65rem 0;font-weight:650;color:var(--cyan)}
  .meal{display:grid;grid-template-columns: minmax(4.5rem,25%) 1fr;align-items:center;gap:.5rem;padding:.45rem 0}
- a{display:flex;align-items:center;min-height:44px;color:var(--cyan)}
+ a{display:flex;align-items:center;min-height:var(--studio-ui-touch,44px);color:var(--cyan)}
  button{white-space:normal;margin-top:.6rem;max-width:100%}
  small{display:block;color:var(--muted);font-size:.87rem;margin:.35rem 0}
  .method>b{display:block;margin-top:.8rem}

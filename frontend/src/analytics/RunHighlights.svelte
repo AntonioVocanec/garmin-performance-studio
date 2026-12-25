@@ -180,7 +180,7 @@
  .standout,.more{font-size:.92rem;line-height:1.45;overflow-wrap:anywhere}
  .standout,.more{margin-top:.4rem}
  strong,.marked b{color:var(--mint)}
- button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;width:100%;padding:.4rem 0;white-space:normal;min-height:44px;background:transparent;border:0;border-top:1px solid var(--line);color:var(--cyan);cursor:pointer}
+ button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;width:100%;padding:.4rem 0;white-space:normal;min-height:var(--studio-ui-touch,44px);background:transparent;border:0;border-top:1px solid var(--line);color:var(--cyan);cursor:pointer}
  button span[aria-hidden]{font-size:1.2rem}
  .ctx{text-align:left}
  .load{display:block;color:var(--muted);font-size:.85rem;margin:.18rem 0}

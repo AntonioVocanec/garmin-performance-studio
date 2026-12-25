@@ -46,7 +46,7 @@
  {:else if failed}<span>Garminov osvrt trenutačno nije dostupan.</span>{/if}
 </div>
 <style>
- .rating{display:flex;flex-wrap:wrap;gap:.2rem 1rem;color:var(--muted);font-size:var(--text-detail);min-height:1px}
+ .rating{display:flex;flex-wrap:wrap;gap:.2rem 1rem;color:var(--muted);font-size:var(--studio-ui-text-detail,var(--text-detail));min-height:1px}
  .rating:not(:empty){border-top:1px solid var(--line);margin-top:.55rem;padding-top:.55rem}
  span:first-child{color:var(--cyan);font-weight:600}
  b{font-weight:600;color:var(--text);margin-left:.15rem}

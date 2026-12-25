@@ -41,5 +41,5 @@
   .ready { opacity: 1; }
   .failure { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center;
     flex-wrap: wrap; gap: .5rem; padding: .5rem; background: var(--panel, #101c21); }
-  button { min-height: 44px; }
+  button { min-height: var(--nutrition-touch,44px); }
 </style>

@@ -88,7 +88,7 @@
     <summary>Kako je dobiven ovaj zaključak?</summary>
     <p>Osobne ciljeve biraš u Moj dan → ⚙ Profil i ciljevi prehrane → Neobavezni nutritivni ciljevi.</p>
     {#if current.micro||current.key==='addedSugars'}
-     <p>Praćenje uključeno za {current.targeted.length} od {days.length} dana. Prosjek obuhvaća dane s uključenim ciljem i dostupnom količinom.</p>
+     <p>Praćenje uključeno za {current.targeted.length} od {days.length} dana. Prosjek: dani s ciljem i poznatim unosom.</p>
     {/if}
     {#if current.limit}<p>Gornja granica označava najveći odabrani unos. Djelomičan zbroj dovoljan je za zaključak samo ako već prelazi granicu.</p>{/if}
     <p>Za usporedbu koristimo cilj koji je vrijedio svakog datuma. Današnji dan prikazuje stanje dosad.</p>
@@ -97,7 +97,7 @@
     {/if}
     {#if current.key==='fiber'}
      <p>≥ označava poznati dio. Ako on pokriva cilj, nedostajuće vrijednosti to ne mijenjaju. Manji nepotpuni zbroj ne znači da je unos bio ispod cilja.</p>
-     <p>Za USDA zapise bez podatka o vlaknima koristimo usporedivu namirnicu iz baze SR Legacy. Računamo samo nedostajući dio, prema masi i udjelu porcije. Tu procjenu ne upisujemo u dnevnik.</p>
+     <p>Procjena vlakana iz usporedivih SR Legacy namirnica, prema količini porcije. Dnevnik ostaje neizmijenjen.</p>
     {:else if current.key==='carbs'&&reported}
      <p>UH računamo po sastojku kao u prikazu Moj dan. Vlakna oduzimamo samo kad su uključena u ukupne UH. Kad to nije potvrđeno, zadržavamo grame s deklaracije. Dan bez potpune količine izostavljamo iz usporedbe s ciljem.</p>
     {/if}
@@ -123,7 +123,7 @@
  .part span{flex:1;min-width:0;overflow-wrap:anywhere}
  h4,p{margin:0}h4{font-size:1rem}
  small{color:var(--muted);font-size:.81rem}
- button{background:transparent;color:inherit;min-width:0;min-height:44px;padding:.4rem .8rem;border:1px solid transparent;border-radius:.68rem;cursor:pointer;font-size:.86rem}
+ button{background:transparent;color:inherit;min-width:0;min-height:var(--nutrition-touch,44px);padding:.4rem .8rem;border:1px solid transparent;border-radius:.68rem;cursor:pointer;font-size:.86rem}
  button[aria-pressed=true],.impact button{color:var(--cyan);background:#19303b;border-color:#2d4857}
  .impact{background:#182c35;border-radius:.6rem;padding:.65rem;margin-top:.7rem;font-size:.86rem}
  section{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
@@ -144,7 +144,7 @@
  .approx h4{color:#d5caff}
  .insight p+p,.insight p+small{display:block;margin-top:.35rem}
  details{font-size:.87rem}
- summary{cursor:pointer;min-height:44px;padding:.7rem 0;color:var(--cyan);font-weight:550}
+ summary{cursor:pointer;min-height:var(--nutrition-touch,44px);padding:.7rem 0;color:var(--cyan);font-weight:550}
  details p,.part:last-child{margin-bottom:.75rem}
  @container (max-width:38rem){
    .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.38rem}

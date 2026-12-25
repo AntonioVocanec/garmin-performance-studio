@@ -21,7 +21,7 @@
 .hill-personal-modes {
   display:flex;
   gap:3px;
-  border-radius:15px;
+  border-radius:var(--studio-ui-radius-card,14px);
   padding:3px;
   background:#0b141a;
 }
@@ -31,9 +31,9 @@
   font-weight:600;
   color:#f4fafc;
   cursor:pointer;
-  border-radius:12px;
+  border-radius:var(--studio-ui-radius-card,14px);
   padding:8px 12px;
-  min-height:44px;
+  min-height:var(--studio-ui-touch,44px);
   min-width:0;
   background:#112831;
   border:1px solid var(--hill-line);
@@ -47,13 +47,13 @@
   padding-block:var(--hill-gap);
   margin-top:var(--hill-gap);
 }
-.hill-personal-controls {display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:12px}
+.hill-personal-controls {display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:var(--studio-ui-space-3,12px)}
 .hill-personal-controls label {display:grid;gap:6px;min-width:0;font-size:14px;color:var(--hill-muted)}
 .hill-personal-name {display:none}
 .hill-personal-inspect p + .hill-personal-segment {margin-top:12px}
 .hill-personal-empty {margin-top:12px}
 .hill-personal-legend {justify-content:flex-start;gap:6px 20px;margin-top:8px;font-size:14px;color:var(--hill-muted)}
-.hill-personal-legend span {display:flex;align-items:center;gap:8px}
+.hill-personal-legend span {display:flex;align-items:center;gap:var(--studio-ui-space-2,8px)}
 .hill-personal-legend span::before {content:"";flex:none;width:18px;height:3px;border-radius:4px;background:var(--hill-mint)}
 .hill-personal-legend span:last-child::before {background:#ffb466;height:5px}
 .hill-personal-plot {
@@ -74,7 +74,7 @@
   display:grid;
   align-items:center;
   grid-template-columns:1.2fr 1.4fr repeat(4,1fr);
-  gap:8px;
+  gap:var(--studio-ui-space-2,8px);
   padding:12px 0;
   border-top:1px solid var(--hill-line);
 }
@@ -86,13 +86,13 @@
 .hill-personal-insight p {flex-basis:100%}
 .hill-personal-insight b,.hill-personal-pair b {color:var(--hill-mint)}
 .hill-personal-insight span {color:#c7b5ff}
-.hill-personal-facts {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:14px 0}
+.hill-personal-facts {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--studio-ui-space-2,8px);margin:14px 0}
 .hill-personal-facts div {
   display:grid;
   grid-template-rows:1fr auto auto;
   gap:4px;
   padding:12px;
-  border-radius:13px;
+  border-radius:var(--studio-ui-radius-card,14px);
   background:#0b181f;
 }
 .hill-personal-facts strong {font-size:clamp(18px,2cqi,23px);letter-spacing:-.025em}
@@ -104,7 +104,7 @@
   display:flex;
   align-items:center;
   justify-content:space-between;
-  gap:12px;
+  gap:var(--studio-ui-space-3,12px);
   min-height:48px;
   padding:8px 0;
   font-weight:600;
@@ -120,7 +120,7 @@
   .hill-personal-pair {grid-template-columns:minmax(0,1fr)}
 }
 @container hill-personal (max-width:620px) {
-  .hill-personal-controls {grid-template-columns:minmax(0,1fr);gap:8px}
+  .hill-personal-controls {grid-template-columns:minmax(0,1fr);gap:var(--studio-ui-space-2,8px)}
   .hill-personal-name {display:block;font-size:14px;font-weight:500;letter-spacing:normal;color:var(--hill-muted)}
   .hill-personal-facts,.hill-personal-segment {grid-template-columns:repeat(2,minmax(0,1fr))}
   .hill-personal-facts div {padding:10px}

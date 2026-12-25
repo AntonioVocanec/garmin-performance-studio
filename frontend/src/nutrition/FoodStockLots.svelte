@@ -109,8 +109,8 @@
  .food-lots li:first-child{padding-top:0}
  .lot{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
  .lot b{color:var(--cyan)}
- .lot small{color:var(--muted);font-size:var(--text-detail)}
- .stock-actions{font-size:var(--text-detail);min-height:44px}
+ .lot small{color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail))}
+ .stock-actions{font-size:var(--nutrition-text-detail,var(--text-detail));min-height:var(--nutrition-touch,44px)}
  .lot-summary{display:grid;gap:4px;overflow-wrap:anywhere;color:var(--muted);font-size:.9rem;line-height:1.45}
  .lot-summary time{display:inline-block}
  .lot-summary strong{font-size:1rem;color:var(--text)}

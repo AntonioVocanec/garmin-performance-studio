@@ -133,7 +133,7 @@
       <div class="hill-source">
         <span>{useCustom ? 'Ručni unos' : snapshot ? 'Garmin Connect' : 'Ogledni podaci'} · Offline</span>
         {#if snapshot && !useCustom}
-          <span>Snimka do {dayLabel(snapshot.end,true)} · {#if updated}Preuzeto <time datetime={updated}>{stamp.format(new Date(updated))}</time>{:else}Vrijeme preuzimanja nije zabilježeno{/if}</span>
+          <span>Podaci do {dayLabel(snapshot.end,true)} · {#if updated}Preuzeto <time datetime={updated}>{stamp.format(new Date(updated))}</time>{:else}Vrijeme dohvata nije poznato{/if}</span>
           {#if issues.length}<span class="hill-alert">Nepotpuni izvori · {issues.join(', ')}</span>{/if}
         {/if}
       </div>

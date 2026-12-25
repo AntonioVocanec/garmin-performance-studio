@@ -194,8 +194,8 @@
 
 <style>
  .date-navigation {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.3rem;width:min(100%,28rem);margin-inline:auto}
- .day-arrow {min-width:44px;min-height:44px;padding:0;font-size:1.55rem}
- .date-navigation .date-trigger {min-height:44px;min-width:0;text-align:center;line-height:1.25}
+ .day-arrow {min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;font-size:1.55rem}
+ .date-navigation .date-trigger {min-height:var(--nutrition-touch,44px);min-width:0;text-align:center;line-height:1.25}
  .date-trigger {display:inline-flex;align-items:center;justify-content:center;gap:.65rem}
  @media (max-width:32rem) {
    .date-navigation .date-trigger {min-height:max(44px,calc(2.5em + 1rem + 2px));padding-block:.5rem}

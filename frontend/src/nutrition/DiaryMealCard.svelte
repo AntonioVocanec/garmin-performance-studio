@@ -160,8 +160,8 @@
 </section>
 
 <style>
-  .more{min-width:44px;background:transparent;color:var(--text);font-size:1.55rem}
-  .meal-menu{position:fixed;inset:auto;margin:0;padding:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;max-height:calc(100dvh - 12px);overflow:auto}
+  .more{min-width:var(--nutrition-touch,44px);background:transparent;color:var(--text);font-size:1.55rem}
+  .meal-menu{position:fixed;inset:auto;margin:0;padding:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px);max-height:calc(100dvh - 12px);overflow:auto}
   .meal-menu button{display:block;width:100%;text-align:left;color:inherit;background:transparent;padding:0 12px}
   .meal-menu button:is(:hover,:focus-visible){background:var(--line)}
   .thumbnails{display:flex;align-items:center}
@@ -170,24 +170,24 @@
   .count{display:none}
   @media(max-width:420px){.meal-thumbnail~.meal-thumbnail{display:none}.count{display:block;position:absolute;bottom:0;right:0;background:var(--surface);color:var(--text);font-size:.75rem;border-radius:20px;padding:0 3px}}
 
-  .meal-nutrition{display:flex;align-items:center;gap:8px}
-  button.meal-thumbnail{display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:transparent}
+  .meal-nutrition{display:flex;align-items:center;gap:var(--nutrition-space-2,8px)}
+  button.meal-thumbnail{display:grid;place-items:center;width:44px;min-height:var(--nutrition-touch,44px);padding:0;background:transparent}
   .meal-thumbnail img{width:32px;height:32px;object-fit:cover;border-radius:50%}
   .nutrition-meal {
-    background:var(--surface); border:1px solid var(--line); border-radius:16px;
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--nutrition-radius-card,14px);
     margin-block:10px; padding:12px clamp(12px,2vw,22px) 16px;
   }
-  header,.actions {display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap}
+  header,.actions {display:flex; align-items:center; justify-content:space-between; gap:var(--nutrition-space-2,8px); flex-wrap:wrap}
   .nutrition-meal header h4 {margin:0; flex:1;min-width:0}
-  button {font:inherit; cursor:pointer; min-height:44px; border:0; border-radius:8px}
+  button {font:inherit; cursor:pointer; min-height:var(--nutrition-touch,44px); border:0; border-radius:var(--nutrition-radius-control,10px)}
   button:disabled {opacity:.55; cursor:default}
-  .toggle {display:flex; gap:12px; align-items:center; width:100%; padding:0; background:transparent; color:var(--text); font-size:1.12rem; font-weight:750}
+  .toggle {display:flex; gap:var(--nutrition-space-3,12px); align-items:center; width:100%; padding:0; background:transparent; color:var(--text); font-size:1.12rem; font-weight:750}
   .meal-label {min-width:0;overflow-wrap:anywhere;text-align:start}
   .chevron {flex:none;width:8px; height:8px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg)}
   .chevron.expanded {transform:rotate(225deg)}
   .meal-energy {font-variant-numeric:tabular-nums; white-space:nowrap}
   .meal-energy {font-size:1.1rem}
-  small,.macros,.empty {color:var(--muted); font-size:var(--text-detail)}
+  small,.macros,.empty {color:var(--muted); font-size:var(--nutrition-text-detail,var(--text-detail))}
   .macros {display:flex; gap:2px 8px; flex-wrap:wrap; margin:0 0 8px 20px}
   .macros span {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   @media (min-width:600px) {

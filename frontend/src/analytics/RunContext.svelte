@@ -27,7 +27,7 @@
  </div>
 {/if}
 <style>
- .run-details{display:flex;flex-wrap:wrap;gap:.2rem 1rem;margin:.5rem 0;color:var(--muted);font-size:var(--text-detail)}
+ .run-details{display:flex;flex-wrap:wrap;gap:.2rem 1rem;margin:.5rem 0;color:var(--muted);font-size:var(--studio-ui-text-detail,var(--text-detail))}
  b{color:var(--text);font-weight:600}
  .compact{margin:.15rem 0}
 </style>

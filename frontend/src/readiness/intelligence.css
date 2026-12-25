@@ -1,4 +1,4 @@
-.tr-preview .tr-intel-link,.ri :is(.ri-nav,.ri-timeline,.ri-similar) button {color:var(--rd-accent);font-size:14px;font-weight:630;min-height:44px;padding:5px 10px}
+.tr-preview .tr-intel-link,.ri :is(.ri-nav,.ri-timeline,.ri-similar) button {color:var(--rd-accent);font-size:14px;font-weight:630;min-height:var(--studio-ui-touch,44px);padding:5px 10px}
 .ri {margin-top:var(--rd-gap);border:1px solid var(--rd-edge);background:var(--rd-card);border-radius:var(--rd-radius);padding:var(--rd-pad)}
 .ri-header,.ri-nav,.ri-score,.ri-hints>div {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ri-header {justify-content:space-between;border-bottom:1px solid var(--rd-edge);padding-bottom:10px}
@@ -12,12 +12,12 @@
 .ri-plan+.ri-plan {margin-top:16px}
 .ri-plan>small {color:var(--rd-accent);font-weight:650}
 .ri small.ri-estimate {color:var(--rd-violet)}
-.ri-metrics {display:grid;grid-template-columns:1fr 1.3fr 1.3fr;gap:8px;background:#0b141a;padding:12px;border-radius:13px;margin:12px 0}
+.ri-metrics {display:grid;grid-template-columns:1fr 1.3fr 1.3fr;gap:var(--studio-ui-space-2,8px);background:#0b141a;padding:12px;border-radius:var(--studio-ui-radius-card,14px);margin:12px 0}
 .ri-metrics span {display:flex;flex-direction:column;justify-content:space-between;font-size:13px;color:var(--rd-soft)}
 .ri-metrics b {display:block;color:#f4fafc;font-size:16px;margin-top:3px}
 .ri-grid p,.ri details p {color:var(--rd-soft);font-size:14px;line-height:1.5;margin:8px 0}
 .ri details {border-top:1px solid var(--rd-edge)}
-.ri summary {display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px}
+.ri summary {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-tight,10px);font-size:15px}
 .ri summary::after {flex:none}
 .ri details .ri-instructions {white-space:pre-line;color:#f4fafc}
 .ri-timeline {margin:12px 0 6px}
@@ -27,7 +27,7 @@
 .ri .ri-timeline button {background:#0b141a;color:var(--rd-soft)}
 .ri-timeline button[aria-pressed=true] {border-color:var(--rd-accent);background:#173333;color:var(--rd-accent)}
 .ri-linked>span:first-child b,.ri-history b,.ri-positive {color:var(--rd-accent)}
-.ri-score {margin:15px 0 2px;gap:14px}
+.ri-score {margin:15px 0 2px;gap:var(--studio-ui-space-panel,14px)}
 .ri-score strong {font-size:30px;letter-spacing:-.03em}
 .ri-score b {font-size:20px;color:var(--rd-accent)}
 .ri .ri-negative {color:#ffac84}

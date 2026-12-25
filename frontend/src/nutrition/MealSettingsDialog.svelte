@@ -184,12 +184,12 @@
  .meal-setting + .meal-setting {border-top:1px solid var(--line);padding-top:.45rem}
  .meal-setting-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.35rem;align-items:center}
  .meal-name {overflow-wrap:anywhere}
- .meal-setting-row .rename-button {padding-inline:.45rem;font-size:var(--text-detail)}
+ .meal-setting-row .rename-button {padding-inline:.45rem;font-size:var(--nutrition-text-detail,var(--text-detail))}
  .meal-rename {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.35rem;margin-top:.35rem}
- .meal-rename .rename-icon {min-width:44px;padding-inline:.35rem}
+ .meal-rename .rename-icon {min-width:var(--nutrition-touch,44px);padding-inline:.35rem}
  .meal-switch {
    grid-column:3;display:grid;place-items:center;
-   min-width:44px;min-height:44px;padding:0;border:0;border-radius:.5rem;
+   min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;border:0;border-radius:.5rem;
    color:var(--text);background:transparent;
  }
  .meal-switch:hover {background:var(--surface)}

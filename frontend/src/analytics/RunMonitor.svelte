@@ -107,11 +107,11 @@
  .watch{margin-top:.7rem;border-top:1px solid var(--line,#304650)}
  .update{color:var(--accent,#66dff4);font-weight:600}
  .monitor-message:empty{position:absolute}
- .opt,.monitor{padding:.75rem;border:1px solid var(--line,#304650);border-radius:12px;overflow-wrap:anywhere}
+ .opt,.monitor{padding:.75rem;border:1px solid var(--line,#304650);border-radius:var(--studio-ui-radius-card,14px);overflow-wrap:anywhere}
  .opt,.actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
  .actions{margin-top:.6rem}
- .btn{min-height:44px;max-width:100%;white-space:normal}
- summary{font-weight:700;cursor:pointer;padding-block:.6rem;min-height:44px}
+ .btn{min-height:var(--studio-ui-touch,44px);max-width:100%;white-space:normal}
+ summary{font-weight:700;cursor:pointer;padding-block:.6rem;min-height:var(--studio-ui-touch,44px)}
  small{display:block;color:var(--muted,#aec4cc);font-weight:400}
  p{margin:.65rem 0}
 </style>

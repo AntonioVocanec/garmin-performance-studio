@@ -45,7 +45,7 @@
   .ov-weather p,.ov-weather span{font-size:14px}
   .ov-weather p :global(svg){vertical-align:middle}
   .ov-hours{display:grid;grid-template-columns:repeat(auto-fit,minmax(45px,1fr));gap:4px;margin-top:12px}
-  .ov-hours button{padding:9px 1px;display:grid;gap:7px;background:#ffffff06;border-radius:8px;font-size:15px}
+  .ov-hours button{padding:9px 1px;display:grid;gap:7px;background:#ffffff06;border-radius:var(--studio-ui-radius-control,10px);font-size:15px}
   .ov-hours button[aria-pressed=true]{background:var(--ov-soft);color:var(--ov-accent)}
   @media(max-width:530px){.ov-hours{grid-template-columns:repeat(4,1fr)}}
 </style>

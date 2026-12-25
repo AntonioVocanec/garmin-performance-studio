@@ -76,10 +76,10 @@
 {/if}
 
 <style>
- .progression{margin:.5rem 0;font-size:var(--text-detail);line-height:1.55;border-bottom:1px solid var(--line);padding-bottom:.35rem}
+ .progression{margin:.5rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail));line-height:1.55;border-bottom:1px solid var(--line);padding-bottom:.35rem}
  p{margin:.3rem 0}
  strong,b{color:var(--mint)}
- .note{font-size:var(--text-detail);color:var(--muted)}
- summary{display:list-item;cursor:pointer;min-height:44px;align-content:center;color:var(--cyan);font-weight:650}
- button{min-height:44px;white-space:normal;max-width:100%;margin-bottom:.35rem}
+ .note{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted)}
+ summary{display:list-item;cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--cyan);font-weight:650}
+ button{min-height:var(--studio-ui-touch,44px);white-space:normal;max-width:100%;margin-bottom:.35rem}
 </style>

@@ -110,7 +110,7 @@
 <style>
  .previous-meals-list {list-style:none;padding:0;display:grid;gap:.5rem}
  .previous-meals-list li:has(button) {position:relative;padding-inline-end:3.75rem}
- .previous-meals-list li button {position:absolute;inset-block-start:.6rem;inset-inline-end:.6rem;min-width:44px;min-height:44px;font-size:1.25rem}
+ .previous-meals-list li button {position:absolute;inset-block-start:.6rem;inset-inline-end:.6rem;min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);font-size:1.25rem}
  .previous-meals-list small {display:block}
  .previous-meals-list p {overflow-wrap:anywhere}
 </style>

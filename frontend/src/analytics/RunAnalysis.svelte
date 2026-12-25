@@ -542,18 +542,18 @@
 <style>
  .comparison-header,.next{display:flex;align-items:center;justify-content:space-between;gap:.35rem 1rem;flex-wrap:wrap}
  .comparison-header h4{margin:0}
- .next{font-size:var(--text-detail);margin:0 0 .4rem}
- .next a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
- .period {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;font-size:var(--text-detail);color:var(--muted);margin:0}
- .period select {width:auto;min-height:44px;max-width:100%}
- .switch{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:var(--text-detail)}
+ .next{font-size:var(--studio-ui-text-detail,var(--text-detail));margin:0 0 .4rem}
+ .next a{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);font-weight:600}
+ .period {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted);margin:0}
+ .period select {width:auto;min-height:var(--studio-ui-touch,44px);max-width:100%}
+ .switch{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .switch .picker{position:relative;display:grid;align-items:center;min-width:0;width:8.7rem}
- .switch .picker span{display:flex;align-items:center;justify-content:center;gap:.38rem;min-height:44px;border:1px solid var(--line);border-radius:.6rem;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
+ .switch .picker span{display:flex;align-items:center;justify-content:center;gap:.38rem;min-height:var(--studio-ui-touch,44px);border:1px solid var(--line);border-radius:.6rem;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
  .switch .picker svg{color:var(--cyan)}
  .switch .picker input{position:absolute;inset:0;width:100%;height:100%;max-width:100%;opacity:0;cursor:pointer}
  .switch .picker:focus-within span{visibility:hidden}
  .switch .picker input:focus{opacity:1}
- .switch :is(input,select,button){min-height:44px;min-width:0;max-width:100%;width:auto;font:inherit}
+ .switch :is(input,select,button){min-height:var(--studio-ui-touch,44px);min-width:0;max-width:100%;width:auto;font:inherit}
  .switch select{flex:1 1 7rem;max-width:min(100%,21rem)}
  .switch input{color-scheme:dark;background:var(--bg);color:var(--text);border-radius:.6rem;border:1px solid var(--line);padding:.35rem .5rem}
  .switch button{color:var(--cyan);padding:.4rem .6rem}
@@ -564,7 +564,7 @@
    .switch input{padding-inline:.22rem}
    .switch button{padding-inline:.42rem}
    .switch.past select{flex-basis:3.8rem}
-   .analysis :global(.workout .action a){font-size:var(--text-detail)}
+   .analysis :global(.workout .action a){font-size:var(--studio-ui-text-detail,var(--text-detail))}
  }
  .run-choice {margin:.75rem 0 0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem}
  h4 {margin:1rem 0 .4rem}
@@ -573,12 +573,12 @@
  .performance button[aria-pressed=true]{border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 7%,var(--surface));box-shadow:inset 0 -2px var(--cyan)}
  .performance button[aria-pressed=true] span{color:var(--cyan)}
  .performance button:hover{border-color:var(--cyan)}
- .performance span,.performance small{font-size:var(--text-detail);color:var(--muted)}
+ .performance span,.performance small{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted)}
  .performance span{font-weight:600}
  .performance strong{font-size:1.06rem;color:var(--text)}
- .widen{white-space:normal;min-height:44px}
+ .widen{white-space:normal;min-height:var(--studio-ui-touch,44px)}
  @media(max-width:520px){.performance button{padding:.6rem}.performance strong{font-size:1rem}}
- label.belt {display:flex;align-items:center;gap:.45rem;margin-top:.5rem;min-height:44px}
+ label.belt {display:flex;align-items:center;gap:.45rem;margin-top:.5rem;min-height:var(--studio-ui-touch,44px)}
  label.belt input {width:20px;min-height:20px}
  .reference-list {padding-inline-start:1.2rem}
  .reference-list p {margin:.2rem 0 .55rem}

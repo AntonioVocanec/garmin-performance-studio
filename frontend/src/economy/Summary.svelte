@@ -75,7 +75,7 @@
   .row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:12px 0;font-size:14px}
   .value strong{color:#f4fafc;font-size:42px;letter-spacing:-.05em;line-height:1.2;margin-right:5px}
   #running-economy-classification{color:#c7b5ff}
-  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-block:1px solid #304851;padding:12px 0;margin-bottom:12px;font-size:13px}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:var(--studio-ui-space-3,12px);border-block:1px solid #304851;padding:12px 0;margin-bottom:12px;font-size:13px}
   .metrics>div{display:flex;flex-direction:column;justify-content:space-between;gap:3px}
   b{color:#f4fafc;font-size:16px}
   .better,a{color:#87e8cb}
@@ -85,12 +85,12 @@
   .running-economy-summary :global(.chart-context span:nth-last-child(-n+2)){display:none}
   .running-economy-summary :global(.chart-data-inspector){border-top:1px solid #304851;font-size:13px;padding:0;margin:0}
   .running-economy-summary :global(summary){cursor:pointer;line-height:1.4;padding:12px 0}
-  .running-economy-summary :global(.chart-data-toolbar){display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .running-economy-summary :global(button){background:#173439;color:#87e8cb;border:1px solid #304851;border-radius:10px;padding:8px;cursor:pointer;min-height:44px}
+  .running-economy-summary :global(.chart-data-toolbar){display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px)}
+  .running-economy-summary :global(button){background:#173439;color:#87e8cb;border:1px solid #304851;border-radius:var(--studio-ui-radius-control,10px);padding:8px;cursor:pointer;min-height:var(--studio-ui-touch,44px)}
   .running-economy-summary :global(.chart-data-table-wrap){overflow:auto;max-height:240px}
   .running-economy-summary :global(table){width:100%;text-align:left;white-space:nowrap;border-spacing:8px}
-  a{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;font-weight:650;text-decoration:none;border-top:1px solid #304851;padding-top:6px}
+  a{display:flex;justify-content:space-between;align-items:center;gap:var(--studio-ui-space-2,8px);min-height:var(--studio-ui-touch,44px);font-weight:650;text-decoration:none;border-top:1px solid #304851;padding-top:6px}
   a span{font-size:22px}
   a:hover{text-decoration:underline}
-  @container(max-width:340px){.metrics{gap:8px;font-size:12px}.metrics b{font-size:14px}.row{font-size:13px}}
+  @container(max-width:340px){.metrics{gap:var(--studio-ui-space-2,8px);font-size:12px}.metrics b{font-size:14px}.row{font-size:13px}}
 </style>

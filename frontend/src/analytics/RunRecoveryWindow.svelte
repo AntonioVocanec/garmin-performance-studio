@@ -39,7 +39,7 @@
 </details>
 <style>
  .window{border-top:1px solid var(--line);margin:.65rem 0}
- summary{display:list-item;padding:.65rem 0;min-height:44px;color:var(--cyan);font-weight:650;cursor:pointer}
+ summary{display:list-item;padding:.65rem 0;min-height:var(--studio-ui-touch,44px);color:var(--cyan);font-weight:650;cursor:pointer}
  p{margin:.45rem 0}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:.3rem;margin:.5rem 0}
  .grid span{background:#45cdeb0a;padding:.4rem;border-radius:.45rem;color:var(--muted)}

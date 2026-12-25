@@ -489,26 +489,26 @@
  </details>
 </section>
 <style>
- .quality{border-block:1px solid var(--line);margin-block:.6rem;font-size:var(--text-detail)}
- .quality summary{cursor:pointer;min-height:44px;align-content:center;color:var(--cyan)}
- .availability{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .8rem;font-size:var(--text-detail);padding:.5rem 0}
+ .quality{border-block:1px solid var(--line);margin-block:.6rem;font-size:var(--studio-ui-text-detail,var(--text-detail))}
+ .quality summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--cyan)}
+ .availability{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .8rem;font-size:var(--studio-ui-text-detail,var(--text-detail));padding:.5rem 0}
  .availability b{width:100%;color:var(--cyan)}
  .prior-source{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;justify-content:space-between;padding:.5rem 0}
- .sources{border-block:1px solid var(--line);font-size:var(--text-detail)}
- .marks{display:grid;grid-template-columns:repeat(4,1fr);margin:.5rem 0;text-align:center;background:var(--surface);border-radius:8px;padding:.5rem 0}
+ .sources{border-block:1px solid var(--line);font-size:var(--studio-ui-text-detail,var(--text-detail))}
+ .marks{display:grid;grid-template-columns:repeat(4,1fr);margin:.5rem 0;text-align:center;background:var(--surface);border-radius:var(--studio-ui-radius-control,10px);padding:.5rem 0}
  .marks small{display:block;color:var(--muted)}.marks b{color:var(--mint)}
- .profile{display:grid;grid-template-columns:2.4em 1fr 1.35fr;width:100%;text-align:left;background:transparent;color:inherit;font:inherit;align-items:center;padding:.3rem;min-height:44px;border:0;border-bottom:1px solid var(--line);cursor:pointer}
+ .profile{display:grid;grid-template-columns:2.4em 1fr 1.35fr;width:100%;text-align:left;background:transparent;color:inherit;font:inherit;align-items:center;padding:.3rem;min-height:var(--studio-ui-touch,44px);border:0;border-bottom:1px solid var(--line);cursor:pointer}
  .profile[aria-pressed=true]{color:var(--cyan)}
  section{margin:.65rem 0;min-width:0;overflow-wrap:anywhere}
  .top,.tools,.values{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
- .top span,small{font-size:var(--text-detail);color:var(--muted);display:block}
- .trend,.reading{background:var(--surface,rgba(8,19,24,.55));border:1px solid var(--line);border-radius:12px;width:100%;margin:.45rem 0;padding:.65rem;text-align:left;white-space:normal;color:var(--text);box-sizing:border-box}
+ .top span,small{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted);display:block}
+ .trend,.reading{background:var(--surface,rgba(8,19,24,.55));border:1px solid var(--line);border-radius:var(--studio-ui-radius-card,14px);width:100%;margin:.45rem 0;padding:.65rem;text-align:left;white-space:normal;color:var(--text);box-sizing:border-box}
  .trend{display:grid;gap:.18rem;cursor:pointer}.trend[aria-pressed=true]{border-color:var(--cyan)}
- .flag{color:var(--cyan);font-size:var(--text-detail)}
+ .flag{color:var(--cyan);font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .trend b,.values b{color:var(--mint)}.tools,summary,.values{margin:.5rem 0}
  .chart{display:flex;align-items:end;gap:3px;overflow-x:auto;padding:.35rem 0}
  .bar{flex:1 0 26px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:104px;cursor:pointer;background:transparent;color:var(--muted);font:inherit;font-size:.8rem;border:1px solid transparent;border-radius:6px;padding:3px}
  .bar span{width:75%;border-radius:4px;background:var(--cyan);opacity:.55}.bar[aria-pressed=true]{border-color:var(--cyan);color:var(--text)}.bar[aria-pressed=true] span{opacity:1;background:var(--mint)}
- summary{cursor:pointer;color:var(--cyan);min-height:44px;align-content:center}
- select,button{max-width:100%;min-width:0;min-height:44px}
+ summary{cursor:pointer;color:var(--cyan);min-height:var(--studio-ui-touch,44px);align-content:center}
+ select,button{max-width:100%;min-width:0;min-height:var(--studio-ui-touch,44px)}
 </style>

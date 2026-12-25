@@ -24,12 +24,12 @@
  .workout {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45rem 1.4rem;align-items:center;
    margin:1rem 0;padding:.75rem 0;font-variant-numeric:tabular-nums}
  .heading {min-width:0;overflow-wrap:anywhere}
- time {color:var(--mint);font-size:var(--text-detail);font-weight:600}
+ time {color:var(--mint);font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:600}
  .heading h4 {font-size:clamp(1.15rem,2vw,1.42rem);line-height:1.28;margin:.3rem 0 0;letter-spacing:-.02em}
- .action :global(a) {display:inline-flex;align-items:center;min-height:44px;color:var(--cyan);text-underline-offset:.2rem}
+ .action :global(a) {display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);color:var(--cyan);text-underline-offset:.2rem}
  dl {display:flex;flex-wrap:wrap;gap:.6rem 1rem;margin:0}
  dl div {display:grid;align-content:start;gap:.2rem;padding-left:.8rem;border-left:2px solid var(--line)}
- dt,small {font-size:var(--text-detail);color:var(--muted)}
+ dt,small {font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted)}
  dd {white-space:nowrap;font-size:1.1rem;font-weight:650;margin:0}
  @media(max-width:850px) {
   .workout {grid-template-columns:minmax(0,1fr);margin:.5rem 0;padding:.6rem 0 .25rem;gap:.75rem}

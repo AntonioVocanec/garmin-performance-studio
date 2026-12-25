@@ -32,6 +32,6 @@
  .insights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.8rem;margin:.5rem 0}
  .insights>div{border-top:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
  p{margin:0;font-size:.95rem;line-height:1.55;text-wrap:pretty}
- button{min-width:0;white-space:normal;overflow-wrap:anywhere;background:transparent;color:var(--cyan);font:inherit;font-weight:650;min-height:44px;padding:0;border:none;text-align:left;cursor:pointer}
+ button{min-width:0;white-space:normal;overflow-wrap:anywhere;background:transparent;color:var(--cyan);font:inherit;font-weight:650;min-height:var(--studio-ui-touch,44px);padding:0;border:none;text-align:left;cursor:pointer}
  button:hover{text-decoration:underline}
 </style>

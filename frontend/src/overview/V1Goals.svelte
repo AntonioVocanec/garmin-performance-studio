@@ -120,5 +120,5 @@
 
   .v1-modal-body p{margin-block:14px}
   @container(max-width:425px){.goals{gap:4%}.goals-list button{font-size:13px;padding-block:10px}.goals-list span :global(svg){display:none}}
-  @container(max-width:310px){.goals{flex-direction:column;gap:8px}.goals-list{width:100%}}
+  @container(max-width:310px){.goals{flex-direction:column;gap:var(--studio-ui-space-2,8px)}.goals-list{width:100%}}
 </style>

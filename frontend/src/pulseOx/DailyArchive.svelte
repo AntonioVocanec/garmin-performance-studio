@@ -76,13 +76,13 @@
 </details>
 
 <style>
-  .ox-daily-archive{margin:0 0 16px;padding:0 16px;background:#10242e;border:1px solid #304851;border-radius:16px;min-width:0;color:#e5f3fa}
-  summary{min-height:44px;padding:10px 0;cursor:pointer}
+  .ox-daily-archive{margin:0 0 16px;padding:0 16px;background:#10242e;border:1px solid #304851;border-radius:var(--studio-ui-radius-card,14px);min-width:0;color:#e5f3fa}
+  summary{min-height:var(--studio-ui-touch,44px);padding:10px 0;cursor:pointer}
   summary span{margin-inline-start:.6em;color:#b0c6d0;font-size:13px}
   .daily-body{padding-bottom:13px}
   .daily-body p{margin:6px 0;color:#b0c6d0}
   .daily-windows{display:flex;flex-wrap:wrap;gap:4px;padding-block:4px}
-  button{font:inherit;font-weight:600;min-height:44px;padding:4px 11px;background:#19343f;color:#e5f3fa;border:1px solid #304851;border-radius:9px;white-space:nowrap;cursor:pointer}
+  button{font:inherit;font-weight:600;min-height:var(--studio-ui-touch,44px);padding:4px 11px;background:#19343f;color:#e5f3fa;border:1px solid #304851;border-radius:var(--studio-ui-radius-control,10px);white-space:nowrap;cursor:pointer}
   button[aria-pressed=true]{color:#10242e;background:#87e8cb;border-color:#87e8cb}
   :is(button,summary):focus-visible{outline:2px solid #85deff;outline-offset:2px}
   .daily-value{min-height:20px;text-align:center}

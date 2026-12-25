@@ -10,5 +10,5 @@
 {/if}
 
 <style>
-  .analysis-link{display:inline-flex;align-items:center;min-height:44px;color:var(--cyan);font-size:var(--text-detail);font-weight:600;text-underline-offset:.2em}
+  .analysis-link{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);color:var(--cyan);font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:600;text-underline-offset:.2em}
 </style>

@@ -196,7 +196,7 @@
  progress{width:100%;accent-color:var(--mint)}
  h4{scroll-margin-top:1rem}
  label{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
- select{min-height:44px;background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:.4rem;font:inherit}
+ select{min-height:var(--studio-ui-touch,44px);background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:.4rem;font:inherit}
  div{display:flex;gap:.5rem;flex-wrap:wrap;align-items:end}
  small{display:block;color:var(--muted);margin:.65rem 0}
 </style>

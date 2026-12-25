@@ -93,9 +93,9 @@
  {/if}
 </div>
 <style>
- .questions{margin:.65rem 0;font-size:var(--text-detail);overflow-wrap:anywhere}
+ .questions{margin:.65rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail));overflow-wrap:anywhere}
  .picks{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
- button,summary{font:inherit;min-height:44px;cursor:pointer;color:var(--cyan);white-space:normal;max-width:100%}
+ button,summary{font:inherit;min-height:var(--studio-ui-touch,44px);cursor:pointer;color:var(--cyan);white-space:normal;max-width:100%}
  button{background:var(--panel);border:1px solid var(--line);border-radius:.7rem;padding:.45rem .68rem}
  button[aria-expanded=true],button[aria-pressed=true]{border-color:var(--cyan);background:rgba(60,186,211,.13);color:var(--text)}
  section{padding:.75rem .85rem;border-radius:.75rem;background:rgba(70,170,215,.065);border:1px solid var(--line)}

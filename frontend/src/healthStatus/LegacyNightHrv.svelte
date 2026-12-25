@@ -22,7 +22,7 @@
  </section>
 {/if}
 <style>
- .legacy-hrv{padding:16px;border:1px solid var(--line);border-radius:16px;margin:12px}
+ .legacy-hrv{padding:16px;border:1px solid var(--line);border-radius:var(--studio-ui-radius-card,14px);margin:12px}
  .legacy-hrv h3{margin:0 0 6px}
  .legacy-hrv p{margin:6px 0;color:var(--muted)}
  .legacy-hrv .hs-window{flex-wrap:wrap}

@@ -51,7 +51,7 @@
  .difference{min-width:0;margin:.8rem 0;padding:.75rem;background:var(--surface-hi);border-radius:.7rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
  h4,h5{font-size:1rem;margin:.5rem 0}p{margin:.45rem 0}
  .step{display:flex;flex-wrap:wrap;gap:.2rem .6rem;justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0}
- strong,summary{color:var(--cyan)}summary{cursor:pointer;min-height:44px;padding:.7rem 0}
+ strong,summary{color:var(--cyan)}summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);padding:.7rem 0}
  small{display:block;color:var(--muted);flex-basis:100%}
  table{width:100%;min-width:0;table-layout:fixed;font-size:.86rem;text-align:right;border-collapse:collapse}
  th,td{white-space:normal;padding:.5rem .1rem;border-bottom:1px solid var(--line);text-align:right}

@@ -48,22 +48,22 @@
   h3{margin:0;color:#f4fafc;font-size:21px;letter-spacing:-.03em}
   p{margin:5px 0 0;color:#b0c6d0;font-size:14px}
   .switch{display:flex;gap:4px;padding:4px;background:#0b141a;border-radius:12px;margin:16px 0 10px}
-  button{font:inherit;font-weight:600;cursor:pointer;min-height:44px;background:transparent;color:#b0c6d0;border:1px solid transparent;border-radius:9px}
+  button{font:inherit;font-weight:600;cursor:pointer;min-height:var(--studio-ui-touch,44px);background:transparent;color:#b0c6d0;border:1px solid transparent;border-radius:var(--studio-ui-radius-control,10px)}
   .switch button{flex:1}
   button:hover:not(:disabled){border-color:#587581}
   button[aria-pressed=true]{color:#87e8cb;background:#87e8cb1a;border-color:#87e8cb66}
   .sample{display:flex;justify-content:space-between;align-items:center;color:#b0c6d0;gap:6px;flex-wrap:wrap}
   .sample strong{font-size:23px;margin:0 3px;color:#f4fafc}
-  .reset{color:#87e8cb;font-size:14px;padding:0 6px;min-width:44px}
+  .reset{color:#87e8cb;font-size:14px;padding:0 6px;min-width:var(--studio-ui-touch,44px)}
   .reset:disabled{color:#94a9b5;cursor:default}
   input{cursor:pointer;display:block;width:100%;height:44px;margin:0}
   ul{list-style:none;padding:0;margin:6px 0 12px;display:grid;gap:2px}
-  li{padding:9px 10px;display:flex;align-items:center;border:1px solid transparent;border-radius:9px;color:#f4fafc;gap:10px}
+  li{padding:9px 10px;display:flex;align-items:center;border:1px solid transparent;border-radius:var(--studio-ui-radius-control,10px);color:#f4fafc;gap:var(--studio-ui-space-tight,10px)}
   li.active{border-color:color-mix(in srgb,var(--tone) 50%,transparent);background:color-mix(in srgb,var(--tone) 10%,transparent);color:var(--tone);font-weight:650}
   i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--tone)}
   li strong{margin-left:auto;font-weight:600;white-space:nowrap}
   details{border-top:1px solid #304851}
-  summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;list-style:none;font-size:14px;font-weight:600;cursor:pointer;color:#b0c6d0}
+  summary{display:flex;align-items:center;justify-content:space-between;min-height:var(--studio-ui-touch,44px);list-style:none;font-size:14px;font-weight:600;cursor:pointer;color:#b0c6d0}
   summary::after{content:'+';font-size:21px;color:#87e8cb}
   details[open] summary::after{content:'−'}
   @container (max-width:285px){li{gap:6px;padding:9px 6px;font-size:13px}.sample{font-size:13px}}

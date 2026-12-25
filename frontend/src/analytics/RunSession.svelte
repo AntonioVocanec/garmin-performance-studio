@@ -99,7 +99,7 @@
  .session{border-inline-start:3px solid var(--mint);padding:.5rem .75rem;margin:.5rem 0 1rem;background:var(--surface-hi);border-radius:0 .6rem .6rem 0;overflow-wrap:anywhere}
  p{margin:.4rem 0}
  small{display:block;color:var(--muted);margin:.35rem 0}
- summary{min-height:44px;padding:.65rem 0;color:var(--cyan);cursor:pointer}
+ summary{min-height:var(--studio-ui-touch,44px);padding:.65rem 0;color:var(--cyan);cursor:pointer}
  .measure{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 .65rem;border-top:1px solid var(--line);padding:.45rem 0}
  .measure strong{grid-column:1/-1}
  .measure b{font-variant-numeric:tabular-nums}

@@ -10,8 +10,8 @@
 }
 .hill-v2 * {box-sizing:border-box}
 .hill-v2 :is(h1,h2,h3) {font-size:clamp(20px,3cqi,26px);font-weight:710;line-height:1.2;letter-spacing:-.03em;color:inherit;margin:0}
-.hill-v2 :where(input,button,select) {font:inherit;color:inherit;min-height:44px;min-width:0;max-width:100%;margin:0;accent-color:var(--hill-mint)}
-.hill-v2 :where(input:not([type=range]),button,select) {background:#112831;border:1px solid var(--hill-line);border-radius:12px;padding:8px 13px}
+.hill-v2 :where(input,button,select) {font:inherit;color:inherit;min-height:var(--studio-ui-touch,44px);min-width:0;max-width:100%;margin:0;accent-color:var(--hill-mint)}
+.hill-v2 :where(input:not([type=range]),button,select) {background:#112831;border:1px solid var(--hill-line);border-radius:var(--studio-ui-radius-card,14px);padding:8px 13px}
 .hill-v2 :is(button,summary,select) {cursor:pointer}
 .hill-v2 :where(button) {font-size:14px;font-weight:600}
 .hill-v2 button:enabled:hover {border-color:var(--hill-mint);color:var(--hill-mint)}
@@ -26,9 +26,9 @@
 .hill-controls button,.hill-return {color:var(--hill-mint)}
 .hill-controls select {margin-left:6px}
 .hill-alert {color:#ffbd7c}
-.hill-form {padding:16px;background:#0d1920;border-radius:14px;margin-bottom:16px}
+.hill-form {padding:16px;background:#0d1920;border-radius:var(--studio-ui-radius-card,14px);margin-bottom:16px}
 .hill-v2 p {margin:6px 0 14px;color:var(--hill-muted);max-width:84ch;line-height:1.55}
-.hill-form>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;align-items:end}
+.hill-form>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:var(--studio-ui-space-3,12px);align-items:end}
 .hill-form label,.hill-slope label {display:grid;gap:5px;font-size:14px}
 .hill-form input {width:100%}
 .hill-form [role=alert] {color:#ffbd7c;margin:12px 0 0}
@@ -36,7 +36,7 @@
 
 .hill-card,.hill-v2 .hill-part {background:var(--hill-card);border:1px solid var(--hill-line);border-radius:21px;padding:var(--hill-pad);min-width:0}
 .hill-overview {display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:var(--hill-gap)}
-.hill-hero {overflow:hidden;position:relative;display:grid;align-content:space-between;gap:16px;isolation:isolate}
+.hill-hero {overflow:hidden;position:relative;display:grid;align-content:space-between;gap:var(--studio-ui-space-4,16px);isolation:isolate}
 .hill-art {position:absolute;inset:0 0 15% 0;z-index:-1;mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 65%,transparent)}
 .hill-readout {text-shadow:0 2px 6px #08161e}
 .hill-heading button,.hill-latest {background:#0b1c22cc;color:var(--hill-mint);font-size:14px}
@@ -49,24 +49,24 @@
 .hill-change {justify-content:flex-start;color:var(--hill-muted);font-size:14px}
 .hill-change b {font-size:18px;color:#c7b5ff}
 
-.hill-scale {display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;color:#d2e3ed;font-size:13px;font-weight:550}
+.hill-scale {display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--studio-ui-space-tight,10px);color:#d2e3ed;font-size:13px;font-weight:550}
 .hill-scale div {flex:0 0 100%;position:relative;display:flex}
 .hill-scale i {height:6px;border-radius:3px;box-shadow:inset 0 0 0 .5px #0e222b}
 .hill-scale b {position:absolute;width:14px;height:14px;border:3px solid white;box-shadow:0 0 0 2px #0e222b;background:#0e222b;top:50%;transform:translate(-50%,-50%);border-radius:50%}
-.hill-parts {display:grid;grid-template-rows:repeat(3,1fr);gap:10px;min-width:0}
-.hill-v2 .hill-part {display:grid;grid-template-columns:42px 1fr auto;align-items:center;text-align:left;gap:14px;padding-block:12px;font-size:16px}
-.hill-part svg {width:42px;padding:9px;stroke:var(--accent);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:13px}
+.hill-parts {display:grid;grid-template-rows:repeat(3,1fr);gap:var(--studio-ui-space-tight,10px);min-width:0}
+.hill-v2 .hill-part {display:grid;grid-template-columns:42px 1fr auto;align-items:center;text-align:left;gap:var(--studio-ui-space-panel,14px);padding-block:12px;font-size:16px}
+.hill-part svg {width:42px;padding:9px;stroke:var(--accent);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:var(--studio-ui-radius-card,14px)}
 .hill-part small {display:block;font-weight:400;font-size:14px;color:var(--hill-muted);margin-top:2px}
 .hill-part b {font-size:30px;letter-spacing:-.04em}
 .hill-v2 .hill-part[aria-pressed=true] {border-color:var(--hill-mint);background:#143334;color:var(--hill-mint)}
 .hill-trend-heading>span,.hill-stat span,.hill-chart-footer,.hill-dates,.hill-grid {font-size:14px;color:var(--hill-muted)}
 .hill-trend-heading h2 span,.hill-stat strong {color:var(--accent)}
 .hill-period,.hill-chart-footer>div {display:flex;align-items:center;gap:4px}
-.hill-period {background:#0b141a;border-radius:14px;padding:3px;margin-left:auto}
+.hill-period {background:#0b141a;border-radius:var(--studio-ui-radius-card,14px);padding:3px;margin-left:auto}
 .hill-period button,.hill-chart-footer button {background:none;border:1px solid transparent;color:var(--hill-muted);padding:7px 12px}
 .hill-period button[aria-pressed=true] {color:var(--hill-mint);background:#153737}
 .hill-stat {margin:14px 0 8px;align-items:baseline}
-.hill-stat>div {display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.hill-stat>div {display:flex;gap:var(--studio-ui-space-2,8px);align-items:baseline;flex-wrap:wrap}
 .hill-stat strong {font-size:18px;letter-spacing:-.02em}
 .hill-plot,.hill-dates {position:relative;margin-inline:36px 23px}
 .hill-plot {height:clamp(125px,15cqw,170px);margin-block:26px 14px}
@@ -81,17 +81,17 @@
 .hill-cursor i {width:14px;height:14px;border:3px solid #fff;box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 20%,transparent)}
 .hill-dates {height:23px}
 .hill-dates span {position:absolute;white-space:nowrap;transform:translateX(-50%)}
-.hill-v2 .hill-chart-footer button {min-width:44px;font-size:14px;color:var(--hill-mint)}
+.hill-v2 .hill-chart-footer button {min-width:var(--studio-ui-touch,44px);font-size:14px;color:var(--hill-mint)}
 .hill-v2 .hill-chart-footer button:disabled {color:#8499a3}
 .hill-v2 .hill-chart-footer button[aria-label] {font-size:26px;line-height:1}
 .hill-guide {padding:3px 0}
-.hill-guide summary {display:flex;align-items:center;justify-content:space-between;min-height:48px;font-weight:600;list-style:none;gap:14px}
+.hill-guide summary {display:flex;align-items:center;justify-content:space-between;min-height:48px;font-weight:600;list-style:none;gap:var(--studio-ui-space-panel,14px)}
 .hill-guide summary::-webkit-details-marker {display:none}
 .hill-guide summary::after {content:'＋';color:var(--hill-mint);font-size:18px}
 .hill-guide[open] summary::after {content:'−'}
-.hill-info,.hill-slope {display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+.hill-info,.hill-slope {display:grid;grid-template-columns:1.4fr 1fr;gap:var(--studio-ui-space-4,16px)}
 .hill-info ul {margin:0;padding:0 0 12px;list-style:none}
-.hill-info li {display:flex;align-items:center;gap:12px;padding:5px 8px;font-size:14px}
+.hill-info li {display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);padding:5px 8px;font-size:14px}
 .hill-info li.current {background:#172a34;border-radius:6px}
 .hill-info li span {color:var(--zone);width:64px;font-weight:600}
 .hill-slope {grid-template-columns:1fr 1fr 1fr;align-items:center}
@@ -108,16 +108,16 @@
 .hill-slope input {width:100%}
 @container hill (max-width:820px) {
   .hill-overview,.hill-info,.hill-slope {grid-template-columns:minmax(0,1fr)}
-  .hill-parts {grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto;gap:8px}
+  .hill-parts {grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto;gap:var(--studio-ui-space-2,8px)}
   .hill-v2 .hill-part {grid-template-columns:1fr;text-align:center;justify-items:center;gap:4px;padding:12px 4px}
   .hill-part small {display:none}
-  .hill-hero {gap:12px}
+  .hill-hero {gap:var(--studio-ui-space-3,12px)}
   .hill-result {margin:8px 0}
   .hill-art {left:16%}
 }
 @container hill (max-width:590px) {
   .hill-art {left:0;opacity:.42}
-  .hill-tools {gap:8px}
+  .hill-tools {gap:var(--studio-ui-space-2,8px)}
   .hill-source {display:contents}
   .hill-source span:not(:first-child) {order:2;font-size:13px;width:100%}
   .hill-source span:first-child {font-size:13px}
@@ -125,8 +125,8 @@
   .hill-controls {gap:5px}
   .hill-controls button,.hill-return {padding:6px 9px;font-size:13px}
   .hill-parts {gap:6px}
-  .hill-v2 .hill-part {font-size:14px;padding-block:9px;border-radius:16px;line-height:1.2}
-  .hill-part svg {width:30px;padding:5px;border-radius:10px}
+  .hill-v2 .hill-part {font-size:14px;padding-block:9px;border-radius:var(--studio-ui-radius-card,14px);line-height:1.2}
+  .hill-part svg {width:30px;padding:5px;border-radius:var(--studio-ui-radius-control,10px)}
   .hill-part b {font-size:23px}
   .hill-period {width:100%}
   .hill-period button {flex:1;padding:6px 3px;font-size:13px}
@@ -152,7 +152,7 @@
   .hill-result {gap:5px 9px}
   .hill-change {gap:6px}
   .hill-part svg {display:none}
-  .hill-hero {gap:8px}
+  .hill-hero {gap:var(--studio-ui-space-2,8px)}
   .hill-source span:first-child {font-size:12px}
   .hill-source span:not(:first-child) {font-size:12px}
   .hill-scale {font-size:11px}

@@ -206,7 +206,7 @@
  details > summary{list-style:none}
  .duel{font-size:.94rem;line-height:1.45;min-width:0;overflow-wrap:anywhere;border-top:1px solid var(--line);margin-top:.75rem;padding-top:.75rem}
  label{display:grid;min-width:0;gap:.25rem;color:var(--muted);font-size:.88rem}
- select,input{font:inherit;width:100%;min-width:0;min-height:44px}
+ select,input{font:inherit;width:100%;min-width:0;min-height:var(--studio-ui-touch,44px)}
  .picked > span,.legend span{color:var(--cyan)}
  small{color:var(--muted);font-size:.86rem}
  .duel .second{color:#c3abff}
@@ -224,10 +224,10 @@
  svg{display:block;font-size:.75rem}
  .plot input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;height:100%;padding:0;border:0}
  .plot:focus-within{outline:2px solid var(--cyan);outline-offset:1px}
- .nav button{min-width:44px;min-height:44px}
+ .nav button{min-width:var(--studio-ui-touch,44px);min-height:var(--studio-ui-touch,44px)}
  .picked{margin:.5rem 0;background:var(--surface-hi);border-radius:.5rem;padding:.55rem}
  .picked strong{flex-basis:100%}
  .duel details{border-top:1px solid var(--line);margin-top:.55rem}
- .duel details summary{cursor:pointer;min-height:44px;padding:.65rem 0;font-weight:650;color:var(--cyan)}
+ .duel details summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);padding:.65rem 0;font-weight:650;color:var(--cyan)}
  .food{padding:.32rem 0;margin-bottom:.32rem;font-size:.88rem}
 </style>

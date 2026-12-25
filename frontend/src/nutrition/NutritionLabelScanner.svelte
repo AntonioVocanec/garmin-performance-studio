@@ -95,6 +95,6 @@
  <button class="btn" type="button" onclick={onback}>Nastavi ručno</button>
 </section>
 <style>
- img {display:block;width:100%;max-height:36dvh;object-fit:contain;border-radius:10px;background:var(--bg)}
+ img {display:block;width:100%;max-height:36dvh;object-fit:contain;border-radius:var(--nutrition-radius-control,10px);background:var(--bg)}
  p{margin:0;overflow-wrap:anywhere}
 </style>

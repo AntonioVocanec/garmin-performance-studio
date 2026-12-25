@@ -171,15 +171,15 @@
 </details>
 <style>
  details{margin-top:.45rem;border-top:1px solid var(--line)}
- summary{cursor:pointer;min-height:44px;padding:.65rem 0;color:var(--cyan);font-weight:600}
+ summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);padding:.65rem 0;color:var(--cyan);font-weight:600}
  small{display:block;color:var(--muted);font-size:.86rem}
  div{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
  label{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;margin-bottom:.6rem}
- .personalize{grid-template-columns:auto minmax(0,1fr);align-items:center;min-height:44px;margin:.3rem 0}
+ .personalize{grid-template-columns:auto minmax(0,1fr);align-items:center;min-height:var(--studio-ui-touch,44px);margin:.3rem 0}
  .personalize input{width:1.15rem;min-height:1.15rem;height:1.15rem;accent-color:var(--cyan)}
  ol{padding-left:1.4rem;max-height:14rem;overflow:auto}
  button{white-space:normal}
- select,button{min-width:0;max-width:100%;min-height:44px}
+ select,button{min-width:0;max-width:100%;min-height:var(--studio-ui-touch,44px)}
  button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#61dca217}
  p{margin:.4rem 0}
 </style>

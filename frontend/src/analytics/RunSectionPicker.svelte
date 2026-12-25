@@ -76,7 +76,7 @@
  .pick{display:grid;gap:.45rem;margin:.5rem 0 .9rem;min-width:0}
  .modes,.fields,.range{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
  .modes{padding:.25rem;background:var(--surface);border:1px solid var(--line);border-radius:.85rem}
- button{flex:1 1 auto;padding:.45rem .7rem;min-height:44px;background:transparent;color:var(--muted);font:inherit;font-weight:600;cursor:pointer;border:1px solid transparent;border-radius:.65rem;white-space:normal}
+ button{flex:1 1 auto;padding:.45rem .7rem;min-height:var(--studio-ui-touch,44px);background:transparent;color:var(--muted);font:inherit;font-weight:600;cursor:pointer;border:1px solid transparent;border-radius:.65rem;white-space:normal}
  .modes button[aria-pressed=true],.btn{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 36%,var(--line));background:color-mix(in srgb,var(--cyan) 8%,var(--surface))}
  button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  .btn{margin:.35rem .25rem 0 0}.btn:disabled{opacity:.5}
@@ -89,12 +89,12 @@
  .fields{align-items:end;margin-bottom:.5rem}
  .fields label{flex:1 1 8rem;min-width:0}
  input{width:100%;box-sizing:border-box}
- summary{min-height:44px;align-content:center;cursor:pointer;color:var(--cyan);font-weight:600}
- .pick,button,label{font-size:var(--text-detail)}
+ summary{min-height:var(--studio-ui-touch,44px);align-content:center;cursor:pointer;color:var(--cyan);font-weight:600}
+ .pick,button,label{font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .section-stats{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:.22rem;padding:.7rem .85rem;background:var(--surface-hi);border-radius:.7rem}
  .section-stats button{max-width:100%;margin-right:0}
  .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem;align-items:stretch}
  .modes button{min-width:0;padding:.3rem .1rem;line-height:1.28}
- .fields input{min-height:44px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.55rem;padding:.5rem .65rem;font-size:1rem}
+ .fields input{min-height:var(--studio-ui-touch,44px);background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.55rem;padding:.5rem .65rem;font-size:1rem}
  @container(max-width:19rem){.modes{grid-template-columns:1fr}.section-stats button{width:100%}}
 </style>

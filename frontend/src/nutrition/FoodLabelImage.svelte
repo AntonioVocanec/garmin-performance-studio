@@ -14,8 +14,8 @@
 <style>
  details{min-width:0;max-width:100%;margin-block:4px}
  summary{cursor:pointer;color:var(--cyan);line-height:1.5;padding-block:10px}
- .frame{overflow:auto;max-height:42dvh;background:var(--bg);border-radius:10px}
+ .frame{overflow:auto;max-height:42dvh;background:var(--bg);border-radius:var(--nutrition-radius-control,10px)}
  img{display:block;max-width:none;height:auto}
  label{font-size:var(--text-caption);margin-top:8px}
- input{width:100%;accent-color:var(--cyan);min-height:44px}
+ input{width:100%;accent-color:var(--cyan);min-height:var(--nutrition-touch,44px)}
 </style>

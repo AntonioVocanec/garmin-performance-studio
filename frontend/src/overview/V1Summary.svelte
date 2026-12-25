@@ -187,9 +187,9 @@
       {/if}
       <button class="v1-link" id="v13-about" use:protectSummaryPress onclick={()=>info.showModal()}><Mark name="info" size={16}/>O sažetku</button>
     </div>
-    <span class="source"><i class:partial={!sources.length||complete<sources.length}></i>
-      {#if Number.isFinite(updated)}Dohvat izvora · {new Date(updated).toLocaleDateString('hr-HR',{timeZone:'Europe/Zagreb',day:'numeric',month:'numeric'})} u {hhmm(updated)} · {/if}
-      {sources.length?complete+'/'+sources.length+' potpunih izvora':'Izvori nisu dostupni'}
+    <span class="source" title={sources.length?complete+'/'+sources.length+' dostupnih izvora':'Izvori nisu dostupni'}><i class:partial={!sources.length||complete<sources.length}></i>
+      {#if Number.isFinite(updated)}Dohvaćeno · {new Date(updated).toLocaleDateString('hr-HR',{timeZone:'Europe/Zagreb',day:'numeric',month:'numeric'})} u {hhmm(updated)} · {/if}
+      {sources.length?(complete===sources.length?'Svi izvori dostupni':'Dio podataka nedostaje'):'Izvori nisu dostupni'}
     </span>
   </div>
 </div>
@@ -246,20 +246,20 @@
   </div>
 </dialog>
 <style>
-  .message13{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 16px;text-align:left;color:var(--mint);background:#80e7ce08;border-top:1px solid var(--divider);overflow-wrap:anywhere}
+  .message13{display:flex;align-items:center;gap:var(--studio-ui-space-2,8px);min-height:var(--studio-ui-touch,44px);padding:10px 16px;text-align:left;color:var(--mint);background:#80e7ce08;border-top:1px solid var(--divider);overflow-wrap:anywhere}
   .landscape{isolation:isolate;position:relative;display:flex;align-items:center;flex:1;min-height:316px;overflow:hidden;background:#102932}
   .summary-copy{position:relative;padding:clamp(22px,4cqi,38px);padding-right:0;width:min(64%,560px);color:#f7fbff}
   .summary-copy h1{font-size:clamp(26px,4.8cqi,40px);font-weight:770;letter-spacing:-.043em;line-height:1.13;text-wrap:pretty;margin:16px 0 10px}
   .summary-copy p{font-size:clamp(14px,2.1cqi,17px);line-height:1.55;margin-bottom:18px;text-wrap:pretty}
-  .summary-buttons,.source{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .summary-buttons,.source{display:flex;align-items:center;gap:var(--studio-ui-space-panel,14px);flex-wrap:wrap}
   .summary-buttons a.v1-primary{color:#082122;text-decoration:none}
   .summary-buttons .v1-link,.source{color:#ebf9fc}
   .source{margin-top:12px;gap:5px;font-size:12px;font-weight:600;min-height:26px;width:fit-content}
   .source i{height:7px;width:7px;border-radius:100%;background:var(--mint)}
   .source .partial{background:#ffcd83}
-  .about{display:grid;gap:12px}
+  .about{display:grid;gap:var(--studio-ui-space-3,12px)}
   .about p,.compare small{color:var(--muted);line-height:1.55}
-  .compare{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);text-align:left;padding-block:10px}
+  .compare{display:flex;align-items:center;gap:var(--studio-ui-space-tight,10px);border-bottom:1px solid var(--line);text-align:left;padding-block:10px}
   .compare span{flex:1}
   .compare small{display:block;margin-top:3px}
   .compare strong{color:var(--mint)}

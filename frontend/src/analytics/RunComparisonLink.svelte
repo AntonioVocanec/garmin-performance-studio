@@ -19,5 +19,5 @@
  </a>
 {/if}
 <style>
- .compare{display:inline-flex;align-items:center;min-height:44px;max-width:100%;margin-block:.5rem;white-space:normal;overflow-wrap:anywhere}
+ .compare{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);max-width:100%;margin-block:.5rem;white-space:normal;overflow-wrap:anywhere}
 </style>

@@ -81,8 +81,8 @@
  <small>A · isti tip oporavka, trajanje unutar 10 s, aktivni tempo unutar 10 s/km. Ukupni odmori i aktivni oporavci unutar 15 % ili 15 s. Učitavaju se do četiri treninga po zahtjevu. Odabir para ne ovisi o pulsu.</small>
 </details>
 <style>
- details{font-size:var(--text-detail);overflow-wrap:anywhere;border-block:1px solid var(--line);margin:.6rem 0;padding:.3rem 0}
- summary{color:var(--cyan);cursor:pointer;min-height:44px;align-content:center;font-weight:650}
+ details{font-size:var(--studio-ui-text-detail,var(--text-detail));overflow-wrap:anywhere;border-block:1px solid var(--line);margin:.6rem 0;padding:.3rem 0}
+ summary{color:var(--cyan);cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center;font-weight:650}
  small{display:block;color:var(--muted);margin:.35rem 0}
  article strong,article b{display:block}
  article{padding:.6rem;border-left:2px solid var(--mint);background:var(--panel)}

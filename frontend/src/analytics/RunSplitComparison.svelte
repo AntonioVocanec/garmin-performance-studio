@@ -179,19 +179,19 @@
  h4{font-size:1.12rem;line-height:1.3;letter-spacing:-.02em;color:var(--text);margin:0;scroll-margin-block:5rem}
  .controls{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:.65rem;align-items:end}
  label{display:grid;gap:.3rem;min-width:0;color:var(--muted);font-size:var(--text-caption)}
- .controls select,button{padding:.45rem .65rem;border-radius:.65rem;border:1px solid var(--line);min-height:44px;background:var(--bg);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+ .controls select,button{padding:.45rem .65rem;border-radius:.65rem;border:1px solid var(--line);min-height:var(--studio-ui-touch,44px);background:var(--bg);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
  .controls select{font-size:1rem;width:100%;min-width:0}
  button{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;background:var(--surface)}
  button:hover{border-color:var(--cyan);color:var(--cyan)}
  button:focus-visible,select:focus-visible,h4:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  .back{justify-self:start}
  .comparison p{margin:0;font-size:var(--text-caption);line-height:1.5}
- .comparison .summary{background:var(--surface-hi);border-radius:.8rem;color:var(--text);font-size:var(--text-detail);padding:.85rem 1rem}
+ .comparison .summary{background:var(--surface-hi);border-radius:.8rem;color:var(--text);font-size:var(--studio-ui-text-detail,var(--text-detail));padding:.85rem 1rem}
  .comparison .warning{margin-top:.55rem}
  .warning b,.head{color:var(--amber)}
  .tail{color:var(--mint)}
  table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
- th,td{font-size:var(--text-detail);line-height:1.45;text-align:right;padding:.6rem .4rem;border-bottom:1px solid var(--line);color:var(--text);font-weight:500;overflow-wrap:anywhere;letter-spacing:normal;text-transform:none}
+ th,td{font-size:var(--studio-ui-text-detail,var(--text-detail));line-height:1.45;text-align:right;padding:.6rem .4rem;border-bottom:1px solid var(--line);color:var(--text);font-weight:500;overflow-wrap:anywhere;letter-spacing:normal;text-transform:none}
  th:first-child{width:30%;text-align:left;padding-left:0}
  th:last-child,td:last-child{width:27%;padding-right:0;font-weight:650}
  thead th,small{color:var(--muted)}

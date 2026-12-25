@@ -66,7 +66,7 @@
   {/if}
 </article>
 <style>
-  .ov-plan-values,.ov-plan-values span,.ov-conditions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .ov-plan-values,.ov-plan-values span,.ov-conditions{display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap}
   .ov-plan-values b{font-size:clamp(1.5rem,2.25vw,2.3rem);color:var(--ov-accent);letter-spacing:-.05em}
   .ov-plan-values span{gap:5px;font-weight:600;font-size:15px}
   ol{padding:0;margin:13px 0;list-style:none;border-top:1px solid var(--ov-line)}

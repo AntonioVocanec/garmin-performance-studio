@@ -78,14 +78,14 @@
 .flow button:enabled:hover{filter:brightness(1.15)}
 .flow button:focus-visible{outline:2px solid #8cebce;outline-offset:3px}
 .flow .fl-note{margin:6px 0 12px;color:#c5d3dc;font-size:14px;line-height:1.5}
-.fl-filters button{border:1px solid var(--fl-rule);border-radius:10px;padding:7px 12px;min-height:40px;font-size:13px;color:#c9d6e1;background:#ffffff03;font-weight:580}
+.fl-filters button{border:1px solid var(--fl-rule);border-radius:var(--studio-ui-radius-control,10px);padding:7px 12px;min-height:40px;font-size:13px;color:#c9d6e1;background:#ffffff03;font-weight:580}
 .fl-filters button[aria-pressed=true]{color:#e6dcff;border-color:#9583c7;background:#8b6ddb25}
 .fl-filters{margin-top:16px;border-top:1px solid var(--fl-rule);padding-top:16px;gap:6px}
 .fl-filters button{border-color:transparent;background:none}
 .fl-filters button:not(:disabled):hover{background:#ffffff0b}
 .fl-list{margin-top:6px}
 .fl-item{position:relative;padding-block:6px}
-.flow .fl-event{position:relative;width:100%;border:0;display:grid;grid-template-columns:46px 32px minmax(0,1fr) 16px;gap:10px;text-align:left;padding:8px 0;align-items:center;color:#edf4f6;min-height:52px}
+.flow .fl-event{position:relative;width:100%;border:0;display:grid;grid-template-columns:46px 32px minmax(0,1fr) 16px;gap:var(--studio-ui-space-tight,10px);text-align:left;padding:8px 0;align-items:center;color:#edf4f6;min-height:52px}
 .fl-event>:global(svg){color:var(--muted)}
 .fl-event[aria-pressed=true] b,.fl-event:hover b,.fl-event time{color:var(--fl-color)}
 .fl-event time{font-weight:550;font-size:13px}
@@ -96,7 +96,7 @@
 .fl-item:not([hidden]):not(.fl-item:not([hidden])~.fl-item):before{top:29px}
 .fl-item:not(:has(~.fl-item:not([hidden]))):before{bottom:auto;height:32px}
 .fl-item:not([hidden]):not(.fl-item:not([hidden])~.fl-item):not(:has(~.fl-item:not([hidden]))):before{display:none}
-.flow .fl-analysis{min-height:39px;font-size:13px;gap:7px;font-weight:630;justify-content:center;color:#d9cfff;padding:6px 10px;background:#987eee15;border-radius:9px}
+.flow .fl-analysis{min-height:39px;font-size:13px;gap:7px;font-weight:630;justify-content:center;color:#d9cfff;padding:6px 10px;background:#987eee15;border-radius:var(--studio-ui-radius-control,10px)}
 .fl-actions{display:flex;flex-wrap:wrap;gap:4px;margin-left:98px}
 .fl-actions .fl-analysis{flex:1 1 auto}
 @container(max-width:450px){
@@ -116,5 +116,5 @@
   .fl-item .fl-analysis{font-size:12px}
 }
 .fl-event time small{display:block;color:var(--muted);font-size:11px;white-space:nowrap}
-.fl-item{border-radius:11px}
+.fl-item{border-radius:var(--studio-ui-radius-control,10px)}
 </style>

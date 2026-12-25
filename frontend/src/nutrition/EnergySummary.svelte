@@ -37,18 +37,18 @@
    {#if pending}Učitavam Garminove podatke…
    {:else if summary.spent.active!==null}<span>Aktivno · {fmt(summary.spent.active)} kcal</span>{/if}
    {#if !diary.complete}<span>Dnevnik je nepotpun</span>{/if}
-   {#if diary.calorieGoalProvisional && amount(diary.targets.calories)!==null}<span>Privremeni cilj i razlika – čekaju konačnu Garminovu potvrdu.</span>{/if}
+   {#if diary.calorieGoalProvisional && amount(diary.targets.calories)!==null}<span>Privremeni cilj i razlika – čeka se Garminova potvrda.</span>{/if}
  </div>
  {#if missingEnergy.length}
    <div class="energy-warning" role="status" aria-label="Nedostaju kalorije">
-     <strong>Ukupan unos nije dostupan zbog nepotpunih podataka o kalorijama:</strong>
+     <strong>Nedostaju kalorije za:</strong>
      <ul>
        {#each missingEnergy as entry (entry.id)}
          {@const kind=entry.nutrients.sourceKind}
          <li>{kind==='recipe'||kind==='portion'?'Recept':kind==='food'?'Namirnica':'Unos'}: {entry.name}</li>
        {/each}
      </ul>
-     <span>Ispravi deklaraciju namirnice ili sastav recepta, zatim ukloni i ponovno unesi zahvaćene stavke. Ranije spremljene vrijednosti ne mijenjaju se automatski.</span>
+     <span>Ispravi deklaraciju ili recept pa ponovno unesi stavke. Stari unosi ne mijenjaju se automatski.</span>
    </div>
  {/if}
  <dialog class="panel nutrition-dialog" bind:this={dialog} aria-label="Detalji energije">
@@ -70,21 +70,21 @@
  .energy-center {grid-column:1/-1;min-width:0;container-type:inline-size;font-variant-numeric:tabular-nums}
  .rings {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.25rem,2cqi,1.25rem)}
  .result,.context {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.1rem .7rem;
-    color:var(--muted);font-size:var(--text-detail);text-align:center;line-height:1.45}
+    color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail));text-align:center;line-height:1.45}
  .result {margin-top:.85rem}
  .result strong {color:var(--text);font-weight:650}
  .context {min-height:1.35rem;font-size:var(--text-caption);margin-top:.25rem}
  .energy-warning {margin-top:.7rem;padding:.65rem .8rem;border:1px solid color-mix(in srgb,var(--amber) 55%,var(--line));
-    border-radius:.6rem;font-size:var(--text-detail);line-height:1.45;overflow-wrap:anywhere;}
+    border-radius:.6rem;font-size:var(--nutrition-text-detail,var(--text-detail));line-height:1.45;overflow-wrap:anywhere;}
  .energy-warning strong {color:var(--amber);font-weight:650}
  .energy-warning ul {margin:.3rem 0;padding-inline-start:1.2rem;color:var(--text)}
  .energy-warning span {color:var(--muted)}
  dialog {width:min(30rem,calc(100% - 2rem));font-variant-numeric:tabular-nums}
  header,.segment {display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
  .total {font-size:1.8rem;font-weight:700}
- .segment {padding:.7rem .3rem;border-bottom:1px solid var(--line);font-size:var(--text-detail)}
+ .segment {padding:.7rem .3rem;border-bottom:1px solid var(--line);font-size:var(--nutrition-text-detail,var(--text-detail))}
  .chosen {background:color-mix(in srgb,var(--cyan) 10%,transparent)}
  i {display:inline-block;margin-right:.45rem;width:.6rem;height:.6rem;border-radius:50%}
- p {color:var(--muted);font-size:var(--text-detail);margin:.65rem 0}
+ p {color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail));margin:.65rem 0}
  @container (max-width:22rem) {.result {font-size:.82rem}}
 </style>

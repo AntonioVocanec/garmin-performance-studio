@@ -2,7 +2,7 @@
   min-width:0;padding:clamp(14px,2.4vw,25px);
   container:load-focus / inline-size;
 }
-#load-focus-tool .panel-title {gap:8px;align-items:flex-start}
+#load-focus-tool .panel-title {gap:var(--studio-ui-space-2,8px);align-items:flex-start}
 #load-focus-tool > .panel-title > #garmin-load-focus-feedback,
 #load-focus-summary > #load-focus-summary-feedback {
   min-inline-size:0;
@@ -24,12 +24,12 @@
 }
 #load-focus-summary .lf-summary-bands > div {
   display:grid;grid-template-rows:minmax(2.6em,auto) auto auto;gap:.12rem;
-  min-inline-size:0;padding:6px;border:1px solid #334951;border-radius:8px;
+  min-inline-size:0;padding:6px;border:1px solid #334951;border-radius:var(--studio-ui-radius-control,10px);
   background:#14252c;font-size:var(--text-caption);line-height:1.28;overflow-wrap:anywhere;
 }
 #load-focus-summary dt {color:#b4c7cd}
 #load-focus-summary dd {margin:0;color:#dcebea}
-#load-focus-summary .lf-summary-value {font-size:var(--text-detail);font-weight:750;color:#e3fbf5;font-variant-numeric:tabular-nums}
+#load-focus-summary .lf-summary-value {font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:750;color:#e3fbf5;font-variant-numeric:tabular-nums}
 #load-focus-summary .lf-summary-range {color:#b4c7cd}
 /* Apply category identity to the labels only; target state retains its own colors. */
 :is(#load-focus-tool,#load-focus-summary) :is([data-lf-summary-bucket=aerobicLow],.load-focus-band[data-key=aerobicLow],[data-lf-tone=aerobicLow]) {
@@ -50,15 +50,15 @@
 #load-focus-tool h3 {font-size:clamp(1.05rem,2vw,1.35rem);line-height:1.28;margin:0}
 #load-focus-tool h4 {font-size:clamp(.95rem,2vw,1.12rem);line-height:1.35;margin:0 0 .45rem}
 #load-focus-tool .lf-date {font-size:.83rem;color:#b1c9ce;margin:.28rem 0 .85rem}
-#load-focus-tool .lf-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #40565f;background:#102027;border-radius:13px;margin:0 0 16px}
-#load-focus-tool .lf-tabs button {min-width:0;min-height:44px;background:transparent;color:#d0e0e3;padding:6px;border:0;border-radius:9px;font:inherit;font-size:.86rem;font-weight:650;line-height:1.2;overflow-wrap:normal}
+#load-focus-tool .lf-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #40565f;background:#102027;border-radius:var(--studio-ui-radius-card,14px);margin:0 0 16px}
+#load-focus-tool .lf-tabs button {min-width:0;min-height:var(--studio-ui-touch,44px);background:transparent;color:#d0e0e3;padding:6px;border:0;border-radius:var(--studio-ui-radius-control,10px);font:inherit;font-size:.86rem;font-weight:650;line-height:1.2;overflow-wrap:normal}
 #load-focus-tool .lf-tabs button[aria-selected=true] {color:#0d2226;background:#8be3cd}
 #load-focus-tool :is(button,select,[role=slider]):focus-visible {outline:2px solid #fbfff8;outline-offset:3px}
 #load-focus-tool [role=tabpanel][hidden],#load-focus-tool .badge[hidden] {display:none!important}
 #load-focus-tool .lf-note {color:#b4c7cd;font-size:.86rem;line-height:1.45;margin:.45rem 0}
 #load-focus-tool .lf-covered {font-size:.84rem;margin:.5rem 0;color:#dcebea}
-#load-focus-tool .load-focus-bands {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:.8rem 0}
-#load-focus-tool .load-focus-band {min-width:0;display:grid;align-content:space-between;gap:12px;padding:12px;border:1px solid #334951;border-radius:11px;background:#14252c}
+#load-focus-tool .load-focus-bands {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--studio-ui-space-2,8px);margin:.8rem 0}
+#load-focus-tool .load-focus-band {min-width:0;display:grid;align-content:space-between;gap:var(--studio-ui-space-3,12px);padding:12px;border:1px solid #334951;border-radius:var(--studio-ui-radius-control,10px);background:#14252c}
 #load-focus-tool .load-focus-band-head,#load-focus-tool .load-focus-band-foot {gap:6px;flex-wrap:wrap}
 #load-focus-tool .load-focus-band-head strong {font-variant-numeric:tabular-nums;color:#e3fbf5;font-weight:750}
 #load-focus-tool .load-focus-band[data-state=unknown] .load-focus-marker {background:#9eafb5;box-shadow:none}
@@ -67,14 +67,14 @@
 #load-focus-tool .load-focus-target {min-width:1px}
 #load-focus-tool .lf-legend {display:flex;align-items:center;gap:7px;margin:.5rem 0;font-size:.83rem;color:#dcebea}
 #load-focus-tool .lf-legend i {flex:0 0 9px;height:9px;border-radius:50%}
-#load-focus-tool .lf-day-picker {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:.8rem 0;font-size:.9rem;font-weight:650;color:#dcebea}
-#load-focus-tool .lf-day-picker select {max-width:100%;min-height:44px;padding:6px 12px;color:#e9f4f3;background:#152830;border:1px solid #47616b;border-radius:9px;font:inherit}
+#load-focus-tool .lf-day-picker {display:flex;gap:var(--studio-ui-space-2,8px);align-items:center;flex-wrap:wrap;margin:.8rem 0;font-size:.9rem;font-weight:650;color:#dcebea}
+#load-focus-tool .lf-day-picker select {max-width:100%;min-height:var(--studio-ui-touch,44px);padding:6px 12px;color:#e9f4f3;background:#152830;border:1px solid #47616b;border-radius:var(--studio-ui-radius-control,10px);font:inherit}
 #load-focus-tool .lf-activities ul {list-style:none;padding:0;margin:0}
-#load-focus-tool .lf-activities li {display:flex;align-items:start;gap:8px;justify-content:space-between;padding:8px 0;border-top:1px solid #354951;font-size:.88rem}
+#load-focus-tool .lf-activities li {display:flex;align-items:start;gap:var(--studio-ui-space-2,8px);justify-content:space-between;padding:8px 0;border-top:1px solid #354951;font-size:.88rem}
 #load-focus-tool .lf-activities li span {overflow-wrap:anywhere;min-width:0}
 #load-focus-tool .lf-activities li b {flex:none;font-variant-numeric:tabular-nums;color:#ace4d5}
-#load-focus-tool .lf-training {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-#load-focus-tool .lf-training > section {min-width:0;border:1px solid #334951;background:#14252c;border-radius:11px;padding:12px}
+#load-focus-tool .lf-training {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-ui-space-panel,14px)}
+#load-focus-tool .lf-training > section {min-width:0;border:1px solid #334951;background:#14252c;border-radius:var(--studio-ui-radius-control,10px);padding:12px}
 #load-focus-tool [data-range-state] {border-left:2px solid #799098;padding-left:9px}
 @container load-focus (max-width:620px) {
   #load-focus-tool .load-focus-bands,#load-focus-tool .lf-training {grid-template-columns:minmax(0,1fr)}
@@ -86,7 +86,7 @@
 
 #load-focus-tool .lf-estimate {
   min-width:0;margin:.65rem 0 .45rem;padding:.68rem .72rem;
-  background:#162b29;border:1px solid #36564d;border-inline-start:3px solid #79d69c;border-radius:9px;
+  background:#162b29;border:1px solid #36564d;border-inline-start:3px solid #79d69c;border-radius:var(--studio-ui-radius-control,10px);
 }
 #load-focus-tool .lf-estimate[data-range-state=unavailable] {border-inline-start-color:#799098}
 #load-focus-tool .lf-estimate .lf-band-legend {margin:0;color:#e4faeb;font-size:.88rem}
@@ -103,7 +103,7 @@
 }
 
 
-#load-focus-tool .lf-focus-explanation {border:1px solid #3c5760;border-inline-start:3px solid #8ccfca;border-radius:9px;
+#load-focus-tool .lf-focus-explanation {border:1px solid #3c5760;border-inline-start:3px solid #8ccfca;border-radius:var(--studio-ui-radius-control,10px);
   padding:.65rem .75rem;margin:.75rem 0;background:#172a31;color:#dbeaec;font-size:.84rem;line-height:1.45}
 #load-focus-tool .lf-focus-explanation p {margin:.3rem 0}
 #load-focus-tool .lf-focus-explanation strong {color:#eefaf8}
@@ -115,7 +115,7 @@
   margin:.45rem 0 .7rem;
 }
 #load-focus-tool .lf-periods button {
-  min-width:0;min-height:44px;padding:.35rem .15rem;font-size:clamp(.65rem,2.7vw,.85rem);
+  min-width:0;min-height:var(--studio-ui-touch,44px);padding:.35rem .15rem;font-size:clamp(.65rem,2.7vw,.85rem);
   line-height:1.13;white-space:normal;
 }
 #load-focus-tool .lf-periods button[aria-pressed=true] {

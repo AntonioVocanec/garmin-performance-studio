@@ -93,11 +93,11 @@ function indicators(rows=[],phase='ready') {
     (link&&phase==='ready'?'<a class="load-summary-sr-only" href="'+link+'">Detalji: '+label+'</a>':'')+'</div>'
   const note=phase==='loading'?'Ucitavam tjedne pokazatelje.':phase==='error'?'Tjedni pokazatelji nisu dostupni bez provjerene arhive.':
     (change?'<b>'+change+' kilometara</b> prema prethodnih sedam dana. ':km==null?
-      'Nema potpune potvrde kilometraze za svih sedam dana. ':priorKm===0?
+      'Dio kilometraže nedostaje. ':priorKm===0?
       (km===0?'U oba razdoblja zabilježeno je 0 km. ':'Prethodnih sedam dana: 0 km. Postotnu promjenu nije moguće izračunati. '):
-      'Nema potpune usporedbe kilometraze s prethodnih sedam dana. ')+
-    (load==null?'Zbroj opterecenja nije potpun. ':priorLoad!=null?'Prethodnih 7 dana: '+num(priorLoad)+' bod. ':'')+
-    'Opterecenje obuhvaca sve sportove bez saune.'
+      'Usporedba kilometraže nije dostupna. ')+
+    (load==null?'Opterećenje je nepotpuno. ':priorLoad!=null?'Prethodnih 7 dana: '+num(priorLoad)+' bod. ':'')+
+    'Svi sportovi osim saune.'
   // Use the same grid stack in all phases. The invisible typography sample's
   // space follows normal line wrapping and zoom, not a held pixel measurement.
   return '<div class="load-summary-week-frame" data-week-phase="'+phase+'"><div class="load-summary-week-recap"><div class="load-summary-indicators">'+

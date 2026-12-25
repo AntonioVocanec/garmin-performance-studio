@@ -74,10 +74,10 @@
   .consumption-report {max-width: 52rem; width: 100%; container-type: inline-size}
   .period, .consumption-shopping {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem}
   .period h3 {margin:0}
-  .period span, .selection, details, small {color:var(--muted); font-size:var(--text-detail)}
+  .period span, .selection, details, small {color:var(--muted); font-size:var(--nutrition-text-detail,var(--text-detail))}
   .period span, .selection, b {font-variant-numeric:tabular-nums}
-  h4 {margin:1.2rem 0 .45rem; color:var(--muted); font-size:var(--text-detail); font-weight:600}
-  ul {margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:14px; background:var(--surface)}
+  h4 {margin:1.2rem 0 .45rem; color:var(--muted); font-size:var(--nutrition-text-detail,var(--text-detail)); font-weight:600}
+  ul {margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:var(--nutrition-radius-card,14px); background:var(--surface)}
   li + li {border-top:1px solid var(--line)}
   .item {display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center;
     padding:.85rem 1rem; gap:.85rem; color:var(--text); font-size:1rem; line-height:1.4}
@@ -94,7 +94,7 @@
   b {text-align:right}
   b span {font-weight:500; color:var(--muted); font-size:.88em}
   .consumption-shopping {margin-top:1rem}
-  .consumption-shopping button {display:inline-flex; align-items:center; justify-content:center; gap:8px}
+  .consumption-shopping button {display:inline-flex; align-items:center; justify-content:center; gap:var(--nutrition-space-2,8px)}
   details {margin-top:.5rem; line-height:1.5}
   summary {width:fit-content}
   @container (max-width: 30rem) {

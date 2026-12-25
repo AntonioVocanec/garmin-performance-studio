@@ -222,10 +222,10 @@
  {/if}
 {/if}
 <style>
- .result{font-size:var(--text-detail)}
- .next{color:var(--mint);font-size:var(--text-detail)}
- .robust{margin-top:.55rem;font-size:var(--text-detail);line-height:1.55}
- .picker,.readiness{display:grid;gap:.45rem;margin:.5rem 0;font-size:var(--text-detail)}
+ .result{font-size:var(--studio-ui-text-detail,var(--text-detail))}
+ .next{color:var(--mint);font-size:var(--studio-ui-text-detail,var(--text-detail))}
+ .robust{margin-top:.55rem;font-size:var(--studio-ui-text-detail,var(--text-detail));line-height:1.55}
+ .picker,.readiness{display:grid;gap:.45rem;margin:.5rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .picker select{width:100%;min-width:0;max-width:100%}
  .readiness{border-top:1px solid var(--line);padding-top:.6rem}
  .readiness strong{color:var(--cyan)}
@@ -233,8 +233,8 @@
 
  .verdict{border-left:3px solid var(--mint);border-radius:0 12px 12px 0;background:linear-gradient(110deg,rgba(86,223,174,.08),rgba(83,189,238,.035));padding:.85rem 1rem;margin:.5rem 0;overflow-wrap:anywhere}
  h3,p{margin:0}h3{font-size:1.13rem;line-height:1.35}p{margin-top:.55rem;line-height:1.55}.food{border-top:1px solid var(--line);padding-top:.6rem}b,strong{color:var(--mint)}
- .common,.food,.tools,.route{font-size:var(--text-detail)}.tools{display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:.6rem}select{max-width:100%;min-height:44px}
- summary{min-height:44px;align-content:center;color:var(--cyan);cursor:pointer;font-weight:650}
+ .common,.food,.tools,.route{font-size:var(--studio-ui-text-detail,var(--text-detail))}.tools{display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:.6rem}select{max-width:100%;min-height:var(--studio-ui-touch,44px)}
+ summary{min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--cyan);cursor:pointer;font-weight:650}
  .common{border-bottom:1px solid var(--line);margin-bottom:.8rem;container-type:inline-size}
  .table{display:grid;grid-template-columns:1.3fr repeat(5,1fr);gap:.6rem .25rem;padding:.65rem 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
  small,.day{display:block;color:var(--muted);font-size:inherit;margin:.4rem 0}.day{padding-top:.35rem;border-top:1px solid var(--line)}

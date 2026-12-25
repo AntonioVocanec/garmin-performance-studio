@@ -157,5 +157,5 @@
 </div>
 
 <style>
- video { width:100%; max-height:240px; object-fit:cover; border-radius:10px; }
+ video { width:100%; max-height:240px; object-fit:cover; border-radius:var(--nutrition-radius-control,10px); }
 </style>

@@ -267,8 +267,8 @@
  .personal-questions{min-width:0;font-size:.94rem;line-height:1.45}
  .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.6rem}
  label{display:grid;gap:.25rem;min-width:0;color:var(--muted);font-size:.89rem}
- select,button{width:100%;min-width:0;max-width:100%;min-height:44px;white-space:normal}
- .remember{display:flex;align-items:center;gap:.55rem;min-height:44px;margin:.45rem 0;cursor:pointer}
+ select,button{width:100%;min-width:0;max-width:100%;min-height:var(--studio-ui-touch,44px);white-space:normal}
+ .remember{display:flex;align-items:center;gap:.55rem;min-height:var(--studio-ui-touch,44px);margin:.45rem 0;cursor:pointer}
  input[type=checkbox]{flex:none;width:1.2rem;height:1.2rem;accent-color:var(--mint)}
  section,.weather{background:var(--surface-hi);border-radius:.65rem;padding:.7rem;margin:.5rem 0}
  strong{color:var(--text)}
@@ -276,7 +276,7 @@
  small{display:block;color:var(--muted);margin:.35rem 0;font-size:.87rem;font-weight:400}
  p{margin:.5rem 0}
  details details,.sample{border-top:1px solid var(--line)}
- details details summary,a{display:list-item;min-height:44px;align-content:center;color:var(--cyan);font-weight:600;cursor:pointer;padding:.55rem 0}
+ details details summary,a{display:list-item;min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--cyan);font-weight:600;cursor:pointer;padding:.55rem 0}
  a{display:block}
  .sample{padding:.55rem 0}
  .row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.15rem .5rem;margin:.4rem 0}

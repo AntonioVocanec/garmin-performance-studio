@@ -296,7 +296,7 @@
 .wk-stats dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .wk-stats dt{line-height:1.28}
 .wk-note button{min-height:40px;color:var(--mint);text-decoration:underline}
-.wk-actions a,.wk-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:11px;gap:6px;padding:8px 14px;background:#1a343e;font-weight:600;font-size:14px;color:var(--mint);text-decoration:none}
+.wk-actions a,.wk-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:var(--studio-ui-radius-control,10px);gap:6px;padding:8px 14px;background:#1a343e;font-weight:600;font-size:14px;color:var(--mint);text-decoration:none}
 .wk-actions .wk-primary{background:var(--lime);color:#142a21}
 .wk-help h3,.wk-modal section h3{font-size:17px;margin-bottom:6px}
 .wk-help p,.wk-modal section p:not(.wk-note){color:#c3d6e0;line-height:1.55}
@@ -307,14 +307,14 @@
 .wk-values div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0}
 .wk-values dt{color:var(--muted)}
 .wk-values dd{font-weight:620;text-align:right}
-.wk-head,.wk-label,.wk-options,.wk-date,.wk-what,.wk-note,.wk-paging,.wk-status,.wk-actions{display:flex;align-items:center;gap:8px}
+.wk-head,.wk-label,.wk-options,.wk-date,.wk-what,.wk-note,.wk-paging,.wk-status,.wk-actions{display:flex;align-items:center;gap:var(--studio-ui-space-2,8px)}
 .wk-head{padding-right:40px;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}
-.wk-label{gap:10px;flex-wrap:wrap}
+.wk-label{gap:var(--studio-ui-space-tight,10px);flex-wrap:wrap}
 .wk-label :global(svg){color:var(--mint)}
 .wk-label h2{font-size:21px}
 .wk-label>span{font-size:14px;color:var(--muted);margin-left:5px}
-.wk-options{padding:3px;gap:2px;background:#0b171f;border:1px solid #253b45;border-radius:12px}
-.wk-options button{padding:8px 15px;color:var(--muted);font-size:13px;font-weight:600;min-height:36px;border-radius:9px}
+.wk-options{padding:3px;gap:2px;background:#0b171f;border:1px solid #253b45;border-radius:var(--studio-ui-radius-card,14px)}
+.wk-options button{padding:8px 15px;color:var(--muted);font-size:13px;font-weight:600;min-height:36px;border-radius:var(--studio-ui-radius-control,10px)}
 .wk-options button[aria-pressed=true]{color:var(--mint);background:#193840;box-shadow:inset 0 0 0 1px #365658}
 .wk-options button:hover{background:#ffffff08}
 .wk-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:14px 0 15px}
@@ -323,7 +323,7 @@
 .wk-plan{--wk-color:var(--lime)}
 .wk-uncertain{--wk-color:#ffc78c}
 .wk-other{--wk-color:var(--purple)}
-.wk-day{min-width:0;overflow-wrap:anywhere;padding:11px 14px;min-height:77px;display:grid;gap:9px;text-align:left;color:#e3eef1;border:1px solid #2c414b;background:#ffffff03;border-radius:13px}
+.wk-day{min-width:0;overflow-wrap:anywhere;padding:11px 14px;min-height:77px;display:grid;gap:9px;text-align:left;color:#e3eef1;border:1px solid #2c414b;background:#ffffff03;border-radius:var(--studio-ui-radius-card,14px)}
 .wk-day[aria-current=date],.wk-day.chosen{background:color-mix(in srgb,var(--wk-color) 9%,#102028);border-color:color-mix(in srgb,var(--wk-color) 48%,#25444b)}
 .wk-day:hover{background:color-mix(in srgb,var(--wk-color) 13%,#102028);border-color:var(--wk-color)}
 .wk-date{min-width:0;gap:5px;color:var(--muted);font-size:13px;font-weight:550}
@@ -342,11 +342,11 @@
 .wk-stats>div:nth-child(3) dd{color:var(--lime)}
 .wk-note{font-size:13px;flex-wrap:wrap;color:#ffcf9c;margin-top:12px}
 .wk-paging{justify-content:space-between;text-align:center}
-.wk-paging button{display:grid;place-items:center;min-height:44px;width:44px;flex:none;border:1px solid var(--line);border-radius:11px;color:var(--mint)}
+.wk-paging button{display:grid;place-items:center;min-height:var(--studio-ui-touch,44px);width:44px;flex:none;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control,10px);color:var(--mint)}
 .wk-paging button:disabled{opacity:.32;cursor:default}
 .wk-paging h3{font-size:19px}
 .wk-paging h3:first-letter{text-transform:uppercase}
-.wk-status{background:color-mix(in srgb,var(--wk-color) 8%,transparent);color:var(--wk-color);font-weight:640;margin:16px 0;padding:13px;border-radius:11px}
+.wk-status{background:color-mix(in srgb,var(--wk-color) 8%,transparent);color:var(--wk-color);font-weight:640;margin:16px 0;padding:13px;border-radius:var(--studio-ui-radius-control,10px)}
 
 .wk-actions{gap:8px 14px;flex-wrap:wrap}
 
@@ -371,7 +371,7 @@
   .wk-label>span{margin-left:auto}
 }
 @container(max-width:700px){
-  .wk-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px 1px;text-align:center}
+  .wk-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--studio-ui-space-2,8px);padding:8px 1px;text-align:center}
   .wk-what,.wk-date{flex-direction:column;gap:3px;font-size:12px}
   .wk-off strong{font-size:12px}
   .wk-date b{font-size:15px}
@@ -388,7 +388,7 @@
   .wk-label>span{flex:1 0 100%;font-size:13px}
   .wk-options button{font-size:12px;line-height:1.24;min-height:41px;padding:4px 2px}
   .wk-days{gap:4px;margin:11px 0}
-  .wk-day{border-radius:10px}
+  .wk-day{border-radius:var(--studio-ui-radius-control,10px)}
   .wk-what strong{display:none}
   .wk-what strong.distance{display:block;max-width:100%;font-size:11px;white-space:normal;line-height:1.15}
   .wk-day{padding-inline:1px;justify-content:start}

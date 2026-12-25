@@ -102,16 +102,16 @@
  h4,p,dl,dd,ul{margin:0}
  h4{font-size:1.04rem;letter-spacing:-.01em}
  time{color:var(--mint);margin-inline-start:.35em;white-space:nowrap;font-size:.95em}
- a{display:inline-flex;align-items:center;min-height:44px;font-size:var(--text-detail);font-weight:600}
+ a{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:600}
  dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:.25rem 0 .6rem}
  dl div{background:color-mix(in srgb,var(--mint) 6%,var(--surface));border:1px solid color-mix(in srgb,var(--mint) 23%,var(--line));border-radius:.8rem;padding:.7rem .9rem}
- dt,li,p{font-size:var(--text-detail);color:var(--muted)}
+ dt,li,p{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted)}
  dt{font-weight:600}
  dd{justify-content:flex-start;align-items:baseline;line-height:1.4}
  dd strong{font-size:clamp(1.25rem,3vw,1.55rem);letter-spacing:-.025em}
  dd b,time{color:var(--mint)}
  dd b{font-size:.92rem;font-weight:600}
- .note{font-size:var(--text-detail);color:var(--muted);margin-top:.25rem}
+ .note{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted);margin-top:.25rem}
  .attention,b{color:var(--text)}
  .today{border-top:1px solid var(--line);padding-top:.4rem;margin-top:.75rem}
  ul{list-style:none;padding:0;justify-content:flex-start;column-gap:1.2rem}

@@ -33,12 +33,12 @@ test('Moj dan handles creation and the catalog only replenishes selected foods',
  await expect(page.locator('.nutrition')).not.toContainText('Provjereni nutritivni izvori');
  await expect(page.locator('.nutrition-subnav [aria-current=page]')).toHaveText('Namirnice');
  await expect(page.locator('a[href="#nutrition-inventory"]')).toHaveCount(0);
- await expect(page.locator('.catalog-description')).toContainText('dopuni zalihu');
+ await expect(page.locator('.catalog-description')).toContainText('Radnje: ⋮ ili dugi pritisak.');
  const receipt=page.getByRole('dialog',{name:'Prijem namirnica',exact:true});
  for(const width of [320,390,1366]){
   await page.setViewportSize({width,height:844});
   await expect(receive).toBeEnabled();
-  await expect(page.locator('.catalog-description')).toContainText('pretragom baze');
+  await expect(page.locator('.catalog-description')).toContainText('Radnje: ⋮ ili dugi pritisak.');
   await expect(page.getByRole('heading',{name:'Zalihe namirnica',level:2})).toBeVisible();
   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   if(width!==320 && info.project.name==='chromium') await page.screenshot({path:info.outputPath('zalihe-'+width+'.png')});
@@ -98,7 +98,7 @@ test('stock and kitchen subnavigation stays readable and follows the selected pa
     await expect(current).toHaveText(label);
     const description=page.locator('.nutrition-toolbar .catalog-description');
     if(slug==='consumption')await expect(description).toContainText('30 dana do odabranog datuma');
-    if(slug==='inventory-history')await expect(description).toContainText('Pojedine promjene možeš poništiti');
+    if(slug==='inventory-history')await expect(description).toContainText('Promjene se mogu poništiti');
     if(start==='recipes')await expect(description).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp('#nutrition-'+slug+'$'));
    }

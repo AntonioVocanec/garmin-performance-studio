@@ -2,6 +2,7 @@ import {isOverviewRunFragment,readOverviewRun} from './lib/overviewRunRoute';
 import { prepareDiary } from "./lib/nutritionApi";
 import { getBloodLabReports, getDashboard, zagrebToday } from "./lib/api";
 import "./styles.css";
+import "./studioDesign.css";
 import "./nutrition/nutrition.css";
 
 const today = zagrebToday();
@@ -18,7 +19,7 @@ const status = document.getElementById("startup-status")!;
 const controller = new AbortController();
 const labEntry = !daily && ["#blood-labs", "#view-lab"].includes(location.hash);
 const response = daily || labEntry ? null : getDashboard(date, false, controller.signal);
-if (response) status.dataset.waiting = "Čekamo odgovor poslužitelja za dnevni pregled.";
+if (response) status.dataset.waiting = "Učitavam pregled…";
 // The response may reject before the renderer is mounted.
 void response?.catch(() => {});
 // The Lab archive is independent of the selected date and its abort controller.

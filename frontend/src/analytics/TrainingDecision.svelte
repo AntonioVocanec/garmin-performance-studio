@@ -196,12 +196,12 @@
 </details>
 <style>
  .decision{container-type:inline-size;margin-bottom:.75rem}
- .decision>summary{min-height:44px;align-content:center}
+ .decision>summary{min-height:var(--studio-ui-touch,44px);align-content:center}
  .decision-body{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;padding:1rem clamp(.8rem,3cqw,1.3rem) .6rem;line-height:1.55;overflow-wrap:anywhere}
  .decision-body[aria-busy=true] :is(.plans,.assessment,.workouts,.anchor){opacity:.6}
  .decision-body p,h3{margin:0}
  h3{font-size:1rem;margin-bottom:.65rem}
- .decision-date,.plan-facts,.assessment p,small{font-size:var(--text-detail);color:var(--muted);font-variant-numeric:tabular-nums}
+ .decision-date,.plan-facts,.assessment p,small{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted);font-variant-numeric:tabular-nums}
  .plans,.workouts{display:grid;gap:.65rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))}
  .plan{display:grid;align-items:center;gap:.25rem .75rem;padding:.75rem 1rem;border-radius:.7rem;border-left:3px solid var(--cyan);background:var(--surface-hi)}
  .plan small{color:var(--cyan);font-weight:650}
@@ -212,7 +212,7 @@
  .assessment p{margin-top:.25rem}
  .assessment p.notice{margin-top:.65rem;font-size:var(--text-caption);color:var(--amber)}
  .assessment b,.assessment .advice{color:var(--text)}
- nav a{display:inline-flex;align-items:center;color:var(--cyan);font-size:var(--text-detail);min-height:44px;text-decoration:none}
+ nav a{display:inline-flex;align-items:center;color:var(--cyan);font-size:var(--studio-ui-text-detail,var(--text-detail));min-height:var(--studio-ui-touch,44px);text-decoration:none}
  nav a:hover,nav a:focus-visible{text-decoration:underline}
  @container (min-width:40rem){.plan{grid-template-columns:1fr auto}.plan small{grid-column:1/-1}}
 </style>

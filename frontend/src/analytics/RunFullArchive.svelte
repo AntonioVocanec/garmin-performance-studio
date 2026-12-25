@@ -63,11 +63,11 @@
 </details>
 
 <style>
- .full{margin:.8rem 0;border:1px solid var(--line);border-radius:12px;padding:12px}
+ .full{margin:.8rem 0;border:1px solid var(--line);border-radius:var(--studio-ui-radius-card,14px);padding:12px}
  summary{cursor:pointer;font-weight:600}
- .full>div{display:grid;gap:8px;margin-top:8px}
+ .full>div{display:grid;gap:var(--studio-ui-space-2,8px);margin-top:8px}
  progress{width:100%;accent-color:var(--mint)}
  p{margin:0}
- .btn{min-height:44px;justify-self:start}
+ .btn{min-height:var(--studio-ui-touch,44px);justify-self:start}
 </style>
 

@@ -24,7 +24,7 @@
 <style>
   .v1-run-actions{display:grid;gap:3px;margin-block:7px}
   .v1-run-actions a,.v1-run-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;min-height:40px;padding:4px 8px;font-size:14px;font-weight:650;line-height:1.4;cursor:pointer}
-  .v1-run-actions a{background:var(--lime);color:#163221;border-radius:11px;text-decoration:none}
+  .v1-run-actions a{background:var(--lime);color:#163221;border-radius:var(--studio-ui-radius-control,10px);text-decoration:none}
   .v1-run-actions div{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
   .v1-run-actions button{background:transparent;color:var(--lime);padding-inline:1px;font-size:13px}
   .v1-run-actions button:hover{text-decoration:underline;text-underline-offset:3px}

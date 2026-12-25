@@ -456,16 +456,16 @@
 
 <style>
 .intelligence{margin-top:16px;min-width:0}
-.intelligence summary{font-weight:650;cursor:pointer;padding:10px 0;min-height:44px}
+.intelligence summary{font-weight:650;cursor:pointer;padding:10px 0;min-height:var(--nutrition-touch,44px)}
 .intelligence summary small{color:var(--muted);font-weight:400;margin-left:6px}
 .pagebar{flex-wrap:wrap}
 
-button{min-height:44px;min-width:0;border:1px solid transparent;cursor:pointer;border-radius:10px;font:inherit;color:inherit;background:transparent}
+button{min-height:var(--nutrition-touch,44px);min-width:0;border:1px solid transparent;cursor:pointer;border-radius:var(--nutrition-radius-control,10px);font:inherit;color:inherit;background:transparent}
 .line,.pagebar,.datepick,.datepick label,.text-btn,.chart-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem .8rem;flex-wrap:wrap}
 .pagebar{margin-bottom:13px;font-size:.85rem}
 .datepick{gap:1px;flex-wrap:nowrap}
-.datepick label,.datepick button{display:inline-flex;align-items:center;justify-content:center;position:relative;font-size:.83rem;border:1px solid transparent;gap:8px;font-weight:540}
-.datepick button{min-width:44px;padding:0 6px;color:var(--cyan)}
+.datepick label,.datepick button{display:inline-flex;align-items:center;justify-content:center;position:relative;font-size:.83rem;border:1px solid transparent;gap:var(--nutrition-space-2,8px);font-weight:540}
+.datepick button{min-width:var(--nutrition-touch,44px);padding:0 6px;color:var(--cyan)}
 .datepick label{padding:0 5px}
 .datepick label svg{width:17px;color:var(--cyan)}
 .datepick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
@@ -484,7 +484,7 @@ button.text-btn{color:var(--cyan);border-color:transparent;gap:6px;padding:3px 0
 button.text-btn:hover{border-color:transparent;text-decoration:underline;background:transparent}
 .text-btn svg{width:16px}
 .contexts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.context{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;text-align:left;align-items:center;background:#101e26;min-height:70px;padding:10px 12px}
+.context{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:var(--nutrition-space-3,12px);text-align:left;align-items:center;background:#101e26;min-height:70px;padding:10px 12px}
 .context[aria-expanded=true]{border-color:#51899b;background:#162c36}
 .context b,.context small{display:block}
 .context .ico{display:grid;place-items:center;color:var(--cyan)}
@@ -493,7 +493,7 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .context-text small{margin-top:2px;font-size:.78rem}
 .context-n{font-size:1.13rem;line-height:1.28;white-space:nowrap;letter-spacing:-.02em;font-weight:655;text-align:right}
 .context-n small{display:inline;font-size:.77rem;letter-spacing:0}
-.reveal{border-radius:12px;background:#0b161d;margin-top:8px;padding:clamp(12px,2cqi,19px);font-size:.9rem}
+.reveal{border-radius:var(--nutrition-radius-card,14px);background:#0b161d;margin-top:8px;padding:clamp(12px,2cqi,19px);font-size:.9rem}
 .compare{margin:0 0 10px}
 .mass-grid{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 0 3px;gap:4px}
 .mass-grid span{color:var(--muted);font-size:.8rem}
@@ -506,37 +506,37 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .chart-heading{padding-top:1rem;border-top:1px solid var(--line);margin:1rem 0 .85rem}
 .chart-heading h3{font-size:1.13rem}
 .chart-heading span{font-size:.83rem;color:var(--muted)}
-.energy-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.energy-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--nutrition-space-3,12px);margin:12px 0}
 .energy-results>div{padding-left:12px;border-left:3px solid var(--cyan)}
 .energy-results>div+div{border-color:var(--mint)}
 .energy-results h5{font-size:.89rem;color:var(--muted);margin:0 0 3px}
 .today-goal{font-variant-numeric:tabular-nums;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
 .today-goal h4{margin:0;font-size:1rem}
-.today-goal span,.today-goal p,.balance-math summary{font-size:var(--text-detail)}
+.today-goal span,.today-goal p,.balance-math summary{font-size:var(--nutrition-text-detail,var(--text-detail))}
 .today-goal span,.balance-math summary{color:var(--cyan)}
 .today-goal strong{display:block;font-size:1.28rem;margin-top:6px}
 .today-goal p{margin:3px 0 0}
-.balance-math summary{cursor:pointer;min-height:44px;padding:10px 0}
+.balance-math summary{cursor:pointer;min-height:var(--nutrition-touch,44px);padding:10px 0}
 .energy-results strong{font-size:1rem}
 .energy-results p{font-size:var(--text-caption);margin:2px 0 0}
 .energy-results>div{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 @container(max-width:50rem){
  .mainrange{gap:6px}.dates{font-size:.79rem}
  .periods button{font-size:.8rem}
- .context{gap:8px;padding:10px}
+ .context{gap:var(--nutrition-space-2,8px);padding:10px}
 }
 @container(max-width:46rem){
  .mainrange{display:grid;grid-template-columns:1fr}.dates{margin:0 auto}
  .contexts{grid-template-columns:1fr;gap:6px}
- .context{padding:8px 12px;min-height:62px;gap:12px}
- .title{gap:10px}
+ .context{padding:8px 12px;min-height:62px;gap:var(--nutrition-space-3,12px)}
+ .title{gap:var(--nutrition-space-3,12px)}
  .segments.filter{width:100%}.filter button{flex:1}
 }
 @container(max-width:38rem){
  .pagebar{margin-bottom:7px;gap:0;font-size:.79rem}
  .pagebar label{font-size:.77rem}
  .mainrange{margin:8px 0 12px;padding-bottom:9px}
- .composition{border-radius:14px}
+ .composition{border-radius:var(--nutrition-radius-card,14px)}
  .periods button{white-space:normal;line-height:1.2;padding:3px 1px}
  .periods button span{display:block;font-size:.74rem}
  .segments.filter button{padding:4px 2px;font-size:.81rem}

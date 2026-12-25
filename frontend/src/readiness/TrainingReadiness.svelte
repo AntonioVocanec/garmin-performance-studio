@@ -377,7 +377,7 @@
   </div>
   <details class="tr-explain">
     <summary>O alatu i Garminovim razinama</summary>
-    <p>Training Readiness {research ? 'V2.0' : archive.runna ? 'V1.2' : syncedAt ? 'V1.1' : 'V1'} · Odabir dana vrijedi samo za Spremnost. Vrijeme osvježavanja prikazano je za Zagreb.</p>
+    <p>Odabrani datum vrijedi samo za Spremnost.</p>
     <p>Sat tijekom dana ažurira ocjenu od 1 do 100. U obzir uzima svih šest čimbenika, osobito san zadnje noći i preostalo vrijeme oporavka. Garmin u opisu metode ne navodi točne pondere.</p>
     <div class="tr-scale">
       {#each levels as band}

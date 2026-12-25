@@ -107,15 +107,15 @@
 {/if}
 {#if message}<p role="status">{message}</p>{/if}
 <style>
-  details,.estimate{border-top:1px solid var(--line,#263942);padding:4px 0;color:var(--text);font-size:var(--text-detail);min-width:0;overflow-wrap:anywhere}
-  summary{min-height:44px;align-content:center;cursor:pointer;font-weight:600}
+  details,.estimate{border-top:1px solid var(--line,#263942);padding:4px 0;color:var(--text);font-size:var(--nutrition-text-detail,var(--text-detail));min-width:0;overflow-wrap:anywhere}
+  summary{min-height:var(--nutrition-touch,44px);align-content:center;cursor:pointer;font-weight:600}
   small,p{color:var(--muted);display:block;margin:4px 0 8px;line-height:1.45}
   small{font-size:.92em;margin:2px 0 0}
-  .line{max-width:38rem;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line,#263942)}
+  .line{max-width:38rem;display:flex;justify-content:space-between;align-items:center;gap:var(--nutrition-space-2,8px);flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line,#263942)}
   a,.estimate,.line b{color:var(--cyan)}
   .line b,.values{font-variant-numeric:tabular-nums}
   .values{max-width:38rem;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;text-align:right;padding:10px 0}
   .values :nth-child(3n+1){text-align:left}
-  button{white-space:normal;min-height:44px;max-width:100%}
+  button{white-space:normal;min-height:var(--nutrition-touch,44px);max-width:100%}
   h4{margin:8px 0}
 </style>

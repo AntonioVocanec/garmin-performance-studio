@@ -418,13 +418,13 @@
  .inquiry{container-type:inline-size}
  .inquiry :is(summary,button,input,select,a):focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
  .inquiry :is(summary,button,a){cursor:pointer}
- .inquiry summary{padding-block:.65rem;min-height:44px;font-weight:650;line-height:1.45;scroll-margin-top:1rem}
+ .inquiry summary{padding-block:.65rem;min-height:var(--studio-ui-touch,44px);font-weight:650;line-height:1.45;scroll-margin-top:1rem}
  .inquiry summary:hover{color:var(--cyan)}
  .inquiry details{border-top:1px solid var(--line);margin:0}
  .inquiry details[open]{padding-bottom:.65rem}
  .inquiry details[open]>summary{color:var(--cyan)}
  .inquiry :is(p,h4,h5,ol,ul,dl,dd){margin:0}
- .inquiry :is(p,li,label,button,dt,.facts,.member,.counts){font-size:var(--text-detail)}
+ .inquiry :is(p,li,label,button,dt,.facts,.member,.counts){font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .inquiry p+p,.inquiry p+small{margin-top:.4rem}
  .inquiry small{display:block;color:var(--muted);font-size:var(--text-caption);font-weight:450;line-height:1.45}
  .inquiry summary small{display:inline}
@@ -432,23 +432,23 @@
  .inquiry h5{font-size:1rem;margin:.5rem 0 .25rem}
  .inquiry label{display:grid;min-width:0;gap:.22rem;color:var(--muted)}
  .inquiry label select{width:100%}
- .inquiry :is(button,input){color:var(--text);min-height:44px;min-width:0;white-space:normal;line-height:1.4}
+ .inquiry :is(button,input){color:var(--text);min-height:var(--studio-ui-touch,44px);min-width:0;white-space:normal;line-height:1.4}
  .inquiry :is(button,input):disabled{cursor:default}
  .inquiry button[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan);background:color-mix(in srgb,var(--cyan) 7%,var(--surface))}
  .inquiry .btn{color:var(--cyan);font-weight:600;max-width:calc(100% - .35rem);margin:.55rem .35rem 0 0}
  .toolbar-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
  .finding,.pairs{margin:.85rem 0;background:var(--surface-hi);border-radius:.85rem;padding:.85rem 1rem}
  .finding{border-inline-start:3px solid var(--mint)}
- .cap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.2rem .7rem;font-size:var(--text-detail);color:var(--mint);margin-bottom:.32rem}
+ .cap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.2rem .7rem;font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--mint);margin-bottom:.32rem}
  .cap span{color:var(--muted)}
  .finding dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;border-block:1px solid var(--line);padding:.6rem 0;margin:.6rem 0}
  .finding dt,.finding dd:last-child{font-size:var(--text-caption);color:var(--muted)}
  .finding dd:first-of-type{font-size:1.18rem;font-weight:700;letter-spacing:-.015em}
  .finding dd:last-child,.finding dt{line-height:1.4}
  .inquiry fieldset{margin:0 0 .55rem;padding:0;min-width:0;border:0}
- .inquiry legend{font-size:var(--text-detail);margin-bottom:.4rem}
+ .inquiry legend{font-size:var(--studio-ui-text-detail,var(--text-detail));margin-bottom:.4rem}
  .checks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
- .checks label{display:flex;gap:.45rem;align-items:center;min-height:44px;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;padding:.5rem;color:var(--text);cursor:pointer}
+ .checks label{display:flex;gap:.45rem;align-items:center;min-height:var(--studio-ui-touch,44px);background:var(--surface);border:1px solid var(--line);border-radius:.6rem;padding:.5rem;color:var(--text);cursor:pointer}
  .checks label:has(input:checked){border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 7%,var(--surface))}
  .checks label:has(input:disabled){color:var(--muted);cursor:default}
  .checks input[type=checkbox]{flex:0 0 1.05rem;width:1.05rem;min-height:1.05rem;height:1.05rem;accent-color:var(--cyan);margin:0}
@@ -462,7 +462,7 @@
  .facts>button>span:first-child{color:var(--cyan);text-decoration:underline;text-underline-offset:.2rem}
  .facts>:is(div,button)>:first-child{text-align:left}
  .facts .key{color:var(--muted);font-size:var(--text-caption);font-weight:600}
- .diary{display:inline-flex;align-items:center;min-height:44px;font-size:var(--text-detail);margin-right:.9rem}
+ .diary{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);font-size:var(--studio-ui-text-detail,var(--text-detail));margin-right:.9rem}
  .reasons{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
  .reasons button{display:inline-flex;align-items:center;justify-content:space-between;gap:.55rem;background:var(--surface);border:1px solid var(--line);border-radius:.65rem;padding:.4rem .55rem;text-align:left}
  .reasons b{color:var(--cyan)}
@@ -470,7 +470,7 @@
  .inquiry :is(ul,ol){padding:0;list-style:none}
  .inquiry li{padding:.5rem 0;border-top:1px solid var(--line)}
  .row-title{display:flex;align-items:center;gap:.5rem}
- .row-title a,.member a{display:inline-flex;flex:none;min-height:44px;align-items:center}
+ .row-title a,.member a{display:inline-flex;flex:none;min-height:var(--studio-ui-touch,44px);align-items:center}
  .pairs h4+small,.pairs div[aria-live]{margin:.35rem 0}
  .pairs p b{color:var(--mint)}
  .columns{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}

@@ -1,0 +1,23 @@
+/* Shared visual language for Overview, Training & Load, Nutrition and Laboratory.
+   Metric colours, chart shapes, layout-specific geometry and accessibility roles stay local. */
+:root {
+ --studio-ui-space-2:8px;
+ --studio-ui-space-tight:10px;
+ --studio-ui-space-3:12px;
+ --studio-ui-space-panel:14px;
+ --studio-ui-space-4:16px;
+ --studio-ui-space-5:20px;
+ --studio-ui-space-6:24px;
+ --studio-ui-radius-control:10px;
+ --studio-ui-radius-card:14px;
+ --studio-ui-radius-dialog:16px;
+ --studio-ui-touch:44px;
+ --studio-ui-panel-padding:16px;
+ --studio-ui-dialog-width:40rem;
+ --studio-ui-text-detail:var(--text-detail);
+}
+.shell[data-active-view] :where(.panel){border-radius:var(--studio-ui-radius-card)}
+.shell[data-active-view] :where(.btn,.ps-menu button){min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)}
+.shell[data-active-view] :where(.quick-nav a){min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)}
+.shell[data-active-view] :where(.panel-title,.section-head){gap:var(--studio-ui-space-3)}
+.shell[data-active-view] :where(.blood-lab-file-row button,.blood-lab-file input::file-selector-button,.blood-lab-comparisons>summary){min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)}

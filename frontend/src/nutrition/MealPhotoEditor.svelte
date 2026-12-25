@@ -387,8 +387,8 @@
 </div>
 
 <style>
- img{display:block;max-width:100%;max-height:16rem;object-fit:contain;border-radius:10px}
- fieldset{display:grid;gap:.5rem;border:1px solid var(--line);border-radius:10px;min-width:0;margin:0}
+ img{display:block;max-width:100%;max-height:16rem;object-fit:contain;border-radius:var(--nutrition-radius-control,10px)}
+ fieldset{display:grid;gap:.5rem;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);min-width:0;margin:0}
  legend{max-width:100%;overflow-wrap:anywhere;font-weight:700}
  .meal-search-results .photo-food-result{display:grid;gap:.2rem;justify-content:stretch}
  .photo-food-result small{overflow-wrap:anywhere}

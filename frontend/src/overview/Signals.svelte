@@ -42,7 +42,7 @@
 
 <style>
   .ov-signals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ov-gap)}
-  .ov-signals .ov-card{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:8px;container-type:inline-size}
+  .ov-signals .ov-card{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:var(--studio-ui-space-2,8px);container-type:inline-size}
   .ov-signals .ov-card:hover{border-color:var(--signal);text-decoration:none}
   .ov-param{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:#dde6ec}
   .ov-param :global(svg),.ov-signals .ov-between svg{color:var(--signal)}

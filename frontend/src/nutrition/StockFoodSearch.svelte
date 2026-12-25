@@ -27,7 +27,7 @@
 <style>
  h4{margin:0 0 8px}
  .local-results{display:grid;gap:6px}
- .local-results button{display:grid;text-align:left;gap:4px;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+ .local-results button{display:grid;text-align:left;gap:4px;min-height:var(--nutrition-touch,44px);white-space:normal;overflow-wrap:anywhere}
  small{color:var(--muted)}
  span{color:var(--cyan)}
 </style>

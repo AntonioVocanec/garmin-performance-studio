@@ -52,5 +52,5 @@
  b,small{display:block}b{color:var(--text);margin-top:.65rem}
  small{font-size:.87rem;color:var(--muted)}
  p{margin:.35rem 0}
- a{display:block;min-height:44px;align-content:center;color:var(--cyan)}
+ a{display:block;min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--cyan)}
 </style>

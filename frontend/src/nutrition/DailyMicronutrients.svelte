@@ -261,9 +261,9 @@
     </div>
     <div id="nutrition-micro-help" hidden={!showHelp}>
       <p>Postotak uspoređuje unos s osobnim ciljem ili EU referentnom vrijednošću za odrasle. Traka se puni do 100 %.</p>
-      <p><b>≈</b> označava procjenu. Detalji prikazuju izvore i preciznije iznose. Postotak se računa prije zaokruživanja.</p>
+      <p><b>≈</b> procjena. Postotak je izračunat prije zaokruživanja.</p>
       <p><b>≥</b> znači „najmanje”. Zbroj uključuje samo poznate količine.</p>
-      <p><b>—</b> znači da usporedba nije dostupna. Otvori redak za pojedinosti i izvore unosa.</p>
+      <p><b>—</b> usporedba nije dostupna. Otvori detalje za izvore.</p>
     </div>
   {:else}
     <p class="quiet empty">Nema podataka o vitaminima i mineralima u unosima za ovaj dan.</p>
@@ -290,8 +290,8 @@
     grid-template-columns:34px minmax(105px,1fr) minmax(80px,1.3fr) minmax(162px,1fr) 68px 15px;
     grid-template-areas:"sym name rail qty pct arrow";
     align-items:center;
-    column-gap:10px;
-    min-height:44px;
+    column-gap:var(--nutrition-space-3,12px);
+    min-height:var(--nutrition-touch,44px);
     padding:5px 0;
     cursor:pointer;
     list-style:none;
@@ -331,7 +331,7 @@
   }
   .micro-actions button {
     display:inline-flex; align-items:center; gap:9px;
-    background:none; border:none; padding:0; min-height:44px; cursor:pointer;
+    background:none; border:none; padding:0; min-height:var(--nutrition-touch,44px); cursor:pointer;
     color:var(--cyan); font-size:.875rem; font-weight:600;
   }
   .micro-actions .chevron { transform:rotate(45deg); }
@@ -341,13 +341,13 @@
   .micro-actions button:hover, .micro-actions .help[aria-expanded=true] { color:var(--text); }
   .contributions, #nutrition-micro-help {
     padding:.75rem .9rem; margin-bottom:.5rem;
-    background:rgba(0,0,0,.2); border-radius:10px;
-    font-size:var(--text-detail); overflow-wrap:anywhere;
+    background:rgba(0,0,0,.2); border-radius:var(--nutrition-radius-control,10px);
+    font-size:var(--nutrition-text-detail,var(--text-detail)); overflow-wrap:anywhere;
   }
   #nutrition-micro-help { color:var(--muted); }
   #nutrition-micro-help p + p { margin-top:.4rem; }
   #nutrition-micro-help b { color:var(--cyan); }
-  .reading-sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; color:var(--muted); }
+  .reading-sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--nutrition-space-3,12px); color:var(--muted); }
   .reading-sources b { display:block; color:var(--text); font-variant-numeric:tabular-nums; }
   .contribution {
     display:flex; justify-content:space-between; flex-wrap:wrap; align-items:baseline;
@@ -371,7 +371,7 @@
   .contributions > * + * { margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line); }
   .diary-sources > p { margin-top: .25rem; }
   .reference-info a, .meal-contribution a { color: var(--cyan); }
-  .contributions h5 { margin-top: .4rem; font-size: var(--text-detail); color: var(--muted); }
+  .contributions h5 { margin-top: .4rem; font-size: var(--nutrition-text-detail,var(--text-detail)); color: var(--muted); }
   .contributions ul { list-style: none; margin: 0; padding: 0; }
   .contribution + .contribution { border-top: 1px solid var(--line); }
   .meal-contribution { display: block; }

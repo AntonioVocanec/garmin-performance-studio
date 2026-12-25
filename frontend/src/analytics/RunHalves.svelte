@@ -83,7 +83,7 @@
  .halves{margin:.75rem 0;border-top:1px solid var(--line);padding-top:.75rem;min-width:0;overflow-wrap:anywhere}
  p{margin:.45rem 0}
  small{display:block;color:var(--muted);font-size:.86rem}
- button,summary{white-space:normal;max-width:100%;min-height:44px;margin-bottom:.3rem}
+ button,summary{white-space:normal;max-width:100%;min-height:var(--studio-ui-touch,44px);margin-bottom:.3rem}
  summary{cursor:pointer;padding:.65rem 0;color:var(--cyan);font-weight:650}
  .halves table{min-width:0;width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
  th,td{font-size:.86rem;text-align:right;white-space:normal;padding:.5rem .15rem;border-bottom:1px solid var(--line);letter-spacing:normal;text-transform:none}

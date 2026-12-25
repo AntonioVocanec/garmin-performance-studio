@@ -104,7 +104,7 @@
 </details>
 <style>
  .items{max-height:18rem;overflow:auto}.items div{padding:.45rem 0;border-bottom:1px solid var(--line)}.items small{display:block;color:var(--mint)}
- details{min-width:0;margin:.6rem 0;font-size:var(--text-detail);overflow-wrap:anywhere}
- summary{color:var(--cyan);cursor:pointer;min-height:44px;align-content:center}
+ details{min-width:0;margin:.6rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail));overflow-wrap:anywhere}
+ summary{color:var(--cyan);cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center}
  label{display:block;margin:.5rem 0}input{min-width:0;max-width:100%;box-sizing:border-box}
 </style>

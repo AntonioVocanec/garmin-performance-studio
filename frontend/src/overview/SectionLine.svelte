@@ -73,8 +73,8 @@
   <span class="extra">{info[1]}</span>
 </span>
 <style>
-  .line{flex:1;display:grid;align-items:center;grid-template-columns:32px minmax(185px, .8fr) minmax(0,1.15fr) minmax(0,1fr);gap:12px;min-width:0;font-size:15px;line-height:1.35}
-  .symbol,.facts{display:flex;align-items:center;gap:8px}
+  .line{flex:1;display:grid;align-items:center;grid-template-columns:32px minmax(185px, .8fr) minmax(0,1.15fr) minmax(0,1fr);gap:var(--studio-ui-space-3,12px);min-width:0;font-size:15px;line-height:1.35}
+  .symbol,.facts{display:flex;align-items:center;gap:var(--studio-ui-space-2,8px)}
   .symbol{color:var(--accent)}
   .facts{color:#eaf4f8;font-size:14px}
   strong,.name{font-weight:630}

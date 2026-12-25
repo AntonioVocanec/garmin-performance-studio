@@ -72,9 +72,9 @@
  {/if}
 </details>
 <style>
- .audit,.paired{margin:.5rem 0;font-size:var(--text-detail)}
+ .audit,.paired{margin:.5rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .item{border-top:1px solid var(--line)}
- summary{min-height:44px;align-content:center;color:var(--cyan);cursor:pointer;font-weight:650}
+ summary{min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--cyan);cursor:pointer;font-weight:650}
  strong,b{display:block;color:var(--mint);margin:.45rem 0}
  small,p{display:block;color:var(--muted);margin:.45rem 0;line-height:1.55}
 </style>

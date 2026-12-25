@@ -361,7 +361,7 @@
   .label,label{font-weight:620;font-size:15px}
   .label span{font-size:14px;color:var(--mint)}
   .answers{display:flex;gap:7px;margin:9px 0 20px}
-  .answers button{flex:1;background:#0a1a21;border:1px solid #33515b;color:var(--muted);height:44px;border-radius:12px}
+  .answers button{flex:1;background:#0a1a21;border:1px solid #33515b;color:var(--muted);height:44px;border-radius:var(--studio-ui-radius-card,14px)}
   textarea{scroll-margin-block:82px}
   @media(max-height:500px){
     .v1-modal-foot,.v1-modal-head{position:static}
@@ -373,6 +373,6 @@
   input{width:100%;height:34px;accent-color:var(--mint)}
   .scale{margin-bottom:15px}
   .scale button{font-size:13px}
-  textarea,select{display:block;width:100%;margin:9px 0;padding:12px;background:#0a171f;border:1px solid #37505b;color:inherit;font:inherit;font-size:16px;font-weight:400;border-radius:12px;resize:vertical}
+  textarea,select{display:block;width:100%;margin:9px 0;padding:12px;background:#0a171f;border:1px solid #37505b;color:inherit;font:inherit;font-size:16px;font-weight:400;border-radius:var(--studio-ui-radius-card,14px);resize:vertical}
   p{color:var(--muted);margin:0 0 16px;font-size:14px}p[role=alert]{color:#ffcb90;margin-top:12px}
 </style>

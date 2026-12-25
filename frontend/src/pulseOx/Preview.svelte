@@ -59,13 +59,13 @@
 <style>
   :global(body) {margin:0;color:#f4fafc;background:radial-gradient(ellipse at 2% 2%,#11313a66,transparent 42%),#0b141a;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color-scheme:dark;min-height:100vh}
   header,main {width:min(1180px,94%);margin:auto}
-  header,.brand,.calendar {display:flex;align-items:center;gap:10px}
+  header,.brand,.calendar {display:flex;align-items:center;gap:var(--studio-ui-space-tight,10px)}
   header {flex-wrap:wrap;justify-content:space-between;padding:14px 0;border-bottom:1px solid #304851}
   .brand {font-size:20px;letter-spacing:-.04em}
-  .brand span {font-size:12px;letter-spacing:0;border:1px solid #26514e;color:#87e8cb;background:#13332f99;padding:4px 10px;border-radius:12px}
+  .brand span {font-size:12px;letter-spacing:0;border:1px solid #26514e;color:#87e8cb;background:#13332f99;padding:4px 10px;border-radius:var(--studio-ui-radius-card,14px)}
   .calendar {gap:2px}
-  input,button {font:inherit;color:inherit;background:#11262f;border:1px solid #304851;min-width:0;box-sizing:border-box;border-radius:12px;height:44px;padding:0 9px;cursor:pointer}
-  button {background:none;border:0;font-size:23px;min-width:44px}
+  input,button {font:inherit;color:inherit;background:#11262f;border:1px solid #304851;min-width:0;box-sizing:border-box;border-radius:var(--studio-ui-radius-card,14px);height:44px;padding:0 9px;cursor:pointer}
+  button {background:none;border:0;font-size:23px;min-width:var(--studio-ui-touch,44px)}
   button:hover:not(:disabled) {background:#1b343f}
   .reset {font-size:14px;color:#87e8cb;font-weight:630}
   button:disabled {opacity:.5;cursor:default}

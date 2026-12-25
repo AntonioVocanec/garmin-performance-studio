@@ -291,37 +291,37 @@
 <style>
  .insight{display:grid;gap:15px;min-width:0;container-type:inline-size;font-size:.92rem;overflow-wrap:anywhere;line-height:1.45}
  .insight :global(*){min-width:0;box-sizing:border-box}
- .line,.legend{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+ .line,.legend{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--nutrition-space-2,8px)}
  .insight :is(h4,h5,p){margin:0}
  h4{font-size:1.05rem}
  h5{font-size:.94rem}
  small,label,.legend{font-size:.83rem;color:var(--muted)}
  .insight label{display:grid;gap:5px}
- .insight select{width:100%;max-width:100%;min-height:44px;text-overflow:ellipsis;font-size:.94rem}
+ .insight select{width:100%;max-width:100%;min-height:var(--nutrition-touch,44px);text-overflow:ellipsis;font-size:.94rem}
  .line>select{width:auto}
- .insight button,.insight .btn,.insight summary{min-height:44px;cursor:pointer;white-space:normal}
+ .insight button,.insight .btn,.insight summary{min-height:var(--nutrition-touch,44px);cursor:pointer;white-space:normal}
  .insight summary{padding:11px 0}
  .insight details{border-top:1px solid var(--line)}
  .insight p+p{margin-top:8px}
- .lead,.sim,.history{display:grid;gap:10px}
- .lead{padding:12px 14px;background:#11262f;border-radius:12px}
+ .lead,.sim,.history{display:grid;gap:var(--nutrition-space-3,12px)}
+ .lead{padding:12px 14px;background:#11262f;border-radius:var(--nutrition-radius-card,14px)}
  .delta{color:var(--mint,#86e2b9)}
  .trial{justify-self:start}
  .lead strong,.portion+small{color:var(--cyan)}
- .fields,.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .fields,.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--nutrition-space-3,12px)}
  .picks{grid-template-columns:repeat(3,minmax(0,1fr))}
- .pick{display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:1px solid var(--line);background:#101f27;border-radius:12px;padding:12px;color:inherit;text-align:left;font:inherit}
+ .pick{display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:1px solid var(--line);background:#101f27;border-radius:var(--nutrition-radius-card,14px);padding:12px;color:inherit;text-align:left;font:inherit}
  .pick>span{display:flex;align-items:center;justify-content:space-between;width:100%;color:var(--muted);font-size:.8rem}
  .pick b{flex:1}
  .insight button[aria-pressed=true]{color:var(--cyan);background:#15313c;border-color:var(--cyan);box-shadow:inset 0 -2px var(--cyan)}
  .catalog-select{flex:1 1 240px}
  .sim,.history{border-top:1px solid var(--line);padding-top:14px}
- .portion{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:12px;align-items:center}
+ .portion{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:var(--nutrition-space-3,12px);align-items:center}
  .portion input{width:100%;accent-color:var(--cyan);margin:0;padding:0}
- .legend{justify-content:flex-start;gap:14px}
+ .legend{justify-content:flex-start;gap:var(--nutrition-space-4,16px)}
  .legend span:first-child{color:var(--violet,#beafff)}
  .legend span:nth-child(2){color:var(--cyan)}
- .stat{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;text-align:right;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+ .stat{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;text-align:right;align-items:center;gap:var(--nutrition-space-2,8px);padding:9px 0;border-bottom:1px solid var(--line)}
  .stat>:first-child{text-align:left}
  .stat b{color:var(--mint,#86e2b9)}
  .track,.diff{grid-column:1/-1}
@@ -333,7 +333,7 @@
  .item div{text-align:right}
  .segments{display:flex;gap:4px}
  .segments button{color:inherit;background:var(--bg);border:1px solid transparent;border-radius:9px;font:inherit;padding:5px 10px}
- .near{display:flex;align-items:center;gap:8px;text-align:left}
+ .near{display:flex;align-items:center;gap:var(--nutrition-space-2,8px);text-align:left}
  @container(max-width:540px){
   .fields,.picks{grid-template-columns:minmax(0,1fr)}
   .pick{display:grid;grid-template-columns:55px 1fr;gap:3px 8px;padding:10px}

@@ -55,13 +55,13 @@
 
 <style>
   #hs-outliers {margin:22px 0;scroll-margin:20px}
-  .hs-list-title,.hs-gaps {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .hs-list-title,.hs-gaps {display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap}
   .hs-list-title {justify-content:space-between;margin-bottom:12px}
   .hs-list-title h3 {font-size:20px;letter-spacing:-.4px}
   .hs-list-title h3 span {color:var(--orange);margin-left:5px}
   .hs-event {display:grid;grid-template-columns:24% 1fr;border-top:1px solid var(--line-hs);padding:4px 0}
   time {font-weight:600; padding:11px 0}
-  .hs-event button {width:100%;display:grid;grid-template-columns:auto 1fr 1fr 1.5fr auto;align-items:center;text-align:left;gap:12px;min-height:44px;padding:8px 12px;color:var(--dim)}
+  .hs-event button {width:100%;display:grid;grid-template-columns:auto 1fr 1fr 1.5fr auto;align-items:center;text-align:left;gap:var(--studio-ui-space-3,12px);min-height:var(--studio-ui-touch,44px);padding:8px 12px;color:var(--dim)}
   .hs-event button[aria-pressed=true] {background:#162d48}
   .hs-event b {color:var(--ink);font-weight:550}
   .hs-event strong {color:var(--orange);font-weight:600}

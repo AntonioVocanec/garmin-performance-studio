@@ -132,11 +132,11 @@
 
 <style>
  .photo-source-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
- .photo-source-actions button{min-height:44px}
+ .photo-source-actions button{min-height:var(--nutrition-touch,44px)}
  .camera-preview{width:min(calc(100% - 24px),32rem)}
  .camera-frame{position:relative}
  .camera-frame p{position:absolute;inset:0;display:grid;place-items:center;margin:0}
  video{aspect-ratio:4/3}
- video,img,canvas{display:block;width:100%;max-height:55dvh;object-fit:contain;background:var(--bg);border-radius:8px;margin-block:8px}
+ video,img,canvas{display:block;width:100%;max-height:55dvh;object-fit:contain;background:var(--bg);border-radius:var(--nutrition-radius-control,10px);margin-block:8px}
  video[hidden],.captured-frame[hidden]{display:none}
 </style>

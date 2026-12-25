@@ -242,14 +242,14 @@
   .task-note{margin:.6rem 0 .25rem;padding-left:.6rem;border-left:2px solid #a89c7c}
   @media(max-width:370px){.pair{column-gap:.45rem}.names .legend-side{gap:.3rem}}
   .tabs,.totals{margin:.8rem 0}
-  .tabs button{min-width:0;padding:8px 4px;min-height:44px}
+  .tabs button{min-width:0;padding:8px 4px;min-height:var(--studio-ui-touch,44px)}
   button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#123335}
-  select{display:block;width:100%;margin-top:6px;min-height:44px}
+  select{display:block;width:100%;margin-top:6px;min-height:var(--studio-ui-touch,44px)}
   .split-help{margin:.35rem 0 .5rem;font-size:.84rem;color:var(--muted)}
-  .split-help summary{cursor:pointer;min-height:44px;align-content:center}
+  .split-help summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center}
   .split-help p{margin:.15rem 0 .5rem}
   .splits .split{display:block;min-width:0;margin:.45rem 0;padding:.32rem .48rem .38rem;
-    border:1px solid #335360;border-inline-start:3px solid #75bca8;border-radius:10px;background:#142b34}
+    border:1px solid #335360;border-inline-start:3px solid #75bca8;border-radius:var(--studio-ui-radius-control,10px);background:#142b34}
   .split-readings{width:100%;min-width:0;max-width:100%;border:0;border-collapse:separate;border-spacing:.28rem .13rem;table-layout:fixed;margin:0}
   .split-readings th,.split-readings td{border:0;padding:.16rem .26rem;text-align:center;line-height:1.24}
   .split-readings thead th{padding-top:.12rem;padding-bottom:.17rem}

@@ -78,8 +78,8 @@
  {/if}
 </details>
 <style>
- details{border-top:1px solid var(--line);font-size:var(--text-detail)}
- summary,label,button,select{min-height:44px;align-content:center;cursor:pointer;max-width:100%}
+ details{border-top:1px solid var(--line);font-size:var(--studio-ui-text-detail,var(--text-detail))}
+ summary,label,button,select{min-height:var(--studio-ui-touch,44px);align-content:center;cursor:pointer;max-width:100%}
  summary{font-weight:650}summary span{color:var(--muted);margin-left:.5rem;font-weight:400}
  small{display:block;color:var(--muted);overflow-wrap:anywhere}
  article,label{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}

@@ -88,7 +88,7 @@
 </dialog>
 
 <style>
-  .recipe-icon-field { display: grid; align-content: start; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--text-detail); }
+  .recipe-icon-field { display: grid; align-content: start; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--nutrition-text-detail,var(--text-detail)); }
   .recipe-icon-trigger { display: flex; align-items: center; gap: .55rem; text-align: left; }
   .recipe-icon-trigger img { flex: none; }
   .recipe-icon-dialog { background:var(--surface); }

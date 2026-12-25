@@ -50,7 +50,7 @@
  .daily-energy {font-variant-numeric:tabular-nums;container-type:inline-size}
  header,.diary,.diary p {display:flex;align-items:center;justify-content:space-between;gap:.45rem 1rem;flex-wrap:wrap}
  header h3,.forecast p,.diary p {margin:0}
- time,span,small,.forecast p,.diary p {font-size:var(--text-detail);color:var(--muted);font-weight:500}
+ time,span,small,.forecast p,.diary p {font-size:var(--nutrition-text-detail,var(--text-detail));color:var(--muted);font-weight:500}
  time {white-space:nowrap}
  .readings {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:1.15rem 0 .65rem}
  .readings>div {display:grid;gap:.25rem;min-width:0;align-content:start}

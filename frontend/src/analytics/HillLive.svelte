@@ -137,11 +137,11 @@
 {/if}
 
 <style>
-  .hill-sync {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  .hill-sync {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap;
     padding:14px 0;font-size:14px;color:#b0c6d0}
   strong {color:var(--text)}
   p {margin:3px 0 0}
   .warning {color:var(--amber)}
-  button {min-height:44px}
+  button {min-height:var(--studio-ui-touch,44px)}
   button:focus-visible {outline:2px solid #85deff;outline-offset:2px}
 </style>

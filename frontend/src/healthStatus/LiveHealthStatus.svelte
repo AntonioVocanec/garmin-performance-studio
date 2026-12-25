@@ -139,7 +139,7 @@
     {#if busy}<span>Osvježavam Health Status…</span>{/if}
     {#if message}<span class="hs-alert">{message}</span>{/if}
     {#if snapshot}
-      <span>{message?'Zadnji dohvat':'Zadnja provjera'} · {new Date(snapshot.fetchedAt).toLocaleString('hr-HR',{timeZone:'Europe/Zagreb',dateStyle:'short',timeStyle:'short'})} · automatski svakih 5 min</span>
+      <span>{message?'Zadnji dohvat':'Zadnja provjera'} · {new Date(snapshot.fetchedAt).toLocaleString('hr-HR',{timeZone:'Europe/Zagreb',dateStyle:'short',timeStyle:'short'})}</span>
       {#if !snapshot.measuredOnly && !snapshot.days.some(d=>d.outliers!==null)}<span>Nema Garmin Health Status zapisa za odabrano razdoblje.</span>{/if}
     {/if}
   </div>
@@ -163,8 +163,8 @@
 {/if}
 
 <style>
-  .hs-sync {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px clamp(12px,2vw,26px);border-bottom:1px solid var(--line);font-size:14px;color:var(--muted)}
+  .hs-sync {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--studio-ui-space-2,8px);padding:12px clamp(12px,2vw,26px);border-bottom:1px solid var(--line);font-size:14px;color:var(--muted)}
   .hs-sync div {display:grid;gap:4px}
-  .hs-sync .btn {display:flex;align-items:center;gap:6px;min-height:44px}
+  .hs-sync .btn {display:flex;align-items:center;gap:6px;min-height:var(--studio-ui-touch,44px)}
   .hs-alert {color:var(--amber)}
 </style>

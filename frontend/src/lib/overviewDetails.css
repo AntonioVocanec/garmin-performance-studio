@@ -28,7 +28,7 @@
   padding-inline: 0;
 }
 #overview-details :is(.lab-recovery-tab, .journal-actions .btn) {
-  min-height: 44px;
+  min-height: var(--studio-ui-touch,44px);
 }
 #overview-details :is(.section-head, .source-name, .source-state, .section-disclosure-heading) {
   min-width: 0;

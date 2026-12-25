@@ -126,10 +126,10 @@
  details[open] > summary::before{transform:rotate(90deg)}
  details > summary{list-style:none}
  .route-match{border-top:1px solid var(--line);margin:.55rem 0;overflow-wrap:anywhere;font-size:.9rem}
- summary{cursor:pointer;min-height:44px;padding:.65rem 0;font-weight:650;color:var(--cyan)}
+ summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);padding:.65rem 0;font-weight:650;color:var(--cyan)}
  label{display:grid;gap:.25rem}
  select{width:100%;min-width:0}
- button{min-height:44px}
+ button{min-height:var(--studio-ui-touch,44px)}
  p,small{display:block;margin:.4rem 0}
  small,label,.parts span{color:var(--muted);font-size:.84rem}
  .parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9.5rem,100%),1fr));gap:.5rem;margin:.5rem 0}

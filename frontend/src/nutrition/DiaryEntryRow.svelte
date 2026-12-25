@@ -95,7 +95,7 @@
 <style>
  li {border-top:1px solid var(--line)}
  .entry {display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:4px 10px;
-   width:100%;min-height:44px;padding:10px 0;border:0;border-radius:6px;cursor:pointer;font:inherit;
+   width:100%;min-height:var(--nutrition-touch,44px);padding:10px 0;border:0;border-radius:6px;cursor:pointer;font:inherit;
    background:transparent;color:inherit;text-align:start;touch-action:pan-y pinch-zoom;user-select:none;-webkit-touch-callout:none}
  .entry:hover:enabled {background:var(--surface-raised,var(--surface))}
  .entry:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
@@ -103,5 +103,5 @@
  .item-icon {display:grid;place-items:center;--food-icon-size:26px;pointer-events:none;font-size:1.3rem;text-align:center}
  .item {display:grid;overflow-wrap:anywhere}
  .energy {text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
- small {color:var(--muted);font-size:var(--text-detail)}
+ small {color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail))}
 </style>

@@ -102,10 +102,10 @@
  <small>Ovdje vrijede vrsta, namjena, udaljenost, uspon i odabrani kriterij tempa ili pulsa. Filtri prehrane, sna, opterećenja i vremena ne sužavaju ovu zasebnu provjeru. Tipično odstupanje mjerimo medijanom apsolutnih odstupanja od medijana.</small>
 </details>
 <style>
- summary{min-height:44px;align-content:center;cursor:pointer;font-weight:600}
+ summary{min-height:var(--studio-ui-touch,44px);align-content:center;cursor:pointer;font-weight:600}
  details{border-top:1px solid var(--line);margin-top:.65rem}
  p{margin:.4rem 0} label{display:grid;max-width:24rem;gap:.3rem}
- label,small{font-size:var(--text-detail);color:var(--muted)}
+ label,small{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted)}
  small{display:block;margin-top:.35rem}
- button{white-space:normal;min-height:44px;margin:.45rem 0}
+ button{white-space:normal;min-height:var(--studio-ui-touch,44px);margin:.45rem 0}
 </style>

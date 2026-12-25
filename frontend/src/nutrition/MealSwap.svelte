@@ -241,7 +241,7 @@
  <div class="closing"><small>Simulacija ne mijenja dnevnik ni zalihe.</small><button class="link" onclick={toTop}>Svi trendovi {@render arrow('up')}</button></div>
 </section>
 <style>
- button{min-width:0;min-height:44px;font:inherit;cursor:pointer;color:inherit;background:#101f28;border:1px solid var(--line);border-radius:10px}
+ button{min-width:0;min-height:var(--nutrition-touch,44px);font:inherit;cursor:pointer;color:inherit;background:#101f28;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px)}
  button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  button:disabled{opacity:.5;cursor:default}
  button:not(:disabled):hover{border-color:var(--cyan)}
@@ -260,7 +260,7 @@
  .minor,.link{justify-content:flex-start;gap:7px;color:var(--cyan);font-size:.84rem;font-weight:600}
  h2{margin:.28rem 0 0;font-size:clamp(1.15rem,3cqi,1.39rem);letter-spacing:-.02em;line-height:1.28}
  .picker{font-size:.83rem;gap:4px}
- .picker button,.period .line button{padding:0 6px;min-width:44px;color:var(--cyan);display:grid;place-items:center}
+ .picker button,.period .line button{padding:0 6px;min-width:var(--nutrition-touch,44px);color:var(--cyan);display:grid;place-items:center}
  .arr.left{transform:rotate(180deg)}.arr.up{transform:rotate(-90deg)}
  .slots{margin:14px 0 0}
  .segments button{flex:1;padding:2px 6px;line-height:1.2}
@@ -273,7 +273,7 @@
  .choose{margin:14px 0 12px}.choose h3{font-size:1rem}
  .quantity button{min-width:83px}
  .dishes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
- .dish{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;position:relative;padding:13px 15px;line-height:1.33;background:#101f28;overflow-wrap:anywhere;border-radius:12px}
+ .dish{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;position:relative;padding:13px 15px;line-height:1.33;background:#101f28;overflow-wrap:anywhere;border-radius:var(--nutrition-radius-card,14px)}
  .dish img{margin-bottom:5px}
  .dish b{margin-bottom:auto;font-size:.97rem}
  .dish small{margin-top:5px}
@@ -302,18 +302,18 @@
  .row>:first-child{text-align:left}.cap{font-size:.78rem;color:var(--muted)}
  .na{grid-column:span 3;color:var(--muted);font-size:.82rem}
  details{margin-top:5px}
- summary{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--cyan);font-weight:570;list-style:none;padding:.46rem 0}
+ summary{display:flex;align-items:center;justify-content:space-between;gap:var(--nutrition-space-2,8px);color:var(--cyan);font-weight:570;list-style:none;padding:.46rem 0}
  summary::after{content:'+';font-size:1.12rem;font-weight:500}details[open] summary::after{content:'−'}
  .note,.period .line>span{font-size:.83rem;color:var(--muted);margin:5px 0}
- .period{margin-top:6px;padding:14px 16px 3px;border-radius:12px;background:var(--darker)}
+ .period{margin-top:6px;padding:14px 16px 3px;border-radius:var(--nutrition-radius-card,14px);background:var(--darker)}
  .period h3{font-size:1rem}
  .period .line>span{margin:0}
- .outlook{gap:16px;justify-content:flex-start;margin:11px 0}
+ .outlook{gap:var(--nutrition-space-4,16px);justify-content:flex-start;margin:11px 0}
  .outlook b{font-size:1.7rem;color:var(--cyan);white-space:nowrap;line-height:1.25}
  .outlook b span{font-size:1.08rem;color:var(--muted);font-weight:500}
  .outlook>span{font-size:.88rem}
  .counts{display:flex;gap:8px 26px;flex-wrap:wrap;font-size:.83rem;border-top:1px solid var(--line);padding-top:10px;color:var(--muted)}
- .counts span{gap:8px}.counts b{color:var(--text)}
+ .counts span{gap:var(--nutrition-space-2,8px)}.counts b{color:var(--text)}
  .closing{margin-top:9px}
  button.link,button.link:not(:disabled):hover{background:none;border-color:transparent;border-radius:4px;padding:.4rem 0;text-align:left}
  button.link:not(:disabled):hover{text-decoration:underline}
@@ -357,7 +357,7 @@
   .dish{padding:7px 5px}.dish b,.dish>span:not(.tick),.dish small{font-size:.72rem}
   .reading .numbers{display:grid;grid-template-columns:auto auto;justify-content:start;line-height:1.25}
   .numbers b{grid-column:1/-1}
-  .facts{gap:10px}
+  .facts{gap:var(--nutrition-space-3,12px)}
   .reading>div:first-child{flex-direction:column;align-items:flex-start}
   .amount{font-size:.77rem}.outlook{align-items:flex-start}
   .period h3{font-size:.84rem}
@@ -386,17 +386,17 @@
    .reading>div:first-child{flex-direction:column;align-items:flex-start}
  }
 
- .catalog,.find,.catalog-meta,.pager{display:flex;align-items:center;gap:8px;min-width:0}
+ .catalog,.find,.catalog-meta,.pager{display:flex;align-items:center;gap:var(--nutrition-space-2,8px);min-width:0}
  .catalog,.catalog-meta{justify-content:space-between;flex-wrap:wrap}
  .catalog-meta{margin:5px 0 12px;color:var(--muted);gap:2px 6px}
- .catalog-meta button{min-height:44px;font-size:.81rem}
+ .catalog-meta button{min-height:var(--nutrition-touch,44px);font-size:.81rem}
  .amount .unit{white-space:nowrap}
  .catalog-size{margin-left:4px;font-weight:500;font-variant-numeric:tabular-nums}
  .loading{min-height:65vh}
  .pager{gap:4px;margin-left:auto}
  .pager small{min-width:62px;text-align:center;font-variant-numeric:tabular-nums}
  .pager button{width:44px;height:44px;padding:0;display:grid;place-items:center}
- .find{flex:1 1 32%;border-radius:10px;padding-left:12px;background:#0a131a;border:1px solid #2a414b;max-width:28rem}
+ .find{flex:1 1 32%;border-radius:var(--nutrition-radius-control,10px);padding-left:12px;background:#0a131a;border:1px solid #2a414b;max-width:28rem}
  .find:focus-within{outline:2px solid var(--cyan,#69d7ef)}
  .find svg{flex:none;color:var(--muted)}
  .find input{border:none;background:none;min-width:0;width:100%;height:44px;padding:0 6px;font-size:1rem;color:inherit;outline:none}

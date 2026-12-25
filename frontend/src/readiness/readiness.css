@@ -27,11 +27,11 @@
 .tr-preview :is(h1,h2,h3,p) {margin:0;line-height:1.45;letter-spacing:normal;color:inherit}
 .tr-preview :is(h1,h2,h3) {font-size:clamp(20px,3cqi,26px);font-weight:710;line-height:1.2;letter-spacing:-.03em}
 .tr-preview button,.tr-preview summary {color:inherit;cursor:pointer;font:inherit;touch-action:manipulation;white-space:normal}
-.tr-preview button {border:1px solid transparent;background:none;padding:0;border-radius:11px}
+.tr-preview button {border:1px solid transparent;background:none;padding:0;border-radius:var(--studio-ui-radius-control,10px)}
 .tr-preview button:disabled {opacity:.46;cursor:default}
 .tr-preview button:enabled:hover,.tr-preview summary:hover {color:var(--rd-accent);background:#88c9ff0a}
 .tr-preview :is(button,summary,select,input,a,[tabindex]):focus-visible {outline:2px solid #85deff;outline-offset:2px}
-.tr-heading,.tr-line,.tr-caption,.tr-date,.tr-toolbar,.tr-stamp {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.tr-heading,.tr-line,.tr-caption,.tr-date,.tr-toolbar,.tr-stamp {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap}
 .tr-heading {padding-bottom:var(--rd-gap)}
 .tr-source,.tr-coverage,.tr-legend,.tr-date small,.tr-summary small,.tr-line>span,.tr-caption {font-size:13px;color:var(--rd-soft)}
 .tr-source {margin-top:5px;display:flex;gap:2px 14px;flex-wrap:wrap}
@@ -41,15 +41,15 @@
 .tr-date small {font-weight:500;display:block}
 .tr-date button {font-size:24px;width:44px;height:44px;border-color:var(--rd-edge);background:#11232c}
 .tr-coverage {margin:10px 0 var(--rd-gap)}
-.tr-preview .rd-options,.tr-times {display:flex;align-items:stretch;flex-wrap:wrap;gap:3px;padding:4px;width:fit-content;max-width:100%;border:1px solid #29424d;border-radius:15px;background:#0d1c24}
-.tr-preview .rd-options button,.tr-preview .tr-times button {color:var(--rd-soft);padding:6px 12px;min-height:44px;font-size:14px;line-height:1.3;font-weight:630;flex:auto}
+.tr-preview .rd-options,.tr-times {display:flex;align-items:stretch;flex-wrap:wrap;gap:3px;padding:4px;width:fit-content;max-width:100%;border:1px solid #29424d;border-radius:var(--studio-ui-radius-card,14px);background:#0d1c24}
+.tr-preview .rd-options button,.tr-preview .tr-times button {color:var(--rd-soft);padding:6px 12px;min-height:var(--studio-ui-touch,44px);font-size:14px;line-height:1.3;font-weight:630;flex:auto}
 .tr-preview .rd-options button[aria-pressed=true],.tr-preview .tr-times button[aria-pressed=true] {background:var(--rd-accent);color:#08241f}
-.tr-preview .tr-latest {display:flex;align-items:center;text-align:left;gap:9px;min-height:44px;font-weight:620;font-size:14px;color:var(--rd-accent);padding:4px}
+.tr-preview .tr-latest {display:flex;align-items:center;text-align:left;gap:9px;min-height:var(--studio-ui-touch,44px);font-weight:620;font-size:14px;color:var(--rd-accent);padding:4px}
 .tr-latest small {display:block;color:var(--rd-soft);font-weight:500;font-size:13px}
 .tr-latest svg,.tr-factors svg {fill:none;stroke:var(--rd-accent);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:22px;flex:none}
 .tr-main {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:var(--rd-gap)}
 .tr-score,.tr-factors,.tr-trend,.tr-explain,.tr-day-detail,.tr-empty {border-radius:var(--rd-radius);border:1px solid var(--rd-edge);background:var(--rd-card);padding:var(--rd-pad)}
-.tr-score {display:flex;flex-direction:column;gap:12px}
+.tr-score {display:flex;flex-direction:column;gap:var(--studio-ui-space-3,12px)}
 .tr-stamp {justify-content:start;gap:5px 12px}
 .tr-stamp strong {font-size:22px;letter-spacing:-.03em}
 .tr-stamp span {font-weight:580;font-size:15px;color:var(--rd-soft)}
@@ -66,18 +66,18 @@
 .tr-factors {display:flex;flex-direction:column}
 .tr-factors .tr-line {padding-bottom:14px}
 .tr-preview details {margin:0;min-width:0}
-.tr-preview details summary {list-style:none;padding:0;min-height:44px;font-weight:600}
+.tr-preview details summary {list-style:none;padding:0;min-height:var(--studio-ui-touch,44px);font-weight:600}
 #training-readiness-root .tr-preview details summary {border-bottom:0}
 .tr-preview summary::-webkit-details-marker {display:none}
 .tr-preview summary::after {content:"";width:7px;height:7px;border:solid var(--rd-soft);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 4px 4px;flex:none}
 .tr-preview details[open]>summary::after {transform:rotate(225deg);margin:4px 4px 0}
 .tr-factors details {border-top:1px solid var(--rd-edge);flex:1;display:grid;align-content:center}
-.tr-preview .tr-factors summary {display:grid;grid-template-columns:24px minmax(0,1.3fr) minmax(0,1fr) 16px;align-items:center;gap:12px;padding:9px 0}
+.tr-preview .tr-factors summary {display:grid;grid-template-columns:24px minmax(0,1.3fr) minmax(0,1fr) 16px;align-items:center;gap:var(--studio-ui-space-3,12px);padding:9px 0}
 .tr-factors summary strong {text-align:right}
 .tr-preview details p,.tr-preview .tr-absent {color:var(--rd-soft);font-size:14px;margin:4px 0 14px}
 .tr-factors details p {padding-left:36px}
 .tr-preview .tr-empty,.tr-day-detail {margin-bottom:var(--rd-gap)}
-.tr-preview .tr-day-detail button:not(.tr-times button) {color:var(--rd-accent);min-height:44px;font-weight:630;font-size:14px}
+.tr-preview .tr-day-detail button:not(.tr-times button) {color:var(--rd-accent);min-height:var(--studio-ui-touch,44px);font-weight:630;font-size:14px}
 .tr-day-detail .tr-times {margin-top:12px}
 .tr-preview .tr-day-detail p {margin:5px 0;color:var(--rd-violet)}
 .tr-bars {display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;margin:12px -4px 0}
@@ -87,7 +87,7 @@
 .tr-track span {width:100%;border-radius:5px}
 .tr-caption {margin-top:12px}
 .tr-preview .tr-explain {margin-top:var(--rd-gap);padding-block:6px}
-.tr-explain summary {display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:15px}
+.tr-explain summary {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-panel,14px);font-size:15px}
 .tr-scale {display:flex;gap:8px 18px;flex-wrap:wrap;margin-bottom:12px;font-size:14px;font-weight:600}
 .tr-period {margin:12px 0}
 .tr-preview .tr-legend {color:var(--rd-soft);margin-bottom:12px}
@@ -107,7 +107,7 @@
   .tr-bars {gap:1px}
 }
 @container(max-width:720px) {
-  .tr-heading {gap:14px}
+  .tr-heading {gap:var(--studio-ui-space-panel,14px)}
   .tr-date {width:100%}
   .tr-toolbar .pr-nav {width:100%}
   .tr-preview .tr-latest {margin-left:auto}

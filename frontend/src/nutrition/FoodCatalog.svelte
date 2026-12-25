@@ -212,7 +212,7 @@
         </button>
       {/each}
     </div>
-    <p>Broj označava namirnice, a skupine se mogu preklapati. Nula je poznata vrijednost. Odaberi namirnicu za pojedinosti i prijedlog provjere.</p>
+    <p>Skupine se mogu preklapati. Nula je poznata vrijednost.</p>
     <details class="criteria">
       <summary>Kako se provjeravaju podaci?</summary>
       <p>Uspoređujemo šećere s ugljikohidratima, dodane šećere s ukupnima i zasićene masti s ukupnim mastima. Vlakna uspoređujemo s UH samo kad su uključena u njihov zbroj.</p>
@@ -403,21 +403,20 @@
 {/if}
 
 <style>
-  .catalog-add-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
-  .catalog-add-actions button{min-height:44px;white-space:normal}
+
   .action-name{font-weight:650;overflow-wrap:anywhere}
-  .action-list{display:grid;gap:8px;margin-top:12px}
-  .action-list button{min-height:44px;text-align:left}
+  .action-list{display:grid;gap:var(--nutrition-space-2,8px);margin-top:12px}
+  .action-list button{min-height:var(--nutrition-touch,44px);text-align:left}
   .archive-remove,.archive-error{color:#f18a8a}
   .archive-error{overflow-wrap:anywhere}
 
-  .quality,.coverage {margin:8px 0 12px;color:var(--muted);font-size:var(--text-detail);overflow-wrap:anywhere}
-  .quality summary {cursor:pointer;min-height:44px;align-content:center;color:var(--text)}
+  .quality,.coverage {margin:8px 0 12px;color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail));overflow-wrap:anywhere}
+  .quality summary {cursor:pointer;min-height:var(--nutrition-touch,44px);align-content:center;color:var(--text)}
   .priorities{margin-bottom:10px}
-  .priorities button{white-space:normal;min-height:44px}
+  .priorities button{white-space:normal;min-height:var(--nutrition-touch,44px)}
   .priorities button[aria-pressed=true]{color:var(--cyan);border-color:var(--cyan)}
   .categories {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr));gap:6px;margin-bottom:8px}
-  .categories button {display:flex;align-items:center;justify-content:space-between;text-align:left;white-space:normal;gap:6px;font-size:inherit;min-height:44px}
+  .categories button {display:flex;align-items:center;justify-content:space-between;text-align:left;white-space:normal;gap:6px;font-size:inherit;min-height:var(--nutrition-touch,44px)}
   .categories b,.coverage a {color:var(--cyan)}
   .categories button[aria-pressed=true] {border-color:var(--cyan);background:var(--surface-hi);box-shadow:inset 0 -2px var(--cyan)}
   .coverage div {margin-top:4px}
@@ -428,40 +427,40 @@
   .search input {padding-inline:42px 48px;min-height:46px;font-size:1rem}
   .search input::-webkit-search-cancel-button {display:none}
   .clear,.identity {border:none;background:none;cursor:pointer;color:inherit;font:inherit}
-  .clear {position:absolute;right:2px;height:44px;width:44px;font-size:1.45rem;border-radius:10px}
+  .clear {position:absolute;right:2px;height:44px;width:44px;font-size:1.45rem;border-radius:var(--nutrition-radius-control,10px)}
   .filters,.reading {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
   .filters {margin-top:10px;gap:6px}
-  .filters button {font-size:var(--text-detail);padding:6px 10px;min-height:44px}
+  .filters button {font-size:var(--nutrition-text-detail,var(--text-detail));padding:6px 10px;min-height:var(--nutrition-touch,44px)}
   .filters button[aria-pressed=true] {border-color:var(--cyan);background:var(--surface-hi);color:var(--cyan)}
   .filters span {margin-left:3px;font-weight:650;font-variant-numeric:tabular-nums}
   .amount {display:inline-block;max-width:100%}
   .balance {font-weight:650;color:var(--cyan);font-variant-numeric:tabular-nums}
   .low {color:var(--amber)}
   .other {margin-block:12px}
-  .meta {color:var(--muted);font-size:var(--text-detail);margin-block:7px}
-  .catalog-row {display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;
+  .meta {color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail));margin-block:7px}
+  .catalog-row {display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:var(--nutrition-space-3,12px);
     padding-block:10px;border-top:1px solid var(--line);overflow-wrap:anywhere}
   .identity {display:grid;grid-template-columns:minmax(0,1fr) 10px;align-items:center;gap:3px 12px;
-    min-height:44px;padding:2px 6px 2px 0;text-align:left;border-radius:6px;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
+    min-height:var(--nutrition-touch,44px);padding:2px 6px 2px 0;text-align:left;border-radius:6px;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
   .identity::after {content:"";border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;
     grid-row:1/3;grid-column:2;transform:rotate(45deg)}
   .expanded .identity::after {transform:rotate(225deg);border-color:var(--cyan)}
   .identity:hover,.expanded strong,.catalog-actions-trigger,.clear:hover,.meta span:last-child {color:var(--cyan)}
-  small,.info,.confirmation {font-size:var(--text-detail)}
+  small,.info,.confirmation {font-size:var(--nutrition-text-detail,var(--text-detail))}
   small,.info p,dt {color:var(--muted)}
-  .catalog-actions-trigger {width:44px;min-width:44px;min-height:44px;padding:0;display:grid;place-items:center}
+  .catalog-actions-trigger {width:44px;min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;display:grid;place-items:center}
   .confirmation,.info {grid-column:1/-1}
   .confirmation {color:var(--cyan);overflow-wrap:anywhere}
-  .info {background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:12px}
-  dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+  .info {background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px)}
+  dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--nutrition-space-3,12px);margin:12px 0}
   dd {margin:3px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
   .linked {border-block:1px solid var(--line);margin-block:10px}
-  .linked summary {padding-block:12px;min-height:44px;cursor:pointer;color:var(--cyan)}
+  .linked summary {padding-block:12px;min-height:var(--nutrition-touch,44px);cursor:pointer;color:var(--cyan)}
   .linked a {color:var(--cyan);display:inline-block;padding-block:8px;margin-right:10px}
   .linked dd {overflow-wrap:normal}
   .info button {margin-top:4px}
   @container(max-width:32rem){
-    .catalog-row {gap:8px}
+    .catalog-row {gap:var(--nutrition-space-2,8px)}
     .identity {font-size:.92rem;gap:4px 7px}
     dl {grid-template-columns:repeat(2,minmax(0,1fr))}
   }

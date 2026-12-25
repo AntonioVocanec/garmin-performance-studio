@@ -125,8 +125,8 @@
  .periods strong{margin-top:.4rem}
  .entry,details{border-top:1px solid var(--line);margin-top:.45rem}
  .entry{padding-top:.48rem}.entry b{display:block}
- summary{display:list-item;cursor:pointer;min-height:44px;padding:.65rem 0;color:var(--cyan);font-weight:600}
+ summary{display:list-item;cursor:pointer;min-height:var(--studio-ui-touch,44px);padding:.65rem 0;color:var(--cyan);font-weight:600}
  label{display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem}
- select,button{min-width:0;max-width:100%;min-height:44px}
+ select,button{min-width:0;max-width:100%;min-height:var(--studio-ui-touch,44px)}
  button{display:block;margin:.4rem 0;white-space:normal}
 </style>

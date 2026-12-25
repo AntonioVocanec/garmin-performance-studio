@@ -50,7 +50,7 @@
  details[open] > summary::before{transform:rotate(90deg)}
  details > summary{list-style:none}
  .economy{border-top:1px solid var(--line);margin-top:.55rem;overflow-wrap:anywhere;font-size:.9rem;line-height:1.45}
- summary{cursor:pointer;min-height:44px;padding:.65rem 0;font-weight:650;color:var(--cyan)}
+ summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);padding:.65rem 0;font-weight:650;color:var(--cyan)}
  p,small{display:block;margin:.4rem 0}
  small{color:var(--muted);font-size:.84rem}
  table{min-width:0;width:100%;border-collapse:collapse;font-size:.86rem}

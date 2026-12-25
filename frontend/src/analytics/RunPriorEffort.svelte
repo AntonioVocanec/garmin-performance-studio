@@ -34,10 +34,10 @@
 </div>
 
 <style>
- .effort{border-top:1px solid var(--line);padding:.6rem 0;font-size:var(--text-detail);min-width:0}
+ .effort{border-top:1px solid var(--line);padding:.6rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail));min-width:0}
  strong{color:var(--mint)}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:.6rem;margin:.5rem 0;color:var(--muted)}
  b{display:block;color:var(--text);font-variant-numeric:tabular-nums}
- summary{min-height:44px;align-content:center;color:var(--cyan);cursor:pointer}
+ summary{min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--cyan);cursor:pointer}
  p{margin:.4rem 0}
 </style>

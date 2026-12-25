@@ -94,14 +94,14 @@
   :global(:focus-visible){outline:2px solid #85deff;outline-offset:2px}
   .wrap{width:min(1216px,94%);margin:auto}
   header{border-bottom:1px solid #304851}
-  .top,.settings,.dates,strong,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .top,.settings,.dates,strong,nav{display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap}
   .top{padding:14px 0}
   small{margin-left:auto}
   strong{font-size:20px;letter-spacing:-.04em}
   small,.title span{color:#87e8cb;font-size:13px;font-weight:650}
   .dates{gap:2px;flex-wrap:nowrap}
-  input,button,.settings :global(select),a{font:inherit;font-weight:600;background:#11262f;border:1px solid #304851;color:#f4fafc;min-height:44px;padding:8px 10px;border-radius:12px;cursor:pointer;font-size:14px}
-  button{font-size:22px;padding:0;min-width:44px;background:transparent;border-color:transparent}
+  input,button,.settings :global(select),a{font:inherit;font-weight:600;background:#11262f;border:1px solid #304851;color:#f4fafc;min-height:var(--studio-ui-touch,44px);padding:8px 10px;border-radius:var(--studio-ui-radius-card,14px);cursor:pointer;font-size:14px}
+  button{font-size:22px;padding:0;min-width:var(--studio-ui-touch,44px);background:transparent;border-color:transparent}
   button:disabled{opacity:.42;cursor:default}
   input{min-width:0;width:150px}
   nav{margin:16px 0;gap:4px}

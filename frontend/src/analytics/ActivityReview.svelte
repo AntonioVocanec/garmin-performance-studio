@@ -42,11 +42,11 @@
  <WatchRating id={workout.id} {day} {initial} {revision}/>
 </article>
 <style>
- article{min-width:0;padding:.85rem 1rem;border:1px solid var(--line);border-radius:14px;background:var(--surface);line-height:1.55}
+ article{min-width:0;padding:.85rem 1rem;border:1px solid var(--line);border-radius:var(--studio-ui-radius-card,14px);background:var(--surface);line-height:1.55}
  strong{display:block;overflow-wrap:anywhere;line-height:1.4}
- .activity-summary{display:flex;align-items:center;gap:.35rem .85rem;flex-wrap:wrap;color:var(--muted);margin-top:.5rem;font:inherit;font-size:var(--text-detail);font-variant-numeric:tabular-nums}
+ .activity-summary{display:flex;align-items:center;gap:.35rem .85rem;flex-wrap:wrap;color:var(--muted);margin-top:.5rem;font:inherit;font-size:var(--studio-ui-text-detail,var(--text-detail));font-variant-numeric:tabular-nums}
  .activity-summary span{white-space:nowrap}
  .activity-summary span:first-child{font-weight:700;color:var(--text)}
- a{display:inline-flex;align-items:center;color:var(--cyan);min-height:44px;text-decoration:none}
+ a{display:inline-flex;align-items:center;color:var(--cyan);min-height:var(--studio-ui-touch,44px);text-decoration:none}
  a:hover,a:focus-visible{text-decoration:underline}
 </style>

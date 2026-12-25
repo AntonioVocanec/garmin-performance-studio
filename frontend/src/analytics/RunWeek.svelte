@@ -110,7 +110,7 @@
 
 <style>
  .weather-profile,.week{border-top:1px solid var(--line);margin-top:.6rem;overflow-wrap:anywhere}
- summary{min-height:44px;cursor:pointer;padding:.65rem 0;font-weight:650;color:var(--mint)}
+ summary{min-height:var(--studio-ui-touch,44px);cursor:pointer;padding:.65rem 0;font-weight:650;color:var(--mint)}
  p{margin:.35rem 0 .65rem}
  small{display:block;color:var(--muted);font-size:.875rem}
  .profiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.6rem}

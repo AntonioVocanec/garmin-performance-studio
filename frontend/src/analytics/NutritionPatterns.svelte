@@ -251,10 +251,10 @@
  .controls{display:flex;align-items:center;gap:.4rem 1rem;flex-wrap:wrap}
  .controls label{display:grid;min-width:0;gap:.25rem}
  .pattern{display:flex;flex-direction:column;gap:.55rem;min-width:0;background:var(--surface-hi);border-radius:.7rem;padding:.85rem;overflow-wrap:anywhere;container-type:inline-size}
- .pattern small,dt,.controls label{color:var(--muted);font-size:var(--text-detail)}
+ .pattern small,dt,.controls label{color:var(--muted);font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .pattern h4,.pattern p,.pattern details,dl,dd,ul{margin:0}
  .pattern h4,.daily-carbs b{color:var(--mint)}
- .pattern .btn{align-self:flex-start;white-space:normal;min-height:44px}
+ .pattern .btn{align-self:flex-start;white-space:normal;min-height:var(--studio-ui-touch,44px)}
  dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
  dl div{display:flex;flex-direction:column-reverse;justify-content:flex-end;border-left:2px solid var(--line);padding-left:.6rem}
  dl div:last-child{border-color:var(--cyan)}
@@ -263,5 +263,5 @@
  li{display:flex;justify-content:space-between;align-items:baseline;gap:.2rem .8rem;flex-wrap:wrap;border-top:1px solid var(--line);padding:.55rem 0}
  @container(max-width:31rem){dl{grid-template-columns:repeat(2,minmax(0,1fr))}li small{width:100%}}
  .pattern details p{margin-bottom:.55rem}
- .pattern summary{min-height:44px;align-content:center}
+ .pattern summary{min-height:var(--studio-ui-touch,44px);align-content:center}
  label{display:inline-block;margin:.5rem 0}details details{margin:.7rem 0}p{overflow-wrap:anywhere}select{max-width:100%}</style>

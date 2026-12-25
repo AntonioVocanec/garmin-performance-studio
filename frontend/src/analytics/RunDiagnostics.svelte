@@ -347,7 +347,7 @@
  .caption{display:block;color:var(--muted);font-size:.9rem;font-weight:550;margin-bottom:.14rem}
  .diagnostics .reference,.diagnostics .carbs{border-top:1px solid var(--line);margin:.55rem 0 0;padding-top:.5rem}
  .diagnostics .carbs b{color:var(--text);font-weight:600}
- .diagnostics .carbs a{display:flex;align-items:center;min-height:44px}
+ .diagnostics .carbs a{display:flex;align-items:center;min-height:var(--studio-ui-touch,44px)}
  .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:.3rem;margin:.5rem 0 .25rem}
  .strip button{display:grid;gap:.12rem;justify-items:center;align-content:center;min-height:48px;min-width:0;font:inherit;font-size:.81rem;line-height:1.12;margin:0;padding:0;border:1px solid #53deb344;color:var(--mint);border-radius:.5rem;background:#49dca912}
  .strip button b{color:inherit;font-size:1rem}
@@ -358,7 +358,7 @@
  .legend{display:flex;align-items:center;gap:.25rem .75rem;flex-wrap:wrap;font-size:.81rem;color:var(--muted)}
  .legend .slower{color:#ffce85}
  @media(max-width:560px){.strip{grid-template-columns:repeat(5,minmax(0,1fr))}}
- p{margin:.4rem 0}a{color:var(--cyan)}b{color:var(--mint)}summary{cursor:pointer;color:var(--cyan);font-weight:650;padding:.65rem 0;min-height:44px}
+ p{margin:.4rem 0}a{color:var(--cyan)}b{color:var(--mint)}summary{cursor:pointer;color:var(--cyan);font-weight:650;padding:.65rem 0;min-height:var(--studio-ui-touch,44px)}
  details{border-top:1px solid var(--line);margin-top:.4rem}
  .choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.5rem}
  label{display:grid;gap:.2rem;min-width:0}select{width:100%;min-width:0}

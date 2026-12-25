@@ -101,6 +101,6 @@
   {#if error}<p role="alert">{error}</p>{#if picking&&retryFile}<button class="btn" onclick={save}>Pokušaj ponovno</button>{/if}{/if}
 </dialog>
 <style>
-  .pager{display:flex;align-items:center;justify-content:center;gap:12px}
-  button{min-height:44px;min-width:44px}
+  .pager{display:flex;align-items:center;justify-content:center;gap:var(--nutrition-space-3,12px)}
+  button{min-height:var(--nutrition-touch,44px);min-width:var(--nutrition-touch,44px)}
 </style>

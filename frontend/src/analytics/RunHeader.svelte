@@ -63,7 +63,7 @@
  .top,.numbers{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
  .heading,.action{min-width:0}
  .action{display:flex;flex-wrap:wrap;gap:6px 12px}
- .action :global(a){font-size:14px;font-weight:650;display:inline-flex;align-items:center;min-height:44px}
+ .action :global(a){font-size:14px;font-weight:650;display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px)}
  time{font-weight:600;color:var(--mint);font-size:14px}
  .workout .heading h4{font-size:clamp(20px,3cqi,26px);margin:3px 0 0;letter-spacing:-.03em;line-height:1.24}
  .numbers{margin:12px 0 18px}
@@ -82,12 +82,12 @@
  li b{font-weight:550;color:var(--text)}
  @container (max-width:820px){
   dl{flex-basis:100%}figure{flex:1;max-width:360px}svg{max-height:62px}
-  ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-ui-space-tight,10px)}
   li{display:grid;grid-template-columns:7px 1fr;gap:1px 6px}
   li b{grid-column:2}
  }
  @container (max-width:550px){
-  dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--studio-ui-space-tight,10px)}
   .top{gap:0} .numbers{margin-top:4px} figure{display:none}
   dd{font-size:clamp(15px,4.4cqi,18px)}
  }

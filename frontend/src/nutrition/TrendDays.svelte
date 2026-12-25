@@ -137,7 +137,7 @@
            {fmt(ref.grams,2)} g × {fmt(ref.per100g,2)} g / 100 g ≈ {fiberTerm(Number(ref.fiber))} g</p>
          {/if}
         {/each}
-        <small>Usporedive namirnice iz baze SR Legacy. U dnevniku ostaju izvorne vrijednosti.</small>
+        <small>Procjena: SR Legacy. Dnevnik ostaje neizmijenjen.</small>
        </details>
       {/if}
      </div>
@@ -176,10 +176,10 @@
  p{margin:.4rem 0}.note,small,.legend{color:var(--muted);font-size:.8rem}
  .top{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}
  .switches{display:flex;background:var(--bg);border-radius:.8rem;padding:3px;gap:2px}
- button{background:transparent;color:var(--cyan);min-width:0;min-height:44px;padding:.4rem .8rem;border:1px solid var(--line);border-radius:.65rem;cursor:pointer;font-size:.86rem}
+ button{background:transparent;color:var(--cyan);min-width:0;min-height:var(--nutrition-touch,44px);padding:.4rem .8rem;border:1px solid var(--line);border-radius:.65rem;cursor:pointer;font-size:.86rem}
  .switches button{border-color:transparent;color:var(--muted);font-weight:550}
  button[aria-pressed=true]{color:var(--cyan);background:#19303b;border-color:#41606c}
- .pager button{min-width:44px;font-size:1.2rem}
+ .pager button{min-width:var(--nutrition-touch,44px);font-size:1.2rem}
  .row{display:grid;align-items:center;width:100%;grid-template-columns:66px minmax(0,1fr) minmax(0,1fr);gap:1.1rem;padding:.38rem .75rem;line-height:1.35}
  button.row{border-color:transparent;border-radius:.5rem;color:var(--text);font-variant-numeric:tabular-nums}
  .row[aria-pressed=true]{background:#1c313d;border-color:#538598}
@@ -209,7 +209,7 @@
  .fiber{padding:.75rem;border-radius:.6rem;background:#201f30;margin:.7rem 0}
  .fiber b{color:#d5caff}
  a,summary{color:var(--cyan)}
- summary{min-height:44px;padding:.7rem 0;cursor:pointer;font-size:.85rem}
+ summary{min-height:var(--nutrition-touch,44px);padding:.7rem 0;cursor:pointer;font-size:.85rem}
  .meal,.entry{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto minmax(5.5em,auto);gap:.65rem;padding:.5rem 0;border-top:1px solid var(--line);font-size:.86rem}
  .entry{grid-template-columns:minmax(0,1fr) auto}
  .entry b,.meal b{font-weight:580;text-align:right;color:#dfd7ff}

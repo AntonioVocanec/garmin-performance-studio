@@ -137,14 +137,18 @@
  }
 </script>
 
-<StockSection count={loading||error?null:visible.length}>
+<StockSection count={loading||error?null:bottles.length}>
  <div class="catalog-add-actions">
   <button type="button" class="btn" aria-haspopup="dialog" disabled={loading||busy} onclick={e=>{e.currentTarget.focus({preventScroll:true});openSearch()}}>Pretraži bazu</button>
   <button type="button" class="btn" aria-haspopup="dialog" disabled={loading||busy} onclick={e=>{e.currentTarget.focus({preventScroll:true});openBarcode()}}>Skeniraj barkod</button>
   <button type="button" class="btn" aria-haspopup="dialog" disabled={loading||busy} onclick={e=>{e.currentTarget.focus({preventScroll:true});openEditor(null,true)}}>Skeniraj deklaraciju</button>
  </div>
  {#if bottles.length}
-  <input type="search" aria-label="Pretraži dodatke prehrani" placeholder="Naziv, brend ili sastojak" bind:value={query}/>
+  <div class="catalog-search">
+   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+   <input type="search" aria-label="Pretraži dodatke prehrani" placeholder="Naziv, brend ili sastojak" bind:value={query}/>
+   {#if query}<button type="button" class="catalog-clear" aria-label="Očisti pretragu" onclick={()=>query=''}>×</button>{/if}
+  </div>
  {/if}
  {#if loading}<p role="status">Učitavam dodatke…</p>
  {:else if error}<p role="alert">{error} <button type="button" class="btn" onclick={()=>load()}>Pokušaj ponovno</button></p>
@@ -260,43 +264,42 @@
 
 <style>
  p{margin:0}
- input[type=search]{width:100%;min-width:0;min-height:44px}
- .catalog-add-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
- .catalog-add-actions button{min-height:44px;white-space:normal}
+ input[type=search]{width:100%;min-width:0;min-height:var(--nutrition-touch,44px)}
+
  .bottles{display:grid;grid-template-columns:minmax(0,1fr);gap:0;max-height:none;overflow:visible}
- .bottles>li{padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;gap:8px}
- .stock-product{grid-template-columns:44px minmax(0,1fr) 44px;column-gap:10px;align-items:center}
- .stock-product .stock-image{grid-row:auto;width:44px;height:44px;border-radius:10px}
- .stock-product .balance{background:none;padding:0;font-size:var(--text-detail);color:var(--cyan);font-weight:650}
+ .bottles>li{padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;gap:var(--nutrition-space-2,8px)}
+ .stock-product{grid-template-columns:44px minmax(0,1fr) 44px;column-gap:var(--nutrition-space-3,12px);align-items:center}
+ .stock-product .stock-image{grid-row:auto;width:44px;height:44px;border-radius:var(--nutrition-radius-control,10px)}
+ .stock-product .balance{background:none;padding:0;font-size:var(--nutrition-text-detail,var(--text-detail));color:var(--cyan);font-weight:650}
  .stock-product .untracked{color:var(--muted);font-weight:400}.stock-product .depleted{color:var(--amber)}
  .stock-note{grid-column:1;overflow-wrap:anywhere}
- .supplement-info{background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:12px;font-size:var(--text-detail);overflow-wrap:anywhere}
+ .supplement-info{background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px);font-size:var(--nutrition-text-detail,var(--text-detail));overflow-wrap:anywhere}
  .supplement-info p{margin-block:6px;color:var(--muted)}
- .supplement-identity{position:relative;display:grid;gap:3px;min-width:0;min-height:44px;border:0;background:none;color:inherit;text-align:left;font:inherit;padding:2px 18px 2px 0;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-touch-callout:none;align-self:center;overflow-wrap:anywhere}
+ .supplement-identity{position:relative;display:grid;gap:3px;min-width:0;min-height:var(--nutrition-touch,44px);border:0;background:none;color:inherit;text-align:left;font:inherit;padding:2px 18px 2px 0;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-touch-callout:none;align-self:center;overflow-wrap:anywhere}
  .supplement-identity::after{content:"";position:absolute;right:4px;top:calc(50% - 5px);border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;transform:rotate(45deg)}
  .expanded .supplement-identity::after{transform:rotate(225deg);border-color:var(--cyan)}
  .supplement-identity:hover,.expanded .supplement-identity strong{color:var(--cyan)}
- .supplement-actions-trigger{width:44px;min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;color:var(--cyan)}
- .supplement-menu{display:grid;gap:8px;margin-top:12px}.supplement-menu button{text-align:left;min-height:44px}.danger{color:#f18a8a}
+ .supplement-actions-trigger{width:44px;min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;display:grid;place-items:center;color:var(--cyan)}
+ .supplement-menu{display:grid;gap:var(--nutrition-space-2,8px);margin-top:12px}.supplement-menu button{text-align:left;min-height:var(--nutrition-touch,44px)}.danger{color:#f18a8a}
  @container item (max-width:16rem){.stock-product{--stock-image:44px;column-gap:6px}}
 
- .actions,.switches{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .actions,.switches{display:flex;align-items:center;gap:var(--nutrition-space-2,8px);flex-wrap:wrap}
  .actions button{font-size:.875rem;white-space:normal;padding:.4rem .65rem}
- button,summary,.zoom{min-height:44px}
+ button,.zoom{min-height:var(--nutrition-touch,44px)}
  .preview{cursor:zoom-in}
  .preview img{display:block;min-width:0;min-height:0;width:100%;height:100%;object-fit:contain}
  .preview:hover{border-color:var(--cyan)}
- button:focus-visible,summary:focus-visible,.bottles:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
- details ul{padding-left:1rem}
+ button:focus-visible,.bottles:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+ .supplement-info ul{padding-left:1rem}
  .actions{padding-bottom:10px}
  .switches{margin-bottom:8px}
  .switches button{flex:1;font-size:.88rem}
  .switches button[aria-pressed=true]{color:var(--cyan);border-color:currentColor}
- .photo-view{overflow:auto;height:clamp(150px,50dvh,520px);border-radius:12px;background:var(--bg);overscroll-behavior:contain}
+ .photo-view{overflow:auto;height:clamp(150px,50dvh,520px);border-radius:var(--nutrition-radius-card,14px);background:var(--bg);overscroll-behavior:contain}
  .photo-view img{display:block;max-width:none;max-height:none;object-fit:contain}
- .zoom,.original{display:flex;align-items:center;gap:8px;font-size:.875rem;font-variant-numeric:tabular-nums}
+ .zoom,.original{display:flex;align-items:center;gap:var(--nutrition-space-2,8px);font-size:.875rem;font-variant-numeric:tabular-nums}
  .zoom input{height:44px;flex:1;min-width:70px;width:0;accent-color:var(--cyan)}
- .original{min-height:44px;color:var(--muted)}
+ .original{min-height:var(--nutrition-touch,44px);color:var(--muted)}
  .original input{width:18px;height:18px}
  @media(max-width:600px){
   .actions button{width:100%;padding:.4rem;font-size:.8rem}

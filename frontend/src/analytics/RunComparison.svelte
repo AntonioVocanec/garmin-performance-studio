@@ -139,11 +139,11 @@
 {#if selected.length<2}{@render actions()}{/if}
 
 <style>
- .back-analysis{display:inline-flex;align-items:center;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+ .back-analysis{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);white-space:normal;overflow-wrap:anywhere}
  .comparison-output{scroll-margin-top:1rem}
  .compare-actions{padding:.35rem 0;border-bottom:1px solid var(--line)}
  .compare-actions p{margin:.5rem 0}
- .compare-actions p:last-child button{width:100%;min-height:44px}
+ .compare-actions p:last-child button{width:100%;min-height:var(--studio-ui-touch,44px)}
 
  .summary-table table{min-width:0;border-collapse:separate;border-spacing:0}
  .summary-table th:first-child{position:sticky;left:0;z-index:1;background:var(--panel,#101b22);min-width:6rem;width:6rem;overflow-wrap:anywhere;box-shadow:1px 0 var(--line)}

@@ -157,7 +157,7 @@
 </dialog>
 
 <style>
-  .tools,.segment,.tabs,.row,.icon,.grip,.switch,.arrow,.segment button{display:flex;align-items:center;gap:8px}
+  .tools,.segment,.tabs,.row,.icon,.grip,.switch,.arrow,.segment button{display:flex;align-items:center;gap:var(--studio-ui-space-2,8px)}
   .tools{justify-content:space-between}
   .segment{background:#09171e;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
   .segment button,.tabs button{flex:auto;min-height:40px;padding:6px 12px;color:var(--muted);justify-content:center;gap:6px;font-size:14px;font-weight:625;border-radius:9px}
@@ -170,7 +170,7 @@
   p:last-child{margin-bottom:0;font-size:13px}
   .notice:not(:empty){color:#ffdaa4;font-size:14px;margin:12px 0}
   .rows{display:grid;gap:6px}
-  .row{padding:7px 12px;border:1px solid #2b424d;background:#11262f;border-radius:12px;min-height:54px}
+  .row{padding:7px 12px;border:1px solid #2b424d;background:#11262f;border-radius:var(--studio-ui-radius-card,14px);min-height:54px}
   .row[draggable]{cursor:grab}
   .row.off{background:#0d1b24;color:var(--muted)}
   .row.over{background:#19423f;border-color:var(--mint)}
@@ -180,7 +180,7 @@
   .icon,p b{color:var(--mint)}
   .grip{color:#8aa6ae}
   .grip :global(svg){stroke-width:3}
-  .arrow{justify-content:center;width:37px;height:38px;border-radius:10px;background:#203843;color:#c7e1e9}
+  .arrow{justify-content:center;width:37px;height:38px;border-radius:var(--studio-ui-radius-control,10px);background:#203843;color:#c7e1e9}
   .switch{flex:none;width:44px;height:40px;margin-left:4px;position:relative;isolation:isolate}
   .switch:before{content:'';position:absolute;inset:7px 0;border-radius:20px;background:#456071;z-index:-1}
   .switch i{width:20px;height:20px;border-radius:50%;background:#c9d5d9;margin-left:3px;transition:transform .13s ease}

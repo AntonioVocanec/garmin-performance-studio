@@ -126,8 +126,8 @@
  .matrix{display:grid;grid-template-columns:1.35fr repeat(4,1fr);gap:.6rem .24rem;align-items:center;margin:.55rem 0;overflow-wrap:anywhere}
  .matrix strong{color:var(--mint)}.compare{font-size:inherit}
  @media(max-width:480px){.group-label{display:none}.matrix{grid-template-columns:repeat(4,1fr)}.matrix>*:nth-child(5n+1){grid-column:1/-1;color:var(--muted)}}
- details{margin:.5rem 0;border-block:1px solid var(--line);padding:.25rem 0;font-size:var(--text-detail)}
- summary{color:var(--cyan);cursor:pointer;min-height:44px;align-content:center;font-weight:650}
+ details{margin:.5rem 0;border-block:1px solid var(--line);padding:.25rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail))}
+ summary{color:var(--cyan);cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center;font-weight:650}
  .entry,.stat{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem}
  .entry{padding:.65rem 0;border-top:1px solid var(--line)}
  .entry div{flex:1 1 14rem}small{display:block;color:var(--muted);font-size:inherit}

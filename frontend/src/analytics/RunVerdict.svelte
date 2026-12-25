@@ -55,10 +55,10 @@
     {/if}</p>
    <small>Prije filtara dnevnika, sna i opterećenja. Razlika sama ne objašnjava utjecaj UH.</small>
   {:else}
-   <p>U prethodnih {report.days} dana pronađeno je {result.rows.length} trčanja. Osnovne uvjete usporedbe zadovoljava {raw.length}.</p>
+   <p>{report.days} dana: {result.rows.length} trčanja, {raw.length} za usporedbu.</p>
   {/if}
   {#if raw.length}
-   <p>Potpun unos UH ima {known.length} od {raw.length}. Nakon svih filtara ostaje {result.included.length}.</p>
+   <p>Potpuni zapisi UH: {known.length}/{raw.length}. Usporedivih: {result.included.length}.</p>
    {#if !known.length}
     <p>Nedostaju usporedivi zapisi o prehrani. Provjeri dnevnik samo ako znaš što je pojedeno.</p>
    {:else if obstacles.length && !result.anchor.reason && result.included.length<3}
@@ -92,10 +92,10 @@
 </div>
 <style>
  .answer{border-bottom:1px solid var(--line);margin:0 0 .55rem;padding:0 0 .45rem}
- p,.record,summary,a{font-size:var(--text-detail);line-height:1.55}
+ p,.record,summary,a{font-size:var(--studio-ui-text-detail,var(--text-detail));line-height:1.55}
  p{margin:.22rem 0}b{color:var(--mint)}
  small{display:block;color:var(--muted);font-size:var(--text-caption)}
  .record{display:grid;gap:.12rem;padding:.45rem 0;border-top:1px solid var(--line)}
- summary{min-height:44px;align-content:center;color:var(--cyan);cursor:pointer}
- a{display:inline-flex;align-items:center;min-height:44px;margin-right:.65rem}
+ summary{min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--cyan);cursor:pointer}
+ a{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);margin-right:.65rem}
 </style>

@@ -197,12 +197,12 @@
   article,.guide{min-width:0;background:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26);border-radius:21px;border:1px solid var(--line);padding:var(--pad)}
   article{container-type:inline-size}
   .toolbar-row,.periods,.headline,.measure,.controls,.legend,label{display:flex;align-items:center}
-  .toolbar-row,.headline,.legend{justify-content:space-between;gap:10px}
+  .toolbar-row,.headline,.legend{justify-content:space-between;gap:var(--studio-ui-space-tight,10px)}
   .toolbar-row,.legend,.controls{flex-wrap:wrap}
   .origin,.classification{color:var(--mint);font-weight:650}
   .origin{font-size:14px}
-  .periods{background:#0b141a;padding:3px;border-radius:12px;gap:2px}
-  button,select{font:inherit;font-weight:600;background:#132a35;border:1px solid var(--line);border-radius:10px;color:#f4fafc;min-width:44px;min-height:44px;cursor:pointer}
+  .periods{background:#0b141a;padding:3px;border-radius:var(--studio-ui-radius-card,14px);gap:2px}
+  button,select{font:inherit;font-weight:600;background:#132a35;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control,10px);color:#f4fafc;min-width:var(--studio-ui-touch,44px);min-height:var(--studio-ui-touch,44px);cursor:pointer}
   :is(button,select):hover:not(:disabled){border-color:var(--mint)}
   button:disabled{opacity:.55;cursor:default}
   .periods button{padding:0 14px;font-size:14px;color:var(--muted);background:transparent;border-color:transparent}
@@ -212,29 +212,29 @@
   .data{min-width:0}
   .sub,p,.stats span,.controls span{color:var(--muted);font-size:14px}
   time{color:#f4fafc;font-weight:600}
-  .measure{gap:12px;align-items:baseline;flex-wrap:wrap;row-gap:0;color:var(--muted)}
+  .measure{gap:var(--studio-ui-space-3,12px);align-items:baseline;flex-wrap:wrap;row-gap:0;color:var(--muted)}
   .measure strong{font-size:clamp(48px,10cqw,68px);font-weight:680;line-height:1.13;color:#f4fafc;letter-spacing:-.06em}
   .classification{font-size:16px}
   p{margin:4px 0 0}
   .missing{color:var(--purple)}
-  .stats{display:grid;grid-template-columns:1.45fr 1fr 1fr;border-block:1px solid var(--line);margin:14px 0;padding:12px 0;gap:10px}
+  .stats{display:grid;grid-template-columns:1.45fr 1fr 1fr;border-block:1px solid var(--line);margin:14px 0;padding:12px 0;gap:var(--studio-ui-space-tight,10px)}
   .stats strong{display:block;font-size:21px;margin-top:3px}
   .stats span{font-size:13px}
   .stats small{font-size:15px;font-weight:500}
   .improved,.pick{color:var(--mint)}.increased{color:#ffc884}
   .legend{font-size:14px}
-  label{gap:8px;color:var(--purple);flex-wrap:wrap;max-width:100%}
+  label{gap:var(--studio-ui-space-2,8px);color:var(--purple);flex-wrap:wrap;max-width:100%}
   label span::before,.pick::before{content:'';display:inline-block;background:currentColor;width:9px;height:9px;margin:0 8px 1px 2px;transform:rotate(45deg);border-radius:1px}
   .pick::before{border-radius:50%}
   select{max-width:100%;padding:0 8px}
-  .controls{justify-content:center;gap:12px}
+  .controls{justify-content:center;gap:var(--studio-ui-space-3,12px)}
   .controls span{text-align:center;min-width:70px}
   .controls button{font-size:21px;line-height:1}
   .controls .last{font-size:14px;padding:8px 12px;color:var(--mint)}
   .hint{font-size:13px;text-align:center;margin-top:12px}
   .milestones{border-top:1px solid var(--line);margin-top:14px}
   .milestones div{display:flex;flex-wrap:wrap;gap:6px;max-height:215px;overflow:auto;padding:5px}
-  summary{display:flex;justify-content:space-between;align-items:center;min-height:44px;gap:10px;cursor:pointer;font-weight:600;list-style:none;font-size:14px}
+  summary{display:flex;justify-content:space-between;align-items:center;min-height:var(--studio-ui-touch,44px);gap:var(--studio-ui-space-tight,10px);cursor:pointer;font-weight:600;list-style:none;font-size:14px}
   summary::after{content:'+';color:var(--mint);font-size:21px}
   details[open]>summary::after{content:'−'}
   .milestones button{flex:1 0 62px;max-width:100px;font-size:12px;color:var(--muted);white-space:nowrap;padding:6px}
@@ -256,7 +256,7 @@
     .periods{width:100%}.periods button{flex:1;padding:0 6px}
     .stats{grid-template-columns:1fr 1fr}.stats div:first-child{grid-column:1/-1}
     .stats strong{font-size:18px}.stats span{font-size:12px}
-    .controls{gap:8px}.controls span{min-width:0;font-size:13px}
+    .controls{gap:var(--studio-ui-space-2,8px)}.controls span{min-width:0;font-size:13px}
     .legend{font-size:13px;gap:5px}
     .measure{font-size:13px}
   }

@@ -100,10 +100,10 @@
  {:else}<p>Za ovaj odabir nema usporedbe.</p>{/if}
 </details>
 <style>
- details{font-size:var(--text-detail);line-height:1.55;border-top:1px solid var(--line);overflow-wrap:anywhere}
- summary{cursor:pointer;min-height:44px;color:var(--cyan);font-weight:650;align-content:center}
+ details{font-size:var(--studio-ui-text-detail,var(--text-detail));line-height:1.55;border-top:1px solid var(--line);overflow-wrap:anywhere}
+ summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);color:var(--cyan);font-weight:650;align-content:center}
  .picks{display:flex;flex-wrap:wrap;gap:.45rem}
- select{min-height:44px;min-width:0;max-width:100%;flex:1 1 13rem}
+ select{min-height:var(--studio-ui-touch,44px);min-width:0;max-width:100%;flex:1 1 13rem}
  small{display:block;color:var(--muted);margin:.4rem 0;font-size:inherit}
  strong{color:var(--mint)}article{border-top:1px solid var(--line);padding:.5rem 0}
 </style>

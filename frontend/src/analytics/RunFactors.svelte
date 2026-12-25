@@ -222,11 +222,11 @@
  </details>
 </div>
 <style>
- .evaluation{font-size:var(--text-detail);line-height:1.55;overflow-wrap:anywhere;margin-top:.6rem}
+ .evaluation{font-size:var(--studio-ui-text-detail,var(--text-detail));line-height:1.55;overflow-wrap:anywhere;margin-top:.6rem}
  p{margin:.4rem 0}.next,strong{color:var(--mint)}
- summary,.factor{border-top:1px solid var(--line);padding:.55rem 0;min-height:44px}
+ summary,.factor{border-top:1px solid var(--line);padding:.55rem 0;min-height:var(--studio-ui-touch,44px)}
  summary{color:var(--cyan);cursor:pointer;font-weight:650;align-content:center}
- .diary-check{display:inline-flex;align-items:center;min-height:44px;color:var(--cyan)}
+ .diary-check{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);color:var(--cyan)}
  .factor span{color:var(--muted);font-weight:500;margin-left:.5rem}
  .factor{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem}
  .factor strong{color:inherit}.factor span{margin:0}.factor .flag{color:#f3be7b}.factor .ok{color:var(--mint)}

@@ -62,10 +62,10 @@
 <style>
   .gaps {margin-top:.4rem;border-top:1px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
   button {display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;width:100%;
-    background:none;border:0;cursor:pointer;padding:.45rem 0;color:var(--cyan);min-height:44px;font:inherit;font-weight:600}
+    background:none;border:0;cursor:pointer;padding:.45rem 0;color:var(--cyan);min-height:var(--nutrition-touch,44px);font:inherit;font-weight:600}
   p {margin:0 0 .55rem}
   strong {display:block;color:var(--text);font-weight:600}
-  .estimate {display:grid;gap:.25rem;padding:.65rem;background:color-mix(in srgb,var(--cyan) 6%,transparent);border-radius:8px}
+  .estimate {display:grid;gap:.25rem;padding:.65rem;background:color-mix(in srgb,var(--cyan) 6%,transparent);border-radius:var(--nutrition-radius-control,10px)}
   .group {padding:.45rem 0}
   .part {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:.6rem;font-variant-numeric:tabular-nums}
   a {color:var(--cyan);padding:.5rem 0;text-underline-offset:.18em}

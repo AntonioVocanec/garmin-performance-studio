@@ -176,12 +176,12 @@
 </details>
 <style>
  p{margin:.5rem 0}
- small,label{font-size:var(--text-detail);color:var(--muted)}
+ small,label{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted)}
  small{display:block}
  label{display:grid;gap:.3rem;margin-top:.75rem;max-width:22rem}
  .consent{grid-template-columns:1.2rem minmax(0,1fr);align-items:start;gap:.7rem;max-width:48rem;cursor:pointer}
  .consent input{width:1.1rem;height:1.1rem;min-height:1.1rem;accent-color:var(--cyan)}
- button{white-space:normal;margin:.6rem .4rem 0 0;min-height:44px;max-width:100%}
+ button{white-space:normal;margin:.6rem .4rem 0 0;min-height:var(--studio-ui-touch,44px);max-width:100%}
  article{padding:.25rem 0 .75rem;border-bottom:1px solid var(--line)}
  .sync{margin-top:1rem}
 </style>

@@ -228,7 +228,7 @@
 <style>
  .archive-actions{display:grid;justify-items:start;gap:.65rem;margin:.75rem 0 1.25rem}.archive-actions a{padding:.75rem 0}
  .reminder{display:grid;gap:.22rem;border-left:3px solid var(--mint);padding:.55rem .8rem}
- .reminder a{color:var(--cyan);min-height:44px;align-content:center}
+ .reminder a{color:var(--cyan);min-height:var(--studio-ui-touch,44px);align-content:center}
  .history,section,article,.record span{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;overflow-wrap:anywhere;min-width:0}
  .history{gap:.9rem;padding-top:.7rem}
  .task{padding:.75rem .85rem;background:#49dca910;border-radius:.65rem;display:grid;gap:.22rem}
@@ -247,14 +247,14 @@
  .prep{background:linear-gradient(115deg,#49cfec0e,#77edc008);border:1px solid var(--line);border-radius:1rem;padding:clamp(.65rem,2vw,1.15rem)}
  .trend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
  .trend article{padding:.45rem;gap:.2rem;font-size:.88rem}
- select{min-width:0;max-width:100%;min-height:44px;background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:.55rem;padding:.45rem;font:inherit}
+ select{min-width:0;max-width:100%;min-height:var(--studio-ui-touch,44px);background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:.55rem;padding:.45rem;font:inherit}
  @media(max-width:470px){.trend{grid-template-columns:repeat(2,minmax(0,1fr))}}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:.6rem}
  article,.record{border-radius:.7rem;padding:.75rem;background:#879eaa0d;border:1px solid var(--line)}
  article strong{color:var(--mint)}
  small,article span,.heading{color:var(--muted)}
  small{line-height:1.55}
- summary,.record{cursor:pointer;min-height:44px;align-content:center}
+ summary,.record{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center}
  .record{color:inherit;font:inherit;text-align:left;width:100%;font-size:.87rem}
  .record span{gap:.15rem}.record[aria-expanded=true]{border-color:var(--cyan)}
  .row{display:grid;grid-template-columns:1.25fr 1fr 1fr .95fr;gap:.3rem;align-items:center;font-size:clamp(.78rem,1.5vw,.94rem);font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line);padding-bottom:.55rem}

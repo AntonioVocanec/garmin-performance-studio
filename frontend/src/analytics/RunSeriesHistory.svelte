@@ -80,9 +80,9 @@
  {#if failed}<small>Nedostupni uvjeti · {failed}. Ponovi dohvat.</small>{/if}
 </div>
 <style>
- .history{margin:.5rem 0;font-size:var(--text-detail)}
+ .history{margin:.5rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .grid{display:grid;grid-template-columns:1fr .65fr 1.24fr;gap:.45rem;padding:.38rem 0;border-bottom:1px solid var(--line)}
  small,.header{display:block;color:var(--muted);font-size:inherit}.grid.header{display:grid}
- b{color:var(--mint)}summary{color:var(--cyan);cursor:pointer;min-height:44px;align-content:center}
+ b{color:var(--mint)}summary{color:var(--cyan);cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center}
  select,button{max-width:100%;margin:.5rem 0}
 </style>

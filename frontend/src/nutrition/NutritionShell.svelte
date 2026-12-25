@@ -196,10 +196,10 @@
  let controller:AbortController|undefined,energyController:AbortController|undefined;
  const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Moji recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',catalog:'Zalihe namirnica','catalog-supplements':'Zalihe dodataka prehrani','inventory-history':'Povijest zaliha'};
  const stockDescriptions:Partial<Record<string,string>>={
-   catalog:'Preko tri točkice ili dugog pritiska dopuni zalihu, uredi deklaraciju ili obriši namirnicu. Novu zalihu dodaj pretragom baze, barkodom ili deklaracijom.',
-   'catalog-supplements':'Dodaj suplement pretragom baze, barkodom ili deklaracijom. Tri točkice i dugi pritisak otvaraju radnje dodatka.',
-   consumption:'Pregledaj potrošnju namirnica u 30 dana do odabranog datuma. Označi što želiš kupiti i prilagodi količine na popisu.',
-   'inventory-history':'Pregledaj primitke, potrošnju i premještanja zaliha. Pojedine promjene možeš poništiti.',
+   catalog:'Radnje: ⋮ ili dugi pritisak.',
+   'catalog-supplements':'Radnje: ⋮ ili dugi pritisak.',
+   consumption:'Potrošnja: 30 dana do odabranog datuma.',
+   'inventory-history':'Primitci, potrošnja i premještanja. Promjene se mogu poništiti.',
  };
  let mealDialog: HTMLDialogElement;
  let completionSummary=$state<DiaryCompletionSummary|null>(null);
@@ -2400,9 +2400,9 @@
  .nutrition-section-actions {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
  .nutrition-toolbar:has(.catalog-description){row-gap:4px}
  .nutrition-toolbar:has(.catalog-description) .nutrition-heading{flex:1 1 auto}
- .catalog-description{flex-basis:100%;margin:0;color:var(--muted);font-size:var(--text-detail);line-height:1.5}
- .stock-change{flex-wrap:wrap;gap:8px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
- .stock-change time,.stock-change small{color:var(--muted);font-size:var(--text-detail)}
+ .catalog-description{flex-basis:100%;margin:0;color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail));line-height:1.5}
+ .stock-change{flex-wrap:wrap;gap:var(--nutrition-space-2,8px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+ .stock-change time,.stock-change small{color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail))}
  .receipt-dialog {width:min(38rem,calc(100% - 1.5rem))}
  .receipt-heading {display:flex;align-items:center;gap:.55rem;padding-bottom:.65rem;border-bottom:1px solid var(--line)}
  .receipt-heading h3 {margin:0}
@@ -2418,7 +2418,7 @@
  .daily-toolbar .nutrition-heading {flex-basis:100%;text-align:center}
  .daily-calendar {margin-top:.35rem}
  @media (max-width:760px) {
-   .daily-layout {gap:10px}
+   .daily-layout {gap:var(--nutrition-space-3,12px)}
    .daily-toolbar .nutrition-heading h2 {margin-bottom:6px}
    .daily-layout .nutrition-nutrient-tabs {margin-bottom:10px}
  }
@@ -2440,17 +2440,17 @@
  .compact-entry .meal-dialog-header h3 {font-size:1rem}
  .compact-entry .meal-dialog-title {display:block;line-height:1.2}
  .compact-entry .meal-dialog-title small.quiet {display:block;line-height:1.25;color:var(--muted)}
- .compact-entry .nutrition-form {margin-top:3px;gap:8px}
+ .compact-entry .nutrition-form {margin-top:3px;gap:var(--nutrition-space-2,8px)}
  .compact-entry .nutrition-fields.entry-fields {gap:6px}
  .compact-entry .entry-fields > h4 {line-height:1.25;overflow-wrap:anywhere}
  .compact-entry .entry-fields label {grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center}
  .compact-entry .entry-fields input {font-size:max(16px,1rem);padding-block:6px;font-variant-numeric:tabular-nums}
 
- .recipe-library {display:grid;gap:14px;min-width:0}
+ .recipe-library {display:grid;gap:var(--nutrition-space-4,16px);min-width:0}
  .recipe-library .new-recipe {padding:0;border:0;background:transparent;box-shadow:none}
- .new-recipe[open]>summary {margin-bottom:14px;gap:12px;flex-wrap:wrap;justify-content:space-between}
+ .new-recipe[open]>summary {margin-bottom:14px;gap:var(--nutrition-space-3,12px);flex-wrap:wrap;justify-content:space-between}
  .recipe-create-title{font-size:1.04rem;font-weight:650;line-height:1.3}
- .recipe-return{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font-size:var(--text-detail);margin-left:auto;max-width:100%;box-sizing:border-box}
+ .recipe-return{display:inline-flex;align-items:center;gap:6px;min-height:var(--nutrition-touch,44px);padding:0 12px;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);font-size:var(--nutrition-text-detail,var(--text-detail));margin-left:auto;max-width:100%;box-sizing:border-box}
  .recipe-return span{font-size:1.25rem;line-height:1}
  .saved-recipes {display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--line);padding-top:16px}
  .saved-recipes h3 {margin:0}

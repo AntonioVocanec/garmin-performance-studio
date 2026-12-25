@@ -1,6 +1,6 @@
 .pr {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--rd-gap)}
-.pr-flex,.pr-numbers {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.pr .pr-flex>button,.pr .pr-row button,.pr .pr-reference {min-height:44px;font-size:14px;padding:6px 12px;font-weight:630;color:var(--rd-accent)}
+.pr-flex,.pr-numbers {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap}
+.pr .pr-flex>button,.pr .pr-row button,.pr .pr-reference {min-height:var(--studio-ui-touch,44px);font-size:14px;padding:6px 12px;font-weight:630;color:var(--rd-accent)}
 .pr :is(.pr-row button,.pr-reference)[aria-pressed=true] {border-color:var(--rd-accent);background:#173333}
 .pr-day,.pr-run-grid,.pr-controls,.pr-analysis {display:grid;gap:var(--rd-gap)}
 .pr-day {grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -13,14 +13,14 @@
 .pr .pr-match {display:block;color:var(--rd-accent)}
 .pr .pr-estimate {color:var(--rd-violet)}
 .pr-run-grid {grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
-.pr-run-grid>*,.pr-inspect {background:#0b141a;border-radius:13px;padding:12px 14px;min-width:0}
+.pr-run-grid>*,.pr-inspect {background:#0b141a;border-radius:var(--studio-ui-radius-card,14px);padding:12px 14px;min-width:0}
 .pr-run-grid .pr-reference {text-align:left;padding:12px 14px;border:1px solid var(--rd-edge)}
 .pr-reference strong {font-size:20px;color:#f4fafc}
 .pr-reference span:first-child {font-weight:600;color:var(--rd-accent)}
 .pr .pr-actual b {margin-bottom:5px;font-size:16px}
 .pr-controls {grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0 var(--rd-gap)}
 .pr-controls label {color:var(--rd-soft);font-size:14px;font-weight:600;min-width:0}
-.pr select {color:#f4fafc;font:inherit;background:#0b141a;border:1px solid var(--rd-edge);border-radius:12px;padding:9px;min-width:0;max-width:100%;min-height:44px}
+.pr select {color:#f4fafc;font:inherit;background:#0b141a;border:1px solid var(--rd-edge);border-radius:var(--studio-ui-radius-card,14px);padding:9px;min-width:0;max-width:100%;min-height:var(--studio-ui-touch,44px)}
 .pr-controls select {display:block;width:100%;margin-top:5px;font-size:15px}
 .pr select:focus-visible {outline:2px solid #85deff;outline-offset:2px}
 .pr-analysis {grid-template-columns:1.65fr 1fr}
@@ -40,8 +40,8 @@
 .pr-axis,.pr-key {text-align:center}
 .pr-key {font-size:13px;margin:5px 0}
 .pr-key::first-letter {color:var(--rd-violet)}
-.pr-result {padding:16px;background:#0b141a;border-radius:13px}
-.pr-numbers {gap:8px;margin:8px 0 2px}
+.pr-result {padding:16px;background:#0b141a;border-radius:var(--studio-ui-radius-card,14px)}
+.pr-numbers {gap:var(--studio-ui-space-2,8px);margin:8px 0 2px}
 .pr-numbers strong {font-size:26px;color:#f4fafc;letter-spacing:-.03em}
 .pr-numbers b {color:var(--rd-violet);font-size:20px}
 .pr-count {margin-bottom:12px}
@@ -56,7 +56,7 @@
 .pr-inspect select {font-size:14px}
 .pr-inspect span {display:block;margin-top:5px}
 .pr details {margin-top:8px}
-.pr summary {display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:15px;color:var(--rd-accent)}
+.pr summary {display:flex;gap:var(--studio-ui-space-tight,10px);align-items:center;justify-content:space-between;font-size:15px;color:var(--rd-accent)}
 .pr summary::after {flex:none}
 .pr-bench {border-top:1px solid var(--rd-edge)}
 .pr-row {display:grid;grid-template-columns:1.15fr .85fr 1fr 1fr;border-top:1px solid var(--rd-edge);align-items:center;gap:5px;font-size:14px;color:var(--rd-soft);padding:4px 0}
@@ -74,7 +74,7 @@
   .pr-inspect {padding:8px}
   .pr-result {padding:12px}
   .pr-plot {margin-right:16px;margin-left:44px;height:200px}
-  .pr-row {grid-template-columns:repeat(2,minmax(0,1fr));padding-block:10px;gap:8px}
+  .pr-row {grid-template-columns:repeat(2,minmax(0,1fr));padding-block:10px;gap:var(--studio-ui-space-2,8px)}
   .pr-row b {justify-self:end}
   .pr-row:first-of-type {display:none}
   .pr-row button::before {content:attr(data-group);display:block;font-weight:450;color:var(--rd-soft);font-size:13px}

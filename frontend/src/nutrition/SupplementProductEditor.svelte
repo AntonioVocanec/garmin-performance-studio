@@ -127,7 +127,7 @@
   {/if}
  {/if}
  {#if seed}<div class="nutrition-notice">
-   <p>Izvor početnog predloška: NIH DSLD, <a href={'https://dsld.od.nih.gov/label/'+seed.dsldRef?.labelId} target="_blank" rel="noreferrer">deklaracija {seed.dsldRef?.labelId}</a>, izdanje {seed.dsldRef?.release}.</p>
+   <p>Izvor: NIH DSLD, <a href={'https://dsld.od.nih.gov/label/'+seed.dsldRef?.labelId} target="_blank" rel="noreferrer">deklaracija {seed.dsldRef?.labelId}</a>, izdanje {seed.dsldRef?.release}.</p>
    <p>Usporedi s vlastitom ambalažom. Izvor ne potvrđuje sigurnost ili stvarni sastav.</p>
    {#each sourceWarnings as message}<p role="status">{message}</p>{/each}
  </div>{/if}
@@ -141,7 +141,7 @@
     <label>Veličina porcije <input bind:value={draft.servingSize} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} required/></label>
     <label>Količine na deklaraciji <select bind:value={draft.basis} required><option value="" disabled>Provjeri osnovicu</option>{#each Object.entries(bases) as [value,title]}<option {value}>{title}</option>{/each}</select></label>
    </div>
-   <p>Unesi samo vrijednosti navedene za odabranu osnovicu. Ako podatak nedostaje, ostavi polje prazno.</p>
+   <p>Unesi vrijednosti s deklaracije. Nepoznata polja ostavi prazna.</p>
    <div class="columns">
     <label>Energija (kcal) <input bind:value={draft.kcal} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,6})?'} placeholder="Nepoznato"/></label>
     <label>Masti (g) <input bind:value={draft.fat} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,6})?'} placeholder="Nepoznato"/></label>
@@ -173,7 +173,7 @@
   </fieldset>
   {#if initial}
    <label class="inline"><input type="checkbox" bind:checked={extraBottle}/> Dodaj novu bočicu i zadrži staru</label>
-   {#if !extraBottle}<p>Nova deklaracija primjenjuje se na sljedeće potvrde ove bočice. Trenutačno stanje {initial.stock===null?'nije praćeno':fmt(initial.stock,3)+' '+supplementUnits[initial.declaration.unit]}.</p>{/if}
+   {#if !extraBottle}<p>Nova deklaracija vrijedi za buduće unose. Zaliha {initial.stock===null?'nije praćeno':fmt(initial.stock,3)+' '+supplementUnits[initial.declaration.unit]}.</p>{/if}
   {/if}
   {#if !initial||extraBottle}
    <label class="inline"><input type="checkbox" bind:checked={tracking}/> Prati zalihu</label>
@@ -186,16 +186,16 @@
 </SupplementDialog>
 
 <style>
- form,fieldset,label{display:grid;gap:8px;min-width:0}
- fieldset{margin:0;border:1px solid var(--line);border-radius:8px;padding:10px}
+ form,fieldset,label{display:grid;gap:var(--nutrition-space-2,8px);min-width:0}
+ fieldset{margin:0;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);padding:10px}
  form{margin-top:12px}
- .columns,.ingredient,.photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:8px}
+ .columns,.ingredient,.photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:var(--nutrition-space-2,8px)}
  .ingredient{padding-bottom:8px;border-bottom:1px solid var(--line);align-items:end}
- .photos img{width:100%;height:160px;object-fit:contain;background:var(--bg);border-radius:8px}
- input,select{min-width:0;max-width:100%;min-height:44px}
- .inline{display:flex;align-items:center;gap:8px}
+ .photos img{width:100%;height:160px;object-fit:contain;background:var(--bg);border-radius:var(--nutrition-radius-control,10px)}
+ input,select{min-width:0;max-width:100%;min-height:var(--nutrition-touch,44px)}
+ .inline{display:flex;align-items:center;gap:var(--nutrition-space-2,8px)}
  .inline input{width:auto;min-height:0;flex:none;margin:0}
- button{min-height:44px}
+ button{min-height:var(--nutrition-touch,44px)}
  @media(max-width:480px){
   .ingredient{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ingredient>label:first-child,.ingredient>button{grid-column:1/-1}

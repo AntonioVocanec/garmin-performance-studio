@@ -75,7 +75,7 @@
   h3{margin:18px 0 6px;font-size:15px}.burn,.opts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .burn{width:100%;justify-content:space-between;text-align:left;margin:5px 0}.burn span{flex:1;overflow-wrap:anywhere}
   small{display:block;color:var(--muted);font-size:12px;margin-top:4px}b{text-align:right}
-  button,section{padding:10px;border:1px solid var(--divider);border-radius:11px;color:inherit;background:#ffffff06}
+  button,section{padding:10px;border:1px solid var(--divider);border-radius:var(--studio-ui-radius-control,10px);color:inherit;background:#ffffff06}
   button[aria-pressed=true]{border-color:var(--mint);color:var(--mint);background:#82e3bf13}
   section,.opts{margin:10px 0}.opts button{font-size:13px}details{border-bottom:1px solid var(--divider);padding:10px 0}summary{cursor:pointer}
 </style>

@@ -390,11 +390,11 @@
  .display button{flex:1 1 auto;padding:.45rem .8rem;font:inherit;background:transparent;color:var(--muted);border:1px solid transparent;border-radius:.65rem}
  .display button[aria-pressed=true]{background:rgba(60,163,190,.16);border-color:rgba(105,215,239,.28);color:var(--cyan);box-shadow:inset 0 -2px currentColor}
  .display button:focus-visible{outline:2px solid var(--cyan);outline-offset:-1px}
- .label{color:var(--mint);font-size:var(--text-detail);font-weight:650}
- .label span,small,.facts{display:block;color:var(--muted);font-size:var(--text-detail);font-weight:400}
+ .label{color:var(--mint);font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:650}
+ .label span,small,.facts{display:block;color:var(--muted);font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:400}
  .facts{display:flex;justify-content:flex-start;margin:.45rem 0}.facts b{color:var(--text)}
  h3{margin:.35rem 0;font-size:1.08rem;line-height:1.3}p{margin:.32rem 0}.take,b{color:var(--text)}
- a,summary,button{color:var(--cyan);cursor:pointer}button,summary{min-height:44px;align-content:center;max-width:100%;white-space:normal}
+ a,summary,button{color:var(--cyan);cursor:pointer}button,summary{min-height:var(--studio-ui-touch,44px);align-content:center;max-width:100%;white-space:normal}
  .contrast{margin:.5rem 0;padding:.6rem .75rem;border-left:3px solid var(--cyan);background:rgba(60,163,190,.07);font-size:.92rem}
  .row{padding:.5rem 0;border-top:1px solid var(--line)}
 </style>
