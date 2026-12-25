@@ -138,3 +138,7 @@ Kandidat GPS-20261225-mcp13-01 na osnovi GPS-20261225-recipe-portions-01. MCP je
 
 ## Provjera
 Autoritativna produkcijska potvrda bit će dodana tek nakon službenog objavnog postupka i dva automatska ciklusa. Sintetički testovi ne dokazuju stvarnu dostupnost Garmin podataka, niti logički MCP poziv dokazuje broj fizičkih HTTP zahtjeva. Bez ručne zamjene aktivnog dist-a ili povrata korisničke baze.
+
+
+## MCP-13 — potvrđena aktivacija 25.12.2026. 13:42:05 CET
+Službeni postupak production_publish.py potvrdio GPS-20261225-mcp13-01 na lokalnoj i privatnoj HTTPS adresi (216 statičkih resursa po adresi, OpenAPI 64d5ae7aee42c65087915cb52a6ee014c29552889544e58a3fdbba5675c59cae, izvorni commit e4188dfbb9e330e11d6b740eeb0cf1fe4241d75e). Prethodni (GPS-20261225-recipe-portions-01) sačuvan za povrat. MCP konfiguracija neizmijenjena; 29 registriranih poslova; guard clear, 1730 zadržanih logičkih rezervacija. Jednokratna dopuna 56/56 potvrđeno primljena (56 povijesnih i 2 identitetska logička poziva); privremeni alat uklonjen. Wiki verified. Dva redovna ciklusa još nisu potvrđena u trenutku ovog zapisa; slijedi pasivna provjera.
