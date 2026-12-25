@@ -25,7 +25,8 @@ SOURCES = {
     'fitness_age_history': (21600, 1800),
     'health_status': (600, 1800),
 }
-DATED = ('fitness_age','fitness_age_history','health_status')
+RACE_HISTORY='race_prediction'
+DATED = ('fitness_age','fitness_age_history','health_status',RACE_HISTORY)
 BODY_HISTORY='profile_body_history'
 MAX_BYTES = 4 * 1024 * 1024
 MAX_RECORD_HISTORY=4_000
@@ -52,7 +53,7 @@ def _directory(core, owner, directory=None):
 
 
 def _path(core,owner,key,day=None,directory=None):
-    if key not in SOURCES and key!=BODY_HISTORY:raise ValueError('Unknown profile source')
+    if key not in SOURCES and key not in (BODY_HISTORY,RACE_HISTORY):raise ValueError('Unknown profile source')
     if key in DATED:
         if day is None or str(contract.day(str(day)))!=str(day):raise ValueError('Missing source date')
         leaf=key+'-'+str(day)+'.json'
@@ -77,7 +78,8 @@ def _stamps(stamps):
 
 
 def _canonical_dated(key,row,day):
-    item=contract.health_item(row) if key=='health_status' else contract.fitness_item(row,details=key=='fitness_age')
+    item=(contract.health_item(row) if key=='health_status' else contract.race_prediction_item(row) if key==RACE_HISTORY
+          else contract.fitness_item(row,details=key=='fitness_age'))
     if item!=row or item['calendarDate']!=str(day):raise ValueError('Unverified stored date/shape')
     return item
 
@@ -109,7 +111,7 @@ def _validate_record(core,owner,key,day,record):
     if not isinstance(record,dict) or record.get('kind')!=key+'-v1' or (record.get('archive'),record.get('account'))!=owner:
         raise ValueError('Different stored profile identity')
     base={'kind','archive','account','requestedAt','observedAt','changedAt'}
-    required=base|({'date','coverage','data'} if key in DATED else
+    required=base|({'date','coverage','data','observations'} if key==RACE_HISTORY else {'date','coverage','data'} if key in DATED else
                    {'snapshot','builder','previousItems'} if key=='profile_gear' else
                    {'observations'} if key==BODY_HISTORY else {'snapshot','history'})
     optional={'unsupportedAt'} if key=='profile_gear' else set()
@@ -125,6 +127,22 @@ def _validate_record(core,owner,key,day,record):
         row=_canonical_dated(key,record['data'],day)
         if record['coverage']=='confirmed_empty' and (key!='health_status' or row['metrics']):
             raise ValueError('Inconsistent absent source date')
+        if key==RACE_HISTORY:
+            observations=record['observations']
+            if not isinstance(observations,list) or not 1<=len(observations)<=1000:
+                raise ValueError('Invalid dated prediction observations')
+            seen=set()
+            for item in observations:
+                if not isinstance(item,dict) or set(item)!={'data','source','requestedAt','observedAt'} or item['source'] not in ('latest','daily_range'):
+                    raise ValueError('Invalid prediction observation evidence')
+                stamp=_stamps((item['requestedAt'],item['observedAt']))
+                if stamp[1]>fetched:raise ValueError('Prediction observation exceeds record timestamp')
+                _canonical_dated(key,item['data'],day)
+                identity=(item['source'],json.dumps(item['data'],sort_keys=True))
+                if identity in seen:raise ValueError('Duplicate prediction observation evidence')
+                seen.add(identity)
+            if _race_choice(observations)!=record['data'] or record['coverage']!=('current' if len(row)==len(contract.RACE_FIELDS)+1 else 'partial'):
+                raise ValueError('Invalid selected race prediction')
     elif key=='profile_gear':
         snapshot,builder,retired=record['snapshot'],record['builder'],record['previousItems']
         if record.get('unsupportedAt') is not None and archive._instant(record['unsupportedAt'])>fetched:
@@ -570,6 +588,81 @@ def retain_body_history_locked(core,mcp,owner,marker,requested,fetched,rows):
     record={**_base(BODY_HISTORY,owner,old,requested,fetched,True),'observations':merged}
     _write(core,mcp,owner,marker,BODY_HISTORY,record)
 
+
+
+def _race_choice(observations):
+    # Never fill a missing distance from a different observation. Retain all
+    # distinct real rows; the latest complete row is preferred for a date,
+    # otherwise show the latest partial row with only its actual distances.
+    return max(observations,key=lambda item:(len(item['data'])==len(contract.RACE_FIELDS)+1,
+                archive._instant(item['observedAt']),archive._instant(item['requestedAt']),item['source']=='latest'))['data']
+
+
+def retain_race_history_locked(core,mcp,owner,marker,requested,fetched,rows,*,source='latest',directory=None):
+    """Existing producer lease + archive lock only; no provider dispatch."""
+    if source not in ('latest','daily_range'):raise ValueError('Invalid prediction source')
+    _check_bound(core,mcp,owner,marker,(archive._iso(requested),archive._iso(fetched)),directory)
+    selected=[];dates=set()
+    for input_row in rows:
+        row=contract.race_prediction_item(input_row);d=row['calendarDate']
+        if row!=input_row or d in dates or contract.day(d)>core.iso_today():raise ValueError('Invalid retained prediction date')
+        dates.add(d);old=_read(core,owner,RACE_HISTORY,d,directory)
+        observations=list(old['observations']) if old else []
+        if any(o['source']==source and o['data']==row for o in observations):continue
+        observations.append(dict(data=row,source=source,requestedAt=archive._iso(requested),observedAt=archive._iso(fetched)))
+        if len(observations)>1000:raise ValueError('Prediction observations exceed safety bound')
+        chosen=_race_choice(observations)
+        # Seeding the previous latest observation may introduce an older fetch;
+        # the envelope's observed timestamp stays at its greatest real value.
+        last=max(observations,key=lambda o:(archive._instant(o['observedAt']),archive._instant(o['requestedAt'])))
+        req,obs=_stamps((last['requestedAt'],last['observedAt']))
+        record={**_base(RACE_HISTORY,owner,old,req,obs,True),'date':d,'data':chosen,
+                'coverage':'current' if len(chosen)==len(contract.RACE_FIELDS)+1 else 'partial','observations':observations}
+        _encode(record);_validate_record(core,owner,RACE_HISTORY,d,record);selected.append((record,d))
+    for record,d in selected:_write(core,mcp,owner,marker,RACE_HISTORY,record,d,directory)
+    return len(selected)
+
+
+def capture_race_range(core,mcp,raw,owner,marker,stamps,args,*,directory=None):
+    """Only a separately admitted one-time MCP daily range may call this."""
+    requested,fetched=_check_bound(core,mcp,owner,marker,stamps,directory)
+    mcp._validate_explicit_owner(raw,owner)
+    if (not isinstance(raw,dict) or raw.get('contract')!=contract.RACE_HISTORY_CONTRACT or
+            set(args)!={'start_date','end_date'} or any(raw.get(k)!=v for k,v in args.items()) or
+            set(raw)-{'contract','profileId','coverage','items','diagnostic',*args}):
+        raise ValueError('Invalid race history response contract')
+    lo,hi=contract.range_days(args['start_date'],args['end_date'],90)
+    if hi>core.iso_today():raise ValueError('Future prediction query')
+    coverage=raw.get('coverage');rows=raw.get('items')
+    if coverage=='unknown':
+        if rows!=[]:raise ValueError('Contradictory unknown race result')
+        return CaptureResult('deferred','unknown')
+    if coverage not in ('current','partial','confirmed_empty') or not isinstance(rows,list):raise ValueError('Invalid race history coverage')
+    projected=contract.project_race_daily(rows,**args)
+    if projected['items']!=rows or (coverage=='current' and projected['coverage']!='current') or (coverage=='confirmed_empty' and rows):
+        raise ValueError('Noncanonical race history response')
+    if not rows:return CaptureResult('empty' if coverage=='confirmed_empty' else 'deferred',coverage)
+    with mcp.producer_lease(owner),retention._lock(retention.root() if directory is None else directory):
+        changed=retain_race_history_locked(core,mcp,owner,marker,requested,fetched,rows,source='daily_range',directory=directory)
+    return CaptureResult('received',coverage,bool(changed),len(rows),max(r['calendarDate'] for r in rows))
+
+
+def race_history(core,owner,through,*,directory=None):
+    """Passive local chart; exact source dates, no page/force provider calls."""
+    end=min(through,core.iso_today());start=end-timedelta(days=89)
+    records=_date_records(core,owner,RACE_HISTORY,start,end,directory)
+    rows={d:record['data'] for d,record in records.items() if record and record['coverage'] in ('current','partial')}
+    # Backward-compatible cold view of the existing current snapshot before
+    # the first eligible hourly write seeds the new independent history.
+    from . import mcp_profile_refresh as source
+    existing=source.read(core,owner,'profile_race')
+    if existing is not None and str(start)<=existing['calendarDate']<=str(end):
+        d=existing['calendarDate'];old=rows.get(d)
+        if old is None or len(existing)==len(contract.RACE_FIELDS)+1:rows[d]=existing
+    if not owner or core.garmin_mcp_source.client.current_scope()!=owner:return None
+    result=[dict(date=d,**{k:v for k,v in rows[d].items() if k!='calendarDate'}) for d in sorted(rows)]
+    return dict(through=str(end),**{'from':str(start)},rows=result,source='Garmin MCP',
+                partial=len(result)<90 or any(len(row)!=len(contract.RACE_FIELDS)+1 for row in result))
 
 
 def _backup_key(name):

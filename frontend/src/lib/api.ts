@@ -1,3 +1,4 @@
+import type {RaceHistory} from './raceHistory';
 import {changedNutrition, dailyRead, dailyRevision, sourceCycleCompleted} from './dailyNutritionCache';
 import {observeTool, readTool, toolHeaders} from './toolFreshness';
 import type { Point as EconomyPoint } from '../economy/model';
@@ -284,6 +285,7 @@ export function getGarminProfile(date: string, force = false, signal?: AbortSign
   data: {
     date: string;
     gear: { items: Array<Record<string, unknown>>; count: number; activeCount: number; retiredCount: number; available: boolean };
+    racePredictionsHistory?: RaceHistory | null;
     racePredictions: { date: string | null; predictions: Array<{ label: string; timeSeconds: number }> } | null;
     runningEconomy: (EconomyPoint & { history: EconomyPoint[] }) | null;
     runningEconomyUnavailable?: boolean;

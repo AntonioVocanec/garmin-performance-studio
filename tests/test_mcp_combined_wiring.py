@@ -430,6 +430,10 @@ class CombinedWiring(TestCase):
                     self.assertEqual(profile['data']['bodyComposition']['latest']['weightKg'],71.333)
                     self.assertEqual(profile['data']['bodyComposition']['latest']['components']['bodyFat'],17.2)
                     self.assertEqual(profile['data']['racePredictions']['predictions'][0]['timeSeconds'],1317)
+                    history=profile['data']['racePredictionsHistory']
+                    self.assertEqual(history['through'],DAY)
+                    self.assertEqual(history['rows'],[{'date':PRIOR,'time5K':1317}])
+                    self.assertTrue(history['partial'])
                     if extended:
                         self.assertEqual(profile['data']['ecg']['waveform']['samples'],[42,None,0,-1])
                         self.assertEqual(profile['data']['runningEconomy']['score'],201)

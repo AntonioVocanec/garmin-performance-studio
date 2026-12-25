@@ -64,6 +64,7 @@ def profile(core, through):
     end = min(through, core.iso_today())
     predictions = mcp_profile_refresh.read(core, scope, 'profile_race')
     race = core._normalize_race_predictions(predictions) if predictions and predictions['calendarDate']<=str(end) else None
+    race_history=mcp_profile_extra.race_history(core,scope,end)
     samples = mcp_profile_refresh.read(core, scope, 'profile_body') or []
     start = end-timedelta(days=364)
     composition = [dict(row, sourceType='Garmin MCP') for row in samples
@@ -79,9 +80,9 @@ def profile(core, through):
     fitness = mcp_profile_extra.fitness_history(core,scope,start,end)
     if verified_scope(core, client) != scope:
         return _unavailable(None)
-    if not (local or economy or measured or composition or race or gear is not None or official is not None or fitness):
+    if not (local or economy or measured or composition or race or gear is not None or official is not None or fitness or race_history and race_history['rows']):
         return _unavailable(scope)
-    data = dict(date=str(through), gear=gear if gear is not None else dict(available=False,items=[]), racePredictions=race,
+    data = dict(date=str(through), gear=gear if gear is not None else dict(available=False,items=[]), racePredictions=race, racePredictionsHistory=race_history,
                 runningEconomy=economy, runningEconomyUnavailable=economy is None, ecg=ecg,
                 personalRecords=official['items'] if official is not None else [],
                 personalRecordsUnavailable=official is None or official['partial'] and not official['items'],

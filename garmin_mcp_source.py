@@ -37,7 +37,7 @@ _HASH = re.compile(r'[a-f0-9]{64}\Z')
 _NUMERIC_PROFILE = re.compile(r'[1-9][0-9]{0,19}\Z')
 EXTENDED_READ_TOOLS=frozenset(('get_studio_running_economy_daily','get_studio_dated_spo2_raw','get_studio_dated_hrv_raw','get_studio_dated_hydration_raw','get_studio_ecg_list','get_studio_ecg_detail','get_studio_endurance_daily','get_studio_activity_gear_rich',
     'get_studio_activity_fit_page','get_studio_gear_inventory_page','get_studio_personal_records',
-    'get_studio_fitness_age_detail','get_studio_fitness_age_daily','get_studio_health_status_range'))
+    'get_studio_fitness_age_detail','get_studio_fitness_age_daily','get_studio_health_status_range','get_studio_race_predictions_daily'))
 READ_TOOLS=frozenset((
     'get_user_profile','get_sleep_data','get_heart_rates','get_daily_steps','get_stress_data',
     'get_activity_exercise_sets','get_activity_fit_messages','get_activity','get_activity_splits','get_activity_typed_splits',

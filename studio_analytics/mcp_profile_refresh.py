@@ -262,6 +262,14 @@ def _job(core, mcp, scope, key, tool, interval):
                         from .mcp_profile_extra import retain_body_history_locked
                         retain_body_history_locked(core,mcp,owner,marker,requested,observed,
                                                    [*data,*retained])
+                    if key=='profile_race':
+                        # Keep the prior real local point before the existing
+                        # latest snapshot is replaced. No new job or request.
+                        from .mcp_profile_extra import retain_race_history_locked
+                        if previous:
+                            old_req,old_obs=(archive._instant(previous[name]) for name in ('requestedAt','observedAt'))
+                            retain_race_history_locked(core,mcp,owner,marker,old_req,old_obs,[previous['data']])
+                        retain_race_history_locked(core,mcp,owner,marker,requested,observed,[data])
                     archive._replace(path,encoded)
                     if key=='settings_profile':
                         bands = rating_profile(dict(ok=True,data=raw),None,day)

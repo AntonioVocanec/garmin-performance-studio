@@ -24,6 +24,9 @@ TOOLS = {
     'fitness_age_history': ('get_studio_fitness_age_daily', 'get_fitness_age_daily'),
     'health_status': ('get_studio_health_status_range', 'get_health_status_range'),
 }
+RACE_HISTORY_TOOL='get_studio_race_predictions_daily'
+RACE_HISTORY_CONTRACT='studio-race-predictions-daily-v1'
+RACE_FIELDS=('time5K','time10K','timeHalfMarathon','timeMarathon')
 OWNER_KEYS = ('ownerId', 'userProfilePK', 'userProfilePk', 'userProfileId', 'profileId')
 UUID = re.compile(r'(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\Z')
 POSITIVE = re.compile(r'[1-9][0-9]{0,19}\Z')
@@ -295,6 +298,55 @@ def project_fitness_detail(raw,requested):
     return {'date':requested,'items':[item],'coverage':'current'}
 
 
+def race_prediction_item(raw):
+    """One actual Garmin dated prediction; exact seconds, no interpolation."""
+    if not isinstance(raw,dict):raise ValueError('Invalid race prediction row')
+    row={'calendarDate':str(day(raw.get('calendarDate')))}
+    for key in RACE_FIELDS:
+        if raw.get(key) is not None:row[key]=_number(raw[key],1,86400)
+    if len(row)==1:raise ValueError('No dated prediction value')
+    return row
+
+
+def project_race_daily(raw,start_date,end_date):
+    lo,hi=range_days(start_date,end_date,90)
+    # The SDK documents daily history but the actual live container is not
+    # established. Accept only explicit dated rows, never guess a wrapper or
+    # derive the x axis from the request interval.
+    if isinstance(raw,dict) and 'calendarDate' in raw:raw=[raw]
+    if not isinstance(raw,list) or len(raw)>1000:raise ValueError('Invalid race predictions range')
+    rows={};conflicts=set();partial=False
+    for item in raw:
+        try:
+            row=race_prediction_item(item);d=row['calendarDate']
+            if not lo<=day(d)<=hi:raise ValueError('Prediction date outside requested interval')
+        except (ValueError,TypeError,OverflowError):partial=True;continue
+        if d in conflicts:continue
+        if d in rows:
+            if rows[d]!=row:
+                rows.pop(d);conflicts.add(d);partial=True
+            continue
+        rows[d]=row
+    partial |= bool(raw) and (len(rows)!=(hi-lo).days+1 or any(len(r)!=len(RACE_FIELDS)+1 for r in rows.values()))
+    return {'start_date':start_date,'end_date':end_date,'items':[rows[d] for d in sorted(rows)],
+            'coverage':'partial' if partial else 'current' if rows else 'confirmed_empty'}
+
+
+def _race_shape(raw):
+    # Bounded schema-only evidence if Garmin changes the DTO. No values,
+    # identities or arbitrary keys from dynamic object maps are returned.
+    known={'calendarDate',*RACE_FIELDS,'racePredictions','dailyRacePredictions','data','items','values','date'}
+    rows=raw[:90] if isinstance(raw,list) else [raw]
+    fields={}
+    for row in rows:
+        if isinstance(row,dict):
+            for k,v in row.items():
+                field=k if k in known else '<other>'
+                fields.setdefault(field,set()).add(type(v).__name__)
+    return {'container':type(raw).__name__,'count':len(raw) if isinstance(raw,(list,dict)) else None,
+            'fields':{k:sorted(v) for k,v in sorted(fields.items())}}
+
+
 def health_item(row):
     if not isinstance(row,dict):raise ValueError('Invalid Health Status row')
     d=str(day(row.get('calendarDate')))
@@ -399,6 +451,21 @@ def register_tools(app,client,*,capability_type=None):
         _requested_range(start_date,end_date,365)
         return run('fitness_age_history',dict(start_date=start_date,end_date=end_date),
                    'get_fitness_age_daily',start_date,end_date)
+    async def get_studio_race_predictions_daily(start_date: str,end_date: str)->str:
+        """One official daily history request, <=90 days and exact source dates."""
+        _requested_range(start_date,end_date,90)
+        before=getattr(client,'profile_id',None)
+        raw=client.get_race_predictions(startdate=start_date,enddate=end_date,_type='daily')
+        owner=_owner(raw,before,getattr(client,'profile_id',None))
+        try:result=project_race_daily(raw,start_date,end_date)
+        except (ValueError,TypeError,OverflowError):
+            result={'start_date':start_date,'end_date':end_date,'items':[],'coverage':'unknown','diagnostic':_race_shape(raw)}
+        if result['coverage']=='partial' and not result['items']:
+            result['diagnostic']=_race_shape(raw)
+        result={'contract':RACE_HISTORY_CONTRACT,**result}
+        if owner is not None:result['profileId']=owner
+        return json.dumps(result,ensure_ascii=True,allow_nan=False,separators=(',',':'))
+    expose(get_studio_race_predictions_daily,'get_race_predictions')
     async def get_studio_health_status_range(start_date: str,end_date: str)->str:
         """Official date range and personal Health Status metrics/baselines."""
         _requested_range(start_date,end_date,56)

@@ -1,6 +1,7 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
 import '../analytics/analytics.css';
 import {syncTrainingNavigation} from '../training/navigation.js';
+import {createRaceHistory,raceDuration} from '../lib/raceHistory';
 import {numberFormat} from '../lib/numberFormat';
 import {syncDashboardDay} from '../lib/dashboardDate';
 import {watchEffortInfo} from '../lib/watchEffortTone';
@@ -161,6 +162,7 @@ export function startLegacyDashboard(initial, initialGate, takeLinkedRun, overvi
     }).catch(() => showModuleFailure($("overview-today")));
   });
 const $=id=>document.getElementById(id), dateInput=$("date");
+  const raceHistoryView=createRaceHistory($("race-history"));
   const chartColors={cyan:"#69d7ef",blue:"#78bce8",sky:"#8eb0ee",violet:"#b9a2fa",plum:"#c79be8",slate:"#91aebb",teal:"#5bb6d0"};
   // The navigation shell owns the selected date, including during module import.
   const escapeHtml=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
@@ -542,8 +544,9 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
 
     const race=data.racePredictions||{},predictions=race.predictions||[];
     $("race-predictions-date").textContent=race.date?`Ažurirano ${fmtDate(race.date)}`:"Garmin Connect";
-    $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${raceTime(item.timeSeconds)}</b></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
+    $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${raceDuration(item.timeSeconds)}</b></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
 
+    raceHistoryView.update(data.racePredictionsHistory,data.date,"ready");
     showEconomy(data.date,data.runningEconomyUnavailable?"error":"ready",data.runningEconomy);
 
     const records=data.personalRecords||[],recordsUnavailable=data.personalRecordsUnavailable===true&&!records.length;
@@ -614,6 +617,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
   let garminProfileController=null;
   const clearGarminProfile=target=>{
     latestGarminProfile=null;chosenEcgId=null;ecgVisibleCount=12;ecgCoverage=null;
+    raceHistoryView.update(null,target,"loading");
     showEconomy(target,"loading");
     ecgSelectionController?.abort();ecgReadingsById=new Map();ecgDetailsById.clear();selectedEcgId=null;$("ecg-readings").innerHTML='<div class="loading">Učitavam dostupna očitanja…</div>';
     $("gear-inventory-summary").innerHTML='<div class="loading">Učitavam Garminovu opremu…</div>';
@@ -667,6 +671,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
       $("gear-inventory-summary").innerHTML=`<div class="error">${escapeHtml(error.message||"Garmin Connect nije dostupan.")}</div>`;
       $("gear-active-list").innerHTML="";$("race-predictions-grid").innerHTML='<div class="empty-chart">Garminove procjene trenutačno nisu dostupne.</div>';
       $("personal-records-grid").innerHTML='<div class="empty-chart">Osobni rekordi trenutačno nisu dostupni.</div>';
+      raceHistoryView.update(null,target,"error");
       showEconomy(target,"error");
       if (!v1) { $("weight-latest").textContent="—";$("weight-context").textContent="Garminova vaganja trenutačno nisu dostupna."; }
       $("ecg-rhythm").textContent="ECG trenutačno nije dostupan";$("ecg-date").textContent=error.message||"Provjeri lokalnu Garmin Connect sesiju.";
