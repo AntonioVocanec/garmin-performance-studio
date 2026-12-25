@@ -1,6 +1,6 @@
 <script lang="ts">
  import {onMount, type Snippet} from 'svelte';
- let {title, close, busy=false, children}: {title:string;close:()=>void;busy?:boolean;children:Snippet} = $props();
+ let {title, close, busy=false, showClose=true, children}: {title:string;close:()=>void;busy?:boolean;showClose?:boolean;children:Snippet} = $props();
  let dialog:HTMLDialogElement;
  onMount(()=>{
    const opener=document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -15,7 +15,7 @@
 <dialog bind:this={dialog} class="panel nutrition-dialog" aria-label={title} oncancel={event=>{if(busy)event.preventDefault()}}>
  <header>
   <h3>{title}</h3>
-  <button class="btn" type="button" disabled={busy} onclick={close}>Zatvori</button>
+  {#if showClose}<button class="btn" type="button" disabled={busy} onclick={close}>Zatvori</button>{/if}
  </header>
  <div class="content">
   {@render children()}

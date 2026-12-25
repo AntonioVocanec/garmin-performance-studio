@@ -94,7 +94,7 @@ test('a stale absolute count cannot overwrite a dose from another tab and return
   await mockDashboardApi(page);
   await page.goto('/#nutrition-catalog-supplements');
   const item=page.locator('.bottles > li').filter({hasText:name});
-  await item.locator('summary').click();
+  await item.getByRole('button',{name:/Detalji dodatka/}).click();
   const correct=item.getByRole('button',{name:'Ispravi stanje'});
   await correct.click();
   const dialog=page.getByRole('dialog',{name:'Ispravi stanje'});

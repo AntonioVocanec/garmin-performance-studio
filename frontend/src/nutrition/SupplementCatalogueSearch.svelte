@@ -1,10 +1,10 @@
 <script lang="ts">
- import {onDestroy} from 'svelte';
+ import {onDestroy,untrack} from 'svelte';
  import {nutritionApi} from '../lib/nutritionApi';
  import type {DsldProduct,DsldPreview,SupplementDraft} from '../lib/supplements';
  import SupplementDialog from './SupplementDialog.svelte';
- let {close,onselect,onai,onmanual}:{close:()=>void;onselect:(draft:SupplementDraft,warnings:string[])=>void;onai:()=>void;onmanual:()=>void}=$props();
- let query=$state(''),results=$state<DsldProduct[]>([]),preview=$state<DsldPreview|null>(null),loading=$state(false),error=$state('');
+ let {close,onselect,onai,onmanual,initialQuery=''}:{close:()=>void;onselect:(draft:SupplementDraft,warnings:string[])=>void;onai:()=>void;onmanual:()=>void;initialQuery?:string}=$props();
+ let query=$state(untrack(()=>initialQuery)),results=$state<DsldProduct[]>([]),preview=$state<DsldPreview|null>(null),loading=$state(false),error=$state('');
  let controller:AbortController|undefined;
  let revision=0;
  function cancel(){revision++;controller?.abort();controller=undefined;loading=false}

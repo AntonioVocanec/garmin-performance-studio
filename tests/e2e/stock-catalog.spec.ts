@@ -23,10 +23,10 @@ test('supplement catalog supports search, tracking, refills and declarations in 
   await page.goto('/#nutrition-inventory');
   await expect(catalog).toHaveAttribute('aria-current','page');
   await supplements.click();
-  await card.locator('summary').click();
+  await card.getByRole('button',{name:/Detalji dodatka/}).click();
   await expect(card).toContainText('Zaliha se ne prati');
   await expect(card).toContainText('10 mg po jedinici');
-  await card.locator('summary').click();
+  await card.getByRole('button',{name:/Detalji dodatka/}).click();
   await expect(supplements).toHaveAttribute('aria-current','page');
   await expect(page.locator('.quick-nav [aria-current=location]')).toHaveText('Zalihe');
   const search=page.getByRole('searchbox',{name:'Pretraži dodatke prehrani'});
@@ -61,7 +61,7 @@ test('supplement catalog supports search, tracking, refills and declarations in 
     expect(await card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
     if(info.project.name==='chromium' && width===390)await page.screenshot({path:info.outputPath('supplements-390.png')});
   }
-  await card.locator('summary').click();
+  await card.getByRole('button',{name:/Detalji dodatka/}).click();
   await card.getByRole('button',{name:'Ažuriraj deklaraciju'}).click();
   const dialog=page.getByRole('dialog',{name:'Ažuriraj deklaraciju'});
   await expect(dialog.getByLabel('Naziv proizvoda')).toHaveValue(name);

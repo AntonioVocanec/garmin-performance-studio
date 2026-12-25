@@ -9,9 +9,9 @@ test('new recipe hides the library and discard requires a confirmation',async({p
  const list=page.locator('.recipe-library .nutrition-grid');const card=list.getByRole('heading',{name,exact:true});await expect(card).toBeVisible();
  const trigger=page.locator('.new-recipe > summary');await trigger.click();await expect(list).toHaveCount(0);await expect(page.getByText('Spremljeni recepti',{exact:true})).toHaveCount(0);await expect(page.getByRole('searchbox',{name:'Pretraži recepte'})).toHaveCount(0);
  const field=page.locator('.new-recipe').getByLabel('Naziv',{exact:true});await field.fill('Unsaved new recipe');
- await expect(trigger).toContainText('povratak na recepte');await trigger.click();
- const confirm=page.getByRole('dialog',{name:'Odustani od novog recepta?'});await expect(confirm).toBeVisible();
- await confirm.getByRole('button',{name:'Nastavi uređivanje'}).click();await expect(confirm).toBeHidden();await expect(field).toHaveValue('Unsaved new recipe');await expect(list).toHaveCount(0);
- await trigger.click();await confirm.getByRole('button',{name:'Odustani i vrati se'}).click();await expect(confirm).toHaveCount(0);await expect(card).toBeVisible();await expect(trigger).toBeFocused();
+ await expect(trigger).toContainText('Natrag na recepte');await trigger.click();
+ const confirm=page.getByRole('dialog',{name:'Odustati od izrade recepta?'});await expect(confirm).toBeVisible();await expect(confirm.getByRole('button',{name:'Zatvori',exact:true})).toHaveCount(0);await expect(confirm.getByText('Nespremljeni recept bit će izgubljen.')).toBeVisible();
+ await confirm.getByRole('button',{name:'Nastavi',exact:true}).click();await expect(confirm).toBeHidden();await expect(field).toHaveValue('Unsaved new recipe');await expect(list).toHaveCount(0);
+ await trigger.click();await confirm.getByRole('button',{name:'Odustani',exact:true}).click();await expect(confirm).toHaveCount(0);await expect(card).toBeVisible();await expect(trigger).toBeFocused();
  await trigger.click();await expect(field).toHaveValue('');await expect(list).toHaveCount(0);
 });

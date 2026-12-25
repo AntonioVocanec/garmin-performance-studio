@@ -197,7 +197,7 @@
  const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Moji recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',catalog:'Zalihe namirnica','catalog-supplements':'Zalihe dodataka prehrani','inventory-history':'Povijest zaliha'};
  const stockDescriptions:Partial<Record<string,string>>={
    catalog:'Preko tri točkice ili dugog pritiska dopuni zalihu, uredi deklaraciju ili obriši namirnicu. Novu zalihu dodaj pretragom baze, barkodom ili deklaracijom.',
-   'catalog-supplements':'Dodaj suplement iz lokalne NIH baze ili putem AI-ja. Tri točkice i dugi pritisak otvaraju radnje dodatka.',
+   'catalog-supplements':'Dodaj suplement pretragom baze, barkodom ili deklaracijom. Tri točkice i dugi pritisak otvaraju radnje dodatka.',
    consumption:'Pregledaj potrošnju namirnica u 30 dana do odabranog datuma. Označi što želiš kupiti i prilagodi količine na popisu.',
    'inventory-history':'Pregledaj primitke, potrošnju i premještanja zaliha. Pojedine promjene možeš poništiti.',
  };
@@ -1823,9 +1823,10 @@
   {/if}
  {#if !recipeOpen}<div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>{/if}
  <details class="panel nutrition-details new-recipe" bind:this={newRecipeDetails} bind:open={recipeOpen}>
-   <summary class="nutrition-create" aria-label={recipeOpen?'Zatvori novi recept i vrati se na spremljene recepte':'Novi recept'} onclick={askRecipeDiscard}>
-     <AddLabel label="Novi recept"/>
-     {#if recipeOpen}<span class="recipe-return">Zatvori · povratak na recepte</span>{/if}
+   <summary class="nutrition-create" aria-label={recipeOpen?'Natrag na recepte':'Novi recept'} onclick={askRecipeDiscard}>
+     {#if recipeOpen}
+       <span class="recipe-create-title">Novi recept</span><span class="recipe-return"><span aria-hidden="true">×</span> Natrag na recepte</span>
+     {:else}<AddLabel label="Novi recept"/>{/if}
    </summary>
    {#if recipeOpen}
      {#key recipeDraft?.id}
@@ -1880,9 +1881,9 @@
      {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
  {/if}
  {#if confirmRecipeDiscard}
- <SupplementDialog title="Odustani od novog recepta?" close={closeRecipeDiscard}>
-   <p>Nespremljene izmjene bit će odbačene. Postojeći recepti ostaju sačuvani.</p>
-   <div class="nutrition-actions"><button class="btn nutrition-primary" type="button" onclick={closeRecipeDiscard}>Nastavi uređivanje</button><button class="btn" type="button" onclick={discardRecipe}>Odustani i vrati se</button></div>
+ <SupplementDialog title="Odustati od izrade recepta?" close={closeRecipeDiscard} showClose={false}>
+   <p>Nespremljeni recept bit će izgubljen.</p>
+   <div class="nutrition-actions"><button class="btn nutrition-primary" type="button" onclick={closeRecipeDiscard}>Nastavi</button><button class="btn" type="button" onclick={discardRecipe}>Odustani</button></div>
  </SupplementDialog>
  {/if}
  </section>
@@ -2447,9 +2448,10 @@
 
  .recipe-library {display:grid;gap:14px;min-width:0}
  .recipe-library .new-recipe {padding:0;border:0;background:transparent;box-shadow:none}
- .new-recipe[open]>summary :global(svg) {transform:rotate(45deg)}
- .new-recipe[open]>summary {margin-bottom:14px;flex-wrap:wrap}
- .recipe-return{margin-left:auto;color:var(--muted);font-size:var(--text-detail);overflow-wrap:anywhere}
+ .new-recipe[open]>summary {margin-bottom:14px;gap:12px;flex-wrap:wrap;justify-content:space-between}
+ .recipe-create-title{font-size:1.04rem;font-weight:650;line-height:1.3}
+ .recipe-return{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font-size:var(--text-detail);margin-left:auto;max-width:100%;box-sizing:border-box}
+ .recipe-return span{font-size:1.25rem;line-height:1}
  .saved-recipes {display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--line);padding-top:16px}
  .saved-recipes h3 {margin:0}
  .saved-recipes span {color:var(--muted);font-variant-numeric:tabular-nums}

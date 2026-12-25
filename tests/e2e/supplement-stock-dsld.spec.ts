@@ -9,7 +9,7 @@ test('NIH supplement preview, stock menu, long press, archive and AI fallback',a
  await page.route('**/api/nutrition/supplements/dsld/270330',r=>r.fulfill({json:{ok:true,data:{product,draft,facts:[{serving:'5 Gram(s)',name:'Creatine Monohydrate',amount:'5',unit:'Gram(s)',dv:''}],warnings:[]}}}));
  await page.setViewportSize({width:390,height:844});
  await page.goto('/#nutrition-catalog-supplements');
- const add=page.getByRole('button',{name:'+ Dodaj suplement',exact:true});await add.click();
+ const add=page.getByRole('button',{name:'Pretraži bazu',exact:true});await add.click();
  const search=page.getByRole('dialog',{name:'Dodaj suplement'});
  await search.getByRole('searchbox',{name:'Pretraži NIH bazu suplemenata'}).fill('702669932585');
  await search.getByRole('button',{name:new RegExp('Pregledaj '+name)}).click();
@@ -35,10 +35,19 @@ test('NIH supplement preview, stock menu, long press, archive and AI fallback',a
 
 test('real local NIH index exposes Nutricost exact barcode and dated serving',async({page})=>{
  await mockDashboardApi(page);await page.goto('/#nutrition-catalog-supplements');
- await page.getByRole('button',{name:'+ Dodaj suplement',exact:true}).click();
- const search=page.getByRole('dialog',{name:'Dodaj suplement'});
- await search.getByRole('searchbox',{name:'Pretraži NIH bazu suplemenata'}).fill('702669932585');
+ let foodLookup=0;await page.route('**/api/nutrition/barcodes/**',r=>{foodLookup++;return r.fulfill({status:500})});
+ await page.getByRole('button',{name:'Skeniraj barkod',exact:true}).click();
+ const scanner=page.getByRole('dialog',{name:'Skeniraj barkod dodatka'});await scanner.getByLabel('Znamenke barkoda').fill('702669932585');await scanner.getByRole('button',{name:'Pronađi proizvod'}).click();
+ const search=page.getByRole('dialog',{name:'Dodaj suplement'});await expect(search.getByRole('searchbox',{name:'Pretraži NIH bazu suplemenata'})).toHaveValue('702669932585');expect(foodLookup).toBe(0);
  await search.getByRole('button',{name:/Pregledaj Creatine Monohydrate 5 g Unflavored · Nutricost · 270330/}).click();
  await expect(search).toContainText('5 Gram(s)');await expect(search).toContainText('Creatine Monohydrate');await expect(search).toContainText('2022-06-16');
  await search.getByRole('button',{name:'Pregledaj i dodaj'}).click();const editor=page.getByRole('dialog',{name:'Novi dodatak prehrani'});await expect(editor.getByLabel('Veličina porcije')).toHaveValue('5');await expect(editor.getByLabel('Naziv sastojka')).toHaveValue('Creatine Monohydrate');await expect(editor.getByRole('button',{name:'Spremi proizvod'})).toBeDisabled();await page.keyboard.press('Escape');await expect(editor).toBeHidden();
+});
+
+
+test('supplement scan with no NIH match allows photo or manual entry without food lookup',async({page})=>{
+ await mockDashboardApi(page);await page.route('**/api/nutrition/supplements/dsld/search?**',r=>r.fulfill({json:{ok:true,data:[]}}));await page.goto('/#nutrition-catalog-supplements');
+ await page.getByRole('button',{name:'Skeniraj barkod',exact:true}).click();const scanner=page.getByRole('dialog',{name:'Skeniraj barkod dodatka'});await scanner.getByLabel('Znamenke barkoda').fill('123');await scanner.getByRole('button',{name:'Pronađi proizvod'}).click();await expect(scanner.getByRole('alert')).toBeVisible();
+ await scanner.getByLabel('Znamenke barkoda').fill('000000000000');await scanner.getByRole('button',{name:'Pronađi proizvod'}).click();const search=page.getByRole('dialog',{name:'Dodaj suplement'});await expect(search.getByText('Nema rezultata. Koristi AI ili ručni unos.')).toBeVisible();await search.getByRole('button',{name:'Unesi ručno'}).click();const editor=page.getByRole('dialog',{name:'Novi dodatak prehrani'});await expect(editor).toBeVisible();await page.keyboard.press('Escape');await expect(editor).toBeHidden();
+ await page.getByRole('button',{name:'Skeniraj deklaraciju',exact:true}).click();await expect(editor.getByRole('button',{name:'Provjeri deklaraciju AI-jem'})).toBeVisible();await expect(editor.getByRole('checkbox',{name:/Pošalji obje fotografije/})).toBeDisabled();
 });

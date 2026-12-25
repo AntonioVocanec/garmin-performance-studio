@@ -33,7 +33,7 @@ test('supplement catalog preserves touch targets without duplicate creation tool
   await page.locator('[href="#nutrition-catalog-supplements"]').click();
   await expect(sections.locator('.stock-count')).toHaveText('2');
   await expect(page.locator('.bottles .balance')).toHaveText(['0 tabl.','Zaliha se ne prati']);
-  await expect(sections.getByRole('button',{name:'+ Dodaj suplement',exact:true})).toHaveCount(1);
+  for(const name of ['Pretraži bazu','Skeniraj barkod','Skeniraj deklaraciju'])await expect(sections.getByRole('button',{name,exact:true})).toHaveCount(1);
   await expect(page.getByRole('button',{name:/Unesi ručno|Dodaj fotografije deklaracije/})).toHaveCount(0);
   await expect(page.locator('.catalog-description')).toContainText('Dodaj suplement');
   for(const width of [320,360,390,430,768,862,1152,1366,1920]){
@@ -46,7 +46,7 @@ test('supplement catalog preserves touch targets without duplicate creation tool
       return Math.abs(cards[0].width-cards[1].width)<1 && img.top>=frame.top && img.bottom<=frame.bottom &&
         tools.every(el=>el.getBoundingClientRect().height>=44 && el.scrollWidth<=el.clientWidth+1) &&
         els.every(el=>el.scrollWidth<=el.clientWidth+1) &&
-        Math.abs(cards[0].y-cards[1].y)<1;
+        cards[1].y>cards[0].y;
     }),{message:'inventory at '+width+'px'}).toBe(true);
   }
   await page.goto('/#nutrition-recipes');

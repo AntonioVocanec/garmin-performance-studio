@@ -5,8 +5,8 @@
  import {matchingFoods} from '../lib/foodSearch';
  import {DashboardApiError} from '../lib/api';
 
- let {foods,onchoose,oncreate,onback,backLabel='Natrag na obrok'}:{foods:Food[];onchoose:(food:Food)=>void;
-   oncreate:(code:string,product:BarcodeProduct|null,scanLabel?:boolean)=>void;onback:()=>void;backLabel?:string}=$props();
+ let {foods,onchoose,oncreate,onback,oncode,backLabel='Natrag na obrok'}:{foods:Food[];onchoose:(food:Food)=>void;
+   oncreate:(code:string,product:BarcodeProduct|null,scanLabel?:boolean)=>void;onback:()=>void;oncode?:(code:string)=>void;backLabel?:string}=$props();
  let code=$state(''), error=$state(''), cameraError=$state(''), busy=$state(false), scanning=$state(false);
  let lookedUp=$state(''), product=$state<BarcodeProduct|null>(null), localQuery=$state(''), linking=$state(false);
  let input:HTMLInputElement, video:HTMLVideoElement;
@@ -80,6 +80,7 @@
      input.focus();
      return;
    }
+   if(oncode){oncode(query);return}
    const request=new AbortController();
    lookupRequest=request;
    busy=true;
