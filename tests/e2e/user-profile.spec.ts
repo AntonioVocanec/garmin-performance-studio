@@ -41,3 +41,23 @@ test('current true date of VO2 observation selects the correct band even after a
  await page.route('**/api/analytics/user-profile/reference?**',r=>r.fulfill({json:{configured:true,profile:{sex:'male',bands:[{from:'2026-07-01',to:'2026-07-11',band:20},{from:'2026-07-12',to:'2026-07-12',band:30}]}}}));
  await page.goto('/#vo2-max');await expect(page.locator('#vo2-max-root .vo-ratings .shared-current')).toContainText('20–29');
 });
+
+test('Fitness Age uses the dated Garmin observation and BMI supports hover, keyboard and touch',async({browser,baseURL})=>{
+ const profile={revision:'empty',personal:{birthDate:'1996-07-12',sex:'male',heightCm:180},age:30,reference:null,legacyReference:null,latestWeight:{date:'2026-12-24',weightKg:80,measuredAtMs:null,source:'garmin'},weightHistory:[],manualHistory:[],garminAvailable:true,fitnessAge:{date:'2026-12-23',years:22.916152801104626,source:'garmin'}};
+ for(const mobile of [false,true]){
+  const context=await browser.newContext({viewport:{width:mobile?390:1366,height:900},hasTouch:mobile,serviceWorkers:'block'});
+  try{
+   const p=await context.newPage();await mockDashboardApi(p);await p.route('**/api/analytics/user-profile',r=>r.fulfill({json:profile}));
+   await p.goto(baseURL+'/#view-profile');
+   const fitness=p.locator('.person-fitness');await expect(fitness).toContainText('23 god.');await expect(fitness).toContainText('23. 12. 2026.');
+   const bmi=p.locator('.bmi-button'),range=p.locator('#profile-bmi-range');await expect(bmi).toContainText('24,7');await expect(range).toBeHidden();
+   if(mobile){await bmi.tap();await expect(range).toBeVisible();await bmi.tap();await expect(range).toBeHidden();await bmi.tap();}
+   else {await bmi.hover();await expect(range).toBeVisible();await p.locator('.person-head').first().hover();await expect(range).toBeHidden();await bmi.focus();await bmi.press('Enter');await expect(range).toBeVisible();}
+   await expect(range).toContainText('18,5–<25');await expect(range).toContainText('mišićnu i masnu masu');
+   expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   const rect=await range.boundingBox();expect(rect!.x).toBeGreaterThanOrEqual(0);expect(rect!.x+rect!.width).toBeLessThanOrEqual(mobile?391:1367);
+   profile.personal.heightCm=null as any;profile.fitnessAge=null as any;await p.reload();await expect(p.locator('.bmi-button')).toContainText('—');await expect(p.locator('.person-fitness')).toContainText('Nema potvrđenog podatka');
+  }finally{await context.close()}
+  profile.personal.heightCm=180;profile.fitnessAge={date:'2026-12-23',years:22.916152801104626,source:'garmin'};
+ }
+});

@@ -67,6 +67,18 @@ export function runningTrendDisplay(recent, annual) {
   }
 }
 
+// These three cards use exact local date ranges, not the global source flag.
+export function archiveActivityLoadStats(date, activities, coverage) {
+  const start = n => new Date(Date.parse(date) - (n - 1) * 86400000).toISOString().slice(0, 10)
+  const total = (days, skip, predicate, divide=1) => {
+    if (!Array.from({length:days-skip}, (_,i)=>coverage?.[start(skip+i+1)]===true).every(Boolean)) return null
+    const rows = activities.filter(a=>a.date>=start(days)&&a.date<=start(skip+1)&&predicate(a))
+    if (rows.some(a=>!Number.isFinite(a.trainingLoad)||a.trainingLoad<0)) return null
+    return rows.reduce((sum,a)=>sum+a.trainingLoad,0)/divide
+  }
+  return {all:total(7,0,()=>true),other:total(7,0,a=>a.isRun!==true),previous:total(28,7,()=>true,3)}
+}
+
 // The dashboard populates some panels only when their disclosure first opens.
 // Watch its small text anchors, never the charts or the protected components.
 let observer
@@ -78,12 +90,6 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
   const full = n => !incomplete && windows[n] === n
   const count = n => (windows[n] ?? '—') + '/' + n
   const start = n => new Date(Date.parse(date) - (n - 1) * 86400000).toISOString().slice(0, 10)
-  const missing = activities.filter(a => a.date <= date &&
-    (!Number.isFinite(a.trainingLoad) || a.trainingLoad < 0))
-  const missingIn = (n, runOnly = false, skip = 0) => {
-    const from = start(n), through = start(skip + 1)
-    return missing.some(a => a.date >= from && a.date <= through && (!runOnly || a.isRun))
-  }
   const planIncomplete = incomplete || (coverage && Array.from({length: 30}, (_, i) =>
     coverage[start(i + 1)] !== true).some(Boolean))
 
@@ -115,8 +121,7 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
       const angle = Math.min(1, Math.max(0, (short ?? 0) / 2)) * 360 + 'deg'
       if (ring.style.getPropertyValue('--ratio-angle') !== angle) ring.style.setProperty('--ratio-angle', angle)
     }
-    // Leave the separate all-activity metric's existing gate alone.
-    if (!full(28) || missingIn(28, false, 7)) write(byId('all-load-base'), '-')
+    // The local archive-certified all-activity metrics are updated together below.
     const reasons = ranges.filter(r => r.confirmed !== r.daysNeeded).map(r => r.confirmed + '/' + r.daysNeeded)
     const explanation = []
     if (reasons.length) explanation.push('Potvrđeni dani u nepotpunim razdobljima: ' + reasons.join(', ') + '.')
@@ -136,11 +141,11 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
     write(byId('run-trend-note'), trend.note)
   }
 
+  const activityLoad = archiveActivityLoadStats(date, activities, coverage)
   function timelineStats() {
-    if (!full(7) || missingIn(7)) {
-      write(byId('all-load-7'), '-')
-      if (!full(7) || missing.some(a => !a.isRun && a.date >= start(7))) write(byId('other-load-7'), '-')
-    }
+    write(byId('all-load-7'), num(activityLoad.all))
+    write(byId('other-load-7'), num(activityLoad.other))
+    write(byId('all-load-base'), num(activityLoad.previous))
   }
 
   function refresh() {
@@ -163,7 +168,7 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
 
   refresh()
   observer = new MutationObserver(refresh)
-  for (const id of ['load-ratio', 'run-trend-note',
+  for (const id of ['load-ratio', 'run-trend-note', 'all-load-7', 'other-load-7', 'all-load-base',
     'plan-match-note', 'performance-dynamics-note', 'hr-zone-comparison-note']) {
     const node = byId(id)
     if (node) observer.observe(node, {childList: true})

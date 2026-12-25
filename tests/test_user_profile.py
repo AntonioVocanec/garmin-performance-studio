@@ -50,3 +50,16 @@ class UserProfileTests(TestCase):
             invalid=client.put('/api/analytics/user-profile',headers={'Sec-Fetch-Site':'cross-site'},json={'revision':'empty','action':'personal','personal':{'sex':'male'}});self.assertEqual(invalid.status_code,403)
             valid=client.put('/api/analytics/user-profile',headers={'Origin':'http://testserver','Sec-Fetch-Site':'same-origin'},json={'revision':'empty','action':'personal','personal':{'sex':'male','birthDate':'1996-07-12','heightCm':185}});self.assertEqual(valid.status_code,200);self.assertTrue(valid.json()['reference']);self.assertEqual(local.call_count,2)
             ref=client.get('/api/analytics/user-profile/reference',params={'date':'2026-07-13'});self.assertEqual(ref.status_code,200);self.assertNotIn('birthDate',ref.text)
+
+    def test_latest_fitness_observes_source_dates_scope_and_raw_precision(self):
+        scope=('mcp','fixture');client=object()
+        dated=[{'calendarDate':str(self.d),'fitnessAge':22.916152801104626},
+               {'calendarDate':str(self.today+timedelta(days=1)),'fitnessAge':19}]
+        with patch('studio_analytics.mcp_rich_passive.enabled',return_value=True),patch('studio_analytics.mcp_rich_passive.context',return_value=(client,scope)),patch('studio_analytics.mcp_rich_passive.verified_scope',return_value=scope) as checked,patch('studio_analytics.mcp_profile_extra.fitness_history',return_value=dated),patch('studio_analytics.mcp_profile_extra.read_exact',return_value=None) as detail:
+            self.assertEqual(u.latest_fitness_age(self.core,self.today),{'date':str(self.d),'years':dated[0]['fitnessAge'],'source':'garmin'})
+            detail.return_value={'ok':True,'data':{'calendarDate':str(self.today),'fitnessAge':23.4}}
+            self.assertEqual(u.latest_fitness_age(self.core,self.today)['years'],23.4)
+            checked.return_value=None
+            self.assertIsNone(u.latest_fitness_age(self.core,self.today))
+        with patch('studio_analytics.mcp_rich_passive.enabled',return_value=False):
+            self.assertIsNone(u.latest_fitness_age(self.core,self.today))

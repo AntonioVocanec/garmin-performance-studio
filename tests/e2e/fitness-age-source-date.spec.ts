@@ -17,7 +17,7 @@ for (const width of [390,1366]) for (const mode of ['unavailable','dated','undat
     await page.goto('/#garmin-performance-profile');
     await expect(page.locator('#fitness-age')).toBeVisible();
     if(mode==='unavailable')await expect(page.locator('#fitness-age')).toHaveText('—');
-    else await expect(page.locator('#fitness-age')).toHaveText('25,25');
+    else {await expect(page.locator('#fitness-age')).toHaveText('25');await expect(page.locator('#fitness-delta')).toContainText('−5 god.');}
     if(mode==='dated')await expect(page.locator('#fitness-updated')).toContainText('23');
     else await expect(page.locator('#fitness-updated')).toHaveText('—');
   });

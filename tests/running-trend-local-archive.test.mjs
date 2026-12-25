@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {archiveRunningTrends, runningTrendDisplay, enhance} from '../frontend/src/training/coverage.js'
+import {archiveRunningTrends, archiveActivityLoadStats, runningTrendDisplay, enhance} from '../frontend/src/training/coverage.js'
 
 const date = '2026-12-25'
 const shift = n => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10)
@@ -77,4 +77,27 @@ test('same-date local archive overrides global partial acquisition and restores 
   nodes.get('run-trend-distance').textContent = 'new date'; notify()
   assert.equal(nodes.get('run-trend-distance').textContent, 'new date')
   delete globalThis.document; delete globalThis.MutationObserver
+})
+
+test('load cards use exact certified windows; only affected missing values remain unknown',()=>{
+ const rows=[run(0,5000,1500,{trainingLoad:100}),run(2,0,500,{isRun:false,trainingLoad:25}),run(8,5000,1500,{trainingLoad:90}),run(27,0,100,{trainingLoad:30,isRun:false}),run(28,5000,1500,{trainingLoad:999})];
+ assert.deepEqual(archiveActivityLoadStats(date,rows,complete(28)),{all:125,other:25,previous:40});
+ const missing=[...rows,run(3,5000,1500,{trainingLoad:null})];
+ assert.deepEqual(archiveActivityLoadStats(date,missing,complete(28)),{all:null,other:25,previous:40});
+ const gap={...complete(28),[shift(-3)]:false};
+ assert.deepEqual(archiveActivityLoadStats(date,rows,gap),{all:null,other:null,previous:40});
+ assert.deepEqual(archiveActivityLoadStats(date,[],complete(28)),{all:0,other:0,previous:0});
+})
+
+test('global partial flag cannot hide confirmed load cards after dashboard redraw',()=>{
+ const nodes=new Map(['date','all-load-7','other-load-7','all-load-base'].map(id=>[id,{textContent:'—',value:date}]));
+ let update;
+ globalThis.document={getElementById:id=>nodes.get(id)};
+ globalThis.MutationObserver=class{constructor(cb){update=cb} observe(){} disconnect(){}};
+ const rows=[run(0,5000,1500,{trainingLoad:100}),run(1,1000,100,{isRun:false,trainingLoad:10}),run(9,5000,1500,{trainingLoad:60})];
+ enhance({date,payload:{normalized:{training:{}},sources:{activities:{ok:true,partial:true}}},windows:{7:7,28:28},activities:rows,coverage:complete(28)});
+ for (const [id,value] of [['all-load-7','110'],['other-load-7','10'],['all-load-base','20']]) assert.equal(nodes.get(id).textContent,value);
+ nodes.get('all-load-7').textContent='—';update();assert.equal(nodes.get('all-load-7').textContent,'110');
+ nodes.get('date').value=shift(1);nodes.get('all-load-7').textContent='new date';update();assert.equal(nodes.get('all-load-7').textContent,'new date');
+ delete globalThis.document;delete globalThis.MutationObserver;
 })

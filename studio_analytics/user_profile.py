@@ -151,6 +151,39 @@ def reference_bands(core,end,state=None):
     if not p.birthDate or not p.sex:return None
     return rating_profile({'ok':True,'data':{'sex':p.sex,'birthDate':p.birthDate}},None,end)
 
+def latest_fitness_age(core, today):
+    """Read only the existing owner-verified MCP archive, with its source date."""
+    from . import mcp_rich_passive, mcp_profile_extra
+    if not mcp_rich_passive.enabled(core):
+        return None
+    try:
+        client, scope = mcp_rich_passive.context(core)
+        if scope is None:
+            return None
+        rows = mcp_profile_extra.fitness_history(core, scope, today-timedelta(days=364), today)
+        # Today's explicitly dated detail can be newer than the daily history.
+        detail = mcp_profile_extra.read_exact(core, 'fitnessage-service/fitnessage/v2/'+str(today), None, scope)
+        candidates = ([detail['data']] if detail and detail.get('ok') else []) + list(reversed(rows))
+        valid = []
+        for row in candidates:
+            if not isinstance(row, dict):
+                continue
+            value = row.get('fitnessAge')
+            if type(value) not in (int,float) or not isfinite(value) or not 0 < value <= 150:
+                continue
+            try:
+                day = civil(row.get('calendarDate'))
+            except (TypeError, ValueError):
+                continue
+            if day <= today:
+                valid.append({'date':str(day), 'years':value, 'source':'garmin'})
+        if mcp_rich_passive.verified_scope(core, client) != scope:
+            return None
+        return max(valid, key=lambda row:row['date'], default=None)
+    except (OSError,ValueError,TypeError,AttributeError,KeyError,OverflowError):
+        return None
+
+
 def profile_view(core,state=None):
     from .vo2_profile import load as legacy_load,location as legacy_location
     from nutrition.local_garmin import weight_history
@@ -169,7 +202,8 @@ def profile_view(core,state=None):
     return {'revision':state.revision,'personal':profile.model_dump(),'age':age,'reference':bands,
             'legacyReference':legacy.model_dump() if legacy else None,
             'latestWeight':rows[-1] if rows else None,'weightHistory':[r for r in rows if r['date']>=str(today-timedelta(days=27))],
-            'manualHistory':all_manual,'garminAvailable':bool(result.get('ok'))}
+            'manualHistory':all_manual,'garminAvailable':bool(result.get('ok')),
+            'fitnessAge':latest_fitness_age(core,today)}
 
 async def parse_body(request):
     if request.headers.get('content-type','').partition(';')[0].strip().lower()!='application/json':raise problem(415,'Zahtjev mora biti JSON.')
