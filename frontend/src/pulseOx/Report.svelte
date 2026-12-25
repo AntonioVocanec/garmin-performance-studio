@@ -1,21 +1,18 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import { shift, summarize, windowPoints, type Point, type Series } from './model';
-  import { ascent } from './scenario';
   import Plot, {intervalLabel} from './Plot.svelte';
 
   let { personal, note = '', offline = false }: {
     personal: Series | null; note?: string; offline?: boolean;
   } = $props();
   type Span = 7 | 28 | 24;
-  let demo = $state(untrack(() => !personal));
   const profiles = $derived(personal?.profiles ?? []);
   const lastMeasured = (rows:Point[]) => {
     const oxygen = rows.map(p => p.spo2 != null).lastIndexOf(true);
     return oxygen >= 0 ? oxygen : Math.max(0, rows.map(p => p.elevation != null).lastIndexOf(true));
   };
-  // The parent remounts this report on a global date change. Only the personal
-  // source owns the day picker. Each source keeps its own range and cursor.
+  // The parent remounts this report on a global date change.
   const defaultIndex = $derived(Math.max(0, profiles.map(d => !d.through).lastIndexOf(true)));
   let pickedDate = $state(untrack(() => profiles[defaultIndex]?.date));
   const index = $derived.by(() => {
@@ -25,18 +22,16 @@
   const selection = (span:Span, selected:number) => ({
     span, selected, elevation:true, tableOpen:false, helpOpen:false, samplesOpen:false
   });
-  const mine = $state(untrack(() => offline && profiles[index] ? selection(24, lastMeasured(profiles[index].hours)) : selection(7,6)));
-  const simulation = $state(selection(24,15));
-  const view = $derived(demo ? simulation : mine);
+  const view = $state(untrack(() => offline && profiles[index] ? selection(24, lastMeasured(profiles[index].hours)) : selection(7,6)));
   const span = $derived(view.span);
-  const series = $derived(demo || !personal ? ascent : personal);
+  const series = $derived<Series>(personal ?? {end:'',days:[],hours:[]});
   const hourly = $derived(span === 24);
-  const profile = $derived(!demo && hourly ? profiles[index] : undefined);
+  const profile = $derived(hourly ? profiles[index] : undefined);
   const windowRows = $derived(profile?.hours ?? windowPoints(series, span));
   // Daily plots stop at the last sourced metric. Keep the requested window for
-  // coverage and keep hourly profiles (including DST) and demo data unchanged.
+  // coverage and keep hourly profiles (including DST) unchanged.
   const points = $derived.by(()=>{
-    if(hourly || demo)return windowRows;
+    if(hourly)return windowRows;
     const last=windowRows.map(p=>p.spo2!==null || p.elevation!==null).lastIndexOf(true);
     return windowRows.slice(0,last+1);
   });
@@ -47,13 +42,12 @@
   const heights = $derived(points.flatMap(p => p.samples?.map(pair => pair[1]) ?? []));
   const measuredHeight = $derived(points.filter(p => p.elevation != null).length);
   const dailyAverage = $derived(profile?.average ?? series.days.find(d => d.date === profile?.date)?.spo2);
-  const canOpen = $derived(!demo && !hourly && profiles.some(d => d.date === points[selected]?.date));
+  const canOpen = $derived(!hourly && profiles.some(d => d.date === points[selected]?.date));
   const stats = $derived(summarize(points));
   const focus = $derived(points[selected]);
   const previous = $derived(summarize(windowPoints({...series, end:shift(series.end, -span)}, span)));
-  const change = $derived(!demo && stats.count === span && previous.count === span ?
+  const change = $derived(stats.count === span && previous.count === span ?
     stats.mean! - previous.mean! : null);
-  let simulationButton = $state<HTMLButtonElement>();
   function difference(value: number) {
     if (Math.abs(value) < 1e-10) return 'Bez promjene';
     if (Math.abs(value) < 0.05) return (value > 0 ? 'Porast' : 'Pad') + ' manji od 0,1 postotnog boda';
@@ -65,7 +59,7 @@
     day:'numeric', month:'short', year:'numeric', timeZone:'UTC'
   });
   const pad = (n: number) => String(n).padStart(2,'0');
-  const ranges = $derived<Span[]>(demo ? [24,7,28] : profiles.length ? (offline ? [24,7,28] : [7,28,24]) : [7,28]);
+  const ranges = $derived<Span[]>(profiles.length ? (offline ? [24,7,28] : [7,28,24]) : [7,28]);
   function chooseDay(i:number) {
     if (i < 0 || i >= profiles.length) return;
     pickedDate = profiles[i].date;
@@ -73,13 +67,7 @@
   }
   function chooseSpan(value: Span) {
     view.span = value;
-    view.selected = value === 24 ? demo ? 15 : lastMeasured(profiles[index].hours) : value - 1;
-  }
-  async function openSimulation() {
-    demo = true;
-    await tick();
-    simulationButton?.focus({preventScroll:true});
-    simulationButton?.scrollIntoView({block:'start', behavior:'instant'});
+    view.selected = value === 24 && profiles[index] ? lastMeasured(profiles[index].hours) : value - 1;
   }
 </script>
 
@@ -90,32 +78,15 @@
 {/snippet}
 
 <div class="ox" class:offline>
+  {#if personal}
   <div class="sources">
-    {#if personal}
-      <div class="toggle" role="group" aria-label="Izvor podataka">
-        <button aria-pressed={!demo} onclick={() => demo = false}>
-          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><path d="M1 10h4l3-7 4 14 3-7h4"/></svg>
-          Moji podaci
-        </button>
-        <button bind:this={simulationButton} aria-pressed={demo} onclick={() => demo = true}>
-          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><path d="m1 16 7-12 4 7 3-5 4 10H1Z"/></svg>
-          Simulacija uspona
-        </button>
-      </div>
-    {/if}
-    {#if !demo}
-      <span class="source">{offline ? 'Garmin · lokalna arhiva' : profiles.length ? 'Garmin Connect' : 'Garmin · dnevni sažeci'}</span>
-    {/if}
+    <span class="source">{offline ? 'Garmin · lokalna arhiva' : profiles.length ? 'Garmin Connect' : 'Garmin · dnevni sažeci'}</span>
   </div>
-  <div class="card" class:demo>
+  <div class="card">
     <div class="top">
       <div>
         <h2>{hourly ? 'SpO₂ po satima' : 'Dnevni prosjeci SpO₂'}</h2>
-        {#if !demo}
-          <div class="context">{hourly ? 'Kalendarski dan · Zagreb' : 'Kalendarski dani · Zagreb'}</div>
-        {:else if !personal}
-          <div class="context">Simulacija uspona</div>
-        {/if}
+        <div class="context">{hourly ? 'Kalendarski dan · Zagreb' : 'Kalendarski dani · Zagreb'}</div>
         {#if profile && profiles.length > 1}
           <div class="date-picker">
             <button aria-label="Prethodni dan" disabled={index===0} onclick={() => chooseDay(index-1)}>{@render arrow(true)}</button>
@@ -125,17 +96,17 @@
             <button aria-label="Sljedeći dan" disabled={index===profiles.length-1} onclick={() => chooseDay(index+1)}>{@render arrow(false)}</button>
           </div>
         {:else}
-          <div class="dates">{#if !hourly && points.length}{day(points[0].date)} – {/if}{day(profile?.date ?? (!hourly && !demo ? points.at(-1)?.date : null) ?? series.end)}{hourly ? profile?.through ? ' · do ' + profile.through : ' · 00 – 24 h' : ''}</div>
+          <div class="dates">{#if !hourly && points.length}{day(points[0].date)} – {/if}{day(profile?.date ?? (!hourly ? points.at(-1)?.date : null) ?? series.end)}{hourly ? profile?.through ? ' · do ' + profile.through : ' · 00 – 24 h' : ''}</div>
         {/if}
       </div>
       <div class="toggle periods" role="group" aria-label="Razdoblje">
         {#each ranges as range}
-          <button aria-pressed={range === span} onclick={() => chooseSpan(range)}>{range === 24 ? demo ? '24 h' : 'Po satu' : range + ' dana'}</button>
+          <button aria-pressed={range === span} onclick={() => chooseSpan(range)}>{range === 24 ? 'Po satu' : range + ' dana'}</button>
         {/each}
       </div>
     </div>
 
-    {#if !demo && note}<p role="status">{note}</p>{/if}
+    {#if note}<p role="status">{note}</p>{/if}
     {#if profile && !profiles.some(p=>p.date===series.end)}
       <p role="status">Za {day(series.end)} nema satnih mjerenja. Prikazan je {day(profile.date)}</p>
     {/if}
@@ -168,8 +139,7 @@
           <span class="change">{difference(change)} u odnosu na prethodnih {span} dana</span>
         {/if}
       </div>
-      {#if demo}<p class="source">Simulacija · izmišljeni podaci</p>{/if}
-      <Plot {points} {selected} {showElevation} {demo} joinDatedReadings={!hourly && !demo} onselect={i => view.selected = i}/>
+      <Plot {points} {selected} {showElevation} joinDatedReadings={!hourly} onselect={i => view.selected = i}/>
       <div class="cursor">
         <button aria-label="Prethodno razdoblje na grafu" disabled={!selected} onclick={() => view.selected = selected-1}>{@render arrow(true)}</button>
         <div class="reading" aria-live="polite" aria-atomic="true">
@@ -186,9 +156,7 @@
       <p class="empty">Nema mjerenja SpO₂ ni visine za odabrano razdoblje.</p>
     {/if}
     <p class="hint">
-      {#if demo}
-        {hourly ? 'U 10 i 17 sati nema očitanja SpO₂. Visina je i tada dostupna.' : 'Vrijednosti su dnevni prosjeci za odabrano razdoblje simulacije.'}
-      {:else if profile}
+      {#if profile}
         {#if dailyAverage != null}Garminov dnevni prosjek iznosi <b>{fmt(dailyAverage)} %</b>. {/if}
         {#if latest && heights.length}Zadnje očitanje u {latest.time} iznosi <b>{fmt(latest.value)} %</b>. {/if}
       {:else if profiles.length}
@@ -198,7 +166,6 @@
         {/if}
       {:else}
         {#if stats.count}Dostupni su samo dnevni sažeci.{/if}
-        <button class="link" onclick={openSimulation}>Isprobaj satni graf na izmišljenim podacima</button>
       {/if}
     </p>
     {#if profile && hasElevation}
@@ -213,10 +180,10 @@
     {/if}
     {#if stats.count || hasElevation}
       <details bind:open={view.tableOpen}>
-        <summary>Tablica mjerenja{demo ? ' · simulacija' : ''}</summary>
+        <summary>Tablica mjerenja</summary>
         <div class="rows">
           <table>
-            <caption>{demo ? 'Simulacija · izmišljeni podaci' : 'Odaberi redak za označavanje na grafu'}</caption>
+            <caption>Odaberi redak za označavanje na grafu</caption>
             <thead><tr><th>{hourly ? 'Sat' : 'Datum'}</th><th>SpO₂ (%)</th>{#if hasElevation}<th>Visina (m)</th>{/if}</tr></thead>
             <tbody>
               {#each points as p, i}
@@ -240,10 +207,13 @@
       {#if profile}
         <p>Satne prosjeke SpO₂ šalje Garmin. Njihova aritmetička sredina može se razlikovati od Garminova dnevnog prosjeka.</p>
         {#if hasElevation}<p>{points.some(p => p.calculated) ? 'Za sate bez Garminove satne visine računamo prosjek dostupnih uzoraka u tom satu.' : 'Satnu visinu šalje Garmin.'} Raspon visine obuhvaća pojedinačne uzorke. Visina i SpO₂ mogu biti zabilježeni u različitim trenucima istog sata.</p>{/if}
-      {:else if !demo}<p>Promjenu prosjeka u postotnim bodovima prikazujemo samo ako postoje podaci za svaki dan u oba razdoblja. Današnji se prosjek može mijenjati.</p>{/if}
+      {:else}<p>Promjenu prosjeka u postotnim bodovima prikazujemo samo ako postoje podaci za svaki dan u oba razdoblja. Današnji se prosjek može mijenjati.</p>{/if}
       <p>Visina daje kontekst promjenama SpO₂. Iz grafa se ne može utvrditi stupanj aklimatizacije ni uzrok promjene. Mjerenja na zapešću nisu namijenjena medicinskoj procjeni.</p>
     </details>
   </div>
+  {:else}
+    <p class="empty">Nema dostupnih mjerenja SpO₂.</p>
+  {/if}
 </div>
 
 <style>
@@ -256,7 +226,6 @@
   .sources:not(:empty) {margin-bottom:var(--gap)}
   .toggle {background:#0d1c24; border-radius:15px; padding:4px; border:1px solid var(--line); gap:3px; max-width:100%}
   .ox button {margin:0; justify-content:center; gap:var(--studio-ui-space-2,8px); min-height:var(--studio-ui-touch,44px); padding:8px 16px; border:none; font:inherit; font-weight:630; font-size:14px; border-radius:var(--studio-ui-radius-card,14px); background:transparent; color:var(--muted); cursor:pointer; box-shadow:none; width:auto}
-  .toggle svg {stroke:currentColor; fill:none; stroke-width:1.65; stroke-linejoin:round; stroke-linecap:round}
   .ox button:enabled:hover {color:white; background:#1b343f}
   .date-picker {display:flex; align-items:center; gap:4px; margin-top:8px}
   .date-picker button,.ox .drill {background:#1a3040; color:var(--mint); padding:0 12px}
@@ -269,15 +238,12 @@
   .samples span {flex:1; white-space:nowrap; text-align:center; font-size:13px; padding:7px; color:var(--muted); background:#0b1722; border-radius:var(--studio-ui-radius-control,10px)}
   .samples b {display:block; color:var(--alt)}
   .ox .toggle button[aria-pressed=true] {color:var(--mint); background:#1c3e3d}
-  .ox .sources button:last-child[aria-pressed=true] {color:#ffd69b; background:#3a3125}
   .ox .periods button[aria-pressed=true] {background:var(--mint); color:#0b141a}
   .periods button {padding:0 14px}
   .ox :is(button,summary,select):focus-visible {outline:2px solid #85deff; outline-offset:1px}
   .source {color:var(--muted); gap:var(--studio-ui-space-2,8px); font-size:14px}
-  .ox .demo :is(.source,.context,caption) {color:#ffd69b}
   .source:before {content:''; width:7px; height:7px; background:currentColor; border-radius:50%}
   .card {background:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26); border:1px solid var(--line); padding:var(--pad); border-radius:21px}
-  .card.demo {border-color:#83623a}
   .ox h2 {margin:0; font-size:clamp(20px,2.1cqw,26px); line-height:1.3; color:var(--ink); font-weight:650; letter-spacing:-.02em}
   .ox p,.dates,.context {margin:5px 0; color:var(--muted); font-size:15px; line-height:1.45}
   .context {font-size:13px}
@@ -302,7 +268,6 @@
   .reading .alt {color:var(--alt)}
   .ox p.hint {margin:13px 0 16px}
   .ox p.hint:empty {display:none}
-  .ox button.link {display:inline; font-size:inherit; padding:0; color:var(--mint); text-decoration:underline; text-underline-offset:3px}
   .empty {padding:24px 0; text-align:center}
   .ox details {border-top:1px solid var(--line); background:none; padding:0; margin:0}
   .ox summary {display:flex; justify-content:space-between; align-items:center; min-height:50px; font-size:14px; font-weight:600; list-style:none; cursor:pointer}
@@ -341,7 +306,6 @@
     .ox td,.ox th {padding:8px 3px}
   }
   @container(max-width:345px) {
-    .toggle svg {display:none}
     .stats span {font-size:12px}
     .stats strong {font-size:20px}
     .stats>div {padding-left:8px}

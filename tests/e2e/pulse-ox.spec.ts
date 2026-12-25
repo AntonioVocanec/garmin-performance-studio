@@ -65,6 +65,8 @@ test('direct link uses the selected dashboard date and clears unavailable data',
   await expect(panel.locator('.empty')).toBeVisible();
   await expect(panel.locator('.stats')).not.toContainText(/99\s*%/);
   await expect(panel.getByRole('slider')).toHaveCount(0);
+  await expect(panel.getByRole('button',{name:'Simulacija uspona'})).toHaveCount(0);
+  await expect(panel.getByText(/izmišljenim podacima/i)).toHaveCount(0);
 });
 
 for (const average of [96,null]) test('hourly source works independently and preserves altitude through oxygen gaps, average '+average, async ({page}) => {
@@ -112,7 +114,7 @@ test('does not round a small change down to no change', async ({page}) => {
   await expect(panel.locator('.change')).toContainText('Porast manji od 0,1 postotnog boda');
 });
 
-test('opens on demand and keeps simulated readings separate on mobile', async ({page}) => {
+test('opens on demand with measured readings only on mobile', async ({page}) => {
   await page.setViewportSize({width:360,height:800});
   await page.goto('/');
   await page.getByRole('tab',{name:'Trening & Load'}).click();
@@ -120,19 +122,9 @@ test('opens on demand and keeps simulated readings separate on mobile', async ({
   await expect(panel.locator('.ox')).toHaveCount(0);
   await page.locator('.quick-nav a[href="#pulse-ox-acclimation"]').click();
   await expect(panel.locator('.reading')).toContainText('96 %');
-  await panel.locator('.hint button').press('Enter');
-  await expect(panel.getByRole('group',{name:'Izvor podataka'}).getByText('Simulacija uspona')).toBeFocused();
-  await expect(panel.locator('.source')).toBeInViewport();
-  await expect(panel.locator('.source')).toContainText('izmišljeni');
-  const plot = panel.getByRole('slider');
-  await expect(plot).toHaveAttribute('aria-valuemax','24');
-  await plot.press('Home');
-  for(let i = 0; i < 10; i++) await plot.press('ArrowRight');
-  await expect(panel.locator('.reading')).toContainText('Nema mjerenja SpO₂');
-  await expect(panel.locator('.reading .alt')).toContainText('m');
-  await panel.getByText('Tablica mjerenja').click();
-  await expect(panel.locator('tbody tr')).toHaveCount(24);
-  await panel.getByText('Moji podaci').click();
+  await expect(panel.getByRole('button',{name:'Simulacija uspona'})).toHaveCount(0);
+  await expect(panel.getByText(/izmišljenim podacima/i)).toHaveCount(0);
+  await expect(panel.locator('.source')).toContainText('Garmin');
   await expect(panel.locator('.reading')).toContainText('96 %');
   await expect(panel.locator('.alt')).toHaveCount(0);
   await panel.locator('.ox .periods').getByText('28 dana',{exact:true}).click();
@@ -174,7 +166,7 @@ test('personal analysis is loaded only on demand and is scoped to the current da
   expect(reads).toBe(2);
 });
 
-test('restores personal range, day, hour, height visibility and filters independently of simulation', async ({page}) => {
+test('preserves range, day, hour, height visibility and filters across personal views', async ({page}) => {
   const requests:string[] = [];
   await page.route('**/api/pulse-ox**', route => {
     const end = new URL(route.request().url()).searchParams.get('date')!;
@@ -199,26 +191,9 @@ test('restores personal range, day, hour, height visibility and filters independ
   await graph.press('Home');
   await graph.press('ArrowRight');
   const earlier = await reading.innerText();
-  await button('Simulacija uspona').click();
-  await expect(ox.locator('.source')).toContainText('izmišljeni');
-  await ox.locator('details:has(table) summary').click();
-  await expect(ox.locator('caption')).toContainText('izmišljeni');
-  for(const hour of [10,17]) {
-    const row = ox.locator('tbody tr').nth(hour);
-    await row.locator('button').click();
-    await expect(row).toHaveClass(/active/);
-    await expect(row.locator('td').first()).toHaveText('Nema mjerenja');
-    await expect(row.locator('td').last()).toHaveText(/m$/);
-    await expect(reading).toContainText(hour+':00');
-    await expect(reading).toContainText('Nema mjerenja SpO₂');
-    await expect(reading.locator('.alt')).toContainText('m');
-    await expect(graph).toHaveAttribute('aria-valuenow',String(hour+1));
-  }
-  expect((await graph.locator('[data-series=spo2]').getAttribute('d'))?.match(/M/g)).toHaveLength(3);
-  expect((await graph.locator('[data-series=elevation]').getAttribute('d'))?.match(/M/g)).toHaveLength(1);
-  await visibility.click();
-  await button('7 dana').click();
-  await button('Moji podaci').click();
+  await expect(button('Simulacija uspona')).toHaveCount(0);
+  await button('Osobna analiza').click();
+  await button('Mjerenja').click();
   await expect(button('28 dana')).toHaveAttribute('aria-pressed','true');
   await expect(reading).toHaveText(earlier);
   await expect(visibility).toHaveAttribute('aria-pressed','true');
@@ -230,10 +205,8 @@ test('restores personal range, day, hour, height visibility and filters independ
   await graph.press('PageUp');
   await visibility.click();
   const hour = await reading.innerText();
-  await button('Simulacija uspona').click();
-  await button('24 h').click();
-  await visibility.click();
-  await button('Moji podaci').click();
+  await button('Osobna analiza').click();
+  await button('Mjerenja').click();
   await expect(visibility).toHaveAttribute('aria-pressed','false');
   await expect(day).toHaveValue('1');
   await expect(reading).toHaveText(hour);
@@ -243,7 +216,6 @@ test('restores personal range, day, hour, height visibility and filters independ
   expect(await panel.locator('.metrics').innerText()).toBe(metrics);
   await button('Mjerenja').click();
   await expect(reading).toHaveText(hour);
-  await button('Simulacija uspona').click();
   await page.getByRole('tab',{name:'Pregled',exact:true}).click();
   await page.locator('#date').fill('2026-03-03');
   await page.locator('#date').press('Tab');
@@ -251,7 +223,7 @@ test('restores personal range, day, hour, height visibility and filters independ
   expect(requests).toHaveLength(1);
   await page.getByRole('tab',{name:'Trening & Load'}).click();
   await page.locator('.quick-nav a[href="#pulse-ox-acclimation"]').click();
-  await expect(button('Moji podaci')).toHaveAttribute('aria-pressed','true');
+  await expect(button('Simulacija uspona')).toHaveCount(0);
   await button('Po satu').click();
   await expect(day).toHaveValue('27');
   await expect(reading).toContainText('93 %');
@@ -325,8 +297,8 @@ test.describe('Pulse Ox container and navigation', () => {
       await panel.locator('tbody tr').nth(7).locator('button').tap();
       await expect(plot).toHaveAttribute('aria-valuenow','8');
       await expect(panel.locator('.reading')).toContainText('07:00');
-      await panel.getByRole('button',{name:'Simulacija uspona'}).tap();
-      await expect(panel.locator('.ox .source')).toContainText('izmišljeni');
+      await expect(panel.getByRole('button',{name:'Simulacija uspona'})).toHaveCount(0);
+      await expect(panel.locator('.ox .source')).toContainText('Garmin');
       await fits();
     });
   }

@@ -88,10 +88,6 @@
       <p>Detaljna analiza trenutno nije dostupna.</p>
     {/if}
   </div>
-  <button class="btn" disabled={busy || pending || wait>0} onclick={()=>load(true)}>
-    Osvježi spremnost{!pending && wait>0 ? ' ('+wait+' s)' : ''}
-  </button>
-</div>
 {#if localRows.length}
   <details open={!snapshot} class="readiness-measurements">
     <summary>Mjerenja spremnosti</summary>
@@ -105,6 +101,10 @@
     {/each}
   </details>
 {/if}
+  <button class="btn" disabled={busy || pending || wait>0} onclick={()=>load(true)}>
+    Osvježi spremnost{!pending && wait>0 ? ' ('+wait+' s)' : ''}
+  </button>
+</div>
 {#if snapshot}
   {#key snapshot.days[0].date}
     <TrainingReadiness archive={snapshot}/>
@@ -112,11 +112,16 @@
 {/if}
 
 <style>
-  .readiness-sync {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap;
-    padding:12px 0;font-size:14px;color:#b0c6d0}
-  p {margin:3px 0 0}
+  .readiness-sync {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:0 var(--studio-ui-space-2,8px);
+    padding:6px 0 4px;font-size:14px;color:#b0c6d0}
+  .readiness-sync [role="status"] {grid-column:1/-1}
+  .readiness-sync [role="status"]:empty {display:none}
+  p {margin:0 0 8px}
   .warning {color:var(--amber)}
-  .readiness-measurements {margin:8px 0}
+  .readiness-sync>button {grid-column:2;justify-self:end}
+  .readiness-measurements {margin:0;min-width:0;grid-column:1}
+  .readiness-measurements>summary {min-height:var(--studio-ui-touch,44px);padding:0 8px;align-content:center;overflow-wrap:anywhere;border-bottom:0}
+  .readiness-measurements[open]>summary {border-bottom:1px solid var(--line)}
   .readiness-day {display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
   .readiness-day span {font-size:14px;color:var(--muted)}
   button {min-height:var(--studio-ui-touch,44px)}

@@ -222,17 +222,17 @@ function createLayout(){
   $('ps-gear').oninput=filterGear
   new MutationObserver(filterGear).observe($('gear-active-list'),{childList:true})
   new MutationObserver(filterGear).observe($('gear-retired-list'),{childList:true})
+  new MutationObserver(filterGear).observe($('gear-unknown-list'),{childList:true})
   filterGear()
   initialized=true
 
 }
 function filterGear(){
   const text=$('ps-gear').querySelector('input').value.trim().toLocaleLowerCase('hr')
-  const cards=[...document.querySelectorAll('#gear-active-list .gear-card, #gear-retired-list .gear-card')]
+  const cards=[...document.querySelectorAll('#gear-active-list .gear-card, #gear-retired-list .gear-card, #gear-unknown-list .gear-card')]
   $('ps-gear').hidden=!cards.length
   for(const node of cards)node.hidden=!!text&&!node.textContent.toLocaleLowerCase('hr').includes(text)
   $('ps-gear').querySelector('span').textContent=text?'Pronađeno '+cards.filter(n=>!n.hidden).length:''
-  if(text&&$('gear-retired-list').querySelector(':scope > :not([hidden])'))$('gear-retired-details').open=true
 }
 
 // Do not realign the rail between pointerdown and the browser's click.

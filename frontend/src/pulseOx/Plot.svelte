@@ -11,12 +11,11 @@
 <script lang="ts">
   import {sliderKeys} from '../overview/signalsV1';
 
-  let {points, selected, onselect, showElevation, demo = false, joinDatedReadings = false}: {
+  let {points, selected, onselect, showElevation, joinDatedReadings = false}: {
     points: Point[];
     selected: number;
     onselect: (i: number) => void;
     showElevation: boolean;
-    demo?: boolean;
     joinDatedReadings?: boolean;
   } = $props();
 
@@ -93,7 +92,7 @@
 
 {#if points.length}
   <div class="plot" bind:clientWidth={width} style:height={height+'px'}
-    role="slider" tabindex="0" aria-label={demo ? 'Simulacija · odabir izmišljenog mjerenja na grafikonu' : 'Odabir mjerenja na grafikonu'}
+    role="slider" tabindex="0" aria-label="Odabir mjerenja na grafikonu"
     aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={selected+1} aria-valuetext={ariaText}
     onpointerdown={pointer} onpointermove={pointer}
     onkeydown={e => {

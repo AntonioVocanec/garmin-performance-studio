@@ -710,3 +710,6 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
 .shell[data-active-view="profile"] .dashboard-day-feedback{display:none}
 
 .navigation-dock .quick-nav[hidden]{display:none}
+
+/* Gear inventory status groups use Garmin status, independently of wear. */
+.gear-status-group{margin-top:16px}.gear-status-group>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.gear-status-group>header h3{margin:0;font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:600}.gear-status-group.gear-retired-details{padding-top:14px}.gear-status-group[hidden]{display:none}.gear-status-group .empty-chart{grid-column:1/-1}

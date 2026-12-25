@@ -225,3 +225,33 @@ test('lost verified local scope removes the previously displayed legacy readines
   await expect(root.getByText('Stariji lokalni zapis; profil nije potvrđen.')).toHaveCount(0);
   await expect(root.getByText('Podaci o spremnosti trenutno nisu dostupni.')).toBeVisible();
 });
+
+for (const width of [320,390,1366]) test('compact readiness controls retain real readings at '+width,async({page})=>{
+  await page.setViewportSize({width,height:840});
+  await mockDashboardApi(page);
+  const data=response(53);
+  await page.route('**/api/analytics/training-readiness**',route=>route.fulfill({json:{
+    ...data,localMeasurements:{data:[{date:'2026-04-30',producer:'mcp',readings:[
+      {timestampLocal:'2026-04-30T06:31:00',context:'AFTER_WAKEUP_RESET',score:59}
+    ]}]}
+  }}));
+  await page.goto('/#training-readiness');
+  const root=page.locator('#training-readiness-root');
+  const details=root.locator('.readiness-measurements');
+  const summary=details.locator('summary');
+  const refresh=root.locator('.readiness-sync button');
+  await expect(summary).toBeVisible();
+  await expect(refresh).toBeVisible();
+  await expect(details).not.toHaveAttribute('open','');
+  const a=await summary.boundingBox(),b=await refresh.boundingBox(),c=await root.locator('.readiness-sync').boundingBox();
+  expect(a&&b&&c).toBeTruthy();
+  expect(Math.abs(a!.y-b!.y)).toBeLessThanOrEqual(4);
+  expect(c!.height).toBeLessThanOrEqual(66);
+  expect(a!.x+a!.width).toBeLessThanOrEqual(b!.x+1);
+  await summary.click();
+  await expect(details.getByText(/06:31 Budenje: 59/)).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  expect(await root.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await summary.click();
+  await expect(details).not.toHaveAttribute('open','');
+});

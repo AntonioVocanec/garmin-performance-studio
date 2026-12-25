@@ -510,12 +510,14 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     }finally{if(ecgSelectionController===controller)ecgSelectionController=null}
   };
   const renderGarminProfile=(data,partial=false)=>{
-    const gear=data.gear||{},items=Array.isArray(gear.items)?gear.items:[],active=items.filter(item=>String(item.status).toLowerCase()==="active"),retired=items.filter(item=>String(item.status).toLowerCase()!=="active"),overLimit=active.filter(item=>Number(item.usagePercent)>=100).length;
+    const gear=data.gear||{},items=Array.isArray(gear.items)?gear.items:[],active=items.filter(item=>String(item.status).toLowerCase()==="active"),retired=items.filter(item=>String(item.status).toLowerCase()==="retired"),unknown=items.filter(item=>!["active","retired"].includes(String(item.status).toLowerCase())),overLimit=active.filter(item=>Number(item.usagePercent)>=100).length;
     const inventoryUnavailable=(!data.gear||gear.available===false)&&!items.length;
-    const chips=inventoryUnavailable?['<span class="gear-summary-chip">Podaci o opremi nisu dostupni.</span>']:[`<span class="gear-summary-chip">${num(gear.activeCount??active.length)} aktivnih komada</span>`,`<span class="gear-summary-chip">${num(gear.retiredCount??retired.length)} arhivirano</span>`];
+    const chips=inventoryUnavailable?['<span class="gear-summary-chip">Podaci o opremi nisu dostupni.</span>']:[`<span class="gear-summary-chip">${num(active.length)} aktivnih komada</span>`,`<span class="gear-summary-chip">${num(retired.length)} umirovljenih</span>`];
+    if(unknown.length)chips.push(`<span class="gear-summary-chip">${num(unknown.length)} nepoznat status</span>`);
     if(overLimit)chips.push(`<span class="gear-summary-chip alert">${num(overLimit)} na ili iznad praga</span>`);
     $("gear-inventory-summary").innerHTML=`<div>${chips.join("")}</div><span class="badge">Garmin Connect</span>`;
     const gearCard=(item,isRetired=false)=>{
+      const statusLabel=isRetired?"Umirovljena":String(item.status).toLowerCase()==="active"?"Aktivna":"Nepoznat status";
       const pct=Number(item.usagePercent),used=item.totalDistanceKm,max=item.maximumDistanceKm,remaining=item.remainingDistanceKm,durationUsed=item.usedDurationSeconds,durationMax=item.maximumDurationSeconds;
       const hasDistance=used!=null&&max!=null,hasDuration=durationUsed!=null&&durationMax!=null,over=Number.isFinite(pct)&&pct>=100;
       const partialDuration=s=>s>0&&s<1?"<1 s":duration(s,s>0&&s<60);
@@ -525,14 +527,18 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
       const pctText=pct!==100&&Math.round(pct)===100?(pct<100?"<100":">100"):num(pct,0);
       const usageText=hasDistance?`${nearDistance?num(used,3):kmText(used)} / ${nearDistance?num(max,3):Number.isInteger(max)?num(max,0):kmText(max)} km`:hasDuration?`${timedGear(durationUsed)} / ${timedGear(durationMax)}`:used!=null?`${kmText(used)} km ukupno`:durationUsed!=null?`${partialDuration(durationUsed)} ukupno`:"Garmin nije zabilježio potrošnju";
       const remainingText=hasDistance?used===max?"Prag je dosegnut.":over?`Prag premašen za ${kmText(Math.max(0,used-max))} km`:`Preostalo do praga ${kmText(remaining)} km`:hasDuration?durationUsed===durationMax?"Prag je dosegnut.":durationUsed>durationMax?`Prag premasen za ${timedGear(durationUsed-durationMax)}`:`Preostalo ${timedGear(durationMax-durationUsed)}`:max!=null?`Garminov prag: ${kmText(max)} km`:durationMax!=null?`Garminov prag: ${partialDuration(durationMax)}`:"Prag nije zadan";
-      const tags=[item.isDefault?`Zadano · ${(item.defaultSports||[]).map(humanType).join(", ")||"aktivnost"}`:"",item.firstUseDate?`U uporabi od ${fmtDate(item.firstUseDate)}`:"",item.totalActivities!=null?`${num(item.totalActivities)} aktivnosti`:""].filter(Boolean);
+      const tags=[item.isDefault?`Zadano · ${(item.defaultSports||[]).map(humanType).join(", ")||"aktivnost"}`:"",item.firstUseDate?`U uporabi od ${fmtDate(item.firstUseDate)}`:"",isRetired&&item.retiredDate&&/^\d{4}-\d{2}-\d{2}$/.test(item.retiredDate)?`Umirovljena ${fmtDate(item.retiredDate)}`:"",item.totalActivities!=null?`${num(item.totalActivities)} aktivnosti`:""].filter(Boolean);
       const typeLabel=({SHOES:"Obuća",BIKE:"Bicikl",RACKET:"Reket",OTHER:"Oprema"})[String(item.type||"").toUpperCase()]||String(item.type||"Oprema").replaceAll("_"," ");
-      return `<article class="gear-card"><div class="gear-card-top"><div><span class="badge">${escapeHtml(typeLabel)}${isRetired?" · arhivirano":""}</span><h4>${escapeHtml(item.name||"Oprema")}</h4>${item.customName?`<div class="gear-card-sub">${escapeHtml(item.customName)}</div>`:""}</div>${item.usagePercent!=null?`<span class="badge">${escapeHtml(pctText)}%</span>`:""}</div>${tags.length?`<div class="gear-card-tags">${tags.map(tag=>`<span>${escapeHtml(tag)}</span>`).join("")}</div>`:""}<div class="gear-wear-meta"><span>${hasDistance?"Udaljenost prema Garminovu pragu":"Korištenje"}</span><b>${escapeHtml(usageText)}</b></div>${item.usagePercent!=null?`<div class="gear-usage-track"><i class="${over?"over":""}" style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`:""}<div class="gear-card-note">${escapeHtml(remainingText)}${item.notes?` · ${escapeHtml(item.notes)}`:""}</div></article>`;
+      return `<article class="gear-card"><div class="gear-card-top"><div><span class="badge">${escapeHtml(typeLabel)}${" · "+statusLabel}</span><h4>${escapeHtml(item.name||"Oprema")}</h4>${item.customName?`<div class="gear-card-sub">${escapeHtml(item.customName)}</div>`:""}</div>${item.usagePercent!=null?`<span class="badge">${escapeHtml(pctText)}%</span>`:""}</div>${tags.length?`<div class="gear-card-tags">${tags.map(tag=>`<span>${escapeHtml(tag)}</span>`).join("")}</div>`:""}<div class="gear-wear-meta"><span>${hasDistance?"Udaljenost prema Garminovu pragu":"Korištenje"}</span><b>${escapeHtml(usageText)}</b></div>${item.usagePercent!=null?`<div class="gear-usage-track"><i class="${over?"over":""}" style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`:""}<div class="gear-card-note">${escapeHtml(remainingText)}${item.notes?` · ${escapeHtml(item.notes)}`:""}</div></article>`;
     };
     $("gear-active-list").innerHTML=active.length?active.map(item=>gearCard(item)).join(""):inventoryUnavailable?'<div class="empty-chart">Podaci o opremi nisu dostupni.</div>':'<div class="empty-chart">Nema aktivne opreme u Garmin Connectu.</div>';
-    $("gear-retired-details").hidden=!retired.length;
-    $("gear-retired-count").textContent=num(retired.length);
-    $("gear-retired-list").innerHTML=retired.map(item=>gearCard(item,true)).join("");
+    $("gear-active-count").textContent=inventoryUnavailable?"—":num(active.length);
+    $("gear-retired-details").hidden=inventoryUnavailable;
+    $("gear-retired-count").textContent=inventoryUnavailable?"—":num(retired.length);
+    $("gear-retired-list").innerHTML=retired.length?retired.map(item=>gearCard(item,true)).join(""):'<div class="empty-chart">Nema umirovljene opreme u Garmin Connectu.</div>';
+    $("gear-unknown-details").hidden=!unknown.length;
+    $("gear-unknown-count").textContent=num(unknown.length);
+    $("gear-unknown-list").innerHTML=unknown.map(item=>gearCard(item)).join("");
 
     const race=data.racePredictions||{},predictions=race.predictions||[];
     $("race-predictions-date").textContent=race.date?`Ažurirano ${fmtDate(race.date)}`:"Garmin Connect";
@@ -611,9 +617,12 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     showEconomy(target,"loading");
     ecgSelectionController?.abort();ecgReadingsById=new Map();ecgDetailsById.clear();selectedEcgId=null;$("ecg-readings").innerHTML='<div class="loading">Učitavam dostupna očitanja…</div>';
     $("gear-inventory-summary").innerHTML='<div class="loading">Učitavam Garminovu opremu…</div>';
-    $("gear-retired-details").open=false;
     $("gear-retired-details").hidden=true;
     $("gear-retired-list").replaceChildren();
+    $("gear-active-count").textContent="—";
+    $("gear-unknown-details").hidden=true;
+    $("gear-unknown-list").replaceChildren();
+    $("gear-unknown-count").textContent="—";
     $("gear-retired-count").textContent="—";
     $("race-predictions-date").textContent="—";
     $("personal-records-count").textContent="—";

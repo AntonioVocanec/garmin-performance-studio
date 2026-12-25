@@ -1322,7 +1322,8 @@ def normalize_garmin_gear_inventory(
         "items": items,
         "count": len(items),
         "activeCount": active,
-        "retiredCount": len(items) - active,
+        "retiredCount": sum(item["status"] == "retired" for item in items),
+        "unknownCount": sum(item["status"] not in ("active", "retired") for item in items),
         "available": isinstance(gear_rows, list),
         "source": "Garmin Connect",
     }

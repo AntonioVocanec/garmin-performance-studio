@@ -24,7 +24,7 @@ for(const width of [390,1366])for(const kind of ['unknown','empty','usage','exac
    expect(payload.ok).toBe(true);expect(payload.data.gear.available).toBe(kind==='empty');
    await expect(page.locator('#race-predictions-grid')).toContainText('5K'); // other profile components still populate
    if(kind==='unknown'){
-     await expect(active).not.toContainText('Nema aktivne opreme');await expect(active).toContainText(/nije dostup|nisu dostup/i);await expect(summary).not.toContainText(/0 aktivnih|0 arhivirano/);
+     await expect(active).not.toContainText('Nema aktivne opreme');await expect(active).toContainText(/nije dostup|nisu dostup/i);await expect(summary).not.toContainText(/0 aktivnih|0 umirovljenih/);
    }else{await expect(active).toContainText('Nema aktivne opreme');await expect(summary).toContainText('0 aktivnih');await expect(summary).not.toContainText(/nije dostup/i);}
  }else{
    await expect(summary).toContainText('13 aktivnih'); await expect(summary).toContainText('2 na ili iznad praga');
@@ -51,4 +51,22 @@ for(const width of [390,1366])test('R59 durable gear threshold boundary '+width,
  await expect(low.locator('.gear-card-note')).toContainText('Preostalo do praga 0,02 km');await expect(high.locator('.gear-card-note')).toContainText('0,02 km');await expect(exact.locator('.gear-card-note')).toContainText('Prag je dosegnut');
  await expect(low.locator('.gear-card-top > .badge')).toHaveText('<100%');await expect(high.locator('.gear-card-top > .badge')).toHaveText('>100%');await expect(exact.locator('.gear-card-top > .badge')).toHaveText('100%');
  await expect(low.locator('.gear-wear-meta b')).toContainText('799,98 / 800 km');await expect(high.locator('.gear-wear-meta b')).toContainText('800,02 / 800 km');
+});
+
+
+for(const width of [390,1366])test('Garmin gear status groups, retirement date and search '+width,async({page})=>{
+ const day='2026-12-25';await page.setViewportSize({width,height:900});await page.clock.setFixedTime(new Date(day+'T11:00Z'));await mockDashboardApi(page);
+ const items=[{name:'Active above threshold',status:'ACTIVE',usagePercent:110,totalDistanceKm:880,maximumDistanceKm:800,type:'SHOES'},
+ {name:'Retired with date',status:'RETIRED',retiredDate:'2026-12-23',type:'SHOES'}, {name:'Retired without date',status:'retired',type:'BIKE'},
+ {name:'Unknown status item',status:'unknown',type:'OTHER'}];
+ const payload={ok:true,data:{date:day,gear:{available:true,items,activeCount:1,retiredCount:3,count:4},racePredictions:{predictions:[]},personalRecords:[],ecg:{readings:[]}}};
+ await page.route('**/api/garmin-profile**',r=>r.fulfill({json:payload}));await page.goto('/#gear-overview');
+ const active=page.locator('#gear-active-list'),retired=page.locator('#gear-retired-list'),unknown=page.locator('#gear-unknown-list');
+ await expect(page.getByRole('heading',{name:'Aktivna oprema',exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Umirovljena oprema',exact:true})).toBeVisible();
+ await expect(active.locator('.gear-card')).toHaveCount(1);await expect(retired.locator('.gear-card')).toHaveCount(2);await expect(unknown.locator('.gear-card')).toHaveCount(1);
+ await expect(page.locator('#gear-inventory-summary')).toContainText('2 umirovljenih');await expect(page.locator('#gear-inventory-summary')).toContainText('1 na ili iznad praga');
+ await expect(retired.locator('.gear-card').filter({hasText:'Retired with date'}).locator('.gear-card-tags')).toContainText(/Umirovljena.*23/);
+ await expect(retired.locator('.gear-card').filter({hasText:'Retired without date'}).locator('.gear-card-tags')).toHaveCount(0);
+ await page.getByRole('searchbox',{name:'Pronađi opremu'}).fill('Retired without date');
+ await expect(retired.getByRole('heading',{name:'Retired without date'})).toBeVisible();await expect(active.getByRole('heading',{name:'Active above threshold',includeHidden:true})).toBeHidden();await expect(page.locator('#ps-gear [role=status]')).toHaveText('Pronađeno 1');
 });
