@@ -1,6 +1,6 @@
 <script lang="ts">
  import {onDestroy,tick} from 'svelte';
- import {cookingChime} from './cookingChime';
+ import {cookingChime,cookingTones,readCookingTone,saveCookingTone,type CookingTone} from './cookingChime';
  import CookingScreenWake from './CookingScreenWake.svelte';
  import {fmt,recipeIngredientName,type Recipe} from '../lib/nutritionApi';
 
@@ -12,6 +12,16 @@
  let minutes=$state<number|undefined>(5), seconds=$state<number|undefined>(0);
  let deadline=$state<number|null>(null), pausedRemaining=$state<number|null>(null);
  const chime=cookingChime();
+ let tone=$state<CookingTone>(readCookingTone());
+ let soundSettings=$state(false);
+ function selectTone(event:Event){
+   const value=(event.currentTarget as HTMLSelectElement).value;
+   if(cookingTones.some(option=>option.id===value)){
+     tone=value as CookingTone;
+     saveCookingTone(tone);
+   }
+ }
+ function previewTone(){chime.enable();chime.play(tone)}
  onDestroy(chime.dispose);
  const duration=$derived((minutes??0)*60+(seconds??0));
  const validDuration=$derived(Number.isInteger(minutes??0)&&Number.isInteger(seconds??0)&&
@@ -25,7 +35,7 @@
    const timer=setInterval(()=>{
      const previous=now;
      now=Date.now();
-     if(dialog?.open && deadline!==null && previous<deadline && now>=deadline)chime.play();
+     if(dialog?.open && deadline!==null && previous<deadline && now>=deadline)chime.play(tone);
    },250);
    return ()=>clearInterval(timer);
  });
@@ -38,6 +48,7 @@
  }
 
  function resetCountdown(){
+   chime.cancel();
    deadline=null;
    pausedRemaining=null;
  }
@@ -78,6 +89,8 @@
  function start(){
    if(!dialog||dialog.open)return;
    step=0;
+   tone=readCookingTone();
+   soundSettings=false;
    completed=[];
    startStep();
    startedAt=now;
@@ -148,8 +161,19 @@
          {/each}</ul>
        </details>
      {/if}
-     <fieldset class="cooking-countdown">
+     <fieldset class="cooking-countdown" class:countdown-expired={expired}>
        <legend>Odbrojavanje</legend>
+       <div class="timer-toolbar">
+         <button class="btn timer-settings" type="button" aria-expanded={soundSettings} onclick={()=>soundSettings=!soundSettings}><span aria-hidden="true">⚙</span> Promijeni zvuk</button>
+       </div>
+       {#if soundSettings}
+         <div class="timer-sound-options">
+           <label>Zvuk alarma<select value={tone} onchange={selectTone}>
+             {#each cookingTones as option}<option value={option.id}>{option.label}</option>{/each}
+           </select></label>
+           <button class="btn" type="button" onclick={previewTone}>Poslušaj</button>
+         </div>
+       {/if}
        {#if stepEstimate!==null}<small class="quiet">AI procjena · {stepEstimate} min</small>{/if}
        {#if remaining===null||expired}
          <div class="duration-fields">
@@ -160,7 +184,7 @@
        {#if remaining!==null}
          <strong class="countdown-time" role="timer" aria-label="Preostalo vrijeme">{formatTime(Math.ceil(remaining/1000))}</strong>
        {/if}
-       {#if expired}<p class="timer-finished" role="status">Vrijeme je isteklo.</p>{/if}
+       {#if expired}<p class="timer-finished" role="status"><span aria-hidden="true">⏰</span> Vrijeme je isteklo.</p>{/if}
        <div class="nutrition-actions">
          <button class="btn" type="button" disabled={!running&&pausedRemaining===null&&!validDuration} onclick={changeCountdown}>
            {running?'Pauziraj':pausedRemaining!==null?'Nastavi odbrojavanje':'Pokreni odbrojavanje'}
@@ -186,6 +210,16 @@
  .cooking-time strong,.countdown-time {color:var(--cyan);font-variant-numeric:tabular-nums}
  .cooking-countdown {display:grid;gap:.55rem;min-width:0;margin:1rem 0 0;border:1px solid var(--line);border-radius:.5rem;padding:.65rem}
  .cooking-countdown legend {padding:0 .25rem}
+ .timer-toolbar {display:flex;justify-content:flex-end}
+ .timer-settings {font-size:.875rem;display:inline-flex;align-items:center;gap:.35rem}
+ .timer-sound-options {display:flex;align-items:flex-end;gap:.65rem;flex-wrap:wrap;border:1px solid var(--line);border-radius:.5rem;padding:.65rem;min-width:0}
+ .timer-sound-options label {display:grid;gap:.3rem;flex:1 1 10rem;min-width:0}
+ .timer-sound-options select {width:100%;min-width:0}
+ .countdown-expired {border:2px solid #f59e0b}
+ .countdown-expired .countdown-time {color:#f59e0b}
+ .timer-finished {display:flex;align-items:center;gap:.5rem;padding:.7rem .8rem;border:1px solid #f59e0b;border-radius:.45rem;background:#3b2509;color:#fff4d6;font-weight:700;animation:timer-pulse 1.8s ease-in-out 3}
+ @keyframes timer-pulse {0%,100% {box-shadow:0 0 0 0 #f59e0b00} 50% {box-shadow:0 0 0 4px #f59e0b45}}
+ @media(prefers-reduced-motion:reduce){.timer-finished{animation:none}}
  .duration-fields {display:flex;gap:.65rem}
  .duration-fields label {display:grid;gap:.2rem;max-width:6.5rem;min-width:0}
  .duration-fields input {width:100%;min-width:0}

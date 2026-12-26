@@ -160,3 +160,58 @@ test('reset and closing the guide cancel the sound, blocked audio keeps the visu
   await expect(guide.getByRole('status')).toContainText('Vrijeme je isteklo.');
   expect(await tones()).toEqual([]);
 });
+
+test('select and preview the saved tone without altering timer or advancing the step', async({page,request})=>{
+  await page.clock.install();
+  const tones=await listenForChime(page);
+  const {guide,start}=await startGuide(page,request);
+  await guide.getByRole('button',{name:'Promijeni zvuk'}).click();
+  const select=guide.getByLabel('Zvuk alarma');
+  await expect(select).toHaveValue('chime');
+  await select.selectOption('beep');
+  await guide.getByRole('button',{name:/Poslu/}).click();
+  await expect.poll(tones).toEqual([920,920]);
+  await expect(guide.getByRole('timer',{name:'Preostalo vrijeme'})).toHaveCount(0);
+  await expect(guide.getByRole('heading',{name:'Korak 1 od 2'})).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('gps.cooking.timer-tone'))).toBe('beep');
+  await guide.getByRole('button',{name:'Zatvori'}).click();
+  await start.click();
+  await guide.getByRole('button',{name:'Promijeni zvuk'}).click();
+  await expect(select).toHaveValue('beep');
+  await guide.getByLabel('Minute',{exact:true}).fill('0');
+  await guide.getByLabel('Sekunde',{exact:true}).fill('3');
+  await guide.getByRole('button',{name:'Pokreni odbrojavanje'}).click();
+  await page.clock.fastForward(4_000);
+  await expect(guide.getByRole('status')).toContainText('Vrijeme je isteklo.');
+  await expect.poll(tones).toEqual([920,920,920,920]);
+  await page.clock.fastForward(5_000);
+  expect(await tones()).toEqual([920,920,920,920]);
+  await expect(guide.getByRole('heading',{name:'Korak 1 od 2'})).toBeVisible();
+});
+
+test('expired countdown has a persistent visual cue even with reduced motion and blocked audio',async({page,request})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:1366,height:900});
+  await page.clock.install();
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'AudioContext',{value:undefined});
+    localStorage.setItem('gps.cooking.timer-tone','invalid');
+  });
+  const {guide}=await startGuide(page,request);
+  await guide.getByRole('button',{name:'Promijeni zvuk'}).click();
+  await expect(guide.getByLabel('Zvuk alarma')).toHaveValue('chime');
+  await guide.getByRole('button',{name:/Poslu/}).click();
+  await guide.getByLabel('Minute',{exact:true}).fill('0');
+  await guide.getByLabel('Sekunde',{exact:true}).fill('1');
+  await guide.getByRole('button',{name:'Pokreni odbrojavanje'}).click();
+  await page.clock.fastForward(2_000);
+  const status=guide.locator('.timer-finished');
+  await expect(status).toBeVisible();
+  await expect(status).toHaveCSS('animation-name','none');
+  await expect(guide.locator('.cooking-countdown')).toHaveClass(/countdown-expired/);
+  await page.clock.fastForward(10_000);
+  await expect(status).toBeVisible();
+  await guide.getByRole('button',{name:'Poništi odbrojavanje'}).click();
+  await expect(status).toHaveCount(0);
+  await expect(guide.locator('.cooking-countdown')).not.toHaveClass(/countdown-expired/);
+});
