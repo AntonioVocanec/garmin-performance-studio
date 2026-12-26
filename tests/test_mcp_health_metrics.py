@@ -163,6 +163,22 @@ class HealthArchiveTests(unittest.TestCase):
   with self.assertRaises(ValueError):self.cap('get_studio_dated_hydration_raw',{'valueInML':1000,'goalInML':2500},offset=4)
   self.assertEqual(self.read('dailySummaries')['mcp']['hydrationMl']['value'],0)
 
+ def test_hrv_deferred_observation_does_not_save_or_stop_on_valid_owner(self):
+  raw_tool='get_studio_dated_hrv_raw';self.mcp.tools={raw_tool};self.mcp._local.marker=self.marker;self.mcp._local.stamps=self.stamps(1)
+  self.cap(raw_tool,{'hrvSummary':{'calendarDate':DAY,'lastNightAvg':60,'weeklyAvg':50}})
+  before=self.read('hrv');previous=self.read('hrvRaw')
+  job=health.make_job(self.core,self.mcp,self.mcp.current_scope,'hrv_raw',raw_tool)
+  deferred={'requestedDate':DAY,'hrvAvailability':'deferred','reason':'unverified_date','hrvSummary':{'ownerId':666}}
+  with patch.object(self.mcp,'read_bound',return_value=deferred) as read:
+   result=job.run();self.assertEqual(result.state,'deferred');self.assertEqual(result.evidence.coverage,'unknown');read.assert_called_once_with(raw_tool,{'date':DAY},self.scope)
+  self.assertEqual(self.read('hrv'),before);self.assertEqual(self.read('hrvRaw'),previous)
+  for bad in ({**deferred,'requestedDate':'2025-10-25'}, {**deferred,'hrvSummary':{'ownerId':777}}, {**deferred,'hrvSummary':{'weeklyAvg':70}}):
+   with patch.object(self.mcp,'read_bound',return_value=bad):
+    with self.assertRaises((ValueError,SourceBlocked)):job.run()
+  with patch.object(self.mcp,'read_bound',side_effect=SourceLimited()) as read:
+   with self.assertRaises(SourceLimited):job.run()
+   read.assert_called_once_with(raw_tool,{'date':DAY},self.scope)
+
  def test_raw_pulse_replaces_stock_slot_no_fallback_after_dispatch(self):
   raw_tool='get_studio_dated_spo2_raw';self.mcp.tools={TOOL,raw_tool};self.mcp._local.marker=self.marker;self.mcp._local.stamps=self.stamps(1)
   job=health.make_job(self.core,self.mcp,self.mcp.current_scope,'pulse_ox',TOOL)

@@ -215,18 +215,28 @@ export interface SourceRefreshStatus {
 // Navigation and the minute clock must never call this POST.
 let requested: Promise<SourceRefreshStatus> | undefined;
 export function refreshSources(): Promise<SourceRefreshStatus> {
-  return requested ??= runRefresh().finally(() => { requested = undefined; });
+  if(requested)return requested;
+  window.dispatchEvent(new Event('studio:source-refresh-request'));
+  return requested=runRefresh().catch(error=>{
+    window.dispatchEvent(new Event('studio:source-refresh-unavailable'));
+    throw error;
+  }).finally(() => {
+    requested = undefined;
+    window.dispatchEvent(new Event('studio:source-refresh-finished'));
+  });
 }
 
 async function runRefresh(): Promise<SourceRefreshStatus> {
   let status = await requestJson<SourceRefreshStatus>('/api/source-refresh', {
     method:'POST', headers:{'Content-Type':'application/json'}, body:'{}', signal:AbortSignal.timeout(10_000)
   });
+  window.dispatchEvent(new CustomEvent('studio:source-refresh-status',{detail:status}));
   const initial = status;
   const deadline = performance.now() + 20 * 60_000;
   while (status.enabled && (status.pending || status.running) && performance.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 5_000));
     status = await requestJson('/api/source-refresh', {signal:AbortSignal.timeout(10_000)});
+    window.dispatchEvent(new CustomEvent('studio:source-refresh-status',{detail:status}));
   }
   // A declined idle request (cooldown or maintenance) reports the previous
   // counter too. Never advertise it as a new cycle in other windows.

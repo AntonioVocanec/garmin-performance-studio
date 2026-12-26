@@ -175,21 +175,24 @@
          </div>
        {/if}
        {#if stepEstimate!==null}<small class="quiet">AI procjena · {stepEstimate} min</small>{/if}
-       {#if remaining===null||expired}
-         <div class="duration-fields">
-           <label>Minute<input type="number" min="0" max="999" step="1" inputmode="numeric" bind:value={minutes}/></label>
-           <label>Sekunde<input type="number" min="0" max="59" step="1" inputmode="numeric" bind:value={seconds}/></label>
+       <div class="duration-fields">
+         <label>Minute<input type="number" min="0" max="999" step="1" inputmode="numeric" disabled={running||pausedRemaining!==null} bind:value={minutes}/></label>
+         <label>Sekunde<input type="number" min="0" max="59" step="1" inputmode="numeric" disabled={running||pausedRemaining!==null} bind:value={seconds}/></label>
+       </div>
+       <div class="countdown-readout">
+         {#if remaining!==null}
+           <strong class="countdown-time" role="timer" aria-label="Preostalo vrijeme">{formatTime(Math.ceil(remaining/1000))}</strong>
+         {:else}<strong class="countdown-time countdown-placeholder" aria-hidden="true">--:--</strong>{/if}
+         <div class="timer-state" class:timer-finished={expired} aria-live="polite">
+           {#if expired}<span role="status">Vrijeme je isteklo.</span>
+           {:else}<span>{running?'Odbrojavanje traje':pausedRemaining!==null?'Pauzirano':'Spremno'}</span>{/if}
          </div>
-       {/if}
-       {#if remaining!==null}
-         <strong class="countdown-time" role="timer" aria-label="Preostalo vrijeme">{formatTime(Math.ceil(remaining/1000))}</strong>
-       {/if}
-       {#if expired}<p class="timer-finished" role="status"><span aria-hidden="true">⏰</span> Vrijeme je isteklo.</p>{/if}
-       <div class="nutrition-actions">
+       </div>
+       <div class="nutrition-actions timer-actions">
          <button class="btn" type="button" disabled={!running&&pausedRemaining===null&&!validDuration} onclick={changeCountdown}>
            {running?'Pauziraj':pausedRemaining!==null?'Nastavi odbrojavanje':'Pokreni odbrojavanje'}
          </button>
-         {#if remaining!==null}<button class="btn" type="button" onclick={resetCountdown}>Poništi odbrojavanje</button>{/if}
+         <button class="btn" type="button" disabled={remaining===null} onclick={resetCountdown}>Poništi odbrojavanje</button>
        </div>
      </fieldset>
      <footer>
@@ -215,9 +218,14 @@
  .timer-sound-options {display:flex;align-items:flex-end;gap:.65rem;flex-wrap:wrap;border:1px solid var(--line);border-radius:.5rem;padding:.65rem;min-width:0}
  .timer-sound-options label {display:grid;gap:.3rem;flex:1 1 10rem;min-width:0}
  .timer-sound-options select {width:100%;min-width:0}
- .countdown-expired {border:2px solid #f59e0b}
+ .countdown-expired {border-color:#f59e0b;box-shadow:inset 0 0 0 1px #f59e0b}
  .countdown-expired .countdown-time {color:#f59e0b}
- .timer-finished {display:flex;align-items:center;gap:.5rem;padding:.7rem .8rem;border:1px solid #f59e0b;border-radius:.45rem;background:#3b2509;color:#fff4d6;font-weight:700;animation:timer-pulse 1.8s ease-in-out 3}
+ .countdown-readout {display:grid;grid-template-columns:minmax(5rem,auto) minmax(0,1fr);align-items:center;gap:.5rem;min-width:0}
+ .countdown-placeholder {color:var(--muted)}
+ .timer-state {min-height:3.1rem;display:grid;align-content:center;border:1px solid transparent;border-radius:.45rem;padding:.35rem .5rem;line-height:1.2;font-size:.86rem;color:var(--muted);overflow-wrap:anywhere}
+ .timer-finished {border-color:#f59e0b;background:#3b2509;color:#fff4d6;font-weight:700;animation:timer-pulse 1.8s ease-in-out 3}
+ .timer-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+ .timer-actions .btn {min-width:0;min-height:3.75rem;padding:.4rem;line-height:1.2;overflow-wrap:anywhere}
  @keyframes timer-pulse {0%,100% {box-shadow:0 0 0 0 #f59e0b00} 50% {box-shadow:0 0 0 4px #f59e0b45}}
  @media(prefers-reduced-motion:reduce){.timer-finished{animation:none}}
  .duration-fields {display:flex;gap:.65rem}

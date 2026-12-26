@@ -310,6 +310,21 @@ def make_job(core,mcp,scope,key,tool):
             if raw is None:
                 return Outcome('deferred')
             marker=mcp.marker()
+            if chosen=='get_studio_dated_hrv_raw' and isinstance(raw,dict) and raw.get('hrvAvailability')=='deferred':
+                owner_keys={'ownerId','userProfilePK','userProfilePk','userProfileId','profileId'}
+                summary=raw.get('hrvSummary',{})
+                if (raw.get('requestedDate')!=day or raw.get('reason') not in ('missing_summary','unverified_date')
+                        or set(raw)-({'requestedDate','hrvAvailability','reason','hrvSummary'}|owner_keys)
+                        or not isinstance(summary,dict) or set(summary)-({'baseline'}|owner_keys)
+                        or not isinstance(summary.get('baseline',{}),dict) or set(summary.get('baseline',{}))-owner_keys
+                        or not mcp.marker_current(marker) or mcp.current_producer()!=owner):
+                    raise ValueError('Unverified HRV deferred outcome')
+                mcp._validate_explicit_owner(raw,owner)
+                stamps=mcp.stamps()
+                # Existing deferred path, not confirmed empty. No archive write
+                # or extra provider call, and ordinary retry spacing is kept.
+                return Outcome('deferred',evidence=Observation(changed=False,coverage='unknown',
+                    fetched_at=stamps[1] if isinstance(stamps,tuple) and len(stamps)==2 else None,records=0))
             if isinstance(raw,dict) and raw.get('_studioConfirmedEmpty') is True:
                 expected={'_studioConfirmedEmpty':True,'emptyTool':chosen,'requestedDate':day}
                 if raw!=expected or not mcp.marker_current(marker) or mcp.current_producer()!=owner:

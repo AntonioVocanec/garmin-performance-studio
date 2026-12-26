@@ -44,7 +44,31 @@ class HealthCompanionTests(IsolatedAsyncioTestCase):
         self.assertEqual(out['hrvSummary']['calendarDate'],DAY);self.assertEqual(out['hrvSummary']['baseline']['balancedUpper'],55)
         self.assertNotIn('calendarDate',out)
         self.client.get_hrv_data.return_value={'hrvSummary':{'weeklyAvg':50}}
-        with self.assertRaises(ValueError):await self.call('get_studio_dated_hrv_raw',date=DAY)
+        self.assertEqual(await self.call('get_studio_dated_hrv_raw',date=DAY),
+            {'requestedDate':DAY,'hrvAvailability':'deferred','reason':'unverified_date','hrvSummary':{}})
+
+    async def test_hrv_missing_or_wrong_date_defers_only_local_observation(self):
+        for raw,reason in (
+            ({'calendarDate':DAY,'hrvSummary':None},'missing_summary'),
+            ({'hrvSummary':{}},'unverified_date'),
+            ({'hrvSummary':{'calendarDate':OTHER,'lastNightAvg':73,'ownerId':123}},'unverified_date'),
+            ({'calendarDate':DAY},'missing_summary'),
+        ):
+            self.client.get_hrv_data.reset_mock()
+            self.client.get_hrv_data.return_value=raw
+            out=await self.call('get_studio_dated_hrv_raw',date=DAY)
+            self.assertEqual((out['requestedDate'],out['hrvAvailability'],out['reason']),(DAY,'deferred',reason))
+            self.assertNotIn('calendarDate',out)
+            self.assertNotIn('lastNightAvg',out.get('hrvSummary',{}))
+            if reason=='unverified_date' and raw.get('hrvSummary',{}).get('ownerId'):self.assertEqual(out['hrvSummary']['ownerId'],123)
+            self.client.get_hrv_data.assert_called_once_with(DAY)
+
+    async def test_hrv_error_envelopes_never_defer(self):
+        for raw,expected in [(None,'Invalid'),({'nonsense':1},'Invalid'),({'hrvSummary':123},'Invalid'),
+            ({'hrvSummary':None,'statusCode':429},'429'),({'hrvSummary':None,'error':'401 unauthorized'},'403'),
+            ({'hrvSummary':None,'request_errors':[{'status':429}]},'429'),({'hrvSummary':None,'error':'timed out'},'error')]:
+            self.client.get_hrv_data.return_value=raw
+            with self.assertRaisesRegex(ValueError,expected):await self.call('get_studio_dated_hrv_raw',date=DAY)
 
     async def test_hydration_raw_fixture_without_date_is_rejected(self):
         self.client.get_hydration_data.return_value={'valueInML':2000,'goalInML':2500,'sweatLossInML':500}

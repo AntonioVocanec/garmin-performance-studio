@@ -22,7 +22,8 @@ test('training summary does not read a profile before opening one of its four to
   page.on('request',req=>{
     const url=new URL(req.url());
     if(url.pathname==='/api/garmin-profile')profiles.push(url.searchParams.get('date')!);
-    if(url.pathname==='/api/source-refresh')refreshes.push(req.method());
+    // The global status card only reads local diagnostics; it never admits work.
+    if(url.pathname==='/api/source-refresh' && !(req.method()==='GET'&&url.searchParams.get('progress')==='true'))refreshes.push(req.method());
   });
   await page.goto('/#training-load');
   await expect(page.locator('#dashboard-view-performance')).toHaveAttribute('data-rendered-date',day);

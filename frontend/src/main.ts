@@ -2,6 +2,7 @@ import {analyseRun} from './lib/selectedRun';
 import type { FirstView, InitialDashboard } from './startup';
 import { mount } from 'svelte';
 import App from './App.svelte';
+import RefreshIndicator from './lib/RefreshIndicator.svelte';
 import PanelNotice from './lib/PanelNotice.svelte';
 import { initializeDashboardViews, viewIsActive, whenDashboardView } from './lib/dashboardViews';
 import { watchDashboardDay } from './lib/dashboardDate';
@@ -19,6 +20,8 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   watchDashboardDay(date);
   if (initial.linkedRun) analyseRun(initial.linkedRun);
   mount(App, {target: root});
+  const refreshRoot=document.getElementById("source-refresh-status-root");
+  if(refreshRoot)mount(RefreshIndicator,{target:refreshRoot});
   initializeDashboardViews();
   // Share the first import with the click handler. A cancelled press never mounts a view or reads its data.
   const prepareView = (event: PointerEvent) => {

@@ -215,3 +215,27 @@ test('expired countdown has a persistent visual cue even with reduced motion and
   await expect(status).toHaveCount(0);
   await expect(guide.locator('.cooking-countdown')).not.toHaveClass(/countdown-expired/);
 });
+
+for(const width of [320,390,1366]){
+ test('expiry keeps all visible controls in place at '+width+'px',async({page,request})=>{
+   await page.setViewportSize({width,height:width<500?710:900});
+   await page.clock.install();
+   const {guide}=await startGuide(page,request);
+   await guide.getByRole('button',{name:'Promijeni zvuk'}).click();
+   await guide.getByLabel('Minute',{exact:true}).fill('0');
+   await guide.getByLabel('Sekunde',{exact:true}).fill('10');
+   await guide.getByRole('button',{name:'Pokreni odbrojavanje'}).click();
+   const layout=()=>guide.evaluate(el=>{
+     const select=['header','h3','.duration-fields','.countdown-readout','.timer-actions','footer'];
+     return {scrollTop:el.scrollTop,full:el.scrollHeight,box:[el.getBoundingClientRect().top,el.getBoundingClientRect().height],controls:select.map(s=>{const r=el.querySelector(s)!.getBoundingClientRect();return [r.top,r.height]})};
+   });
+   await expect(guide.getByLabel('Minute',{exact:true})).toBeDisabled();
+   await page.clock.fastForward(8000);
+   const before=await layout();
+   await page.clock.fastForward(3000);
+   await expect(guide.locator('.timer-finished')).toBeVisible();
+   expect(await layout()).toEqual(before);
+   await expect(guide.getByLabel('Minute',{exact:true})).toBeEnabled();
+   await expect(guide.getByRole('heading',{name:'Korak 1 od 2'})).toBeVisible();
+ });
+}

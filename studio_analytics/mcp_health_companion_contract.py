@@ -110,9 +110,39 @@ def register_tools(app, garmin_client, *, capability_type=None):
         """Read source-dated HRV summary, weekly average and real baseline."""
         _day(date)
         raw = garmin_client.get_hrv_data(date)
-        if not isinstance(raw, dict) or raw.get('calendarDate', date) != date:
+        if not isinstance(raw, dict):
             raise ValueError('Invalid HRV source response')
-        summary = _exact(raw.get('hrvSummary'), date)
+        summary=raw.get('hrvSummary')
+        # A successful SDK response can contain no dated nightly summary at a
+        # day rollover. This is a local observation gap, not an HTTP failure.
+        # Never turn an error envelope, foreign owner or unknown shape into a
+        # successful measurement. The owner-only metadata is retained for the
+        # bound Studio validator, even when no measurement may be published.
+        for item in (raw,summary):
+            if not isinstance(item,dict):continue
+            statuses=(item.get('statusCode'),item.get('status_code'),item.get('status'))
+            if any(str(value)=='429' for value in statuses):raise ValueError('HRV source HTTP 429')
+            if any(str(value) in ('401','403') for value in statuses):raise ValueError('HRV source HTTP 403')
+            if item.get('error') or item.get('errorMessage') or item.get('message') or item.get('ok') is False or item.get('status') in ('error','failed','rate_limited') or ('request_errors' in item and item['request_errors']!=[]):
+                # Preserve refusal classification without returning private error bodies.
+                error_text=' '.join(str(item.get(k,'')) for k in ('error','errorMessage','message','status','request_errors'))
+                if re.search(r'\b429\b|too many requests|rate limit',error_text,re.I):raise ValueError('HRV source HTTP 429')
+                if re.search(r'\b401\b|\b403\b|unauthori[sz]ed|forbidden|authentication',error_text,re.I):raise ValueError('HRV source HTTP 403')
+                raise ValueError('HRV source error response')
+        if summary is not None and not isinstance(summary,dict):
+            raise ValueError('Invalid HRV source response')
+        # A nonempty arbitrary object with no HRV shape or date is still
+        # ambiguous and must fail closed, not masquerade as an expected gap.
+        if 'hrvSummary' not in raw and raw and raw.get('calendarDate')!=date:
+            raise ValueError('Invalid HRV source response')
+        if summary is None or raw.get('calendarDate',date)!=date or summary.get('calendarDate')!=date:
+            reason='missing_summary' if summary is None else 'unverified_date'
+            deferred={'requestedDate':date,'hrvAvailability':'deferred','reason':reason,**_pick(raw,OWNER_KEYS)}
+            if isinstance(summary,dict):
+                deferred['hrvSummary']=_pick(summary,OWNER_KEYS)
+                if isinstance(summary.get('baseline'),dict):
+                    deferred['hrvSummary']['baseline']=_pick(summary['baseline'],OWNER_KEYS)
+            return _json(deferred)
         fields = (*DAY_KEYS, 'weeklyAvg', 'lastNightAvg', 'lastNight5MinHigh',
                   'status', 'feedbackPhrase')
         result = _pick(raw, (*DAY_KEYS, 'sleepStartTimestampLocal', 'sleepEndTimestampLocal'))

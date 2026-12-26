@@ -112,6 +112,8 @@ class ServerRefresh:
         self.available = available
         self.clock, self.monotonic, self.sleep = clock, monotonic, sleep
         self._running = self._pending = False
+        # Process-local observation only: not a queue, admission input, or durable state.
+        self._active_progress = None
         self._pause_requested = False
         # Initial production restart verification/rollback must precede any
         # automatic admission. An explicit user request may start earlier.
@@ -215,10 +217,18 @@ class ServerRefresh:
     def status(self):
         # Passive, privacy-safe. Never does a physical source read.
         with self._guard:
+            # Compact summary for the frequent local UI status read. Do not copy
+            # the diagnostics history or expose job names, paths, or raw data.
+            cycles = self._evidence['cycles']
+            latest = cycles[-1] if cycles else None
+            summary = {k: latest.get(k) for k in ('startedAt','finishedAt','complete','eligible')} if latest else None
             return dict(enabled=self.enabled, running=self._running, pending=self._pending,
                         state=self.last_state, completedCycles=self.completed_cycles,
                         pauseRequested=self._pause_requested, paused=self._pause_requested and not self._running,
-                        registered=len(self.jobs))
+                        registered=len(self.jobs),
+                        activeCycle=dict(self._active_progress) if self._active_progress is not None else None,
+                        nextScheduledAt=self.clock()+max(0,self._next_local-self.monotonic()),
+                        lastCycle=summary)
 
     def diagnostics(self):
         """Read-only bounded evidence; no Garmin, file I/O, queue or ID output."""
@@ -631,6 +641,7 @@ class ServerRefresh:
                 return 0
             self._running = True
             self._pending = False
+            self._active_progress = dict(eligible=None, processed=0)
         now = self.monotonic()
         started = self.clock()
         self._trace=[]
@@ -646,6 +657,8 @@ class ServerRefresh:
             due, wait, admitted = await finish_local_thread(self._begin, manual)
             self._next_local = self.monotonic() + min(wait or 1, CHECK_INTERVAL)
             eligible=len(due)
+            with self._guard:
+                self._active_progress['eligible'] = eligible
             if admitted and not due:
                 self.last_state = "deferred"
             if due and not self._binding_ready():
@@ -693,6 +706,9 @@ class ServerRefresh:
                 self._record_job(job,result,before,after,attempt,finished,calls,response_bytes,
                                  self.monotonic()-begin,wait_ms)
                 count += 1
+                # Count only a recorded outcome, never elapsed pacing or skipped work.
+                with self._guard:
+                    self._active_progress['processed'] = count
                 if result.state in ('blocked', 'failed') or not self._binding_ready():
                     break
             if (self.idle_tail is not None and admitted and not manual and count==len(due)
@@ -728,6 +744,7 @@ class ServerRefresh:
             finally:
                 with self._guard:
                     self._running = False
+                    self._active_progress = None
                     if admitted:
                         self.completed_cycles += 1
 
