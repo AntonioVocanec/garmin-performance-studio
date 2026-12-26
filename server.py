@@ -5191,6 +5191,13 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         token = continuation or dashboard_reads.retain(batch_key, batch, jobs=batch["main"])
     elif continuation:
         dashboard_reads.finish(batch_key, continuation)
+    if passive and local_scope:
+        # Fitness Age is an episodic estimate, not a daily reading. Both
+        # Trends and My Profile use the same owner-verified as-of projection.
+        from studio_analytics.user_profile import latest_fitness_observation
+        observed_fitness = latest_fitness_observation(sys.modules[__name__], target)
+        if observed_fitness is not None:
+            results["fitnessAge"] = observed_fitness
     source_status: dict[str, dict[str, object]] = {}
     for name, result in results.items():
         data = result.get("data")

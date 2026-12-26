@@ -271,6 +271,28 @@ class Archive(unittest.TestCase):
         self.assertEqual(set(local.recorded_dates(self.core,self.owner,'fitness_age_history',first,DAY)),{first,PRIOR})
         self.assertEqual(local.read_exact(self.core,'fitnessage-service/fitnessage/v2/'+PRIOR,None,self.owner)['data']['fitnessAge'],26.375)
         self.assertEqual([r['calendarDate'] for r in local.fitness_history(self.core,self.owner,first,DAY)],[first,PRIOR])
+    def test_latest_fitness_profile_and_trends_share_real_as_of_reader(self):
+        from studio_analytics import user_profile as profile
+        from studio_analytics import mcp_rich_passive as rich
+        self.sdk.history=[dict(fitness(PRIOR), fitnessAge=22.916152801104626)]
+        self.save('fitness_age_history',dict(start_date=PRIOR,end_date=DAY))
+        with patch.object(rich,'enabled',return_value=True):
+            self.assertIsNone(local.read_exact(self.core,'fitnessage-service/fitnessage/v2/'+DAY,None,self.owner))
+            observed=profile.latest_fitness_observation(self.core,TODAY)
+            self.assertEqual(observed['data']['calendarDate'],PRIOR)
+            self.assertEqual(observed['data']['fitnessAge'],22.916152801104626)
+            self.assertNotIn('components',observed['data'])
+            self.assertEqual(profile.latest_fitness_age(self.core,TODAY)['years'],observed['data']['fitnessAge'])
+            self.assertIsNone(profile.latest_fitness_observation(self.core,TODAY-timedelta(days=2)))
+            self.assertIsNone(profile.latest_fitness_observation(self.core,TODAY+timedelta(days=1)))
+            self.save('fitness_age',dict(date=DAY))
+            exact=profile.latest_fitness_observation(self.core,TODAY)
+            self.assertEqual(exact['data']['calendarDate'],DAY)
+            self.assertIn('components',exact['data'])
+            self.assertEqual(profile.latest_fitness_observation(self.core,TODAY-timedelta(days=1))['data']['calendarDate'],PRIOR)
+            self.mcp.owner=None
+            self.assertIsNone(profile.latest_fitness_observation(self.core,TODAY))
+
     def test_verified_health_formal_exact_baseline_and_sparse_date(self):
         self.save('health_status',dict(start_date=PRIOR,end_date=DAY))
         output=local.health_status(self.core,TODAY,self.owner)

@@ -53,12 +53,13 @@ class UserProfileTests(TestCase):
 
     def test_latest_fitness_observes_source_dates_scope_and_raw_precision(self):
         scope=('mcp','fixture');client=object()
-        dated=[{'calendarDate':str(self.d),'fitnessAge':22.916152801104626},
-               {'calendarDate':str(self.today+timedelta(days=1)),'fitnessAge':19}]
-        with patch('studio_analytics.mcp_rich_passive.enabled',return_value=True),patch('studio_analytics.mcp_rich_passive.context',return_value=(client,scope)),patch('studio_analytics.mcp_rich_passive.verified_scope',return_value=scope) as checked,patch('studio_analytics.mcp_profile_extra.fitness_history',return_value=dated),patch('studio_analytics.mcp_profile_extra.read_exact',return_value=None) as detail:
-            self.assertEqual(u.latest_fitness_age(self.core,self.today),{'date':str(self.d),'years':dated[0]['fitnessAge'],'source':'garmin'})
-            detail.return_value={'ok':True,'data':{'calendarDate':str(self.today),'fitnessAge':23.4}}
+        dated={'calendarDate':str(self.d),'fitnessAge':22.916152801104626}
+        rows={'fitness_age_history':{str(self.d):{'coverage':'current','data':dated,'observedAt':'fixture'}},'fitness_age':{}}
+        with patch('studio_analytics.mcp_rich_passive.enabled',return_value=True),patch('studio_analytics.mcp_rich_passive.context',return_value=(client,scope)),patch('studio_analytics.mcp_rich_passive.verified_scope',return_value=scope) as checked,patch('studio_analytics.mcp_profile_extra._date_records',side_effect=lambda core,scope,key,*args:rows[key]):
+            self.assertEqual(u.latest_fitness_age(self.core,self.today),{'date':str(self.d),'years':dated['fitnessAge'],'source':'garmin'})
+            rows['fitness_age'][str(self.today)]={'coverage':'current','data':{'calendarDate':str(self.today),'fitnessAge':23.4},'observedAt':'fixture'}
             self.assertEqual(u.latest_fitness_age(self.core,self.today)['years'],23.4)
+            self.assertIsNone(u.latest_fitness_age(self.core,self.d-timedelta(days=1)))
             checked.return_value=None
             self.assertIsNone(u.latest_fitness_age(self.core,self.today))
         with patch('studio_analytics.mcp_rich_passive.enabled',return_value=False):

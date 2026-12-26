@@ -151,37 +151,47 @@ def reference_bands(core,end,state=None):
     if not p.birthDate or not p.sex:return None
     return rating_profile({'ok':True,'data':{'sex':p.sex,'birthDate':p.birthDate}},None,end)
 
-def latest_fitness_age(core, today):
-    """Read only the existing owner-verified MCP archive, with its source date."""
+def latest_fitness_observation(core, through):
+    """As-of view of owner-confirmed observations; never relabel an older day."""
     from . import mcp_rich_passive, mcp_profile_extra
-    if not mcp_rich_passive.enabled(core):
+    if not mcp_rich_passive.enabled(core) or through > core.iso_today():
         return None
     try:
         client, scope = mcp_rich_passive.context(core)
         if scope is None:
             return None
-        rows = mcp_profile_extra.fitness_history(core, scope, today-timedelta(days=364), today)
-        # Today's explicitly dated detail can be newer than the daily history.
-        detail = mcp_profile_extra.read_exact(core, 'fitnessage-service/fitnessage/v2/'+str(today), None, scope)
-        candidates = ([detail['data']] if detail and detail.get('ok') else []) + list(reversed(rows))
-        valid = []
-        for row in candidates:
-            if not isinstance(row, dict):
-                continue
-            value = row.get('fitnessAge')
-            if type(value) not in (int,float) or not isfinite(value) or not 0 < value <= 150:
-                continue
-            try:
+        first = through - timedelta(days=364)
+        # Exact detail and lightweight history are independently retained.
+        # Prefer details only for the SAME source day, never mix fields.
+        candidates = []
+        for priority, key in enumerate(('fitness_age_history', 'fitness_age')):
+            for stamp, record in mcp_profile_extra._date_records(core, scope, key, first, through).items():
+                if not record or record.get('coverage') != 'current':
+                    continue
+                row = record.get('data')
+                if not isinstance(row, dict):
+                    continue
+                value = row.get('fitnessAge')
+                if type(value) not in (int, float) or not isfinite(value) or not 0 < value <= 150:
+                    continue
                 day = civil(row.get('calendarDate'))
-            except (TypeError, ValueError):
-                continue
-            if day <= today:
-                valid.append({'date':str(day), 'years':value, 'source':'garmin'})
-        if mcp_rich_passive.verified_scope(core, client) != scope:
+                if str(day) == stamp and first <= day <= through:
+                    candidates.append((day, priority, record))
+        if mcp_rich_passive.verified_scope(core, client) != scope or not candidates:
             return None
-        return max(valid, key=lambda row:row['date'], default=None)
-    except (OSError,ValueError,TypeError,AttributeError,KeyError,OverflowError):
+        _, priority, record = max(candidates, key=lambda x: (x[0], x[1]))
+        return {'ok': True, 'data': record['data'], '_fetchedAt': record['observedAt'],
+                '_noSourceRead': True, 'freshness': 'stale', 'partial': priority == 0}
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, OverflowError):
         return None
+
+
+def latest_fitness_age(core, today):
+    result = latest_fitness_observation(core, today)
+    if not result:
+        return None
+    row = result['data']
+    return {'date': row['calendarDate'], 'years': row['fitnessAge'], 'source': 'garmin'}
 
 
 def profile_view(core,state=None):
