@@ -213,6 +213,13 @@ class FreshnessTests(unittest.TestCase):
         names = dashboard.read_text(encoding='utf8').split('const sourceNames={', 1)[1].split('}', 1)[0]
         self.assertEqual(set(re.findall(r'(\w+)\s*:', names)), diag.DASHBOARD)
 
+    def test_run_records_reuse_existing_profile_and_activity_sources(self):
+        from studio_analytics.mcp_tool_freshness import TOOLS
+        # History is an on-demand projection, a new PR is not expected each day.
+        self.assertTrue({'profile_records', 'recent_activity'} <= set(TOOLS['profile']))
+        tools = Path(__file__).resolve().parents[1] / 'frontend/src/lib/toolFreshness.ts'
+        self.assertRegex(tools.read_text(encoding='utf8'), r"'training-trends'\s*:\s*'profile'")
+
     def test_every_navigation_entry_has_a_source_or_explicit_on_demand_policy(self):
         root = Path(__file__).resolve().parents[1] / 'frontend/src/lib'
         views = (root / 'dashboardViews.ts').read_text(encoding='utf8').split('const views:')[1].split('];')[0]
@@ -226,7 +233,7 @@ class FreshnessTests(unittest.TestCase):
             'status': 'training-status', 'vo2': 'vo2-max', 'endurance': 'endurance-score',
             'tolerance': 'running-tolerance', 'ratio chronic acute': 'load-focus',
             'hill': 'hill-score', 'readiness': 'training-readiness', 'spo2': 'pulse-ox-acclimation',
-            'on-demand': 'ecg-exams gear-overview running-economy health-status',
+            'on-demand': 'ecg-exams gear-overview running-economy health-status profile user-profile',
             'food': 'nutrition nutrition-overview nutrition-trends', 'lab': 'lab blood-labs',
             'recipes': 'nutrition-recipes nutrition-ai-recipes', 'catalog stock': 'nutrition-catalog nutrition-catalog-supplements',
             'inventory': 'nutrition-consumption nutrition-inventory-history',

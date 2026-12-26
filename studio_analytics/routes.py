@@ -273,6 +273,13 @@ def create_router(core,detail_loader=None,detail_paths=None,*,local_comparison_d
         from .nutrition_recovery import nutrition_recovery
         return nutrition_recovery(core, start, end)
 
+    @router.get('/run-records')
+    def run_records(response: Response, end: date, type_id: int = Query(alias='typeId', ge=1, le=7)):
+        from .run_records import record_history
+        response.headers['Cache-Control'] = 'private, no-store'
+        check(end)
+        return record_history(core, end, type_id)
+
     @router.get('/running-history/{activity_id}')
     def running_history(activity_id:str,treadmill:bool=False):
         from .running import archived_history

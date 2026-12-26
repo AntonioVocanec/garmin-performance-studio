@@ -64,6 +64,12 @@ ID u zadnjem stupcu može se dodati adresi iza znaka `#`. Poveznice na cijeli mo
 | Prehrana · Kuhinja | Recepti, uređivanje i odabir ikone, priprema, porcije, kuhanje i AI recepti | `nutrition-recipes`, `nutrition-prep`, `nutrition-portions`, `nutrition-ai-recipes` |
 | Prehrana · Zalihe | Stanje, kupovina, katalog i povijest kretanja zaliha | `nutrition-inventory`, `nutrition-shopping`, `nutrition-catalog`, `nutrition-inventory-history` |
 
+### Povijest rekorda u trčanju
+
+U Trendovima, pod `#garmin-performance-profile`, kartica prihvaćenog rekorda ili izbor druge dionice otvara lokalnu povijest. Tek odabir pokreće `GET /api/analytics/run-records?typeId=3&end=YYYY-MM-DD`. Redom 1–7 označavaju 1 km, milju, 5 km, 10 km, polumaraton, maraton i najdulje trčanje. `rows[].value` je proteklo vrijeme u sekundama, a za najdulje trčanje udaljenost u metrima. Granica je uključivi odabrani datum. Poredak uključuje jedan rezultat po aktivnosti. Izvor `garmin` ima prednost nad procjenama `fit` i `km` iz istog trčanja. Izvor `distance` označava ukupnu zabilježenu udaljenost.
+
+Graf prikazuje najbolji rezultat po danu. Odabir točke vodi do retka bez promjene datuma aplikacije. Kad se podudaraju ID, datum i podržana vrsta trčanja, poveznica `Usporedi` nakon odabira predaje aktivnost kao A postojećem prikazu `#running-comparison`. Popis za B završava na datumu A. Povratak vodi na otvorenu povijest. Nepovezani rezultat ostaje vidljiv uz `type: null`.
+
 ## Vlasništvo nad prikazom
 
 Prečaci Pregleda su Pregled, Trening, Tjedan, Tijek i Ciljevi. Više otvara dostupne kartice i postavke V1. Stari paneli ostaju izvan aktivnog sučelja. Laboratorij zadržava nalaze i EKG.

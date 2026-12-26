@@ -1,5 +1,6 @@
 <script lang="ts">
  import {analyseRun} from '../lib/selectedRun';
+ import {dateText} from '../lib/runPerformance';
  import {onVisibleDate} from '../lib/dashboardViews';
  import {onMount,onDestroy,tick} from 'svelte';
  import {analytics,selectedDate,shift,strideMeters,numberText as fmt} from '../lib/analyticsApi';
@@ -13,8 +14,17 @@
  type Source=Pick<Run,'id'|'date'|'type'>;
  let phasePair=$state<{a:string;b:string}|null>(null);
  const phasePeer=$derived(phasePair&&result?.runs[0]?.id===phasePair.a ? phasePair.b : null);
- let back=$state<Source|null>(null);
+ let back=$state<(Source & {fromRecords:boolean})|null>(null);
  let peer=$state<Source|null>(null);
+ function returnToRecords(){
+   // Let dashboard navigation open the profile and position it first.
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+     if(location.hash!=='#garmin-performance-profile')return;
+     const history=document.getElementById('record-history');
+     history?.focus({preventScroll:true});
+     history?.scrollIntoView({block:'start',behavior:'instant'});
+   }));
+ }
  function valid(run:Source){
    return run && typeof run.id==='string' && /^\d{1,20}$/.test(run.id) &&
      /^\d{4}-\d\d-\d\d$/.test(run.date) && Number.isFinite(Date.parse(run.date)) && shift(run.date,0)===run.date &&
@@ -59,14 +69,14 @@
        delete disclosure.dataset.referenceRun;
        delete disclosure.dataset.referenceOffset;
        try{
-         const {a,b,flexiblePhases}=JSON.parse(raw);
+         const {a,b,flexiblePhases,origin}=JSON.parse(raw);
          if(!valid(a) || (b!=null && (!valid(b)||b.id===a.id)))throw Error();
-         back=a;peer=b??null;phasePair=b&&flexiblePhases===true?{a:a.id,b:b.id}:null;
+         back={...a,fromRecords:origin==='records'};peer=b??null;phasePair=b&&flexiblePhases===true?{a:a.id,b:b.id}:null;
          end=b && b.date>a.date?b.date:a.date;
          selected=b?[a.id,b.id]:[a.id];
          if(b){void compare();return}
          void search();
-       }catch{error='Odabir iz Analize nije valjan. Ponovno odaberi trčanje.';busy=false}
+       }catch{error='Odabir nije valjan. Ponovno odaberi trčanje.';busy=false}
        return;
      }
      takeReference();void search();
@@ -108,11 +118,21 @@
 {/snippet}
  {#if back}
    {@const source=back}
-   <p><a class="btn back-analysis" href="#run-analysis" onclick={()=>analyseRun({activityId:source.id,activityType:source.type,date:source.date})}>← Povratak u Analizu trčanja · {source.date}</a></p>
+   {#if source.fromRecords}
+     <p><a class="btn back-analysis" href="#garmin-performance-profile" onclick={returnToRecords}>← Povratak na osobne rekorde</a></p>
+   {:else}
+     <p><a class="btn back-analysis" href="#run-analysis" onclick={()=>analyseRun({activityId:source.id,activityType:source.type,date:source.date})}>← Povratak u Analizu trčanja · {source.date}</a></p>
+   {/if}
    {#if !runs.length && !busy}<button class="btn" onclick={()=>void search()}>Prikaži popis trčanja</button>{/if}
-   {#if selected.length===1 && selected[0]===source.id}<p>Trčanje A · {source.date} iz Analize. Odaberi drugo trčanje.</p>{/if}
+   {#if selected.length===1 && selected[0]===source.id}
+     <p>Trčanje A · {source.fromRecords?dateText(source.date)+' iz osobnih rekorda':source.date+' iz Analize'}. Odaberi drugo trčanje.</p>
+   {/if}
  {/if}
- <p class="quiet">Odaberi 2–5 trčanja iz zadnjih 365 dana. Prvo je A. Usporedi dionice, kilometre, tempo i puls s drugim trčanjem B.</p>
+ {#if back?.fromRecords}
+   <p class="quiet">Popis obuhvaća 365 dana do {dateText(end)} Možeš usporediti 2–5 trčanja.</p>
+ {:else}
+   <p class="quiet">Odaberi 2–5 trčanja iz zadnjih 365 dana. Prvo je A. Usporedi dionice, kilometre, tempo i puls s drugim trčanjem B.</p>
+ {/if}
  <form class="analytics-controls" onsubmit={e=>{e.preventDefault();submittedQuery=query;offset=0;void search()}}><label>Naziv trčanja<input bind:value={query} maxlength="100"/></label><button class="btn">Pretraži</button></form>
  {#if suggested.length}<details><summary>Prijedlozi sličnih aktivnosti</summary>{#each suggested as run}<p>{run.date} · {run.name} · {run.reason} <button class="btn" disabled={selected.includes(run.id)||selected.length>=5} onclick={()=>choose(run.id,true)}>Dodaj u usporedbu</button></p>{/each}</details>{/if}
  {#each runs as run}<div class="analytics-row"><input type="checkbox" id={`compare-run-${run.id}`} checked={selected.includes(run.id)} disabled={!/^\d{1,20}$/.test(run.id)||(!selected.includes(run.id)&&selected.length>=5)} onchange={e=>choose(run.id,e.currentTarget.checked)}/><label for={`compare-run-${run.id}`}>{run.date} · {run.name}<br/><span class="quiet">{fmt(run.distanceMeters==null?null:run.distanceMeters/1000)} km · {pace(run.paceSecondsPerKm)} · {fmt(run.avgHeartRate,0)} bpm</span></label><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}))}>Detalji</a></div>
