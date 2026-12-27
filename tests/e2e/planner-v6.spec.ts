@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { mockDashboardApi } from './fixtures';
 
-for(const delayed of [false,true])test('V6 reloads the current catalogue without losing the selected meal, and defers updates for a hidden draft (delayed goal '+delayed+')', async ({
+for(const goal of ['ready','delayed','missing'])test(goal==='missing'
+  ? 'V6 drops a stale diary goal when the same-day Garmin base is missing'
+  : 'V6 reloads the current catalogue without losing the selected meal, and defers updates for a hidden draft (delayed goal '+(goal==='delayed')+')', async ({
   page,
 }) => {
   await mockDashboardApi(page);
@@ -18,13 +20,13 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
   await page.clock.setFixedTime(new Date(stamp + 'T12:00:00Z'));
   const serve = (path: string, data: unknown) =>
     page.route('**/api/nutrition/' + path, (r) => r.fulfill({ json: { ok: true, data } }));
-  await serve('diary?**', { ...day, calorieGoalProvisional: true, targets: { ...day.targets, calorieGoalMode: 'garmin', calories: delayed ? null : '2350' } });
+  await serve('diary?**', { ...day, calorieGoalProvisional: goal!=='delayed', targets: { ...day.targets, calorieGoalMode: 'garmin', calories: goal==='delayed' ? null : '2350' } });
   await serve('trends/*?**', { status: 'available', history: [] });
   await serve('energy?**', { status: 'unavailable' });
   await serve('inventory?**', []);
   await page.route('**/api/nutrition/analytics?**', route=>{
     const past={ ...day, date: '2026-03-30', complete: true, items: day.entries };
-    const current={ ...day, targets:{...day.targets,calorieGoalMode:'garmin',calories:'2350'} };
+    const current={ ...day, calorieGoalProvisional:true, targets:{...day.targets,calorieGoalMode:'garmin',calories:goal==='missing'?null:'2350'} };
     return route.fulfill({ json:{ ok:true, data:route.request().url().includes('intelligence=true')?[past]:[past,current] } });
   });
   await serve('foods?planner=true', []);
@@ -55,6 +57,12 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
   );
   await page.goto('/#nutrition-intelligence');
   const panel = page.locator('#nutrition-intelligence');
+  if(goal==='missing'){
+    await expect(panel.locator('#metrics [data-focus=kcal]')).toContainText('Bez cilja');
+    await expect(panel.locator('#status')).not.toContainText('Privremeni cilj');
+    await expect(panel.locator('#res')).toContainText('Nedostaje potpun podatak ili usporediv cilj.');
+    return;
+  }
   const notify = () =>
     page.evaluate(() =>
       window.dispatchEvent(new StorageEvent('storage', { key: 'gps:planner-catalogue', newValue: 'test' })),
@@ -62,6 +70,7 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
   const slot = panel.locator('#plan-slot');
   await slot.selectOption('lunch');
   await expect(panel.locator('#metrics [data-focus=kcal]')).toContainText(/2[.\s]?100 kcal do cilja/);
+  await expect(panel.locator('#status')).toContainText('Privremeni cilj');
   await expect(panel.locator('#grid')).toContainText('Testni ručak 1');
   for (const [key, grams] of Object.entries({protein:147, carbs:323, fat:52, fiber:30})) {
     await expect(panel.locator('#metrics [data-focus='+key+']')).toContainText('Cilj '+grams+' g');

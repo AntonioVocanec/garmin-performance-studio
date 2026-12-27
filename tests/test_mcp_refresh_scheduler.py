@@ -121,6 +121,23 @@ class Schedule(unittest.IsolatedAsyncioTestCase):
         self.clock.advance(120)
         fresh=self.service(jobs);fresh.request_refresh()
         self.assertEqual(await fresh.cycle(),0); self.assertEqual(len(self.calls),1)
+    async def test_prior_hold_survives_restart_and_manual_refresh(self):
+        from zoneinfo import ZoneInfo
+        from studio_analytics.mcp_refresh_jobs import _defer_prior
+        core = SimpleNamespace(LOCAL_TZ=ZoneInfo('Europe/Zagreb'))
+        def partial():
+            self.calls.append(self.clock.mono)
+            return _defer_prior(core, '2025-03-29', '2025-03-30T00:00:00+01:00')
+        jobs = (RefreshJob('prior_summary', 600, partial),)
+        self.assertEqual(await self.service(jobs).cycle(), 1)
+        self.clock.advance(3600)
+        fresh = self.service(jobs)
+        self.assertTrue(fresh.request_refresh())
+        self.assertEqual(await fresh.cycle(), 0)
+        self.clock.advance(4*3600)
+        self.assertEqual(await fresh.cycle(), 1)
+        self.assertEqual(self.calls, [0, 5*3600])
+
     async def test_invalid_or_unwritable_due_file_never_dispatch(self):
         self.path.write_text('{')
         refresh=self.service()
@@ -295,6 +312,75 @@ class Vo2Registration(unittest.TestCase):
                 self.assertEqual(job.run().state,'blocked');self.assertEqual(mcp.reads,2)
 
 class DailyRegistry(unittest.TestCase):
+    def test_partial_prior_preserves_both_stores_until_one_coherent_response(self):
+        from contextlib import nullcontext
+        from hashlib import sha256
+        from unittest.mock import Mock
+        import server as core
+        from studio_analytics import daily_source_archive as archive, health, mcp_refresh_jobs as jobs
+        from studio_analytics import period_archive_retention as r
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        db = folder/'energy.sqlite'
+        owner = sha256(b'123').hexdigest()
+        (folder/r.BIND).write_bytes(r._binding(db, owner))
+        scope = r.checked_bound_scope(folder, db, {'account': owner})
+        self.enterContext(patch.object(r, 'root', return_value=folder))
+        self.enterContext(patch.multiple(core, ARCHIVE_PATH=db, iso_today=lambda: date(2025, 10, 26)))
+        sqlite = self.enterContext(patch.object(health, 'store_mcp_day', return_value=True))
+        day = '2025-10-25'
+
+        def save(target, stamp, **values):
+            archive.save_day(folder, db, scope, day=target, source_date=target, source='dailySummaries',
+                             producer='mcp', values=values, requested_at=stamp, fetched_at=stamp, zone=core.LOCAL_TZ)
+
+        for n in (18, 19, 20):
+            save(f'2025-10-{n}', f'2025-10-{n+1}T08:00:00Z', restingCalories=1800)
+        save(day, '2025-10-25T22:02:00Z', restingCalories=300, activeCalories=0, totalCalories=300)
+        before = jobs._prior_candidates(core, scope, day)
+        self.assertTrue(jobs._needs_prior_summary(core, scope, day))
+        raw = dict(calendarDate=day, userProfileId=123, activeKilocalories=0, bmrKilocalories=1800,
+                   totalKilocalories=1801)
+        mcp = Mock(tools={'get_user_summary'})
+        mcp.refresh_permission.return_value = mcp.producer_lease.return_value = nullcontext()
+        mcp.current_producer.return_value = scope
+        mcp.marker_current.return_value = True
+        mcp.stamps.return_value = ('2025-10-25T22:14:00Z', '2025-10-25T22:15:00Z')
+        job = jobs.daily_job(core, mcp, lambda: scope, 'prior_summary', 'get_user_summary', prior=True)
+        for changes in (dict(activeKilocalories=None), dict(bmrKilocalories=0, totalKilocalories=0),
+                        dict(totalKilocalories=2500), dict(bmrKilocalories=350, totalKilocalories=350),
+                        dict(wellnessStartTimeLocal=day+'T00:00:00', wellnessEndTimeLocal=day+'T05:10:00')):
+            with self.subTest(changes=changes):
+                mcp.read_bound.return_value = {**raw, **changes}
+                outcome = job.run()
+                self.assertEqual((outcome.state, outcome.evidence.coverage), ('deferred', 'partial'))
+                self.assertEqual(outcome.retry_after, 6*3600+45*60)  # fall-back before 06:00 local
+                sqlite.assert_not_called()
+                self.assertEqual(jobs._prior_candidates(core, scope, day), before)
+        # A patchwork of individually plausible post-midnight fields is not a single response.
+        save(day, '2025-10-25T22:10:00Z', restingCalories=1800, totalCalories=1800)
+        self.assertTrue(jobs._needs_prior_summary(core, scope, day))
+        mcp.read_bound.return_value = raw
+        mcp.stamps.return_value = ('2025-10-26T05:00:00Z', '2025-10-26T05:00:01Z')
+        self.assertEqual(job.run().state, 'received')
+        sqlite.assert_called_once()
+        mcp.read_bound.reset_mock()
+        self.assertEqual(job.run().state, 'empty')
+        mcp.read_bound.assert_not_called()
+
+    def test_prior_checkpoints_and_optional_wellness_intervals(self):
+        from zoneinfo import ZoneInfo
+        from studio_analytics.mcp_refresh_jobs import _defer_prior, _short_wellness_interval
+        core = SimpleNamespace(LOCAL_TZ=ZoneInfo('Europe/Zagreb'))
+        for hour, delay in [('00:00:00+01:00', 5), ('09:00:00+02:00', 3),
+                            ('12:00:00+02:00', 6), ('22:00:00+02:00', 2)]:
+            outcome = _defer_prior(core, '2025-03-29', '2025-03-30T'+hour)
+            self.assertEqual(outcome.retry_after, delay*3600)
+        for end, short in [('03:15:00', True), ('22:59:59', False), ('23:59:59', False)]:
+            self.assertEqual(_short_wellness_interval(dict(wellnessStartTimeGmt='2025-03-30T00:00:00Z',
+                                                            wellnessEndTimeGmt='2025-03-30T'+end+'Z')), short)
+        self.assertFalse(_short_wellness_interval({}))
+
     def test_exact_registry_and_five_roundtrip_daily_sources(self):
         from datetime import datetime, timedelta, timezone
         from hashlib import sha256

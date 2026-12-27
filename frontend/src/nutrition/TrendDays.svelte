@@ -94,7 +94,7 @@
    <div class="top">
     {#if backToPattern}<button type="button" onclick={backToPattern}>← Natrag na zamjenu obroka</button>{/if}
     <div><h4>{day.date===today?'Danas · ':''}{dateFormat.format(new Date(day.date+'T12:00Z'))}</h4>
-     <small>{day.date===today?'Stanje dosad':day.date>today?'Budući dan':day.final?'Potvrđen dnevnik':'Nepotvrđen dnevnik'}{day.day.calorieGoalProvisional?' · privremeni cilj':''}</small></div>
+     <small>{day.date===today?'Stanje dosad':day.date>today?'Budući dan':day.final?'Potvrđen dnevnik':'Nepotvrđen dnevnik'}{day.day.calorieGoalProvisional && day.day.targets?.calories!=null?' · privremeni cilj':''}</small></div>
     {#if day.date!==today&&hasToday}<button type="button" onclick={onToday}>Danas</button>{/if}
    </div>
    <div aria-live="polite">

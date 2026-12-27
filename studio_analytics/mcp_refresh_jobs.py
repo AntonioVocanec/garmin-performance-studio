@@ -141,14 +141,63 @@ def _daily_contract(tool, day, raw, owner, *, range_start=None):
     return path, params, raw
 
 
-def _needs_prior_summary(core, owner, day):
+def _prior_candidates(core, owner, day):
     from . import daily_source_archive as archive, period_archive_retention as retention
-    fields=archive.read_day(retention.root(),core.ARCHIVE_PATH,owner,day=day,source='dailySummaries',
-                            zone=core.LOCAL_TZ).get('mcp',{})
-    # The previous day's last intraday reading is not a finalized baseline.
-    # Require source-observed energy fields from a request sent after midnight.
-    return any(key not in fields or str(archive._instant(fields[key]['requestedAt']).astimezone(core.LOCAL_TZ).date())<=day
-               for key in ('activeCalories','restingCalories','totalCalories'))
+    first = archive._day(day) - timedelta(days=7)
+    return archive.read_range(retention.root(), core.ARCHIVE_PATH, owner, first=str(first), last=day,
+                              source='dailySummaries', zone=core.LOCAL_TZ)
+
+
+def _prior_energy_ok(day, candidates, zone, rest, active, total):
+    from nutrition.mcp_daily_energy import energy_sum_matches, prior_rest_unreliable
+    from . import daily_source_archive as archive
+    return (energy_sum_matches(rest, active, total)
+            and not prior_rest_unreliable(rest, archive._day(day), candidates, zone))
+
+
+def _needs_prior_summary(core, owner, day, candidates=None):
+    from . import daily_source_archive as archive
+    if candidates is None:
+        candidates = _prior_candidates(core, owner, day)
+    fields = candidates.get(day, {}).get('mcp', {})
+    keys = ('restingCalories', 'activeCalories', 'totalCalories')
+    if any(key not in fields for key in keys):
+        return True
+    # A per-field archive can retain parts of several incomplete responses.
+    stamps = {(fields[key]['requestedAt'], fields[key]['fetchedAt']) for key in keys}
+    requested = archive._instant(fields['restingCalories']['requestedAt'])
+    if len(stamps) != 1 or requested.astimezone(core.LOCAL_TZ).date() <= archive._day(day):
+        return True
+    return not _prior_energy_ok(day, candidates, core.LOCAL_TZ, *(fields[key]['value'] for key in keys))
+
+
+def _short_wellness_interval(raw):
+    # Optional source evidence only. Allow the short DST day and an inclusive
+    # final minute. A missing interval is not evidence that the day was short.
+    for suffix in ('Local', 'Gmt'):
+        try:
+            start = datetime.fromisoformat(raw.get('wellnessStartTime' + suffix))
+            end = datetime.fromisoformat(raw.get('wellnessEndTime' + suffix))
+            if end - start < timedelta(hours=22, minutes=59):
+                return True
+        except (ValueError, TypeError):
+            continue
+    return False
+
+
+def _defer_prior(core, day, fetched_at):
+    from . import daily_source_archive as archive
+    fetched = archive._instant(fetched_at)
+    local = fetched.astimezone(core.LOCAL_TZ)
+    # Civil checkpoints at 06, 12, 18 and midnight. The scheduler still owns
+    # the minimum retry gap and its durable hold for automatic and manual runs.
+    midnight = datetime.combine(local.date(), civil_time.min, core.LOCAL_TZ)
+    checkpoint = midnight + timedelta(hours=6 * (local.hour // 6 + 1))
+    wait = (checkpoint.astimezone(timezone.utc) - fetched).total_seconds()
+    if local.date() > archive._day(day) + timedelta(days=1):
+        wait = 0  # The response crossed midnight. The next cycle has a new target.
+    return Outcome('deferred', wait, Observation(changed=False, coverage='partial', source_day=day,
+                                                 fetched_at=fetched_at, records=0))
 
 
 # Minimal exact coverage per daily contract (optional fields are not assumed
@@ -236,9 +285,10 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
                 return Outcome('blocked')
             today = core.iso_today()
             day = str(today-timedelta(days=1) if prior else today)
-            if prior and not _needs_prior_summary(core,owner,day):
-                # No provider call for finalized previous-day evidence.
-                return Outcome('empty',evidence=Observation(changed=False,coverage='current',source_day=day,records=0))
+            if prior:
+                candidates = _prior_candidates(core, owner, day)
+                if not _needs_prior_summary(core, owner, day, candidates):
+                    return Outcome('empty',evidence=Observation(changed=False,coverage='current',source_day=day,records=0))
             if mcp.current_producer() != owner:
                 # One verification via the existing generation. The central
                 # adapter can reuse its exact dated summary once for this read.
@@ -260,6 +310,15 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
             with mcp.producer_lease(owner):
                 if scope()!=owner or not mcp.marker_current(marker):
                     return Outcome('blocked')
+                if prior:
+                    from . import daily_source_archive as archive
+                    calories = data[0].get('calories', {})
+                    if (archive._instant(stamps[0]).astimezone(core.LOCAL_TZ).date() <= archive._day(day)
+                            or _short_wellness_interval(raw)
+                            or not _prior_energy_ok(day, candidates, core.LOCAL_TZ, calories.get('burnedResting'),
+                                                    calories.get('burnedActive'), calories.get('burnedTotal'))):
+                        # Guard both writers, including the independent SQLite total.
+                        return _defer_prior(core, day, stamps[1])
                 before=_daily_snapshot(core,owner,tool,first or day,day)
                 # Existing normalized day shards and existing direct-observation
                 # reader both consume the same verified provider response.

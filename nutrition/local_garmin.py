@@ -15,6 +15,7 @@ from studio_analytics.health import instant
 from studio_analytics.training import read_activities
 from studio_analytics.overview_runna import visible_plan
 from studio_analytics.local_mcp_refresh import RefreshJob, Outcome, Observation
+from .mcp_daily_energy import energy_sum_matches, prior_rest_unreliable
 
 INCOMPLETE = {'ok': False, 'freshness': 'unavailable', '_noSourceRead': True}
 _ENERGY = frozenset({'activeCalories', 'restingCalories', 'totalCalories'})
@@ -50,11 +51,23 @@ def daily_summaries(core, first, last):
     if last < first or (last-first).days >= 366:
         return dict(INCOMPLETE)
     def read(directory, scope):
-        candidates = archive.read_range(directory, core.ARCHIVE_PATH, scope,
-                                        first=str(first), last=str(last),
-                                        source='dailySummaries', zone=core.LOCAL_TZ)
+        # Use the same seven preceding dates for single-day reads and trend chunks.
+        start = first - timedelta(days=min(7, first.toordinal()-1))
+        candidates = {}
+        while start <= last:
+            end = start + timedelta(days=min((last-start).days, 365))
+            candidates.update(archive.read_range(directory, core.ARCHIVE_PATH, scope,
+                                                 first=str(start), last=str(end),
+                                                 source='dailySummaries', zone=core.LOCAL_TZ))
+            if end == last:
+                break
+            start = end + timedelta(days=1)
         grouped, evidence, sources, stamps = {}, {}, {}, []
+        unconfirmed = []
+        today = str(core.iso_today())
         for day, by_producer in candidates.items():
+            if day < str(first):
+                continue
             for producer in archive.PRODUCERS:
                 fields = by_producer.get(producer, {})
                 energy = {key: entry for key, entry in fields.items() if key in _ENERGY}
@@ -63,6 +76,14 @@ def daily_summaries(core, first, last):
                 grouped[day] = {key: entry['value'] for key, entry in energy.items()}
                 sources[day] = {key: producer for key in energy}
                 evidence[day] = {key: entry['requestedAt'] for key, entry in energy.items()}
+                if producer == 'mcp' and day < today and 'restingCalories' in energy:
+                    rest = grouped[day]['restingCalories']
+                    stamps_for_day = {(v['requestedAt'], v['fetchedAt']) for v in energy.values()}
+                    inconsistent = _ENERGY <= energy.keys() and (
+                        len(stamps_for_day) != 1 or not energy_sum_matches(
+                            rest, grouped[day]['activeCalories'], grouped[day]['totalCalories']))
+                    if inconsistent or prior_rest_unreliable(rest, archive._day(day), candidates, core.LOCAL_TZ):
+                        unconfirmed.append(day)
                 stamps.extend(archive._instant(entry['fetchedAt']) for entry in energy.values())
                 break
         # The existing single-profile SQLite archive has the same immutable
@@ -97,14 +118,22 @@ def daily_summaries(core, first, last):
         rows=[dto._dto('dailySummaries',day,fields) for day,fields in sorted(grouped.items())]
         return {'ok': True, 'data': rows, '_fetchedAt':archive._iso(min(stamps)),
                 'freshness':'stale', 'partial':True, '_noSourceRead':True,
-                '_dailyEvidence':evidence,'_fieldSources':sources}
+                '_dailyEvidence':evidence,'_fieldSources':sources,'_unconfirmedEnergy':unconfirmed}
     return _local(core, read) or dict(INCOMPLETE)
 
 
 def finalized(source, day, field, zone):
     """Positive evidence of a post-midnight check, never a request date guess."""
+    if str(day) in source.get('_unconfirmedEnergy', ()):
+        return False
     stamp = instant(source.get('_dailyEvidence',{}).get(str(day),{}).get(field))
     return stamp is not None and stamp.astimezone(zone).date() > day
+
+
+def provisional_expenditure(source, day, zone):
+    """Keep intraday observations visible without treating them as a final balance."""
+    fields = source.get('_dailyEvidence', {}).get(day, {})
+    return any(not finalized(source, archive._day(day), field, zone) for field in fields)
 
 
 def activities(core, day):

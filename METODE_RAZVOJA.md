@@ -31,6 +31,12 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2026-12-27 | Prehrana i sinkronizacija | Provjera mirovanja prethodnog dana
+
+- Ranije je postojanje podataka nakon ponoći bilo dovoljno za prihvaćanje nepotpunog sažetka. U `studio_analytics/mcp_refresh_jobs.py` posao prior_summary sada provjerava zajedničko vrijeme očitanja, potpunost i zbroj triju polja te prekratak raspon kada ga izvor navede. Kod sumnje odgađa potvrdu do idućeg lokalnog termina (06, 12, 18 ili ponoć), uz postojeći raspored i zaštite. Ne prepisuje ranije podatke. U ponoć se mijenja referentni dan.
+- `nutrition/mcp_daily_energy.py` i `local_garmin.py` označavaju mirovanje ispod polovice medijana najmanje tri prethodna očitanja provjerena nakon ponoći u zadnjih sedam dana. Medijan služi samo za otkrivanje odstupanja. Cilj ostaje prethodni završeni dan mirovanja uz aktivne kalorije odabranog dana. `garmin_adapter.py` i `routes.py` usklađuju status procjene i trendova. NutritionCharts i TrendDays prenose privremen ili nedostupan cilj. Zamrznuti ciljevi ostaju sačuvani.
+- Aktivno GPS-20261227-energy-base-01. Prošli su 199 testova Prehrane, 52 provjere sinkronizacije i povezanih modula, Svelte bez pogrešaka i upozorenja, Vite, 16 Chromium scenarija i 20 testova objave. Na obje adrese potvrđeni dnevni cilj, procjena energije, profil, dnevnik, trendovi, nepromijenjen OpenAPI i svih 221 datoteka. Odgoda kroz ponoć provjerena na sintetičkim podacima. Detalji u gps-energy-base-20261227.
+
 ### 2026-12-27 | Race Predictor | Odabrani dan u karticama
 
 - Ranije je graf mijenjao samo opis točke. U `frontend/src/lib/raceHistory.ts` odabir datuma sada osvježava iste kartice u `frontend/src/legacy/dashboard.ts`. Početno označavanje zadnje točke čuva aktualne vrijednosti. Izričit odabir koristi samo redove za taj dan i provjere iz raceWindow. Za nedostajuće ili proturječne vrijednosti prikazuje se crtica. Prikaz je vezan uz datum na grafu, bez promjene glavnog datuma, novih upisa ili zahtjeva.

@@ -133,7 +133,7 @@ def create_router(core):
             row=active(db);goal=serialize(row) if row else None
             return {'date':str(date),'targets':{k:target.get(k) for k in ('calories','protein','carbs','fat','calorieGoalMode','macroShares')},
                     'preferences':{k:profile.get(k,[]) for k in ('restrictions','allergens','excludedFoods')},
-                    'weightGoal':goal,'provisional':date==core.iso_today() and target.get('calorieGoalMode')=='garmin'}
+                    'weightGoal':goal,'provisional':bool(target.get('calorieGoalProvisional'))}
         return read_with_goals(date,date,work)
 
     @router.put('/profile', response_model=Response)

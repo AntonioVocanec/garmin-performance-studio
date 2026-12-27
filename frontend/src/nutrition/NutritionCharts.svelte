@@ -75,12 +75,13 @@
  const grouping=$derived<Grouping>(periodIndex<2?'day':periodIndex<4?'week':'month');
  let confirmed=$state(false),omitted=$state<string|null>(null);
  const all=$derived(sourceDays??[]);
- // A bounded diary read can finish before the same day's Garmin goal arrives.
+ // The full same-day trend read can supply or withdraw a bounded diary goal.
  const plannerDiary=$derived.by(()=>{
-   if(!diary || diary.date!==date || diary.targets.calorieGoalMode!=='garmin' || diary.targets.calories!=null)return diary;
-   const targets=all.find(day=>day.date===date)?.targets;
-   if(targets?.calorieGoalMode!=='garmin' || targets.calories==null)return diary;
-   return {...diary,targets};
+   if(!diary || diary.date!==date || diary.targets.calorieGoalMode!=='garmin')return diary;
+   const day=all.find(row=>row.date===date && row.targets?.calorieGoalMode==='garmin')??diary;
+   const provisional=day.targets.calories!=null && (day.calorieGoalProvisional??diary.calorieGoalProvisional);
+   if(day.targets.calories===diary.targets.calories && provisional===diary.calorieGoalProvisional)return diary;
+   return {...diary,targets:day.targets,calorieGoalProvisional:provisional};
  });
  const subset=$derived(confirmed&&all.some(d=>closed(d,today))?all.filter(d=>closed(d,today)):all);
  const reported=$derived(diaryCarbs(subset));

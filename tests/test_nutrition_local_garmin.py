@@ -165,6 +165,48 @@ class LocalNutritionTests(unittest.TestCase):
         self.assertEqual(self.get('/diary',date=str(YESTERDAY))['targets']['calories'],'2300')
         self.assertEqual(self.mcp.calls,[])
 
+    def test_partial_rest_after_midnight_is_not_a_goal_in_diary_profile_or_trends(self):
+        for i in range(1, 4):
+            d=YESTERDAY-timedelta(days=i)
+            self.save(d,{'restingCalories':1800,'activeCalories':200,'totalCalories':2000},
+                      self.stamp(d+timedelta(days=1),8))
+        self.save(YESTERDAY,{'restingCalories':450,'activeCalories':75,'totalCalories':525},self.stamp(TODAY,0))
+        self.save(TODAY,{'activeCalories':210,'restingCalories':100,'totalCalories':310},self.stamp(TODAY))
+        service=NutritionService(core.archive_connection,core.iso_today)
+        service.save_profile(Profile(effectiveDate=YESTERDAY,calories=2200,calorieGoalMode='garmin').model_dump())
+
+        def verify(expected):
+            day=str(TODAY)
+            amount=str(expected) if expected is not None else None
+            self.assertEqual(self.get('/profile/calorie-goal',date=day)['targetCalories'],expected)
+            self.assertEqual(self.get('/profile/summary',date=day)['targets']['calories'],amount)
+            self.assertEqual(self.get('/diary',date=day)['targets']['calories'],amount)
+            self.assertEqual(self.get('/energy',date=day,daily=True)['localEstimate'],expected)
+            energy=self.get('/energy',date=day)
+            self.assertEqual(energy['localEstimate'],expected)
+            self.assertEqual(energy['history'][-2]['provisional'],expected is None)
+            self.assertEqual(energy['totalCalories'],310)  # Today's observed total stays distinct.
+            trend=self.get('/trends/expenditure',start=str(YESTERDAY),end=day,sumComponents=True)
+            self.assertEqual(trend['history'][0]['provisional'],expected is None)
+            days=self.get('/analytics',start=str(YESTERDAY),end=day,summary=True,trendDetails=True)
+            self.assertEqual(days[-1]['targets']['calories'],amount)
+            self.assertFalse(days[0]['complete'])
+            self.assertEqual(self.get('/profile/summary',date=str(YESTERDAY))['provisional'],expected is None)
+
+        verify(None)
+        self.save(YESTERDAY,{'restingCalories':1850,'activeCalories':300,'totalCalories':2150},self.stamp(TODAY,6))
+        verify(2060)
+        self.assertEqual(self.mcp.calls,[])
+
+    def test_mixed_or_contradictory_summary_cannot_supply_a_base(self):
+        self.save(YESTERDAY,{'restingCalories':1900,'activeCalories':120,'totalCalories':600},self.stamp(TODAY,1))
+        self.save(TODAY,{'activeCalories':0},self.stamp(TODAY))
+        self.assertIsNone(self.get('/profile/calorie-goal',date=str(TODAY))['targetCalories'])
+        self.save(YESTERDAY,{'totalCalories':2020},self.stamp(TODAY,2))
+        self.assertIsNone(self.get('/profile/calorie-goal',date=str(TODAY))['targetCalories'])
+        self.save(YESTERDAY,{'restingCalories':1900,'activeCalories':120,'totalCalories':2020},self.stamp(TODAY,3))
+        self.assertEqual(self.get('/profile/calorie-goal',date=str(TODAY))['targetCalories'],1900)
+
     def test_missing_base_or_activity_is_not_invented_for_old_day(self):
         prior=YESTERDAY-timedelta(days=1)
         self.save(prior,{'restingCalories':1900},self.stamp(prior,20))

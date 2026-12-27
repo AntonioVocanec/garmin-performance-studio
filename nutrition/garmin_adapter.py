@@ -251,7 +251,9 @@ def attach_energy_routes(router,core,service,run):
                             # Never choose between duplicate daily summaries by arrival order.
                             history[day] = {'totalCalories': None, 'stale': True}
                             continue
-                        history[day] = {'totalCalories': total, **({'stale': True} if stale(result) else {})}
+                        history[day] = {'totalCalories': total,
+                                        'provisional': day == today or local_garmin.provisional_expenditure(result, day, core.LOCAL_TZ),
+                                        **({'stale': True} if stale(result) else {})}
                         field_sources = result.get('_fieldSources',{}).get(day,{})
                         origin = (field_sources.get('activeCalories') if sumComponents and components
                                   else field_sources.get('totalCalories'))
@@ -261,7 +263,7 @@ def attach_energy_routes(router,core,service,run):
                             history[day].update(activeCalories=active, restingCalories=resting)
             status = ('unavailable' if failures == chunks or not history else 'partial'
                       if partial or failures or len(history)<(through-start).days+1 else 'available')
-            return {'status': status, 'history': [{'date': day, **value, 'provisional': day == today}
+            return {'status': status, 'history': [{'date': day, **value}
                                                   for day, value in sorted(history.items())]}
         return run(work)
 
@@ -282,6 +284,7 @@ def attach_energy_routes(router,core,service,run):
                 for row in summary.get('data', []):
                     calories = row.get('calories', {})
                     history.append({'date': row['calendarDate'], 'totalCalories': calories.get('burnedTotal'),
+                                    'provisional': local_garmin.provisional_expenditure(summary, row['calendarDate'], core.LOCAL_TZ),
                                     'activeCalories': calories.get('burnedActive'),
                                     **({'restingCalories': calories['burnedResting']} if 'burnedResting' in calories else {}),
                                     'fieldSources': summary.get('_fieldSources',{}).get(row['calendarDate'],{})})
