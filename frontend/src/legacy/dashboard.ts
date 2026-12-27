@@ -1,7 +1,7 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
 import '../analytics/analytics.css';
 import {syncTrainingNavigation} from '../training/navigation.js';
-import {createRaceHistory,raceDuration} from '../lib/raceHistory';
+import {createRaceHistory,racePrediction} from '../lib/raceHistory';
 import {mount} from 'svelte';
 import RunRecords from '../analytics/RunRecords.svelte';
 import {numberFormat} from '../lib/numberFormat';
@@ -547,7 +547,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
 
     const race=data.racePredictions||{},predictions=race.predictions||[];
     $("race-predictions-date").textContent=race.date?`Ažurirano ${fmtDate(race.date)}`:"Garmin Connect";
-    $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${raceDuration(item.timeSeconds)}</b></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
+    $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${racePrediction(item.timeSeconds,item.label)}</b></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
 
     raceHistoryView.update(data.racePredictionsHistory,data.date,"ready");
     showEconomy(data.date,data.runningEconomyUnavailable?"error":"ready",data.runningEconomy);

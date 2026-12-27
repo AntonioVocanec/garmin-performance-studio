@@ -31,6 +31,11 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2026-12-27 | Race Predictor | Tempo uz procjenu vremena
+
+- Kartice, odabrana točka na grafu, njezin pristupačni opis i tablica prikazuju vrijeme i prosječni tempo, primjerice 19:11 (3:50/km). U `frontend/src/lib/raceHistory.ts` funkcija `racePrediction` prepoznaje dionicu po oznaci, dijeli sekunde s 5, 10, 21,0975 ili 42,195 km i koristi postojeće zaokruživanje na sekundu. Nepoznata oznaka zadržava samo vrijeme. `frontend/src/legacy/dashboard.ts` koristi istu funkciju. Os grafa i osobni rekordi ostali su nepromijenjeni. Nema novog čitanja ni spremanja.
+- Aktivno GPS-20261227-race-pace-01. Prošli su 4/4 Node, Svelte bez pogrešaka i upozorenja, Vite, 12/12 Playwright (Chromium, Firefox i WebKit), 20/20 testova objave te 3/3 provjere aktivnog paketa sa simuliranim podacima na 320, 390 i 1366 px u Chromiumu. Na obje adrese potvrđena je svaka od 221 datoteke. Fizički telefon nije testiran. Detalji u gps-race-pace-20261227.
+
 ### 2026-12-26 | Trendovi i usporedbe | Povijest rekorda u trčanju
 
 - Kartice Garminovih rekorda sada otvaraju lokalnu povijest po dionici do odabranog dana. `run_records.py` spaja provjerene prihvaćene rekorde i arhivu po ID-u aktivnosti. Ista aktivnost daje najviše jedan rezultat, uz prednost trenutačnog Garminova zapisa. Usporedba zahtijeva točan ID, datum i podržanu vrstu.

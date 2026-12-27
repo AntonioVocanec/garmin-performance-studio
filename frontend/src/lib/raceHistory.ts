@@ -1,8 +1,8 @@
 export const raceDistances = [
-  { key:'time5K', label:'5 km', color:'#69d7ef' },
-  { key:'time10K', label:'10 km', color:'#a3dfae' },
-  { key:'timeHalfMarathon', label:'Polumaraton', color:'#bea7ff' },
-  { key:'timeMarathon', label:'Maraton', color:'#f5c27b' },
+  { key:'time5K', label:'5 km', prediction:'5K', km:5, color:'#69d7ef' },
+  { key:'time10K', label:'10 km', prediction:'10K', km:10, color:'#a3dfae' },
+  { key:'timeHalfMarathon', label:'Polumaraton', prediction:'Half marathon', km:21.0975, color:'#bea7ff' },
+  { key:'timeMarathon', label:'Maraton', prediction:'Marathon', km:42.195, color:'#f5c27b' },
 ] as const;
 export type RaceKey = typeof raceDistances[number]['key'];
 export type RaceHistory = {through:string;from:string;rows:Array<{date:string}&Partial<Record<RaceKey,number>>>;source:string;partial:boolean};
@@ -15,6 +15,12 @@ export function raceDuration(value:unknown) {
   if(typeof value!=='number'||!Number.isFinite(value)||value<=0)return '—';
   const rounded=Math.round(value), hours=Math.floor(rounded/3600), minutes=Math.floor((rounded%3600)/60), seconds=rounded%60;
   return hours?`${hours}:${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`:`${minutes}:${String(seconds).padStart(2,'0')}`;
+}
+export function racePrediction(seconds:unknown, label:string) {
+  const distance=raceDistances.find(d=>d.prediction===label || d.label===label);
+  const time=raceDuration(seconds);
+  if(!distance || typeof seconds!=='number' || !Number.isFinite(seconds) || seconds<=0)return time;
+  return `${time} (${raceDuration(seconds/distance.km)}/km)`;
 }
 export function raceWindow(history:RaceHistory|null|undefined, target:string, key:RaceKey, days:number) {
   const through=dayStamp(history?.through), selected=dayStamp(target), sourceStart=dayStamp(history?.from);
@@ -55,13 +61,14 @@ export function createRaceHistory(root:HTMLElement) {
     let path='';points.forEach((point,index)=>{const prev=points[index-1],join=prev&&point.stamp-prev.stamp===DAY;path+=`${join?'L':'M'}${x(point)} ${y(point.value)} `;});
     svg.append(svgEl('path',{d:path,stroke:metric.color,'stroke-width':2,fill:'none','stroke-linejoin':'round','stroke-linecap':'round','vector-effect':'non-scaling-stroke'}));
     if(!points.some(p=>p.date===selectedDate))selectedDate=last.date;
-    const inspect=(point:typeof first)=>{selectedDate=point.date;info.textContent=`${labelDate(point.date)} · ${raceDuration(point.value)}`;svg.querySelectorAll('circle').forEach(c=>{const selected=c.getAttribute('data-date')===selectedDate;c.setAttribute('r',selected?'4':'2.6');c.setAttribute('tabindex',selected?'0':'-1');});};
+    const prediction=(point:typeof first)=>racePrediction(point.value,metric.label);
+    const inspect=(point:typeof first)=>{selectedDate=point.date;info.textContent=`${labelDate(point.date)} · ${prediction(point)}`;svg.querySelectorAll('circle').forEach(c=>{const selected=c.getAttribute('data-date')===selectedDate;c.setAttribute('r',selected?'4':'2.6');c.setAttribute('tabindex',selected?'0':'-1');});};
     for(const point of points){
-      const circle=svgEl('circle',{cx:x(point),cy:y(point.value),r:2.6,fill:metric.color,stroke:'#10191f','stroke-width':.8,'data-date':point.date,tabindex:0,role:'img','aria-label':`${labelDate(point.date)}: ${raceDuration(point.value)}`});
-      const title=svgEl('title');title.textContent=`${labelDate(point.date)} · ${raceDuration(point.value)}`;circle.append(title);
+      const circle=svgEl('circle',{cx:x(point),cy:y(point.value),r:2.6,fill:metric.color,stroke:'#10191f','stroke-width':.8,'data-date':point.date,tabindex:0,role:'img','aria-label':`${labelDate(point.date)}: ${prediction(point)}`});
+      const title=svgEl('title');title.textContent=`${labelDate(point.date)} · ${prediction(point)}`;circle.append(title);
       circle.addEventListener('keydown',event=>{const e=event as KeyboardEvent,index=points.indexOf(point),next=e.key==='Home'?0:e.key==='End'?points.length-1:e.key==='ArrowLeft'?Math.max(0,index-1):e.key==='ArrowRight'?Math.min(points.length-1,index+1):-1;if(next<0)return;e.preventDefault();inspect(points[next]);(svg.querySelectorAll('circle')[next] as SVGCircleElement)?.focus({preventScroll:true});});
       circle.addEventListener('pointerenter',()=>inspect(point));circle.addEventListener('focus',()=>inspect(point));circle.addEventListener('click',()=>inspect(point));svg.append(circle);
-      const row=document.createElement('tr');for(const value of [labelDate(point.date),raceDuration(point.value)]){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}table.append(row);
+      const row=document.createElement('tr');for(const value of [labelDate(point.date),prediction(point)]){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}table.append(row);
     }
     const short=(date:string)=>labelDate(date).replace(/\s*\d{4}\.$/,'');
     for(const [point,anchor] of (span?[[first,'start'],[last,'end']]:[[first,'middle']]) as Array<[typeof first,string]>){const text=svgEl('text',{x:x(point),y:135,'text-anchor':anchor,class:'race-history-axis'});text.textContent=short(point.date);svg.append(text);}
