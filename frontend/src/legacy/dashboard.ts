@@ -164,7 +164,13 @@ export function startLegacyDashboard(initial, initialGate, takeLinkedRun, overvi
     }).catch(() => showModuleFailure($("overview-today")));
   });
 const $=id=>document.getElementById(id), dateInput=$("date");
-  const raceHistoryView=createRaceHistory($("race-history"));
+  const raceHistoryView=createRaceHistory($("race-history").closest(".race-predictions-panel"),selected=>{
+    const race=selected || latestGarminProfile?.data?.racePredictions || {},predictions=race.predictions||[];
+    const badge=$("race-predictions-date");
+    badge.classList.toggle("historical",!!selected);
+    badge.textContent=selected ? `Povijest · ${selected.dayLabel}` : race.date?`Ažurirano ${fmtDate(race.date)}`:"Garmin Connect";
+    $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${racePrediction(item.timeSeconds,item.label)}</b></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
+  });
   const runRecords=mount(RunRecords,{target:$("run-records-root")});
   const chartColors={cyan:"#69d7ef",blue:"#78bce8",sky:"#8eb0ee",violet:"#b9a2fa",plum:"#c79be8",slate:"#91aebb",teal:"#5bb6d0"};
   // The navigation shell owns the selected date, including during module import.
@@ -545,10 +551,6 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     $("gear-unknown-count").textContent=num(unknown.length);
     $("gear-unknown-list").innerHTML=unknown.map(item=>gearCard(item)).join("");
 
-    const race=data.racePredictions||{},predictions=race.predictions||[];
-    $("race-predictions-date").textContent=race.date?`Ažurirano ${fmtDate(race.date)}`:"Garmin Connect";
-    $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${racePrediction(item.timeSeconds,item.label)}</b></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
-
     raceHistoryView.update(data.racePredictionsHistory,data.date,"ready");
     showEconomy(data.date,data.runningEconomyUnavailable?"error":"ready",data.runningEconomy);
 
@@ -631,6 +633,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     $("gear-unknown-list").replaceChildren();
     $("gear-unknown-count").textContent="—";
     $("gear-retired-count").textContent="—";
+    $("race-predictions-date").classList.remove("historical");
     $("race-predictions-date").textContent="—";
     $("personal-records-count").textContent="—";
     $("gear-active-list").innerHTML="";$("race-predictions-grid").innerHTML='<div class="loading">Učitavam procjene…</div>';

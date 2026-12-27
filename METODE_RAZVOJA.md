@@ -31,6 +31,12 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2026-12-27 | Race Predictor | Odabrani dan u karticama
+
+- Ranije je graf mijenjao samo opis točke. U `frontend/src/lib/raceHistory.ts` odabir datuma sada osvježava iste kartice u `frontend/src/legacy/dashboard.ts`. Početno označavanje zadnje točke čuva aktualne vrijednosti. Izričit odabir koristi samo redove za taj dan i provjere iz raceWindow. Za nedostajuće ili proturječne vrijednosti prikazuje se crtica. Prikaz je vezan uz datum na grafu, bez promjene glavnog datuma, novih upisa ili zahtjeva.
+- `frontend/index.html` i `frontend/src/styles.css` razlikuju povijesni datum i nude povratak na aktualne procjene. Na 390 px dulja oznaka pomicala je graf. Nakon prilagodbe oznake i retka s gumbom izmjeren je isti položaj grafa na širinama 320, 390 i 1366 px. Regresijska provjera u `tests/e2e/race-prediction-history.spec.ts`.
+- Aktivno GPS-20261227-race-date-01. Prošli su 4/4 Node, Svelte bez pogrešaka i upozorenja, Vite, 12/12 Playwright (Chromium, Firefox i WebKit), 20/20 testova objave, provjera 221 datoteke na obje adrese i 3/3 provjere simuliranog dodira s testnim podacima na objavljenom paketu. Fizički uređaj nije provjeren. Detalji u gps-race-date-20261227.
+
 ### 2026-12-27 | Race Predictor | Tempo uz procjenu vremena
 
 - Kartice, odabrana točka na grafu, njezin pristupačni opis i tablica prikazuju vrijeme i prosječni tempo, primjerice 19:11 (3:50/km). U `frontend/src/lib/raceHistory.ts` funkcija `racePrediction` prepoznaje dionicu po oznaci, dijeli sekunde s 5, 10, 21,0975 ili 42,195 km i koristi postojeće zaokruživanje na sekundu. Nepoznata oznaka zadržava samo vrijeme. `frontend/src/legacy/dashboard.ts` koristi istu funkciju. Os grafa i osobni rekordi ostali su nepromijenjeni. Nema novog čitanja ni spremanja.

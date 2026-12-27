@@ -37,16 +37,37 @@ export function raceWindow(history:RaceHistory|null|undefined, target:string, ke
 function labelDate(date:string) {return new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(date));}
 const SVG='http://www.w3.org/2000/svg';
 function svgEl(tag:string,attrs:Record<string,string|number>={}) {const el=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;}
-export function createRaceHistory(root:HTMLElement) {
+type RaceSelection={dayLabel:string;predictions:{label:string;timeSeconds:number|undefined}[]};
+export function createRaceHistory(root:HTMLElement,showCards:(selection:RaceSelection|null)=>void) {
+  const current=root.querySelector<HTMLButtonElement>('[data-race-current]')!;
+  const intro=root.querySelector<HTMLElement>('[data-race-intro]')!;
   let history:RaceHistory|null|undefined, target='', status:'loading'|'ready'|'error'='loading', key:RaceKey='time5K', days=7, selectedDate='';
   const chart=root.querySelector<HTMLElement>('[data-race-chart]')!, info=root.querySelector<HTMLElement>('[data-race-inspect]')!, coverage=root.querySelector<HTMLElement>('[data-race-coverage]')!, detail=root.querySelector<HTMLElement>('[data-race-values]')!, table=root.querySelector<HTMLElement>('[data-race-table]')!;
+  function showDay(date:string) {
+    selectedDate=date;
+    current.hidden=!date;
+    intro.hidden=!!date;
+    if(status!=='ready')return;
+    if(!date){showCards(null);return;}
+    const day=history && {...history,rows:history.rows.filter(row=>row?.date===date)};
+    const predictions=raceDistances.map(({key,prediction})=>({
+      label:prediction,
+      timeSeconds:raceWindow(day,target,key,days)[0]?.value,
+    }));
+    showCards({dayLabel:labelDate(date),predictions});
+  }
+  current.addEventListener('click',()=>{
+    selectedDate='';
+    render();
+    root.querySelector<HTMLElement>('#race-predictions-date')?.focus({preventScroll:true});
+  });
   function render() {
     root.querySelectorAll<HTMLButtonElement>('[data-race-distance]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.raceDistance===key)));
     root.querySelectorAll<HTMLButtonElement>('[data-race-days]').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.raceDays)===days)));
     const focusedDate=chart.contains(document.activeElement)?document.activeElement?.getAttribute('data-date'):null;
     chart.replaceChildren();info.textContent='';coverage.textContent='';table.replaceChildren();detail.hidden=true;
     const points=status==='ready'?raceWindow(history,target,key,days):[];
-    if(!points.length){chart.classList.add('race-history-empty');chart.textContent=status==='loading'?'Učitavam povijest procjena…':status==='error'?'Povijest procjena trenutačno nije dostupna.':'Nema spremljenih procjena za odabrano razdoblje.';return;}
+    if(!points.length){showDay('');chart.classList.add('race-history-empty');chart.textContent=status==='loading'?'Učitavam povijest procjena…':status==='error'?'Povijest procjena trenutačno nije dostupna.':'Nema spremljenih procjena za odabrano razdoblje.';return;}
     chart.classList.remove('race-history-empty');detail.hidden=false;
     const first=points[0],last=points[points.length-1], span=last.stamp-first.stamp;
     const metric=raceDistances.find(d=>d.key===key)!;
@@ -60,9 +81,16 @@ export function createRaceHistory(root:HTMLElement) {
     }
     let path='';points.forEach((point,index)=>{const prev=points[index-1],join=prev&&point.stamp-prev.stamp===DAY;path+=`${join?'L':'M'}${x(point)} ${y(point.value)} `;});
     svg.append(svgEl('path',{d:path,stroke:metric.color,'stroke-width':2,fill:'none','stroke-linejoin':'round','stroke-linecap':'round','vector-effect':'non-scaling-stroke'}));
-    if(!points.some(p=>p.date===selectedDate))selectedDate=last.date;
     const prediction=(point:typeof first)=>racePrediction(point.value,metric.label);
-    const inspect=(point:typeof first)=>{selectedDate=point.date;info.textContent=`${labelDate(point.date)} · ${prediction(point)}`;svg.querySelectorAll('circle').forEach(c=>{const selected=c.getAttribute('data-date')===selectedDate;c.setAttribute('r',selected?'4':'2.6');c.setAttribute('tabindex',selected?'0':'-1');});};
+    const inspect=(point:typeof first,historical=true)=>{
+      showDay(historical ? point.date : '');
+      info.textContent=`${labelDate(point.date)} · ${prediction(point)}`;
+      svg.querySelectorAll('circle').forEach(c=>{
+        const selected=c.getAttribute('data-date')===point.date;
+        c.setAttribute('r',selected?'4':'2.6');
+        c.setAttribute('tabindex',selected?'0':'-1');
+      });
+    };
     for(const point of points){
       const circle=svgEl('circle',{cx:x(point),cy:y(point.value),r:2.6,fill:metric.color,stroke:'#10191f','stroke-width':.8,'data-date':point.date,tabindex:0,role:'img','aria-label':`${labelDate(point.date)}: ${prediction(point)}`});
       const title=svgEl('title');title.textContent=`${labelDate(point.date)} · ${prediction(point)}`;circle.append(title);
@@ -72,7 +100,10 @@ export function createRaceHistory(root:HTMLElement) {
     }
     const short=(date:string)=>labelDate(date).replace(/\s*\d{4}\.$/,'');
     for(const [point,anchor] of (span?[[first,'start'],[last,'end']]:[[first,'middle']]) as Array<[typeof first,string]>){const text=svgEl('text',{x:x(point),y:135,'text-anchor':anchor,class:'race-history-axis'});text.textContent=short(point.date);svg.append(text);}
-    chart.append(svg);inspect(points.find(p=>p.date===selectedDate)??last);if(focusedDate&&points.some(p=>p.date===focusedDate)){const index=points.findIndex(p=>p.date===focusedDate);inspect(points[index]);(svg.querySelectorAll('circle')[index] as SVGCircleElement)?.focus({preventScroll:true});}
+    chart.append(svg);
+    // Initial drawing highlights the last point without replacing the current estimates.
+    inspect(points.find(p=>p.date===selectedDate)??last,!!selectedDate);
+    if(focusedDate)svg.querySelector<SVGCircleElement>('circle[tabindex="0"]')?.focus({preventScroll:true});
   }
   root.addEventListener('click',event=>{
     const button=(event.target as Element)?.closest<HTMLButtonElement>('button[data-race-distance],button[data-race-days]');if(!button)return;
