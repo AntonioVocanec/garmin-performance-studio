@@ -177,15 +177,25 @@ def record_item(row):
     activity_id=row.get('activityId')
     # The first seven are expressly running records in the SDK contract.
     if typ<=7 and activity!='running':raise ValueError('Unverified record discipline')
-    if 8<=typ<=11 and activity!='cycling':raise ValueError('Unverified record discipline')
+    # Keep the source subtype for the verified virtual 100 km ride.
+    if 8<=typ<=11 and activity!='cycling' and not (typ==10 and activity=='virtual_ride'):
+        raise ValueError('Unverified record discipline')
     if typ>=17 and activity not in ('swimming','lap_swimming'):raise ValueError('Unverified record discipline')
     if activity is not None and (not isinstance(activity,str) or not KEY.fullmatch(activity)):
         raise ValueError('Invalid activity type')
-    if typ not in (12,13,14,15,16) and activity_id is None:raise ValueError('Missing activity identity')
+    # Step totals and goal streaks can be independent of any activity. The
+    # source uses integer zero for that link, never for the record's own ID.
+    standalone=12<=typ<=16 and activity is None
+    if standalone and type(activity_id) is int and activity_id==0:
+        activity_id=None
+    if not 12<=typ<=16 and activity_id is None:raise ValueError('Missing activity identity')
     if activity_id is not None:ident(activity_id)
     values={'id':row['id'],'typeId':typ,'status':'ACCEPTED','value':_number(row.get('value')),
             'unit':PR_UNITS[typ]}
-    if values['value']<=0:raise ValueError('Invalid record value')
+    # An explicitly reported weekly streak can be zero. _number still
+    # rejects absent, boolean, negative and non-finite measurements.
+    if values['value']==0 and not (typ==16 and standalone and activity_id is None):
+        raise ValueError('Invalid record value')
     local=[]
     # The installed SDK's actual PR DTO contains a numeric local activity
     # timestamp plus its separate formatted local timestamp. Keep the integer

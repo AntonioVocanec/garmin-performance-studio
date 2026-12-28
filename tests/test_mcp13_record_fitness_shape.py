@@ -16,6 +16,12 @@ def actual_record(n=1, type_id=3, **changes):
     return row
 
 
+def goal_record(typ):
+    return pr(typ,typeId=typ,activityType=None,activityId=0,activityName=None,
+              activityStartDateTimeLocal=None,activityStartDateTimeLocalFormatted=None,
+              prStartTimeLocal=1_700_000_000_000,value=0.0 if typ==16 else 42.0)
+
+
 def actual_fitness(**changes):
     # No calendarDate: actual provider instead returned explicit lastUpdated.
     raw=dict(lastUpdated=DAY+'T08:13:00.0',fitnessAge=26.375,chronologicalAge=32,
@@ -44,6 +50,31 @@ class SourceShape(unittest.TestCase):
                     actual_record(status='PENDING'),actual_record(activityType='cycling')):
             with self.subTest(raw=raw):
                 self.assertEqual(contract.project_records([raw])['items'],[])
+
+    def test_activity_and_record_id_exceptions_are_narrow(self):
+        ride=actual_record(10,10,activityType='virtual_ride')
+        goal=goal_record(12)
+        for raw in (actual_record(activityId=0),dict(ride,activityId=0),dict(ride,typeId=11),
+                    dict(ride,activityType='other'),dict(goal,activityType='running'),
+                    dict(goal,prStartTimeLocalFormatted=None),
+                    *(dict(goal,id=v) for v in (0,-1,None,False,'0')),
+                    *(dict(goal,activityId=v) for v in (-1,False,'0',0.0))):
+            with self.subTest(raw=raw):
+                self.assertEqual(contract.project_records([raw]),{'coverage':'partial','items':[]})
+
+    def test_zero_only_for_explicit_weekly_streak_without_activity(self):
+        weekly=goal_record(16)
+        for zero in (0,0.0):
+            item=contract.record_item(dict(weekly,value=zero))
+            self.assertEqual(item['value'],0)
+            self.assertNotIn('activityId',item)
+            self.assertEqual(contract.record_item(item),item)
+        for raw in (actual_record(value=0),actual_record(10,10,activityType='virtual_ride',value=0),
+                    dict(weekly,activityId=123),dict(weekly,activityId=123,activityType='running'),
+                    *(dict(goal_record(t),value=0) for t in range(12,16)),
+                    *(dict(weekly,value=v) for v in (False,None,'0',-1))):
+            with self.subTest(raw=raw):
+                self.assertEqual(contract.project_records([raw]),{'coverage':'partial','items':[]})
 
     def test_fitness_detail_uses_explicit_last_updated_and_preserves_precision(self):
         raw=actual_fitness();result=contract.project_fitness_detail(raw,DAY)
@@ -82,11 +113,33 @@ class RetainedShape(unittest.TestCase):
         self.sdk.records=[actual_record(i,typ) for i,typ in enumerate((1,2,3,4,5,7),1)]
         self.sdk.records += [actual_record(7,6,status='PENDING'),actual_record(8,12,activityType=None,activityId=0)]
         observed=self.save('profile_records',{})
-        self.assertEqual((observed.coverage,observed.records),('partial',6))
+        self.assertEqual((observed.coverage,observed.records),('current',7))
         results=local.personal_records(self.core,self.owner,TODAY)
         self.assertEqual([r['typeId'] for r in results['items']],[1,2,3,4,5,7])
         self.assertEqual(results['items'][2]['timeSeconds'],self.sdk.records[2]['value'])
         self.assertEqual(results['items'][5]['distanceKm'],self.sdk.records[5]['value']/1000)
+
+    def test_full_mixed_records_round_trip_keeps_six_running_records(self):
+        running=[1,2,3,4,5,7]
+        self.sdk.records=([actual_record(t,t) for t in running]
+                          +[actual_record(t,t,activityType='virtual_ride' if t==10 else 'cycling')
+                            for t in range(8,12)]
+                          +[goal_record(t) for t in range(12,17)])
+        saved=self.save('profile_records',{})
+        self.assertEqual((saved.state,saved.coverage,saved.records),('received','current',15))
+        retained=fixtures.Archive.read_snapshot(self,'profile_records')
+        self.assertEqual(retained['history'],retained['snapshot']['items'])
+        items={r['typeId']:r for r in retained['snapshot']['items']}
+        self.assertEqual(set(items),set(running)|set(range(8,17)))
+        self.assertEqual(items[10]['activityType'],'virtual_ride')
+        for t in range(12,17):
+            self.assertNotIn('activityId',items[t])
+            self.assertEqual(items[t]['date'],DAY)
+        self.assertEqual((items[16]['value'],items[16]['unit']),(0,'days'))
+        result=local.personal_records(self.core,self.owner,TODAY)
+        self.assertFalse(result['partial'])
+        self.assertEqual([r['typeId'] for r in result['items']],running)
+        self.assertFalse(self.save('profile_records',{}).changed)
 
     def test_daily_nested_capture_retains_only_actual_source_dates(self):
         start=str(TODAY-timedelta(days=6));dates=[start,str(TODAY-timedelta(days=3)),PRIOR,DAY]

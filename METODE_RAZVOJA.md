@@ -31,6 +31,12 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2026-12-28 | Osobni rekordi | Virtualna vožnja i ciljevi bez vezane aktivnosti
+
+- `studio_analytics/mcp_profile_companion_contract.py` provjerava i čuva `virtual_ride` za tip 10. Kod tipova 12–16 bez discipline samo cjelobrojna nula u identifikatoru aktivnosti znači da veza ne postoji. Identifikator rekorda i dalje mora biti pozitivan. Za tjedni niz bez vezane aktivnosti (tip 16) prihvaća se izričita brojčana nula. Nedostajuće vrijednosti, negativne vrijednosti i nevaljani datumi ostaju odbijeni.
+- Odvojena provjera preko instaliranog MCP-a nakon ciklusa vraćala je samo vrste polja i razloge odbacivanja. Nije spremala vrijednosti u arhivu. Isti provjereni ugovor primijenjen je u Studiju i MCP-u uz obnovu povezanih kontrolnih sažetaka. Raspored, broj registriranih alata i pravila pristupa ostali su isti.
+- Aktivno GPS-20261228-record-coverage-01. Prošla su 182 testa aplikacije i 20 testova objave. Sintetička provjera svih 15 tipova iz primjera pokriva ponovljeno čitanje, odvajanje šest trkačkih disciplina, provjere identiteta i razlikovanje nule od nedostajuće vrijednosti. Izdanje je potvrđeno na obje adrese, uz zadržane prethodne datoteke za sigurnosni povrat.
+
 ### 2026-12-28 | Sinkronizacija osobnih rekorda i ekonomije trčanja
 
 - `studio_analytics/mcp_profile_extra.py` sada razlikuje vrijeme uspješnog dohvata od promjene rezultata. Prihvaćeni djelomični odgovor zadržava oznaku nepotpune pokrivenosti i kad se sadržaj ne promijeni. Prazan djelomični odgovor, nestanak ranije zastupljene discipline ili manji broj zapisa za neki tip ne mogu isprazniti kartice. Potpuna snimka ostaje zaštićena. Potvrđena praznina i povijest ostaju zasebne.
@@ -54,15 +60,6 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 - Kartice, odabrana točka na grafu, njezin pristupačni opis i tablica prikazuju vrijeme i prosječni tempo, primjerice 19:11 (3:50/km). U `frontend/src/lib/raceHistory.ts` funkcija `racePrediction` prepoznaje dionicu po oznaci, dijeli sekunde s 5, 10, 21,0975 ili 42,195 km i koristi postojeće zaokruživanje na sekundu. Nepoznata oznaka zadržava samo vrijeme. `frontend/src/legacy/dashboard.ts` koristi istu funkciju. Os grafa i osobni rekordi ostali su nepromijenjeni. Nema novog čitanja ni spremanja.
 - Aktivno GPS-20261227-race-pace-01. Prošli su 4/4 Node, Svelte bez pogrešaka i upozorenja, Vite, 12/12 Playwright (Chromium, Firefox i WebKit), 20/20 testova objave te 3/3 provjere aktivnog paketa sa simuliranim podacima na 320, 390 i 1366 px u Chromiumu. Na obje adrese potvrđena je svaka od 221 datoteke. Fizički telefon nije testiran. Detalji u gps-race-pace-20261227.
 
-### 2026-12-26 | Trendovi i usporedbe | Povijest rekorda u trčanju
-
-- Kartice Garminovih rekorda sada otvaraju lokalnu povijest po dionici do odabranog dana. `run_records.py` spaja provjerene prihvaćene rekorde i arhivu po ID-u aktivnosti. Ista aktivnost daje najviše jedan rezultat, uz prednost trenutačnog Garminova zapisa. Usporedba zahtijeva točan ID, datum i podržanu vrstu.
-- `run_record_efforts.py` traži najbrži neprekinuti odsječak po proteklom vremenu, uključujući unutarnja stajanja. Na uzorkovanom zapisu provjerava i početke i krajeve, granice interpolira samo između poznatih mjerenja. Rezervna procjena koristi uzastopne pouzdane kilometarske prolaze. Najdulje trčanje koristi udaljenost aktivnosti. Profil i izvor podataka provjeravaju se pri čitanju. Nema novog spremanja ni poziva Garminu.
-- `RunRecords.svelte` odvaja prihvaćene rezultate od procjena. Graf povezuje najbolji rezultat po datumu s retkom. Izbor u `RunComparisonLink.svelte` i `RunComparison.svelte` otvara A i nudi povratak. Ugovor je u APP_SHELL.md. Detalji provjera u gps-run-records-20261226.
-- Razvojna provjera na osnovi f8fe98e6 s lokalnim izmjenama. Prvo otkrivena izostavljena pravila za profil u testu svježine i pomak prikaza pri učitavanju u stolnom WebKitu. Dopunjena evidencija izvora na zahtjev, zaštićena interakcija s karticama i ponovna provjera položaja nakon iscrtavanja grafa. Završno 69/69 Python, Svelte 0/0, Vite build, 36/36 Chromium i 12/12 za rekorde u Chromiumu, Firefoxu i WebKitu. Simulirane širine 320, 390 i 1366 px, bez stvarne arhive ili fizičkog uređaja. Starije detaljne zapise zbog ograničenja od 16 000 znakova čuvaju dvije povezane arhive.
-
-- Aktivirano izdanje GPS-20261226-run-records-01 službenim postupkom uz restart nakon završetka ciklusa. Prošlo je 20/20 testova objave. Prije i poslije restarta zasebno je provjeren OpenAPI. Povrat razlikuje postojeću datoteku ruta i dva nova modula kojih prije nije bilo. Na obje adrese potvrđeni su HTML, svih 221 datoteka paketa i odgovor povijesti za 5 km. Pasivna provjera stvarne arhive potvrdila je poredak, jedinstvene aktivnosti i dostupnost podataka za usporedbu. Nije bilo povrata ni promjene radnika.
-
 ### Ranije metode i dokazi
 
 Arhive u repozitoriju i privatnom Wikiju imaju jednake nazive i sadržaj.
@@ -77,6 +74,8 @@ Arhive u repozitoriju i privatnom Wikiju imaju jednake nazive i sadržaj.
 
 - [Frontend, lokalni MCP i ranije dopune od 24. i 25. prosinca](gps-metode-razvoja-frontend-mcp13-25.md)
 - [Profil, trendovi, prehrana i osvježavanje od 25. i 26. prosinca](gps-metode-razvoja-profil-25-26.md)
+
+- [Povijest osobnih rekorda u trčanju i provjere od 26. prosinca](gps-metode-razvoja-rekordi-26.md)
 
 ## Provjere
 
