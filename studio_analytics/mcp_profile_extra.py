@@ -359,12 +359,16 @@ def _capture_inventory(core,mcp,key,owner,marker,requested,fetched,rows,coverage
 
 
 def _capture_records(core,mcp,key,owner,marker,requested,fetched,rows,coverage,directory):
+    from collections import Counter
     old=_read(core,owner,key,directory=directory)
     if not _newer(old,requested,fetched):return CaptureResult('deferred','partial')
+    if coverage=='partial' and not rows:return CaptureResult('deferred','partial')
     snapshot=old['snapshot'] if old else None
-    current=snapshot
-    if coverage!='partial' or not snapshot or snapshot['coverage']=='partial':
-        current=_observation(rows,coverage,requested,fetched)
+    # A new record may replace an ID, but a partial list cannot retire a discipline.
+    accepted=(coverage!='partial' or snapshot is None or
+              (snapshot['coverage']=='partial' and
+               Counter(r['typeId'] for r in rows)>=Counter(r['typeId'] for r in snapshot['items'])))
+    current=_observation(rows,coverage,requested,fetched) if accepted else snapshot
     previous=old['history'] if old else []
     by_id={contract.ident(x['id']):x for x in previous}
     by_id.update({contract.ident(x['id']):x for x in rows})
@@ -372,7 +376,7 @@ def _capture_records(core,mcp,key,owner,marker,requested,fetched,rows,coverage,d
     changed=(snapshot is None or current['items']!=snapshot['items'] or current['coverage']!=snapshot['coverage'] or history!=previous)
     record={**_base(key,owner,old,requested,fetched,changed),'snapshot':current,'history':history}
     _write(core,mcp,owner,marker,key,record,directory=directory)
-    return CaptureResult('empty' if coverage=='confirmed_empty' else 'deferred' if coverage=='partial' else 'received',
+    return CaptureResult('empty' if coverage=='confirmed_empty' else 'received' if accepted else 'deferred',
                          coverage,changed,len(rows))
 
 

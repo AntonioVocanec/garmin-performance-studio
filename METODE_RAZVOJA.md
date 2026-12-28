@@ -31,6 +31,12 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2026-12-28 | Sinkronizacija osobnih rekorda i ekonomije trčanja
+
+- `studio_analytics/mcp_profile_extra.py` sada razlikuje vrijeme uspješnog dohvata od promjene rezultata. Prihvaćeni djelomični odgovor zadržava oznaku nepotpune pokrivenosti i kad se sadržaj ne promijeni. Prazan djelomični odgovor, nestanak ranije zastupljene discipline ili manji broj zapisa za neki tip ne mogu isprazniti kartice. Potpuna snimka ostaje zaštićena. Potvrđena praznina i povijest ostaju zasebne.
+- `studio_analytics/mcp_running_economy.py` bilježi provjeru trodnevnog razdoblja bez upotrebljivih mjerenja odvojeno od neuspjelog dohvata. Zadržava razmak od 30 minuta za prazno razdoblje. Datum mjerenja dolazi samo iz provjerenog retka, a vrijeme dohvata iz MCP odgovora. Čuvaju se dosadašnje vrijednosti, provjere vlasnika i ograničenja poziva.
+- Aktivno GPS-20261228-records-economy-01. Prošlo je 160 testova, uključujući 1.008 simuliranih ciklusa s najviše jednim aktivnim zahtjevom, te 20 testova objave. Službeni postupak na obje adrese potvrdio je istih 221 datoteku i jednake zapise profila prije i nakon restarta. Nema promjene sučelja, ugovora instaliranog MCP-a ni sheme pohrane.
+
 ### 2026-12-27 | Prehrana i sinkronizacija | Provjera mirovanja prethodnog dana
 
 - Ranije je postojanje podataka nakon ponoći bilo dovoljno za prihvaćanje nepotpunog sažetka. U `studio_analytics/mcp_refresh_jobs.py` posao prior_summary sada provjerava zajedničko vrijeme očitanja, potpunost i zbroj triju polja te prekratak raspon kada ga izvor navede. Kod sumnje odgađa potvrdu do idućeg lokalnog termina (06, 12, 18 ili ponoć), uz postojeći raspored i zaštite. Ne prepisuje ranije podatke. U ponoć se mijenja referentni dan.

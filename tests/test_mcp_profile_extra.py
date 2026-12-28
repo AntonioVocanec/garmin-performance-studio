@@ -254,6 +254,50 @@ class Archive(unittest.TestCase):
         self.sdk.records=[pr(5,typeId=999)]
         self.save('profile_records',{})
         self.assertEqual(local.personal_records(self.core,self.owner,TODAY)['items'][0]['recordId'],2)
+    def test_records_verified_partial_refreshes_even_without_a_new_record(self):
+        key='profile_records'
+        job=local.make_job(self.core,self.mcp,self.mcp.current_scope,key)
+        prior=None
+        for rid,changed in ((1,True),(1,False),(2,True)):
+            self.sdk.records=[pr(rid),pr(9,typeId=999)]
+            self.mcp.response=self.response(key,{})
+            self.now+=timedelta(seconds=2)
+            stamps=(self.now.isoformat(),(self.now+timedelta(seconds=1)).isoformat())
+            with patch.object(self.mcp,'stamps',return_value=stamps):
+                result=job.run()
+            self.assertEqual(result.state,'received')
+            self.assertEqual((result.evidence.coverage,result.evidence.records,result.evidence.changed,
+                              result.evidence.fetched_at),('partial',1,changed,stamps[1]))
+            current=local.personal_records(self.core,self.owner,TODAY)
+            self.assertTrue(current['partial'])
+            self.assertEqual(current['items'][0]['recordId'],rid)
+            if prior:self.assertGreater(current['fetchedAt'],prior)
+            prior=current['fetchedAt']
+        self.assertEqual({r['id'] for r in self.read_snapshot(key)['history']},{1,2})
+    def test_records_partial_cannot_erase_or_drop_a_discipline(self):
+        key='profile_records'
+        invalid=pr(9,typeId=999)
+        self.sdk.records=[invalid]
+        self.assertEqual(self.save(key,{}).state,'deferred')
+        self.assertIsNone(local.personal_records(self.core,self.owner,TODAY))
+        self.sdk.records=[pr(1),pr(2,typeId=4),invalid]
+        self.assertEqual(self.save(key,{}).state,'received')
+        before=self.read_snapshot(key)['snapshot']
+        for rows in ([],[pr(3)],[pr(3),pr(4,typeId=5)]):
+            self.sdk.records=rows+[invalid]
+            self.assertEqual(self.save(key,{}).state,'deferred')
+            self.assertEqual(self.read_snapshot(key)['snapshot'],before)
+        self.assertEqual({r['id'] for r in self.read_snapshot(key)['history']},{1,2,3,4})
+        self.sdk.records=[pr(5)]
+        self.assertEqual(self.save(key,{}).coverage,'current')
+        before=self.read_snapshot(key)['snapshot']
+        self.sdk.records=[pr(6),pr(7,typeId=4),invalid]
+        self.assertEqual(self.save(key,{}).state,'deferred')
+        self.assertEqual(self.read_snapshot(key)['snapshot'],before)
+        self.sdk.records=[]
+        self.assertEqual(self.save(key,{}).state,'empty')
+        self.assertEqual(local.personal_records(self.core,self.owner,TODAY)['items'],[])
+        self.assertEqual({r['id'] for r in self.read_snapshot(key)['history']},set(range(1,8)))
     def test_exact_fitness_and_old_detail_not_erased_by_partial(self):
         self.save('fitness_age',dict(date=DAY))
         path='fitnessage-service/fitnessage/v2/'+DAY

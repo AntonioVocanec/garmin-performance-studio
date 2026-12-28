@@ -117,14 +117,50 @@ class EconomyHistory(TestCase):
         self.assertEqual(result["history"][0],native_rows[0])
         self.assertIs(e.merge_profile(legacy,{"source":"fake"},TODAY),legacy)
 
-    def test_single_guarded_job_no_provider_when_missing_or_rejected(self):
-        self.mcp.tools=set();self.mcp.read_bound=Mock()
-        self.mcp.stamps=Mock(return_value=self.stamps());self.mcp.marker=Mock(return_value=self.marker)
+    def job(self,raw):
+        self.mcp.tools={e.TOOL};self.mcp.read_bound=Mock(return_value=raw)
+        self.mcp.stamps=Mock(return_value=self.stamps(20));self.mcp.marker=Mock(return_value=self.marker)
         self.mcp.refresh_permission=lambda:nullcontext()
-        job=e.make_job(self.core,self.mcp,lambda:self.scope)
+        return e.make_job(self.core,self.mcp,lambda:self.scope)
+
+    def test_verified_empty_window_preserves_last_reading_and_retry_interval(self):
+        self.cap(response([point(PREV)]))
+        before=self.local()
+        job=self.job(response([]))
+        result=job.run()
+        self.assertEqual((result.state,result.retry_after,job.retry),("empty",1800,1800))
+        evidence=result.evidence
+        self.assertIs(evidence.changed,False)
+        self.assertEqual((evidence.coverage,evidence.records,evidence.source_day),("missing",0,None))
+        self.assertEqual(evidence.fetched_at,self.stamps(20)[1])
+        self.assertEqual(self.local(),before)
+        self.mcp.read_bound.assert_called_once_with(e.TOOL,{"start_date":START,"end_date":DAY},self.scope)
+
+    def test_unverified_or_rejected_rows_are_not_a_successful_empty_check(self):
+        for raw in (None,{"_studioConfirmedEmpty":True},response([point(score=0)])):
+            result=self.job(raw).run()
+            self.assertEqual(result.state,"deferred")
+            self.assertIsNone(result.evidence)
+        with self.assertRaises(SourceBlocked):self.job(response([],profileId="777")).run()
+        with self.assertRaises(ValueError):self.job(response([],start_date=PREV)).run()
+        self.assertIsNone(self.local())
+
+    def test_received_evidence_uses_only_verified_observation_dates(self):
+        result=self.job(response([point(PREV),point(score=0),point(START)])).run()
+        self.assertEqual(result.state,"received")
+        evidence=result.evidence
+        self.assertEqual((evidence.coverage,evidence.records,evidence.source_day),("partial",2,PREV))
+        self.assertEqual(evidence.fetched_at,self.stamps(20)[1])
+        self.assertIsNone(evidence.changed)
+
+    def test_single_guarded_job_no_provider_when_missing_or_rejected(self):
+        job=self.job(response([point(PREV)]))
+        self.mcp.tools=set()
         self.assertEqual(job.run().state,"deferred");self.mcp.read_bound.assert_not_called()
-        self.mcp.tools={e.TOOL};self.mcp.read_bound.return_value=response([point(PREV)])
-        self.assertEqual(job.run().state,"received")
+        self.mcp.tools={e.TOOL}
+        result=job.run()
+        self.assertEqual(result.state,"received")
+        self.assertEqual((result.evidence.coverage,result.evidence.source_day),("current",PREV))
         self.mcp.read_bound.assert_called_once_with(e.TOOL,{"start_date":START,"end_date":DAY},self.scope)
         self.mcp.read_bound.reset_mock();self.mcp.read_bound.side_effect=SourceBlocked(429,"limited")
         with self.assertRaises(SourceBlocked):job.run()

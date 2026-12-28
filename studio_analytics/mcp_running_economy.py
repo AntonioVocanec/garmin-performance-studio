@@ -59,6 +59,11 @@ def verified_rows(raw, start, end):
 
 
 def capture_bound(core,mcp,raw,start,end,owner,marker,stamps,*,directory=None):
+    rows,saved=_capture_rows(core,mcp,raw,start,end,owner,marker,stamps,directory=directory)
+    return {"observedDays":len(rows),"savedFields":saved}
+
+
+def _capture_rows(core,mcp,raw,start,end,owner,marker,stamps,*,directory=None):
     _,hi=_window(start,end)
     if (hi>core.iso_today() or owner is None or mcp.current_scope()!=owner
             or mcp.current_producer()!=owner):
@@ -78,7 +83,7 @@ def capture_bound(core,mcp,raw,start,end,owner,marker,stamps,*,directory=None):
                 requested_at=stamps[0],fetched_at=stamps[1],zone=core.LOCAL_TZ)
         if mcp.current_scope()!=owner or not mcp.marker_current(marker):
             raise ValueError("Retired economy producer")
-    return {"observedDays":len(rows),"savedFields":saved}
+    return rows,saved
 
 
 def read_reported(core,end,owner,current_scope,*,days=365,directory=None):
@@ -163,7 +168,8 @@ def merge_profile(legacy,reported,target):
 
 
 def make_job(core,mcp,scope,*,key="running_economy"):
-    from .local_mcp_refresh import RefreshJob, Outcome
+    from .local_mcp_refresh import RefreshJob, Outcome, Observation
+    retry=1800
     def run():
         if mcp.tools is None or TOOL not in mcp.tools:
             return Outcome("deferred")
@@ -178,6 +184,16 @@ def make_job(core,mcp,scope,*,key="running_economy"):
             if isinstance(raw,dict) and raw.get("_studioConfirmedEmpty") is True:
                 # The narrow companion envelope is the only supported source.
                 return Outcome("deferred")
-            receipt=capture_bound(core,mcp,raw,start,end,owner,mcp.marker(),mcp.stamps())
-            return Outcome("received" if receipt["observedDays"] else "deferred")
-    return RefreshJob(key,600,run,retry=1800)
+            stamps=mcp.stamps()
+            rows,_=_capture_rows(core,mcp,raw,start,end,owner,mcp.marker(),stamps)
+            # A verified empty window is a completed check of this episodic
+            # source. Rejected observations cannot prove an empty window.
+            if not raw["rows"]:
+                return Outcome("empty",retry_after=retry,evidence=Observation(
+                    changed=False,coverage="missing",fetched_at=stamps[1],records=0))
+            if not rows:
+                return Outcome("deferred")
+            return Outcome("received",evidence=Observation(
+                coverage="current" if len(rows)==len(raw["rows"]) else "partial",
+                source_day=max(rows),fetched_at=stamps[1],records=len(rows)))
+    return RefreshJob(key,600,run,retry=retry)
