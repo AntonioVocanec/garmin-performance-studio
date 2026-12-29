@@ -12,6 +12,7 @@ import time
 from .activity_review import decode
 from .local_mcp_refresh import RefreshJob, Outcome, _state_lock
 from . import local_mcp_refresh as _refresh
+from . import gps_private as gps, mcp_gps_companion_contract as gps_contract
 from .period_archive_retention import _plain, _ref
 from .run_archive import LocalRuns, LOCK, identity
 from .run_history_native_guard import restored_hold, UNBOUNDED_HOLD
@@ -113,10 +114,10 @@ class ActivityCadence:
                 state['lastCatalogue']=self.clock();_save(self.path,state)
 
 
-def catalogue(raw,core,today):
-    if (not isinstance(raw,dict) or raw.get('start')!=0 or raw.get('limit')!=CATALOGUE_LIMIT or
+def catalogue(raw,core,today,start=0,limit=CATALOGUE_LIMIT):
+    if (not isinstance(raw,dict) or raw.get('start')!=start or raw.get('limit')!=limit or
             not isinstance(raw.get('activities'),list) or type(raw.get('count')) is not int or
-            raw['count']!=len(raw['activities']) or raw['count']>CATALOGUE_LIMIT):
+            raw['count']!=len(raw['activities']) or raw['count']>limit):
         raise ValueError('Catalogue envelope')
     rows={};conflicts=set()
     for item in raw['activities']:
@@ -140,6 +141,21 @@ def catalogue(raw,core,today):
         if aid in rows and rows[aid]!=normalized:conflicts.add(aid)
         else:rows[aid]=normalized
     return [v for k,v in rows.items() if k not in conflicts]
+
+
+def _gps_rows(raw):
+    if raw.get('contract')!=gps_contract.CONTRACT:
+        raise ValueError('GPS catalogue contract')
+    rows={}
+    for item in raw['activities']:
+        if not isinstance(item,dict):raise ValueError('GPS catalogue item')
+        aid=activity_id(item.get('id'))
+        stamp=timestamp(item.get('start_time'))
+        hint=item.get('gps')
+        if not aid or stamp is None or aid in rows or hint not in (*gps.TrackQueue.HINTS,'absent'):
+            raise ValueError('GPS catalogue identity or flag')
+        rows[aid]=(stamp.date().isoformat(),hint)
+    return rows
 
 
 # Canonical persisted summary fields, with verified raw units only.
@@ -503,6 +519,9 @@ def _defer(core,store,row,key,mcp,marker,scope,at,clock,confirmed_empty=False,bo
 
 def tool_for(key,advertised):
     # Select only before admission. Never fall back after a dispatch/rejection.
+    if key=='gps':return gps_contract.TRACK
+    if key=='catalogue' and {gps_contract.CATALOGUE,gps_contract.TRACK}.issubset(advertised or ()):
+        return gps_contract.CATALOGUE
     if key=='gear' and RICH_GEAR_TOOL in (advertised or ()):return RICH_GEAR_TOOL
     if key=='fit' and RICH_FIT_TOOL in (advertised or ()):return RICH_FIT_TOOL
     return TOOLS[key]
@@ -560,16 +579,32 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                     available.sort(key=lambda pair:(0 if pair[0]=='summary' else 1,
                         hints.index(pair[1]['id']) if pair[1]['id'] in hints else len(hints)))
                     key,row=available[0]
-            if key=='catalogue' or now-state['lastCatalogue']>=CATALOGUE_WHEN_PENDING:
+            tracks=None
+            start=0
+            limit=CATALOGUE_LIMIT
+            reviewing=False
+            if tool_for('catalogue',mcp.tools)==gps_contract.CATALOGUE:
+                tracks=gps.TrackQueue(core.ARCHIVE_PATH,owner)
+                start=tracks.offset
+                if key!='summary' and not start:
+                    track=tracks.next_due(now,mcp.current_producer)
+                    if track:key,row='gps',track
+                if (key=='catalogue' and not start and tracks.review and now>=tracks.review_at
+                        and now-state['lastCatalogue']<CATALOGUE_WHEN_PENDING):
+                    reviewing=True
+                    start,limit=tracks.review,tracks.REVIEW_LIMIT
+            if start or key=='catalogue' or now-state['lastCatalogue']>=CATALOGUE_WHEN_PENDING:
                 key,row='catalogue',None
             tool=tool_for(key,mcp.tools)
             if tool not in (mcp.tools or ()):return Outcome('deferred')
             allowed,delay=cadence.reserve()
             if not allowed:return Outcome('deferred',delay)
             with mcp.refresh_permission():
-                args={'start':0,'limit':CATALOGUE_LIMIT} if row is None else fit_args(row['id']) if key=='fit' and tool!=RICH_FIT_TOOL else {'activity_id':row['id']}
+                args={'start':start,'limit':limit} if row is None else fit_args(row['id']) if key=='fit' and tool!=RICH_FIT_TOOL else {'activity_id':row['id']}
                 local_invalid=False;opening_stamps=None;opening_marker=None
-                if tool==RICH_FIT_TOOL:
+                if key=='gps':
+                    tracks.reserve(row['id'],now+DETAIL_RETRY,mcp.current_producer)
+                if tool in (RICH_FIT_TOOL,gps_contract.TRACK):
                     # The single cadence reservation authorizes only the
                     # open/dl operation. Every subsequent call requires the
                     # same already-open cursor; that pinned companion cannot
@@ -582,7 +617,8 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                             opening_stamps=mcp.stamps();opening_marker=mcp.marker()
                         return result
                     try:
-                        raw=collect_fit_pages(read_page,row['id'],clock=monotonic)
+                        raw=(gps.collect(read_page,row['id']) if key=='gps'
+                             else collect_fit_pages(read_page,row['id'],clock=monotonic))
                     except ValueError:
                         raw={};local_invalid=True
                 else:
@@ -594,7 +630,7 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                 requested,fetched=(instant(x) for x in stamps)
                 if requested is None or fetched is None or fetched<requested:return Outcome('blocked')
                 source_at=stamps[1]
-                if tool==RICH_FIT_TOOL:
+                if tool in (RICH_FIT_TOOL,gps_contract.TRACK):
                     # Distinguish the actual Garmin download's stamp from
                     # the last in-process continuation/publication stamp.
                     if (not isinstance(opening_stamps,tuple) or len(opening_stamps)!=2 or
@@ -604,8 +640,27 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                     if first_request is None or first_fetch is None or not first_request<=first_fetch<=fetched:
                         return Outcome('blocked')
                     source_at=opening_stamps[1]
+                if key=='gps':
+                    record=None
+                    if not local_invalid:
+                        with mcp.producer_lease(owner):
+                            if not mcp.marker_current(mark):return Outcome('blocked')
+                            record=tracks.finish(row['id'],raw,mcp.current_producer)
+                    if record is None:
+                        return _observed('deferred',coverage='partial',source_day=row['date'],fetched_at=source_at)
+                    absent=record['state']=='no_gps'
+                    return _observed('empty' if absent else 'received',changed=not absent,
+                                     coverage='confirmed_empty' if absent else 'partial',source_day=row['date'],
+                                     fetched_at=source_at,records=0 if absent else 1)
                 if row is None:
-                    data=catalogue(raw,core,now_day);inserted=_save_catalogue(core,data,stamps[1],mcp,mark,owner);cadence.catalogue_done()
+                    data=catalogue(raw,core,now_day,start,limit)
+                    if tracks is not None:
+                        rows=_gps_rows(raw)
+                        with mcp.producer_lease(owner):
+                            if not mcp.marker_current(mark):return Outcome('blocked')
+                            tracks.discover(rows,CATALOGUE_LIMIT,mcp.current_producer,now,reviewing)
+                    inserted=_save_catalogue(core,data,stamps[1],mcp,mark,owner)
+                    if not reviewing:cadence.catalogue_done()
                     # Count only a genuine catalogue INSERT as a new-activity
                     # event. A repeated catalogue may contain corrections
                     # which this insert-only projection does not prove equal.

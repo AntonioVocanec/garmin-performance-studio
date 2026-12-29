@@ -31,6 +31,13 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2026-12-29 | Aktivnosti svih sportova | Privatne GPS putanje
+
+- Sažeci aktivnosti i intervali nisu sadržavali koordinate. Jednokratni posao koristio je potvrđeni račun i postojeći MCP nakon dovršenog ciklusa. Izvorni popis s oznakom `hasPolyline` pokrio je cijelu lokalnu bazu i starije aktivnosti. Potvrđena je cjelovitost punih putanja s vremenom svake točke te zasebno evidentiran izostanak GPS-a. Dopuna je završila unutar šest sati. Privremeni izvršni alat uklonjen je nakon provjere, bez promjene redovnih ograničenja.
+- `garmin_mcp_source.py` i `studio_analytics/mcp_gps_companion_contract.py` registriraju `get_studio_gps_catalogue` i `get_studio_activity_gps`. Ugovor vraća sažetak s dostupnošću bez koordinata. Preuzimanje pune rezolucije koristi jedan izvorni poziv i po potrebi lokalne nastavke. Potvrđena odsutnost ne troši zahtjev za putanju. Nepoznata dostupnost razlikuje se od potvrđenog izostanka i tehničke pogreške.
+- `studio_analytics/mcp_activity_refresh.py` koristi redovni posao recent_activity. Sažetak ima prednost, zatim GPS i detalji. Red traje preko restarta i granice dvaju dana. Svježe stranice imaju prednost pred provjerom naknadnih uvoza koja najviše jednom na sat koristi slobodan termin za jednu stariju stranicu. Zadržani su ograničenje od 256 rezervacija na dan UTC i razmak 337,5 sekundi. GPS nije obvezna dnevna mjera. `studio_analytics/gps_private.py` pohranjuje provjerene zapise u privatnu mapu activity-gps-v1 uz vezu računa i baze, kompresiju, kontrolni zbroj i atomsku zamjenu. Čitanje prije rezervacije sprečava dvostruki dohvat. Nema izlaganja koordinata kroz HTTP.
+- Aktivno GPS-20261229-activity-gps-01. Prošla su 462 testa MCP-a uključujući osam integracijskih za GPS, devet testova privatne pohrane i ugovora, 14 provjera svježine i 20 testova objave. Obje adrese potvrdile su svih 221 datoteku i isti API. Potvrđena su 43 alata, 29 redovnih poslova i sačuvane datoteke za povrat. Prvi redovni katalog nakon objave potvrđen je jednim pozivom bez ponovnog dohvata spremljenih putanja. Obrada nove aktivnosti provjerena je na sintetičkim primjerima. Detalji u gps-activity-gps-20261228.
+
 ### 2026-12-28 | Osobni rekordi | Virtualna vožnja i ciljevi bez vezane aktivnosti
 
 - `studio_analytics/mcp_profile_companion_contract.py` provjerava i čuva `virtual_ride` za tip 10. Kod tipova 12–16 bez discipline samo cjelobrojna nula u identifikatoru aktivnosti znači da veza ne postoji. Identifikator rekorda i dalje mora biti pozitivan. Za tjedni niz bez vezane aktivnosti (tip 16) prihvaća se izričita brojčana nula. Nedostajuće vrijednosti, negativne vrijednosti i nevaljani datumi ostaju odbijeni.
@@ -42,23 +49,6 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 - `studio_analytics/mcp_profile_extra.py` sada razlikuje vrijeme uspješnog dohvata od promjene rezultata. Prihvaćeni djelomični odgovor zadržava oznaku nepotpune pokrivenosti i kad se sadržaj ne promijeni. Prazan djelomični odgovor, nestanak ranije zastupljene discipline ili manji broj zapisa za neki tip ne mogu isprazniti kartice. Potpuna snimka ostaje zaštićena. Potvrđena praznina i povijest ostaju zasebne.
 - `studio_analytics/mcp_running_economy.py` bilježi provjeru trodnevnog razdoblja bez upotrebljivih mjerenja odvojeno od neuspjelog dohvata. Zadržava razmak od 30 minuta za prazno razdoblje. Datum mjerenja dolazi samo iz provjerenog retka, a vrijeme dohvata iz MCP odgovora. Čuvaju se dosadašnje vrijednosti, provjere vlasnika i ograničenja poziva.
 - Aktivno GPS-20261228-records-economy-01. Prošlo je 160 testova, uključujući 1.008 simuliranih ciklusa s najviše jednim aktivnim zahtjevom, te 20 testova objave. Službeni postupak na obje adrese potvrdio je istih 221 datoteku i jednake zapise profila prije i nakon restarta. Nema promjene sučelja, ugovora instaliranog MCP-a ni sheme pohrane.
-
-### 2026-12-27 | Prehrana i sinkronizacija | Provjera mirovanja prethodnog dana
-
-- Ranije je postojanje podataka nakon ponoći bilo dovoljno za prihvaćanje nepotpunog sažetka. U `studio_analytics/mcp_refresh_jobs.py` posao prior_summary sada provjerava zajedničko vrijeme očitanja, potpunost i zbroj triju polja te prekratak raspon kada ga izvor navede. Kod sumnje odgađa potvrdu do idućeg lokalnog termina (06, 12, 18 ili ponoć), uz postojeći raspored i zaštite. Ne prepisuje ranije podatke. U ponoć se mijenja referentni dan.
-- `nutrition/mcp_daily_energy.py` i `local_garmin.py` označavaju mirovanje ispod polovice medijana najmanje tri prethodna očitanja provjerena nakon ponoći u zadnjih sedam dana. Medijan služi samo za otkrivanje odstupanja. Cilj ostaje prethodni završeni dan mirovanja uz aktivne kalorije odabranog dana. `garmin_adapter.py` i `routes.py` usklađuju status procjene i trendova. NutritionCharts i TrendDays prenose privremen ili nedostupan cilj. Zamrznuti ciljevi ostaju sačuvani.
-- Aktivno GPS-20261227-energy-base-01. Prošli su 199 testova Prehrane, 52 provjere sinkronizacije i povezanih modula, Svelte bez pogrešaka i upozorenja, Vite, 16 Chromium scenarija i 20 testova objave. Na obje adrese potvrđeni dnevni cilj, procjena energije, profil, dnevnik, trendovi, nepromijenjen OpenAPI i svih 221 datoteka. Odgoda kroz ponoć provjerena na sintetičkim podacima. Detalji u gps-energy-base-20261227.
-
-### 2026-12-27 | Race Predictor | Odabrani dan u karticama
-
-- Ranije je graf mijenjao samo opis točke. U `frontend/src/lib/raceHistory.ts` odabir datuma sada osvježava iste kartice u `frontend/src/legacy/dashboard.ts`. Početno označavanje zadnje točke čuva aktualne vrijednosti. Izričit odabir koristi samo redove za taj dan i provjere iz raceWindow. Za nedostajuće ili proturječne vrijednosti prikazuje se crtica. Prikaz je vezan uz datum na grafu, bez promjene glavnog datuma, novih upisa ili zahtjeva.
-- `frontend/index.html` i `frontend/src/styles.css` razlikuju povijesni datum i nude povratak na aktualne procjene. Na 390 px dulja oznaka pomicala je graf. Nakon prilagodbe oznake i retka s gumbom izmjeren je isti položaj grafa na širinama 320, 390 i 1366 px. Regresijska provjera u `tests/e2e/race-prediction-history.spec.ts`.
-- Aktivno GPS-20261227-race-date-01. Prošli su 4/4 Node, Svelte bez pogrešaka i upozorenja, Vite, 12/12 Playwright (Chromium, Firefox i WebKit), 20/20 testova objave, provjera 221 datoteke na obje adrese i 3/3 provjere simuliranog dodira s testnim podacima na objavljenom paketu. Fizički uređaj nije provjeren. Detalji u gps-race-date-20261227.
-
-### 2026-12-27 | Race Predictor | Tempo uz procjenu vremena
-
-- Kartice, odabrana točka na grafu, njezin pristupačni opis i tablica prikazuju vrijeme i prosječni tempo, primjerice 19:11 (3:50/km). U `frontend/src/lib/raceHistory.ts` funkcija `racePrediction` prepoznaje dionicu po oznaci, dijeli sekunde s 5, 10, 21,0975 ili 42,195 km i koristi postojeće zaokruživanje na sekundu. Nepoznata oznaka zadržava samo vrijeme. `frontend/src/legacy/dashboard.ts` koristi istu funkciju. Os grafa i osobni rekordi ostali su nepromijenjeni. Nema novog čitanja ni spremanja.
-- Aktivno GPS-20261227-race-pace-01. Prošli su 4/4 Node, Svelte bez pogrešaka i upozorenja, Vite, 12/12 Playwright (Chromium, Firefox i WebKit), 20/20 testova objave te 3/3 provjere aktivnog paketa sa simuliranim podacima na 320, 390 i 1366 px u Chromiumu. Na obje adrese potvrđena je svaka od 221 datoteke. Fizički telefon nije testiran. Detalji u gps-race-pace-20261227.
 
 ### Ranije metode i dokazi
 
@@ -76,6 +66,7 @@ Arhive u repozitoriju i privatnom Wikiju imaju jednake nazive i sadržaj.
 - [Profil, trendovi, prehrana i osvježavanje od 25. i 26. prosinca](gps-metode-razvoja-profil-25-26.md)
 
 - [Povijest osobnih rekorda u trčanju i provjere od 26. prosinca](gps-metode-razvoja-rekordi-26.md)
+- [Prehrana, mirovanje prethodnog dana i Race Predictor od 27. prosinca](gps-metode-razvoja-prehrana-race-27.md)
 
 ## Provjere
 

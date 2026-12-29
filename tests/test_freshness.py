@@ -220,6 +220,17 @@ class FreshnessTests(unittest.TestCase):
         tools = Path(__file__).resolve().parents[1] / 'frontend/src/lib/toolFreshness.ts'
         self.assertRegex(tools.read_text(encoding='utf8'), r"'training-trends'\s*:\s*'profile'")
 
+    def test_optional_gps_uses_activity_freshness_and_only_the_complete_contract(self):
+        from studio_analytics.mcp_activity_refresh import tool_for
+        from studio_analytics.mcp_gps_companion_contract import CATALOGUE, TRACK
+        from studio_analytics.mcp_tool_freshness import TOOLS
+        # A track is optional per activity. Neither MCP operation is a daily job.
+        self.assertIn('recent_activity', TOOLS['activity'])
+        self.assertTrue({CATALOGUE, TRACK}.isdisjoint(set().union(*TOOLS.values())))
+        self.assertEqual(tool_for('catalogue', {CATALOGUE, 'get_activities'}), 'get_activities')
+        self.assertEqual(tool_for('catalogue', {CATALOGUE, TRACK}), CATALOGUE)
+        self.assertEqual(tool_for('gps', {CATALOGUE, TRACK}), TRACK)
+
     def test_every_navigation_entry_has_a_source_or_explicit_on_demand_policy(self):
         root = Path(__file__).resolve().parents[1] / 'frontend/src/lib'
         views = (root / 'dashboardViews.ts').read_text(encoding='utf8').split('const views:')[1].split('];')[0]
