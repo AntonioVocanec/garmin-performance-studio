@@ -154,34 +154,46 @@ def _kilometers(points, total):
     return result
 
 
-def projection(run, mcp, *, need_bins, need_km, need_hill):
-    """Only called with a profile-bound record. Recheck the session before using its clock."""
-    empty = ([], [], {}, {})
+def verified_chart(run, mcp):
+    """Return a fresh sensor chart only for a matching, verified running session."""
     trace = mcp.get('fitTrace')
     if not _verified(mcp, 'fit') or not isinstance(trace, dict):
-        return empty
+        return None
     summary = summary_for(run, mcp)
     if not summary:
-        return empty
+        return None
     try:
         chart = fit_chart(trace, run['id'], FIT_CHART_PARAMS)
     except (TypeError, ValueError, OverflowError):
-        return empty
+        return None
     if not chart:
-        return empty
+        return None
     start, end = trace['startGmt'], trace['endGmt']
     elapsed = end-start
     total, timer = run['distanceMeters'], run['durationSeconds']
     if (abs(start-utc(summary['startTimeGMT'])) > 1 or not 0 < elapsed <= 86400
             or timer > elapsed+2 or (summary.get('elapsedDuration') is not None
                                      and not _near(elapsed, summary['elapsedDuration'], 1))):
-        return empty
+        return None
     if trace['version'] == 2:
         sessions = trace['sessions']
         if (len(sessions) != 1 or sessions[0]['sport'] != 'running'
                 or not _near(sessions[0]['distanceMeters'], total)
                 or not _near(sessions[0]['timerSeconds'], timer, 1)):
-            return empty
+            return None
+    return chart
+
+
+def projection(run, mcp, *, need_bins, need_km, need_hill):
+    """Only called with a profile-bound record. Recheck the session before using its clock."""
+    empty = ([], [], {}, {})
+    chart = verified_chart(run, mcp)
+    if not chart:
+        return empty
+    trace = mcp['fitTrace']
+    start, end = trace['startGmt'], trace['endGmt']
+    elapsed = end-start
+    total, timer = run['distanceMeters'], run['durationSeconds']
     points = _points(chart, start, end, total)
     if not points:
         return empty

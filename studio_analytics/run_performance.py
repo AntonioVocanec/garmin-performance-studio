@@ -642,8 +642,15 @@ def register_performance(router,core,sections):
     full_archive=FullRunArchive(core,store,all_runs)
     history.full_archive=full_archive
     register_full_run_archive(router,full_archive,check)
+    from . import run_local_weather
+    history.wind_ready = lambda run, data: run_local_weather.ready(core, run, data)
+
     def wind_load(run):
         from .run_progression import _projected_wind
+        if not history.wind_allowed():
+            return
+        if run_local_weather.for_run(core, run, store, retry=True, allowed=history.wind_allowed) is not None:
+            return
         source=sections.load(run)
         if source.get('limited'):
             raise HTTPException(429,'Garmin privremeno ograničava dohvat.')

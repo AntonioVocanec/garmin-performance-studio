@@ -245,6 +245,7 @@ class History:
         self.next_monitor=0
         self.predict=None
         self.wind_load=None
+        self.wind_ready=None
         self.full_archive=None
         self.wake=None
 
@@ -308,6 +309,25 @@ class History:
         used=state.get('windUsed',0) if state.get('windDay')==day else 0
         return day,used,state.get('windLimit',12)
 
+    def _weather_coverage(self,row,data,mcp):
+        expected=int(row['distanceMeters']//1000)
+        heads={k.get('km') for k in data.get('km',[]) if k.get('head') is not None}
+        wind=all(n in heads for n in range(1,expected+1))
+        weather=data.get('temperature') is not None and data.get('humidity') is not None
+        if mcp:
+            # A short run has no full km. Its route estimate still needs actual coverage.
+            try:
+                cached=self.store.read(row,'wind')
+                summary=cached.get('summary',{}) if cached.get('version')==1 else {}
+                wind=wind and summary.get('wind',{}).get('status')=='available'
+                obs=summary.get('weather',{})
+                weather=(weather and obs.get('status')=='available'
+                         and all(obs.get(k) is not None for k in ('temp','humidity','wind','rain','gust'))
+                         and (obs['wind']==0 or obs.get('direction') is not None))
+            except (OSError,ValueError,TypeError,AttributeError):
+                return False,False
+        return wind,weather
+
     def _metrics(self, row, retained, budget):
         # Only passive status reads share data. Recompute priority, diary, date and
         # cooldown on every poll. LocalRuns replaces files atomically.
@@ -321,8 +341,11 @@ class History:
         if data is None:
             data=self.store.read(row)
         if data and stamp.st_size<=budget:
-            # Drop the raw multisport sections. Status uses the derived splits.
-            retained[key]={k:v for k,v in data.items() if k!='multisport'} if 'multisport' in data else data
+            # Preserve the source distinction when both legacy and MCP data exist.
+            if 'multisport' in data and 'mcpActivity' not in data:
+                retained[key]={k:v for k,v in data.items() if k!='multisport'}
+            else:
+                retained[key]=data
             budget-=stamp.st_size
         return data,budget
 
@@ -336,8 +359,9 @@ class History:
         from .training import daily_loads
         cutoff=today-timedelta(days=89)
         with self.core.archive_connection() as db:
-            rows=self.outdoor(db,today-timedelta(days=s['days']-1),today)
-            rows=[r for r in rows if (r['distanceMeters'] or 0)>=1000 and re.fullmatch(r'[1-9][0-9]{0,19}',str(r['id']))]
+            outdoor=self.outdoor(db,today-timedelta(days=s['days']-1),today)
+            outdoor=[r for r in outdoor if (r['distanceMeters'] or 0)>0 and re.fullmatch(r'[1-9][0-9]{0,19}',str(r['id']))]
+            rows=[r for r in outdoor if r['distanceMeters']>=1000]
             loads=(daily_loads(db,cutoff-timedelta(days=1),today-timedelta(days=1))
                    if db is not None and rows else {})
             diaries=_diaries(db,today-timedelta(days=s['days']),today) if not fetch and db is not None and rows else {}
@@ -351,11 +375,42 @@ class History:
         recovery=recovery_total=0
         retained={}
         budget=8*1024*1024
-        for r in reversed(rows):
+        for r in reversed(outdoor):
+            recent=r['date']>=str(cutoff)
+            short=r['distanceMeters']<1000
+            if short and not (recent and self.wind_ready):
+                continue
             if fetch:
                 data=self.store.read(r)
             else:
                 data,budget=self._metrics(r,retained,budget)
+            # MCP routes can be ready before HR, ascent or interval protocol. Do not
+            # reserve a weather request while the verified local inputs are pending.
+            measured=not short and complete(r,data)
+            if recent:
+                source=None
+                if self.wind_ready and 'mcpActivity' in data:
+                    full_wind,weather_ready=self._weather_coverage(r,data,True)
+                    # Completed runs never need a fresh GPS read at every poll.
+                    source=True if full_wind and weather_ready else self.wind_ready(r,data)
+                if source is None:
+                    if short:
+                        continue
+                    full_wind,weather_ready=self._weather_coverage(r,data,False)
+                weather_done+=weather_ready
+                both_done+=full_wind and weather_ready
+                wind_total+=1
+                wind_done+=full_wind
+                eligible=measured if source is None else source
+                if (eligible and not (full_wind and weather_ready) and s.get('wind') is True
+                        and not data.get('windForgotten')):
+                    key=('wind:mcp:' if source else 'wind:')+self.store.path(r,'metrics').stem.split('.')[0]
+                    if s['skipped'].get(key,0)>now:
+                        wind_deferred+=1
+                    else:
+                        wind_jobs.append((r,key))
+            if short:
+                continue
             archive[r['id']]=data
             refresh=False
             if r['plan']['intent']=='intervals':
@@ -372,25 +427,12 @@ class History:
                     coverage['intervals']+=1
                     coverage['series']+=bool(data.get('protocol'))
                 coverage['food']+=confirmed(diaries,str(date.fromisoformat(r['date'])-timedelta(days=1))) is not None
-            recent=r['date']>=str(cutoff)
-            full_wind=sum(x.get('head') is not None for x in data.get('km',[]))>=int(r['distanceMeters']//1000)
-            weather_ready=data.get('temperature') is not None and data.get('humidity') is not None
-            weather_done+=recent and weather_ready
-            both_done+=recent and full_wind and weather_ready
-            wind_total+=recent
-            wind_done+=recent and full_wind
-            if complete(r,data):
+            if measured:
                 ready+=1
                 if refresh:
                     key='recovery:'+self.store.path(r,'metrics').stem.split('.')[0]
                     if key not in s.get('rechecked',[]) and s['skipped'].get(key,0)<=now:
                         rechecks.append((r,key))
-                if recent and not (full_wind and weather_ready) and s.get('wind') is True:
-                    key='wind:'+self.store.path(r,'metrics').stem.split('.')[0]
-                    if s['skipped'].get(key,0)>now:
-                        wind_deferred+=1
-                    else:
-                        wind_jobs.append((r,key))
                 continue
             partial+=bool(data.get('km'))
             key=self.store.path(r,'metrics').stem.split('.')[0]
@@ -402,6 +444,8 @@ class History:
             self._status_metrics=retained
         _,used,limit=self.weather_budget(s)
         jobs=(pending+rechecks+(wind_jobs if used<limit else [])) if s['enabled'] else []
+        # A tie for the latest MCP activity should not block weather behind unrelated metrics.
+        jobs.sort(key=lambda job:not job[1].startswith('wind:mcp:'))
         if fetch and not jobs:
             return None
         candidate,plan=choose(self.core,archive,rows,loads,str(cutoff),jobs)
@@ -479,10 +523,7 @@ class History:
                     self.wind_load(row)
                     if not self.wind_allowed():
                         return 20
-                    saved=self.store.read(row)
-                    km=saved.get('km',[])
-                    success=(sum(x.get('head') is not None for x in km)>=int(row['distanceMeters']//1000)
-                             and saved.get('temperature') is not None and saved.get('humidity') is not None)
+                    success=all(self._weather_coverage(row,self.store.read(row),key.startswith('wind:mcp:')))
                 else:
                     self.load(row)
                     success=complete(row,self.store.read(row))
@@ -499,7 +540,7 @@ class History:
                 if limited and key.startswith('recovery:'):
                     s['rechecked']=[k for k in s.get('rechecked',[]) if k!=key]
                 if not success and not limited:
-                    s['skipped'][key]=now+86400
+                    s['skipped'][key]=now+(3600 if key.startswith('wind:mcp:') else 86400)
                 s['failures']=0 if success else min(10,s['failures']+1)
                 delay=900 if limited or s['failures']>=3 else 20
                 s.update(until=now+delay,limited=limited)

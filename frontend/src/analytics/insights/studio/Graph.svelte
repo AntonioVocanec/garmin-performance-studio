@@ -49,6 +49,10 @@
       lo=Math.min(lo,v);hi=Math.max(hi,v);
     }
     if(!Number.isFinite(lo))lo=hi=0;
+    if(k==='head'){
+      const extent=Math.max(Math.abs(lo),Math.abs(hi));
+      lo=-extent;hi=extent;
+    }
     const unit=sig.inverted?1:10**-sig.digits;
     const pad=Math.max(unit*2,(hi-lo)*.085);
     const bottom=k==='heading'?0:lo-pad,ceiling=k==='heading'?360:hi+pad;
@@ -152,11 +156,17 @@
       <text x={mark.px} y={Y+21} text-anchor={i===marks.length-1?'end':'middle'}>{mark.t}</text>
     {/each}
     {#each series as a}
+      {#if a.k==='head'}
+        <line x1={left} x2={left+W} y1={a.project(0)} y2={a.project(0)} stroke={a.sig.accent} stroke-opacity=".6"/>
+      {/if}
       {#if !scatter&&a.stroke}
         <path d={a.fill} fill="url(#{id}-{a.k})"/>
         <path d={a.stroke} stroke={a.sig.accent} stroke-width={width>460?1.95:1.55} stroke-linejoin="round" fill="none"/>
       {/if}
       {#each a.markers as p}
+        {#if a.k==='head'}
+          <line x1={p.x} x2={p.x} y1={a.project(0)} y2={p.y} stroke={a.sig.accent} stroke-width="2.5"/>
+        {/if}
         {#if p.lap!==undefined}
           {@const span=model.ranges[p.lap]}
           {@const start=x(span[0])}

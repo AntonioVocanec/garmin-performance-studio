@@ -298,6 +298,12 @@ def conditions(activity, paths, read, local=None, *, retry=False, connect=None):
         alternative = run_track.extract_track(activity, summary, geo)
         if sum(leg.meters for leg in alternative) > traced:
             legs = alternative
+    return from_track(activity, summary, chart, legs, interval, total, local, cache, retry)
+
+
+def from_track(activity, summary, chart, legs, interval, total, local, cache, retry, *, current=None):
+    """Shared regional and per-segment weather after validating the source clock and track."""
+    start, end = interval
     mid = legs[len(legs)//2] if legs else None
     location = (mid.lat, mid.lon) if mid else run_track.location(summary)
     if not location:
@@ -305,9 +311,11 @@ def conditions(activity, paths, read, local=None, *, retry=False, connect=None):
     # One coarse area for the entire workout. No activity ID, route, or exact time in the query.
     area = round(location[0],1),round(location[1],1)
     if cache and legs:
-        hours = cache.history(area,start,end,legs,retry)
+        hours = cache.history(area,start,end,legs,retry,current=current)
     else:
         hours = run_weather.history(*area,start,end,**({'retry':True} if retry else {}))
+    if current and not current():
+        return _report(activity, 'Podaci su se promijenili. Ponovno otvori trčanje.')
     report = _report(activity)
     weather = _weather(hours, start, end)
     if weather:

@@ -16,9 +16,10 @@
   import {makeModel,stamp,iso,clock,type Run,type Archive,type Range,type Model} from './data';
   import {factsFor} from './facts';
   import Interval from '../Interval.svelte';
-  let {run,profile,inspect,review}:{run:Run;inspect:(start:number,len:number)=>void;review:(model:Model)=>void;profile:Archive['profile']}=$props();
-  // The parent keys this component by activity. Nothing from a previous selection survives.
-  const model=untrack(()=>makeModel(run,profile));
+  import type {RunWeather} from '../../RunConditions.svelte';
+  let {run,profile,inspect,review,weather}:{run:Run;inspect:(start:number,len:number)=>void;review:(model:Model)=>void;profile:Archive['profile'];weather?:RunWeather}=$props();
+  // Conditions may arrive after the archived charts. Keep the route and selections mounted.
+  const model=$derived(makeModel(weather?.readings?{...run,weather:weather.readings}:run,profile,weather?.kilometers));
   const layers=untrack(()=>({
     route:null,hr:intensity(run,'hr',profile),pace:intensity(run,'pace'),power:intensity(run,'power')
   }));
@@ -27,13 +28,13 @@
   let theme=$state<'dark'|'light'>(mapTheme);
   let metric=$state<Metric|'route'>(layers.hr?'hr':layers.pace?'pace':layers.power?'power':'route');
   const paint=$derived(layers[metric]);
-  setContext('activity',model);
-  const {math,signals,mainKeys,groups,rows,pace,distance,duration,axisConvert,axisDuration,gpsGap}=model;
+  setContext('activity',untrack(()=>model));
+  const {math,signals,mainKeys,groups,rows,pace,distance,duration,axisConvert,axisDuration,gpsGap}=$derived(model);
   const separate=$derived(run.unalignedLaps??[]);
   const lapMeters=$derived(separate.reduce((n,r)=>n+r.distanceMeters,0));
   const lapSeconds=$derived(separate.reduce((n,r)=>n+r.durationSeconds,0));
-  const facts=factsFor(model);
-  const available=groups.filter(g=>g.options.length||facts[g.id].some(f=>f[1]!=='—'));
+  const facts=$derived(factsFor(model));
+  const available=$derived(groups.filter(g=>g.options.length||facts[g.id].some(f=>f[1]!=='—')));
   let body:HTMLDivElement;
   let byTime=$state(false),range=$state<Range|null>(null),hover=$state<number|null>(null),pin=$state<number|null>(null),lap=$state<number|null>(null);
   const cursor=$derived(hover??pin);
@@ -43,8 +44,8 @@
     return paint.segments.find(s=>s.from<=f&&(f<s.to||f===1&&s.to===1))??null
   })
   const cursorSeconds=$derived(axisConvert(cursor??0)*axisDuration);
-  let keys=$state(mainKeys.slice(0,2));
-  let chosen=$state<string[]>(available.map(g=>g.options[0]??'distribution'));
+  let keys=$state(untrack(()=>mainKeys.slice(0,2)));
+  let chosen=$state<string[]>(untrack(()=>available.map(g=>g.options[0]??'distribution')));
   let expanded=$state(false),together=$state(false);
   const act=(f:number|null)=>hover=f;
   function pick(f:number|null){pin=f;hover=null}
@@ -68,7 +69,7 @@
     tempo:'Tempo prema nagibu procjenjuje se za dijelove od 100 m s dostupnim visinskim profilom i detaljnim intervalima.',
     dinamika:'Kadenca je u koracima u minuti. Preračun iz ciklusa (×2) primjenjuje se samo za potvrđenu jedinicu. Koraci su procijenjeni iz prosječne kadence i trajanja. Vrijeme leta dobiveno je oduzimanjem dodira s tlom od trajanja koraka.',
     visina:'Relativna visina prati visinsku razliku od prve poznate točke. Nagib je izračunat za dionice od 100 m.',
-    uvjeti:'Vremenski podaci su spremljene procjene uz aktivnost. Pozitivan čeoni vjetar znači da puše u susret.',
+    uvjeti:'Procjena po punom kilometru s najmanje 95 % pokrića. Plus (+) označava vjetar u prsa, a minus (−) vjetar u leđa.',
     puls:'Zone prikazuju vrijeme spremljeno uz aktivnost. Omjer HRmax računa se prema posljednjoj dostupnoj postavci trčanja. Pa:Hr i Pw:Hr uspoređuju brzinu ili snagu po otkucaju između vremenskih polovica treninga.'
   };
 </script>
@@ -271,7 +272,7 @@
   </div>
   <div class="groups">
     {#each available as group,j}
-      {@const key=chosen[j]}
+      {@const key=group.id==='uvjeti'?group.options[0]:chosen[j]}
       {@const distribution=group.id==='puls'&&run.zones.length?'hr':group.id==='tempo'&&signals.pace?'pace':group.id==='snaga'&&signals.power?'power':null}
       {@const choices=distribution&&group.options.length?[...group.options,'distribution']:group.options}
       <article class="card group" id={group.id} style:--tone={group.accent} class:small={!choices.length}>
@@ -279,6 +280,9 @@
         <div class="content">
           <div class="facts">
             <dl>{#each facts[group.id] as [k,v]}{#if v!=='—'}<div><dt>{k}</dt><dd>{v}</dd></div>{/if}{/each}</dl>
+            {#if group.id==='uvjeti'&&weather?.showKilometers}
+              <button type="button" class="jump" onclick={weather.showKilometers}>Vjetar po kilometrima <Icon name="right" size={16}/></button>
+            {/if}
           </div>
           {#if choices.length}
             <div class="detail-charts">
@@ -295,7 +299,7 @@
                   <Distribution {model} metric={distribution} {range}/>
                 {:else}
                   {#if together}<h3 style:color={signals[metric].accent}>{signals[metric].title} · {signals[metric].origin}</h3>{/if}
-                  <Graph keys={[metric]} {...graphProps} scatter={group.id==='dinamika'} bands={false}/>
+                  <Graph keys={[metric]} {...graphProps} scatter={group.id==='dinamika'||metric==='head'} bands={false}/>
                 {/if}
               {/each}
               {#if note[group.id]}<p class="guide">{note[group.id]}</p>{/if}

@@ -76,6 +76,7 @@
  const runId=$derived(selected?.run.id??'');
  const runType=$derived(selected?.run.type);
  const reportDay=$derived(report?.date??'');
+ const runSources=$derived(sources?.id===runId&&sources.day===reportDay&&sources.type===runType?sources:null);
  const inOverview=$derived(useOverviewV1() && !!runId && reportDay===date && $daily?.payload.date===reportDay &&
    overviewTraining($daily.payload,$daily.today).activities.some(w=>w.canAnalyse && w.id===String(runId)));
  const recent=$derived.by(()=>{
@@ -344,13 +345,13 @@
   {#if selected}
    {#key reportDay+'|'+runType+'|'+runId}
     <Jump run={selected.run} {beltOff}/>
-    <RunInsights run={selected.run} revision={sourceRefresh+retry}
+    <RunInsights run={selected.run} revision={sourceRefresh+retry} weather={runSources?.current}
      inspect={(start,len)=>inquiry?.openInterval(start,len)} saved={()=>retry++}/>
    {/key}
    <div class="bridge-heading" id="kontekst">
     <div><span>Analiza izvedbe</span><h2>Kontekst treninga</h2></div>
    </div>
-   <RunHeader run={selected.run} food={report.food} sources={sources?.id===runId?sources:null}
+   <RunHeader run={selected.run} food={report.food} sources={runSources}
      tempo={pace(selected.run.paceSecondsPerKm)} pulse={metricValue(selected.run.avgHeartRate,'bpm')}>
      {#snippet action()}
       <a href="#activity-details" onclick={()=>showActivity(selected!.run)}>Otvori detalje aktivnosti</a>
@@ -445,7 +446,9 @@
    {#if !beltOff&&['running','track_running','trail_running'].includes(selected.run.type)}
    <section class="ra-card ra-weather" aria-label="Uvjeti i osobni čimbenici">
     <h3>Uvjeti i oporavak</h3>
-   <RunConditions analysis activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions} onSources={showSources}/>
+   {#key reportDay+'|'+runType+'|'+runId}
+    <RunConditions analysis day={reportDay} activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions} onSources={showSources}/>
+   {/key}
     {#key runId}
      <RunPersonalQuestions day={reportDay} activityId={runId} refresh={revision+sourceRefresh} {openDiary} weatherChanged={()=>weatherRefresh++}/>
     {/key}

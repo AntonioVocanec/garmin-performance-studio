@@ -113,7 +113,7 @@ export function* gpsIntervals(gps:NonNullable<Run['gps']>){
     }
   }
 }
-export function makeModel(run:Run,profile:Profile){
+export function makeModel(run:Run,profile:Profile,wind?:{km:number;head:number|null}[]){
   const {s,bins,period,km,laps,hill}=run;
   const distance=s.distanceMeters/1000,duration=s.durationSeconds,pace=duration/distance;
   const math=calculations(run,profile);
@@ -177,7 +177,10 @@ export function makeModel(run:Run,profile:Profile){
   const flight=(b:Km)=>stepFlight(b.cadenceSpm,b.groundContactTime);
   add('flight','Vrijeme leta','ms',lime,'Iz kadence i dodira · '+kilometer,perKm(b=>flight(b).ms));
   add('flightRatio','Udio leta','%',orange,'Iz kadence i dodira · '+kilometer,perKm(b=>flight(b).fraction),1);
-  add('head','Čeoni vjetar','km/h',blue,kilometer,perKm(b=>b.head),1);
+  const head=wind?.filter(b=>Number.isInteger(b.km)&&b.km>=1&&b.km<=distance);
+  add('head','Čeoni vjetar','km/h',blue,kilometer,head?head.map((b,i)=>({
+    fraction:(b.km-.5)/distance,v:ok(b.head)?b.head:null,breakBefore:i>0&&head[i-1].km!==b.km-1
+  })):perKm(b=>b.head),1);
   add('ascent','Uspon','m',orange,kilometer,perKm(b=>b.ascent),1);
   add('moving','Tempo u kretanju','/km',mint,kilometer,perKm(b=>b.moving));
   add('stopped','Stajanje','s',orange,kilometer,perKm(b=>b.stopped),1);
@@ -304,6 +307,7 @@ export function makeModel(run:Run,profile:Profile){
   function display(k:string,v:number|null,axis=false){
     if(v===null||!Number.isFinite(v))return '—';
     const sig=signals[k];
+    if(k==='head'&&v>=.05)return '+'+num(v,sig.digits);
     return sig.inverted?clock(v):num(v,sig.digits);
   }
   const mainKeys=['pace','hr','power','height','relative','cadence','gpsSpeed'].filter(k=>signals[k]);

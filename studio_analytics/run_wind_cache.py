@@ -82,14 +82,18 @@ class WindHistory:
 
     def forget(self):
         with self.lock:
+            if self.store.read(self.run).get('mcpActivity'):
+                self.store.update(self.run, windForgotten=True)
             self.store.path(self.run,'wind').unlink(missing_ok=True)
 
-    def history(self, area, start, end, legs, retry=False):
+    def history(self, area, start, end, legs, retry=False, *, current=None):
         # The same trace can cross area boundaries. An exact subsection can need another cell.
         key = sha256(pack('!ii', *(round(v*10) for v in area))).hexdigest()
         self.trace = trace = _trace(start,end,legs)
         stamps = range(int(start)//3600*3600,ceil(end/3600)*3600+1,3600)
         with self.lock:
+            if current and not current():
+                return {}
             record = self._read()
             if record.get('trace') != trace:
                 replaced = bool(record)
@@ -108,6 +112,8 @@ class WindHistory:
                 self.saved = self.hit = True
                 return rows
             fresh = run_weather.history(*area,start,end,**({'retry':True} if retry else {}))
+            if current and not current():
+                return {}
             if not all(t in fresh and _valid(fresh[t]) for t in stamps):
                 self.saved = self.hit = bool(rows)
                 return rows or fresh

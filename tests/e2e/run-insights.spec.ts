@@ -21,7 +21,7 @@ const missing={value:null,knownSum:null,total:0,covered:0,estimated:false};
 const food={date:'2026-10-30',complete:false,entryCount:0,targets:{},metrics:{carbs:{...missing,unit:'g',recorded:missing},kcal:{...missing,unit:'kcal'}}};
 const context={metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}};
 
-async function openAnalysis(page:Page,width:number,aligned=false){
+async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=>Promise<void>){
   await page.setViewportSize({width,height:900});
   await page.clock.setFixedTime(new Date(date+'T17:00:00Z'));
   await mockDashboardApi(page,{expandedOverview:true});
@@ -68,11 +68,92 @@ async function openAnalysis(page:Page,width:number,aligned=false){
     calls.saves++;review.manualRpe=6;
     return r.fulfill({json:{ok:true,...review}});
   });
+  await beforeOpen?.();
   await page.goto('/#run-analysis');
   const panel=page.locator('#run-analysis-panel'),detail=panel.locator('.new-insights[data-activity]');
   await expect(detail).toHaveAttribute('data-activity','105');
   return {panel,detail,calls,errors,external};
 }
+
+function conditions(){
+  return {
+    ok:true,activityId:'105',reason:null,
+    weather:{status:'available',source:'Open-Meteo',temp:8.5,humidity:77,rain:0,wind:12,direction:0,gust:24},
+    wind:{status:'available',coverage:1,headMeters:1000,tailMeters:1000,crossMeters:0},
+    segments:[8.3,-4.5].map((head,i)=>({km:i+1,expected:1000,meters:1000,coverage:1,head,cross:2.6,pace:300,hr:140,ascent:0}))
+  };
+}
+
+test('Kasni odgovor za vrijeme dopunjuje graf uz očuvanu rutu i odabir',async({page})=>{
+  let release!:()=>void;
+  const pending=new Promise<void>(resolve=>{release=resolve});
+  let requests=0;
+  const {panel,detail,errors,external}=await openAnalysis(page,390,false,async()=>{
+    await page.route('**/api/activities/105/conditions',async route=>{
+      requests++;
+      await pending;
+      await route.fulfill({json:conditions()});
+    });
+  });
+  const card=detail.locator('#uvjeti'),chart=card.getByRole('slider');
+  await expect(chart).toHaveCount(0);
+  const power=detail.locator('.map-card [data-metric=power]');
+  await power.click();
+  await detail.locator('#dionice tbody button').first().click();
+  await expect(detail.locator('.sticky-selection')).toBeVisible();
+  release();
+  await expect(chart).toHaveAccessibleName(/Čeoni vjetar/);
+  await expect(power).toHaveAttribute('aria-pressed','true');
+  await expect(detail.locator('.sticky-selection')).toBeVisible();
+  for(const text of ['8,5 °C','77 %','12,0 km/h','24,0 km/h','0 °','0,0 mm'])await expect(card.locator('dl')).toContainText(text);
+  await chart.press('Home');
+  await expect(chart).toHaveAttribute('aria-valuetext',/\+8,3 km\/h/);
+  await chart.press('End');
+  await expect(chart).toHaveAttribute('aria-valuetext',/-4,5 km\/h/);
+  await card.getByRole('button',{name:'Vjetar po kilometrima'}).click();
+  const list=panel.getByRole('list',{name:'Uvjeti po kilometrima'});
+  await expect(list).toBeFocused();
+  await expect(list.locator('li').first()).toContainText('U prsa 8,3 km/h');
+  await expect(list.locator('li').last()).toContainText('U leđa 4,5 km/h');
+  await expect(list.locator('li').last()).toContainText('Bočno 2,6 km/h');
+  expect(requests).toBe(1);
+  await panel.locator('#activity-chooser').selectOption('104');
+  await expect(detail).toHaveAttribute('data-activity','104');
+  await expect(chart).toHaveCount(0);
+  await expect(card).not.toContainText('12,0 km/h');
+  expect(errors).toEqual([]);
+  expect(external).toEqual([]);
+});
+
+test('Uvjeti prije detalja poštuju nulu i prag pokrića te se dopunjuju na ponovni dohvat',async({page})=>{
+  const {panel,detail,errors}=await openAnalysis(page,1366,false,async()=>{
+    const ready=page.waitForResponse('**/api/activities/105/conditions');
+    await page.route('**/api/analytics/run-insights/105?**',async route=>{
+      await ready;
+      await route.fallback();
+    });
+    await page.route('**/api/activities/105/conditions**',route=>{
+      const data=conditions();
+      if(!route.request().url().includes('retry=true')){
+        Object.assign(data.wind,{status:'partial',coverage:.94});
+        Object.assign(data.weather,{wind:0,direction:null,gust:0});
+        Object.assign(data.segments[0],{head:0,coverage:.95});
+        data.segments[1].coverage=.94;
+      }
+      return route.fulfill({json:data});
+    });
+  });
+  const card=detail.locator('#uvjeti'),chart=card.getByRole('slider');
+  await expect(card.locator('dl')).toContainText('0,0 km/h');
+  await expect(card.locator('dl')).not.toContainText('Smjer vjetra');
+  await expect(chart).toHaveAttribute('aria-valuetext',/vjetar 0,0 km\/h/);
+  await chart.press('End');
+  await expect(chart).toHaveAttribute('aria-valuetext',/vjetar — km\/h/);
+  await panel.getByRole('button',{name:'Ponovno učitaj uvjete'}).click();
+  await expect(card.locator('dl')).toContainText('12,0 km/h');
+  await expect(chart).toHaveAttribute('aria-valuetext',/-4,5 km\/h/);
+  expect(errors).toEqual([]);
+});
 
 for(const width of [390,1366]){
  test('Studio analysis, original context, review and local map at '+width,async({page})=>{

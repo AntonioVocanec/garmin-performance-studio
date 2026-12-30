@@ -1156,9 +1156,13 @@ def get_run_conditions(activity_id: str, response: Response, retry: bool = False
     from studio_analytics.run_section_sources import connect_chart
     response.headers["Cache-Control"] = "private, no-store"
     from studio_analytics.run_archive import LocalRuns
-    from studio_analytics import mcp_activity_refresh
-    return conditions(_catalog_activity(activity_id), _detail_paths(activity_id), core.safe_call,
-                      local=LocalRuns(core.ARCHIVE_PATH), retry=retry,
+    from studio_analytics import run_local_weather
+    run = _catalog_activity(activity_id)
+    store = LocalRuns(core.ARCHIVE_PATH)
+    result = run_local_weather.for_run(core, run, store, retry=retry)
+    if result is not None:
+        return result
+    return conditions(run, _detail_paths(activity_id), core.safe_call, local=store, retry=retry,
                       connect=lambda key, params: connect_chart(core, key, params))
 
 

@@ -2,13 +2,14 @@
   import {analytics} from '../../lib/analyticsApi';
   import type {Run as ReportRun} from '../../lib/trainingFuel';
   import type {WatchData} from '../WatchRating.svelte';
+  import type {RunWeather} from '../RunConditions.svelte';
   import type {Model,Run,Archive} from './studio/data';
   import Detail from './studio/Detail.svelte';
   import Review from './Review.svelte';
   type Rating=WatchData&{manualRpe:number|null;manualFeel:number|null};
   type Payload={run:Run;profile:Archive['profile'];review:Rating};
-  let {run,revision,inspect,saved}:{
-    run:ReportRun;revision:number;inspect:(start:number,length:number)=>void;saved:()=>void
+  let {run,revision,inspect,saved,weather}:{
+    run:ReportRun;revision:number;inspect:(start:number,length:number)=>void;saved:()=>void;weather?:RunWeather
   }=$props();
   let data=$state.raw<Payload|null>(null),editing=$state.raw<Model|null>(null);
   let failed=$state(false),retry=$state(0);
@@ -43,7 +44,7 @@
 {#if data}
   <div class="new-insights" data-activity={data.run.id}>
     {#key data.run}
-      <Detail run={data.run} profile={data.profile} {inspect} review={model=>editing=model}/>
+      <Detail run={data.run} profile={data.profile} {inspect} {weather} review={model=>editing=model}/>
     {/key}
   </div>
   {#if editing}

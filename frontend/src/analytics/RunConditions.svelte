@@ -1,5 +1,10 @@
 <script module lang="ts">
- export type SourceStatus={id:string;weather:string;wind:string;trace:string;values:{km:number;hr:number|null}[]};
+ export type RunWeather={
+   readings?:Record<string,number|undefined>;
+   kilometers?:{km:number;head:number|null}[];
+   showKilometers?:()=>void;
+ };
+ export type SourceStatus={id:string;day:string;type:string;weather:string;wind:string;trace:string;values:{km:number;hr:number|null}[];current?:RunWeather};
  export type SharedConditions={
    metricsUpdated?:string|null; halfWind?:number[]; activityId:string; temp:number|null; humidity:number|null; wind:number|null;
    head:number|null; cross:number|null; coverage:number; pulseDelta:number|null;
@@ -22,8 +27,8 @@
    segments:Segment[];reason:string|null;
    insight?:SharedConditions; halves?:Section[]; timerCoverage?:number|null;
  };
- let {activityId,activityType,revision=0,onReport,onSources,analysis=false}:{
-   activityId:string;activityType:string;revision?:number;analysis?:boolean;onSources?:(value:SourceStatus)=>void;onReport?:(value:SharedConditions|null)=>void;
+ let {activityId,activityType,day,revision=0,onReport,onSources,analysis=false}:{
+   activityId:string;activityType:string;day:string;revision?:number;analysis?:boolean;onSources?:(value:SourceStatus)=>void;onReport?:(value:SharedConditions|null)=>void;
  }=$props();
  const eligible=$derived(/^[1-9][0-9]{0,19}$/.test(activityId) &&
    ['running','track_running','trail_running'].includes(activityType));
@@ -75,6 +80,14 @@
    await tick();
    button?.focus();
  }
+ let kilometers=$state<HTMLOListElement>();
+ async function showKilometers(){
+   comparison=null;
+   expanded=true;
+   await tick();
+   kilometers?.focus({preventScroll:true});
+   kilometers?.scrollIntoView({block:'start'});
+ }
  $effect(()=>{if(!expanded)comparison=null});
  $effect(()=>{
    const value=eligible && insight?.activityId===activityId ? insight : null;
@@ -87,8 +100,20 @@
    const active=report?.activityId===activityId?report:null;
    const empty=!eligible?'Nije primjenjivo':pending?'Provjeravam…':'Nedostupno';
    const fraction=active?.timerCoverage;
-   const values=active?.segments.map(s=>({km:s.km,hr:s.hr}))??[];
-   onSources({id:activityId,weather:active?labels[active.weather.status]:empty,
+   const values=active?.segments??[];
+   const w=active?.weather;
+   const current:RunWeather={};
+   if(w&&(w.status==='available'||w.status==='partial')){
+     current.readings={temperature:w.temp??undefined,humidity:w.humidity??undefined,wind:w.wind??undefined,
+       gust:w.gust??undefined,direction:w.direction??undefined,rain:w.rain??undefined};
+   }
+   if(active&&hasRoute&&values.length){
+     current.kilometers=values.filter(s=>(s.expected??s.meters)>=1000).map(s=>({
+       km:s.km,head:s.coverage>=.95&&s.meters>=950?s.head:null
+     }));
+     current.showKilometers=showKilometers;
+   }
+   onSources({id:activityId,day,type:activityType,current:active?current:undefined,weather:active?labels[active.weather.status]:empty,
      wind:active?labels[active.wind.status]:empty,values,
      trace:!active?empty:!values.length||fraction===0?'Nedostupno':
        fraction==null?'Nepotvrđeno':fraction>=.95?'Dostupno':'Djelomično'});
@@ -229,7 +254,7 @@
        {/if}
        <p>Tempo uključuje stajanje s aktivnim satom i izostavlja zabilježene pauze.{#if stops} Tempo u kretanju izostavlja i intervale bez prijeđene udaljenosti.{/if}
         {#if report.timerCoverage!=null && report.timerCoverage<1} Obrađeno vrijeme na satu · {coverage(report.timerCoverage)}. Prosjeci su za zabilježeni dio.{/if}</p>
-       <ol aria-label="Uvjeti po kilometrima">
+       <ol bind:this={kilometers} tabindex="-1" aria-label="Uvjeti po kilometrima">
         {#each report.segments as segment,index}
          {@const covered=hasRoute && segment.coverage>0}
          <li class:selectable={canCompare}>
@@ -298,6 +323,7 @@
 {/if}
 
 <style>
+ ol{scroll-margin-block-start:5rem}
  section{container-type:inline-size;min-width:0;margin:.65rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail));font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--muted)}
  details,summary,dl,dd,h4,p,ol{margin:0}
  section summary{display:flex;align-items:center;gap:.55rem;list-style:none;min-height:var(--studio-ui-touch,44px);cursor:pointer;padding:.4rem 0}
