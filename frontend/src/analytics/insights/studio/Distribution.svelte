@@ -19,6 +19,11 @@
         const t=run.bins[i][0],sec=Math.max(0,Math.min(end,t+run.period!)-Math.max(t,start));
         if(sec&&p.v!==null)entries.push({sec,v:p.v});
       }
+    }else if(sig.points[0]?.lap!==undefined){
+      for(const [i,p] of sig.points.entries()){
+        const [from,to]=model.ranges[i];
+        if(from>=a&&to<=b&&p.v!==null)entries.push({sec:run.laps[i].durationSeconds,v:p.v});
+      }
     }else{
       for(const k of run.km){
         const sec=k.pace*Math.max(0,Math.min(b*model.distance,k.km)-Math.max(a*model.distance,k.km-1));
@@ -51,6 +56,7 @@
     <p class="guide">{result.caption} · {clock(result.total)} pokriveno.
       {#if metric==='hr'&&model.duration-result.total>=1} Izvan evidentiranih zona ostaje {clock(model.duration-result.total)}.
       {:else if metric==='hr'&&result.total-model.duration>=1} Zbroj zona prelazi vrijeme mjerača za {clock(result.total-model.duration)}.
+      {:else if metric!=='hr'&&model.signals[metric]?.points[0]?.lap!==undefined} Uključene su samo cijele dionice i njihovi prosjeci.
       {:else if metric!=='hr'} Raspodjela prema izmjerenim vrijednostima bez osobnih pragova.{/if}
     </p>
   {:else}

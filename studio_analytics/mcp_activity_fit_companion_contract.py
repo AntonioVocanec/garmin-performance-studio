@@ -40,6 +40,8 @@ RECORD_FIELDS = (
     ('enhanced_speed','m/s'), ('speed','m/s'),
     ('enhanced_altitude','m'), ('altitude','m'), ('power','watts'),
     ('cadence','rpm'), ('fractional_cadence','rpm'),
+    ('step_length','mm'), ('stance_time','ms'),
+    ('vertical_oscillation','mm'), ('vertical_ratio','percent'),
 )
 SESSION_FIELDS = (
     ('start_time',None), ('timestamp',None), ('sport',None), ('sub_sport',None),

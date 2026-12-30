@@ -12,6 +12,70 @@ from studio_analytics import user_profile as u
 from studio_analytics import vo2_profile as old
 
 class UserProfileTests(TestCase):
+    def test_muscle_estimate_uses_age_at_weighing(self):
+        person=u.Personal(birthDate='1996-07-12',heightCm=180,sex='male')
+        value=u.muscle_estimate(person,dict(date='2026-07-11',weightKg=80,source='manual'))
+        self.assertEqual(set(value),{'age','low','high'})
+        self.assertEqual(value['age'],29)
+        self.assertAlmostEqual(value['low'],32.818)
+        self.assertAlmostEqual(value['high'],35.418)
+        female=person.model_copy(update={'sex':'female'})
+        other=u.muscle_estimate(female,dict(date='2026-07-12',weightKg=80,source='garmin'))
+        self.assertEqual(other['age'],30)
+        self.assertAlmostEqual(other['low'],26.12)
+        self.assertAlmostEqual(other['high'],28.72)
+
+    def test_muscle_estimate_requires_valid_date_and_complete_measurements(self):
+        person=u.Personal(birthDate='1996-07-12',heightCm=180,sex='male')
+        for weight in (None, {}, dict(date='2026-02-31',weightKg=80),
+                       dict(date='2026-07-11',weightKg=float('nan'))):
+            self.assertEqual(u.muscle_estimate(person,weight),'missing')
+        weight=dict(date='2026-07-11',weightKg=80)
+        self.assertEqual(u.muscle_estimate(u.Personal(),weight),'missing')
+        self.assertEqual(u.muscle_estimate(person,dict(weight,date='2016-07-11')),'outside')
+        for kg in (60,110):
+            self.assertEqual(u.muscle_estimate(person,dict(weight,weightKg=kg)),'outside')
+
+    def test_profile_projects_estimate_for_latest_weighing(self):
+        state=self.save(action='personal',personal=dict(birthDate='1996-07-12',heightCm=180,sex='male'))
+        weight=dict(date=str(self.d),weightKg=80,measuredAtMs=None)
+        with patch('nutrition.local_garmin.weight_history',return_value={'ok':True,'data':[weight]}):
+            data=u.profile_view(self.core,state)
+        self.assertEqual(data['muscleEstimate'],u.muscle_estimate(state.personal,weight))
+
+    def test_scale_grams_are_dated_independently_of_manual_weight(self):
+        scope=('fixture','account')
+        row=dict(calendarDate=str(self.d),weight=78000,boneMass=3340,muscleMass=36500)
+        rows=[row,dict(calendarDate=str(self.today),weight=77000)]
+        with patch('studio_analytics.mcp_rich_passive.enabled',return_value=True), \
+                patch('studio_analytics.mcp_rich_passive.context',return_value=(object(),scope)), \
+                patch('studio_analytics.mcp_rich_passive.verified_scope',return_value=scope) as verified, \
+                patch('studio_analytics.mcp_profile_refresh.read',return_value=rows) as read:
+            self.assertEqual(u.scale_composition(self.core,self.today),
+                             dict(date=str(self.d),boneMassKg=3.34,muscleMassKg=36.5))
+            read.assert_called_once_with(self.core,scope,'profile_body')
+            rows.append(dict(row,boneMass=3100))
+            self.assertIsNone(u.scale_composition(self.core,self.today))
+            rows.pop()
+            verified.return_value=None
+            self.assertIsNone(u.scale_composition(self.core,self.today))
+
+    def test_scale_missing_or_invalid_values_are_not_zero(self):
+        scope=('fixture','account')
+        row=dict(calendarDate=str(self.d),weight=78000,boneMass=0,muscleMass=None)
+        with patch('studio_analytics.mcp_rich_passive.enabled',return_value=True), \
+                patch('studio_analytics.mcp_rich_passive.context',return_value=(object(),scope)), \
+                patch('studio_analytics.mcp_rich_passive.verified_scope',return_value=scope), \
+                patch('studio_analytics.mcp_profile_refresh.read',return_value=[row]):
+            self.assertIsNone(u.scale_composition(self.core,self.today))
+            row.update(boneMass=4000)
+            self.assertEqual(u.scale_composition(self.core,self.today),
+                             dict(date=str(self.d),boneMassKg=4,muscleMassKg=None))
+            row.update(weight=78,boneMass=4)
+            self.assertIsNone(u.scale_composition(self.core,self.today))
+            row.update(weight=78000,boneMass=0,muscleMass=78000)
+            self.assertIsNone(u.scale_composition(self.core,self.today))
+
     def setUp(self):
         self.tmp=self.enterContext(TemporaryDirectory());self.root=Path(self.tmp)
         self.today=date.today();self.core=SimpleNamespace(ROOT=self.root,ARCHIVE_PATH=self.root/'test.sqlite3',LOCAL_TZ=ZoneInfo('Europe/Zagreb'),iso_today=lambda:self.today)

@@ -20,17 +20,19 @@ def definition(local,number,fields):
     return struct.pack('<BBBH B',0x40|local,0,0,number,len(fields))+b''.join(bytes(f) for f in fields)
 
 
-def build_fit(seconds=900,*,times=None,timer=None,sport=1,record_count=None,multisport=False):
+def build_fit(seconds=900,*,times=None,timer=None,sport=1,record_count=None,multisport=False,dynamics=False):
     if times is None:
         times=range(seconds+1) if record_count is None else range(record_count)
     times=list(times)
     if timer is None:timer=seconds
     chunks=[definition(0,20,[(253,4,0x86),(5,4,0x86),(3,1,0x02),(73,4,0x86),(6,2,0x84),
-                              (78,4,0x86),(2,2,0x84),(7,2,0x84),(4,1,0x02),(53,1,0x02),(0,4,0x85)]),
+                              (78,4,0x86),(2,2,0x84),(7,2,0x84),(4,1,0x02),(53,1,0x02),(0,4,0x85)]
+                              + ([(f,2,0x84) for f in (85,41,39,83)] if dynamics else [])),
             definition(1,18,[(2,4,0x86),(253,4,0x86),(5,1,0x00),(6,1,0x00),(7,4,0x86),(8,4,0x86),(9,4,0x86)])]
     start=START-FIT_EPOCH
     def record(t,dist):
-        return struct.pack('<BII BIHIHHBBi',0,start+t,dist*100,120+t%30,3011,3000,3250,3250,0 if t%2 else 230,82,32,987654)
+        raw=struct.pack('<BII BIHIHHBBi',0,start+t,dist*100,120+t%30,3011,3000,3250,3250,0 if t%2 else 230,82,32,987654)
+        return raw+struct.pack('<HHHH',10930,2712,730,668 if t else 65535) if dynamics else raw
     def session(lo,hi,sport_,timer_,distance_):
         return struct.pack('<BIIBBIII',1,start+lo,start+hi,sport_,0,(hi-lo)*1000,timer_*1000,distance_*100)
     if multisport:

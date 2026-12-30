@@ -272,12 +272,62 @@ def _treadmill_session(run, records, store, workout):
     return similar_session(run, trusted, snapshot, report=workout)
 
 
-def training_nutrition_day(db, end, today, treadmill=False, window=None, confirmed=False, *, store=None):
+def pulse_by_exposure(anchor, references, current, previous, *, include_rpe=False):
+    from collections import defaultdict
+    from .running import measured
+    groups = {k:dict(days=0, medianHeartRate=None, delta=None) for k in ('less','equal','more')}
+    if include_rpe:
+        for group in groups.values():
+            group.update(rpeDays=0, medianRpe=None, rpeDelta=None)
+    def effort(run):
+        value = finite((run.get('review') or {}).get('rpe'))
+        return value if value is not None and 0 <= value <= 10 else None
+    if current is None:
+        return groups
+    days = defaultdict(dict)
+    for run in references:
+        day = run['date']
+        pulse = measured(run, 'avgHeartRate')
+        if day >= anchor['date'] or pulse is None:
+            continue
+        count = previous(run)
+        if count is None:
+            continue
+        kind = 'less' if count < current else 'more' if count > current else 'equal'
+        key = str(run['id']) if run.get('id') is not None else run.get('startedAt')
+        days[day][key] = kind, pulse, effort(run) if include_rpe else None
+    # Give each date one vote. A date spanning two groups cannot be assigned.
+    values, efforts = defaultdict(list), defaultdict(list)
+    for entries in days.values():
+        kinds = {entry[0] for entry in entries.values()}
+        if len(kinds) == 1:
+            kind = kinds.pop()
+            values[kind].append(median(entry[1] for entry in entries.values()))
+            ratings = [entry[2] for entry in entries.values() if entry[2] is not None]
+            if ratings:
+                efforts[kind].append(median(ratings))
+    actual = measured(anchor, 'avgHeartRate')
+    for kind, pulses in values.items():
+        middle = median(pulses) if len(pulses) >= 3 else None
+        groups[kind].update(days=len(pulses), medianHeartRate=middle,
+                            delta=actual-middle if actual is not None and middle is not None else None)
+        if include_rpe:
+            samples = efforts[kind]
+            typical = median(samples) if len(samples) >= 3 else None
+            rating = effort(anchor)
+            groups[kind].update(rpeDays=len(samples), medianRpe=typical,
+                rpeDelta=rating-typical if rating is not None and typical is not None else None)
+    return groups
+
+
+def training_nutrition_day(db, end, today, treadmill=False, window=None, confirmed=False, *, store=None, core=None):
     enhanced = window is not None
     limit = WINDOWS[-1] if window == 'auto' else int(window or WINDOW)
     first = end-limit*DAY
-    activities = read_activities(db, first,end)
-    records = [row for row in activities if row['isRun'] and not row['isSauna']]
+    # Seven full 24 h periods before the earliest peer can cross a DST change.
+    padding = 8*DAY if enhanced else 0*DAY
+    activities = read_activities(db, first-padding,end)
+    records = [row for row in activities if row['isRun'] and not row['isSauna'] and row['date'] >= str(first)]
     if enhanced:
         annotate_runs(db, records, first, end)
     by_id = {str(row['id']):row for row in records}
@@ -296,12 +346,14 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
         usual_start = end-(USUAL_DAYS+1)*DAY
         usual_days = [str(usual_start+i*DAY) for i in range(USUAL_DAYS)]
         food_start, food_end = min(food_start, usual_start), end
+        if core is not None:
+            food_start = min(food_start, first-7*DAY)
     foods = {f['date']:f for f in NutritionService(None,lambda:today).trend_days(
         db,food_start,food_end,garmin={},recorded_only=True,contribution_day=str(end-DAY))}
     recovery = {row['date']:row for row in recovery_history(db,end,span+1,today)['rows']}
     ratings = {} if enhanced else {key:value for key,value,_ in dated_manual_ratings(db,first,end)}
     coverage = dict(db.execute('SELECT activity_date,complete FROM analytics_activity_coverage WHERE activity_date BETWEEN ? AND ?',
-                                (str(first),str(end))))
+                                (str(first-padding),str(end))))
     food = foods[str(end-DAY)]
     current_context = recovery_context(recovery[str(end)])
     pending = dict(db.execute("""SELECT status, sum(portions)/1000.0 FROM nutrition_meal_plan_entries
@@ -319,6 +371,11 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
                     expectedDays=length,selectedDayComplete=bool(coverage.get(str(end))))
 
     workouts = []
+    if enhanced and anchors:
+        from .run_fuel_context import fuel_context, fuel_week
+        from .run_sauna import sauna_context
+        week = fuel_week(end, foods, core, db=db, lookback=span if core is not None else 0)
+        indices = week.pop('indices')
     for anchor,(length,report,excluded) in zip(anchors,results):
         groups = []
         for canonical in report['groups']:
@@ -360,6 +417,11 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
                     verdict=outcome,windowDays=length,windowReason=report['windowReason'],
                     start=report['start'],coverage=covered(length),
                     planExcluded=excluded,priorRuns=len(prior),longerRuns=longer) if enhanced else {})))
+        if enhanced:
+            matches = next((g['accepted'] for g in report['groups'] if g['metric']=='avgHeartRate'), [])
+            peers = [by_id[str(r['id'])] for r in matches]
+            workouts[-1].update(sauna=sauna_context(anchor, activities, coverage, peers),
+                                fuel=fuel_context(week, anchor, foods, peers, indices))
         if enhanced and treadmill and anchor['type'] == 'treadmill_running':
             peer = _treadmill_session(anchor, records, store, workouts[-1])
             if peer:

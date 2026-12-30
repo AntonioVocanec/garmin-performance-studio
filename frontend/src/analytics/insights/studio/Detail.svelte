@@ -123,6 +123,9 @@
           {/each}
         </div>
         <Graph {keys} {...graphProps} hero/>
+        {#if keys.some(k=>signals[k].points[0]?.lap!==undefined)}
+          <p class="guide">Vodoravne crte prikazuju prosjek svake dionice sata. Promjene unutar dionice nisu poznate.</p>
+        {/if}
         {#if run.gps&&byTime}<p class="guide">Vrijeme od prve GPS točke uključuje pauze.</p>{/if}
         {#if range}
           {@const d=(range[1]-range[0])*distance}
@@ -269,7 +272,7 @@
   <div class="groups">
     {#each available as group,j}
       {@const key=chosen[j]}
-      {@const distribution=group.id==='puls'?'hr':group.id==='tempo'?'pace':group.id==='snaga'?'power':null}
+      {@const distribution=group.id==='puls'&&run.zones.length?'hr':group.id==='tempo'&&signals.pace?'pace':group.id==='snaga'&&signals.power?'power':null}
       {@const choices=distribution&&group.options.length?[...group.options,'distribution']:group.options}
       <article class="card group" id={group.id} style:--tone={group.accent} class:small={!choices.length}>
         <div class="line"><h2><Icon name={group.icon} size={21}/>{group.name}</h2><span class="origin">{!choices.length?'Sažetak':together?'Svi grafovi':key==='distribution'?'Raspodjela':signals[key].origin}</span></div>

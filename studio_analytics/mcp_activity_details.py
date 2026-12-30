@@ -239,7 +239,13 @@ RICH_FIELD_MAP=(
     ('power','power','W',0,65534),('cadence','cadence','rpm',0,254),
     ('fractionalCadence','fractional_cadence','rpm',0,2),
 )
-RICH_FIELDS={key:(unit,lo,hi) for key,_,unit,lo,hi in RICH_FIELD_MAP}
+RUN_DYNAMICS=(
+    ('strideLength','step_length','mm',0,6553.4),
+    ('groundContactTime','stance_time','ms',0,6553.4),
+    ('verticalOscillation','vertical_oscillation','mm',0,6553.4),
+    ('verticalRatio','vertical_ratio','%',0,655.34),
+)
+RICH_FIELDS={key:(unit,lo,hi) for key,_,unit,lo,hi in RICH_FIELD_MAP+RUN_DYNAMICS}
 
 
 def fit_trace_rich(row,summary,raw):
@@ -273,6 +279,19 @@ def fit_trace_rich(row,summary,raw):
         start=utc(item['start_time']);end=utc(item['timestamp'])
         elapsed=item['total_elapsed_time'];timer=item['total_timer_time'];distance=item['total_distance']
         sport=item['sport'];sub=item['sub_sport']
+        # Some running watches repeat start_time in session.timestamp. Only
+        # accept an independently bounded single run, never shift samples.
+        if (row.get('isRun') and len(sessions)==1 and sport=='running'
+                and start is not None and end==start and num(elapsed,3,RICH_FIT_MAX_SECONDS) is not None):
+            first,last=utc(records[0][1]),utc(records[-1][1])
+            expected=utc(summary.get('startTimeGMT'))
+            expected_time=num(summary.get('elapsedDuration'),1,RICH_FIT_MAX_SECONDS)
+            if (first is not None and last is not None and expected is not None and expected_time is not None
+                    and abs(first-start)<=1 and abs(expected-start)<=1
+                    and abs(last-start-elapsed)<=1 and abs(expected_time-elapsed)<=1
+                    and _near(distance,row.get('distanceMeters'),1) and _near(records[-1][2],distance,1)
+                    and _near(timer,row.get('durationSeconds'),1)):
+                end=last
         if (type(sport) is not str or (sport not in MULTISPORT_SPORTS if multi else sport!=source_sport and not (source_sport=='hiking' and sport=='walking'))
                 or sub is not None and not (type(sub) is str and re.fullmatch('[a-z0-9_]{1,60}',sub) or type(sub) is int and 0<=sub<=254)
                 or start is None or end is None or end<start or num(elapsed,0,RICH_FIT_MAX_SECONDS) is None
@@ -293,8 +312,9 @@ def fit_trace_rich(row,summary,raw):
             summary.get('elapsedDuration') is not None and not _near(end-start,summary['elapsedDuration'],1)):
         raise ValueError('FIT original activity totals')
     column_indices={k:i+1 for i,(k,_) in enumerate(rich_fit.RECORD_FIELDS)}
-    source_indices=[column_indices[k] for _,k,_,_,_ in RICH_FIELD_MAP]
-    fields=[key for key,_,_,_,_ in RICH_FIELD_MAP]
+    selection=RICH_FIELD_MAP+RUN_DYNAMICS if row.get('isRun') else RICH_FIELD_MAP
+    source_indices=[column_indices[k] for _,k,_,_,_ in selection]
+    fields=[key for key,_,_,_,_ in selection]
     present=[False]*len(fields);samples=[];message_indices=[];last_time=None;last_distance=None;session_index=0
     for record in records:
         timestamp=utc(record[column_indices['timestamp']])
@@ -304,7 +324,7 @@ def fit_trace_rich(row,summary,raw):
         while session_index+1<len(decoded) and timestamp>decoded[session_index]['endGmt']:
             session_index+=1;last_distance=None
         sample=[timestamp]
-        for j,((key,_,_,lo,hi),source_index) in enumerate(zip(RICH_FIELD_MAP,source_indices)):
+        for j,((key,_,_,lo,hi),source_index) in enumerate(zip(selection,source_indices)):
             value=record[source_index]
             if value is not None:
                 if num(value,lo,hi) is None:raise ValueError('FIT selected source value')
@@ -323,7 +343,8 @@ def fit_trace_rich(row,summary,raw):
         samples=[[row[0],*[row[i+1] for i in used]] for row in samples]
         fields=[fields[i] for i in used]
     return dict(version=2,source=rich_fit.SOURCE,startGmt=start,endGmt=end,fields=fields,samples=samples,
-                messageIndices=message_indices,sessions=decoded,recordCount=len(samples),fitSizeBytes=raw['fitSizeBytes'])
+                messageIndices=message_indices,sessions=decoded,recordCount=len(samples),fitSizeBytes=raw['fitSizeBytes'],
+                **({'sessionTimestampGmt':start} if len(decoded)==1 and end>start and utc(sessions[0][2])==start else {}))
 
 
 def _rich_chart(trace,aid_,params,validate_only=False):
@@ -369,7 +390,9 @@ def _rich_chart(trace,aid_,params,validate_only=False):
     for name,sources,unit in (
         ('distance',('distance',),'m'),('heartRate',('heartRate',),'bpm'),
         ('speed',('enhancedSpeed','speed'),'m/s'),('altitude',('enhancedAltitude','altitude'),'m'),
-        ('power',('power',),'W'),('cadence',('cadence',),'rpm'),('fractionalCadence',('fractionalCadence',),'rpm')):
+        ('power',('power',),'W'),('cadence',('cadence',),'rpm'),('fractionalCadence',('fractionalCadence',),'rpm'),
+        ('strideLength',('strideLength',),'mm'),('groundContactTime',('groundContactTime',),'ms'),
+        ('verticalOscillation',('verticalOscillation',),'mm'),('verticalRatio',('verticalRatio',),'%')):
         positions=tuple(fields.index(k)+1 for k in sources if k in fields)
         if positions:layout.append((name,positions,unit))
     descriptors=[dict(key='timestamp',metricsIndex=0,unit='s')]+[

@@ -21,3 +21,61 @@
 .shell[data-active-view] :where(.quick-nav a){min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)}
 .shell[data-active-view] :where(.panel-title,.section-head){gap:var(--studio-ui-space-3)}
 .shell[data-active-view] :where(.blood-lab-file-row button,.blood-lab-file input::file-selector-button,.blood-lab-comparisons>summary){min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)}
+
+/* Navigation, surfaces and controls shared by all five views. */
+body {
+ background:radial-gradient(ellipse at 10% 0%,rgba(59,130,148,.22),transparent 42%),var(--bg);
+ accent-color:var(--cyan);
+}
+:where(.shell) :is(.panel,.hero-main,.hero-side,.metric,.snapshot-card) {
+ background:linear-gradient(148deg,var(--surface),color-mix(in srgb,var(--surface) 78%,var(--bg)));
+ border-radius:var(--studio-ui-radius-card);
+}
+.topbar .toolbar input,.shell .btn:not(:disabled,:hover,[aria-pressed=true],[aria-selected=true]) {
+ background-color:var(--surface);
+}
+.topbar .toolbar input:focus-visible,#studio-theme:focus-visible {
+ outline:3px solid var(--cyan);outline-offset:3px;
+}
+#studio-theme {
+ flex:none;width:var(--studio-ui-touch);height:var(--studio-ui-touch);padding:0;
+ background:var(--surface-hi);border-color:var(--line);color:var(--amber);
+}
+#studio-theme:hover {border-color:currentColor}
+#studio-theme[aria-pressed=true] {color:var(--violet)}
+#studio-theme[aria-pressed=false] .moon,#studio-theme[aria-pressed=true] .sun {display:none}
+.topbar .brand {min-width:0;overflow-wrap:anywhere}
+@media(max-width:370px) {
+ main.shell[data-active-view=overview]:has(.v1) .topbar .brand-lockup {display:flex}
+}
+.app-frame .navigation-dock {
+ background:color-mix(in srgb,var(--surface) 56%,var(--bg));
+ box-shadow:0 -4px 16px rgba(2,10,16,.09);
+}
+.navigation-dock .dashboard-tabs .dashboard-tab {
+ border-radius:var(--studio-ui-radius-control);
+}
+.navigation-dock .dashboard-tabs .dashboard-tab[aria-selected=true] {
+ color:var(--mint);background:color-mix(in srgb,var(--mint) 10%,var(--surface));
+ border-color:color-mix(in srgb,var(--mint) 27%,var(--surface));box-shadow:inset 0 -2px var(--mint);
+}
+
+/* Series colours also occur in inline SVG, canvas and late-loaded reports.
+   Adapt their lightness together, keeping plots and their keys in sync without
+   redrawing them. A modal lives in the browser's top layer, outside the frame. */
+@media (forced-colors:none) {
+ :root[data-studio-theme=light] {color-scheme:light}
+ :root[data-studio-theme=light] body {background:#f2f7fa;color:#142c39}
+ :root[data-studio-theme=light] :is(.app-frame,dialog:modal) {
+  color-scheme:dark;
+  --surface:#080e11;--surface-hi:#11222b;--line:#506270;--muted:#a6bbc5;
+  --cyan:#80dff8;--mint:#79e3cc;--violet:#d2c2ff;
+  --shadow:0 2px 8px rgba(145,163,175,.13);
+  filter:invert(1) hue-rotate(180deg);
+ }
+ :root[data-studio-theme=light] .app-frame {background:#11191e;color:var(--text)}
+ /* Photographs, camera feeds and the independently themed GPS cartography. */
+ :root[data-studio-theme=light] :is(img,video,picture>img,.map-card .map-space) {
+  filter:hue-rotate(180deg) invert(1);
+ }
+}

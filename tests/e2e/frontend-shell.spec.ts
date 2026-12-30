@@ -27,7 +27,7 @@ test('each tab imports only its own renderer and reuses it on return', async ({p
       const tab = page.locator('#dashboard-tab-'+id);
       await tab.click();
       await expect(tab).toHaveAttribute('aria-selected', 'true');
-      await expect(tabs).toHaveCount(4);
+      await expect(tabs).toHaveCount(5);
       await expect(page.locator('.dashboard-tabs [tabindex="0"]')).toHaveCount(1);
       if (id === 'lab') await expect(page.locator('#blood-lab-history')).toContainText('nema spremljenih nalaza');
       else await expect(page.locator(ready).first()).toBeVisible();

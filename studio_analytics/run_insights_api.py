@@ -8,7 +8,8 @@ import sqlite3
 from fastapi import HTTPException
 
 from . import activity_review, mcp_overview_settings as zones, mcp_profile_refresh
-from . import osm_local, period_archive_retention as retention, run_gps_view, user_profile
+from . import osm_local, period_archive_retention as retention, run_gps_view, run_insights_fit, user_profile
+from .mcp_activity_details import num
 from .mcp_activity_refresh import bound_record
 from .run_archive import LocalRuns
 from .run_duel import _measurements
@@ -116,12 +117,26 @@ def _lap_values(rows):
     if not isinstance(rows,list) or not rows or not all(isinstance(row,dict) for row in rows):return []
     return [{k:number(row.get(k)) for k in ('distanceMeters','durationSeconds','power','avgHeartRate','elevationGain')} for row in rows]
 
+def _cadence_unit(average, observed):
+    if average and observed and observed>0:
+        if abs(average*2/observed-1)<=.07:return 'rpm'
+        if abs(average/observed-1)<=.07:return 'spm'
+    return None
+
 def laps_for(rows,s):
     laps=_lap_values(rows)
     if not laps:return []
     if any((l['durationSeconds'] or 0)<=0 or (l['distanceMeters'] or 0)<=0 for l in laps):return []
     for key in ('distanceMeters','durationSeconds'):
         if not same(sum(l[key] for l in laps),s[key],max(1,s[key]*.001)):return []
+    cadence=[num(row.get('cadence'),0,300) for row in rows]
+    if all(v is not None for v in cadence):
+        mean=sum(v*l['durationSeconds'] for v,l in zip(cadence,laps))/sum(l['durationSeconds'] for l in laps)
+        unit=_cadence_unit(mean,s.get('averageCadence'))
+        if unit:
+            for value,lap in zip(cadence,laps):
+                steps=value*2 if unit=='rpm' else value
+                if 0<=steps<=300:lap['cadenceSpm']=steps
     return laps
 
 def _unaligned_laps(mcp):
@@ -172,6 +187,15 @@ def one(row,store,scope,hill):
                 ('trainingLoad',row['training_load']),('rpe',row['rpe']),('feel',row['feel'])]:
         if number(v) is not None:summary[k]=v
     summary.update(distanceMeters=distance,durationSeconds=timer)
+    dto=run_insights_fit.summary_for(run,mcp)
+    # Garmin activity summaries use cm for stride length. Preserve already
+    # normalized activity measurements, including zero where recorded.
+    for key,source,lo,hi in (
+            ('averageCadence','averageRunCadence',40,300), ('strideLength','strideLength',20,400),
+            ('groundContactTime','groundContactTime',40,800), ('verticalOscillation','verticalOscillation',.1,100),
+            ('verticalRatio','verticalRatio',.01,100)):
+        value=num(dto.get(source),lo,hi)
+        if value is not None:summary.setdefault(key,value/100 if key=='strideLength' else value)
     zone_seconds=snap.get('zoneSeconds') or []
     if not isinstance(zone_seconds,list) or len(zone_seconds)!=5 or not all(number(v)!=None and v>=0 for v in zone_seconds) or not sum(zone_seconds):zone_seconds=[]
     track=details.get('track') or {}
@@ -180,22 +204,40 @@ def one(row,store,scope,hill):
     unaligned=[] if laps else _unaligned_laps(mcp)
     checked=_measurements(run,record)[1]
     measured=[v[6] for v in bins if v[6] and v[6]>0]
-    observed=summary.get('averageCadence')
-    unit=None
-    if measured and observed and observed>0:
-        avg=sum(measured)/len(measured)
-        if abs(avg*2/observed-1)<=.07:unit='rpm'
-        elif abs(avg/observed-1)<=.07:unit='spm'
+    unit=_cadence_unit(sum(measured)/len(measured),summary.get('averageCadence')) if measured else None
     km=[]
     for b in record.get('km') or []:
         index=b.get('km')
         if type(index)!=int or not 1<=index<=distance/1000 or (km and index<=km[-1]['km']):continue
-        point=numeric(b,'km pulse power pace ascent coverage pulseCoverage head cadence strideLength groundContactTime moving stopped')
+        point=numeric(b,'km pulse power pace ascent coverage pulseCoverage head cadence strideLength groundContactTime verticalOscillation verticalRatio moving stopped')
         if (point.get('coverage') or 0)<.95:continue
         if (point.get('pulseCoverage') or 0)<.95:point.pop('pulse',None)
         point['cadenceSpm']=(checked.get(index) or {}).get('cadence')
         point.pop('cadence',None)
         km.append(point)
+    profile=hill_for(run,hill)
+    period=track.get('periodSeconds') if bins else None
+    if mcp.get('fitTrace'):
+        need_hill=not any(p is not None for p in profile.get('points',[]))
+        need_km=len(km)<int(distance//1000) or any(
+            k.get(field) is None for k in km for field in ('cadenceSpm','strideLength','groundContactTime','verticalOscillation','verticalRatio'))
+        if not bins or need_km or need_hill or 'verticalRatio' not in summary:
+            measured_bins,measured_km,measured_hill,dynamics=run_insights_fit.projection(
+                run,mcp,need_bins=not bins,need_km=need_km,need_hill=need_hill)
+            for key,value in dynamics.items():
+                summary.setdefault(key,value)
+            if measured_bins:
+                bins=measured_bins
+                period=run_insights_fit.PERIOD
+                unit='rpm' if any(b[6] is not None for b in bins) else None
+            if measured_hill:profile=measured_hill
+            if measured_km:
+                by_km={k['km']:k for k in km}
+                for extra in measured_km:
+                    prior=by_km.setdefault(extra['km'],extra)
+                    for field,value in extra.items():
+                        if prior.get(field) is None:prior[field]=value
+                km=[by_km[n] for n in sorted(by_km)]
     weather={}
     if run['type']!='treadmill_running':
         weather=numeric(record,'humidity temperature')
@@ -208,8 +250,7 @@ def one(row,store,scope,hill):
             if number(obs.get('temp'))!=None:weather['temperature']=obs['temp']
     return dict(id=aid,type=run['type'],day=date,cadenceUnit=unit,date=run['date'],name=str(row['name'] or 'Trčanje')[:150],indoor=run['type']=='treadmill_running',
                 s=summary, zones=zone_seconds, km=km, laps=laps, unalignedLaps=unaligned,
-                bins=bins, period=track.get('periodSeconds') if bins else None,
-                hill=hill_for(run,hill),weather=weather,path=[])
+                bins=bins, period=period, hill=profile,weather=weather,path=[])
 
 def detail(core, request, key, day, sport, route):
     scope = scope_for(core, request)

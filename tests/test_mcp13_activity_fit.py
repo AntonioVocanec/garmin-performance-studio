@@ -23,7 +23,7 @@ def stamp(t):
 
 def wire(seconds=900,distance=3000,sport='running',times=None):
     if times is None:times=range(seconds+1)
-    records=[[i,stamp(t),distance*t/seconds,130,3.2,3.1,150.5,150,0,82,.25] for i,t in enumerate(times)]
+    records=[[i,stamp(t),distance*t/seconds,130,3.2,3.1,150.5,150,0,82,.25,None,None,None,None] for i,t in enumerate(times)]
     sessions=[[len(records),stamp(0),stamp(seconds),sport,'generic',seconds,seconds,distance]]
     opened=dict(BASE,state='opened',token=TOKEN,offset=0,fitSizeBytes=50000,
                 recordFields=[list(f) for f in contract.RECORD_FIELDS],sessionFields=[list(f) for f in contract.SESSION_FIELDS])
@@ -58,6 +58,30 @@ def validation(raw,seconds=900,distance=3000,sport='running'):
 
 
 class FitWire(TestCase):
+    def test_repeated_start_stamp_requires_independent_running_bounds(self):
+        raw,_=collected(*wire())
+        raw['sessions'][0][2]=stamp(0)
+        raw['sessions'][0][5]=900.55
+        trace=validation(raw)
+        self.assertEqual(trace['sessionTimestampGmt'],START)
+        self.assertEqual(trace['endGmt'],START+900)
+        self.assertEqual(trace['sessions'][0]['elapsedSeconds'],900.55)
+        self.assertTrue(fit_chart(trace,'321',FIT_CHART_PARAMS,validate_only=True))
+        for edit in (
+            lambda r:r['records'][0].__setitem__(1,stamp(3)),
+            lambda r:r['records'][-1].__setitem__(2,None),
+            lambda r:r['records'][-1].__setitem__(1,stamp(897)),
+            lambda r:r['records'][-1].__setitem__(2,2800),
+            lambda r:r['sessions'][0].__setitem__(1,stamp(2)),
+            lambda r:r['sessions'][0].__setitem__(2,stamp(3)),
+            lambda r:r['sessions'][0].__setitem__(6,850),
+            lambda r:r['sessions'][0].__setitem__(7,2800),
+        ):
+            altered=deepcopy(raw);edit(altered)
+            with self.assertRaises(ValueError):validation(altered)
+        raw['sessions'][0][3]='cycling'
+        with self.assertRaises(ValueError):validation(raw,sport='cycling')
+
     def test_all_received_points_exact_units_and_clock(self):
         for minutes in (30,60,80,90,120,240,360,720):
             with self.subTest(minutes=minutes):
@@ -137,6 +161,35 @@ class FitWorker(TestCase):
     job=baseline.Activity.job
     run_slot=baseline.Activity.run_slot
     row=baseline.Activity.row
+
+    def test_new_run_progresses_from_laps_to_dynamics_without_extra_download(self):
+        from studio_analytics import run_insights_api, run_insights_catalog
+        opened,pages=wire()
+        for page in pages:
+            for record in page['records']:
+                record[-4:]=[1120.,262.,70.,6.25]
+        self.enable(opened,pages)
+        def view():
+            row=run_insights_catalog._rows(core)[0]
+            return run_insights_api.one(row,self.store,self.scope,{'account':self.scope[1]})
+        for _ in range(3):self.run_slot()
+        before=view()
+        self.assertEqual(len(before['laps']),3)
+        self.assertFalse(before['bins'])
+        for _ in range(5):self.run_slot()
+        calls=list(self.mcp.calls)
+        result=view()
+        self.assertEqual(len(result['bins']),60)
+        self.assertEqual(result['cadenceUnit'],'rpm')
+        self.assertEqual(result['bins'][1][2:5],[130,3.2,0])
+        self.assertEqual(len(result['km']),3)
+        self.assertEqual([result['km'][0][k] for k in ('cadenceSpm','strideLength','groundContactTime',
+                                                     'verticalOscillation','verticalRatio')],
+                         [164.5,1.12,262,7,6.25])
+        self.assertEqual(result['laps'],before['laps'])
+        self.assertEqual(calls,self.mcp.calls)
+        self.assertEqual(sum('token' not in c for c in self.rich_calls),1)
+        self.assertNotIn('fit',list(_missing(self.row(),self.store.read(self.row()),self.scope,self.clock.wall,self.mcp.tools)))
 
     def enable(self,opened,pages):
         self.mcp.tools.add(RICH_FIT_TOOL)

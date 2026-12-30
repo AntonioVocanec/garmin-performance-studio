@@ -194,6 +194,73 @@ def latest_fitness_age(core, today):
     return {'date': row['calendarDate'], 'years': row['fitnessAge'], 'source': 'garmin'}
 
 
+def muscle_estimate(personal: Personal, weight):
+    """Lee et al. (2000), model 2, DOI 10.1093/ajcn/72.3.796. Age at weighing."""
+    if (not isinstance(weight, dict) or not personal.birthDate or not personal.heightCm
+            or personal.sex not in ('male','female')):
+        return 'missing'
+    kg = weight.get('weightKg')
+    if type(kg) not in (int,float) or not 0 < kg <= 1000:
+        return 'missing'
+    try:
+        born, day = civil(personal.birthDate), civil(weight.get('date'))
+    except ValueError:
+        return 'missing'
+    age = day.year-born.year-((day.month,day.day) < (born.month,born.day))
+    height = personal.heightCm/100
+    if not 20 <= age <= 81 or not 20 <= kg/(height*height) < 30:
+        return 'outside'
+    base = .244*kg + 7.8*height + (6.6 if personal.sex=='male' else 0) - .098*age - 3.3
+    # Endpoints span published group coefficients, not a confidence interval.
+    low, high = base-1.2, base+1.4
+    if low <= 0 or high >= kg:
+        return 'outside'
+    return dict(low=low, high=high, age=age)
+
+
+def scale_composition(core, today):
+    """A dated Garmin scale observation, independent of any manual weight."""
+    from . import mcp_profile_refresh, mcp_rich_passive
+    if not mcp_rich_passive.enabled(core):
+        return None
+    try:
+        client, scope = mcp_rich_passive.context(core)
+        if scope is None:
+            return None
+        rows = mcp_profile_refresh.read(core, scope, 'profile_body') or []
+        days = {}
+        for row in rows:
+            day = civil(row['calendarDate'])
+            if not today-timedelta(days=364) <= day <= today:
+                continue
+            # Garmin dateWeightList represents all three masses in grams.
+            weight = row.get('weight')
+            if type(weight) not in (int,float) or not 1000 <= weight <= 1_000_000:
+                continue
+            def kg(field):
+                grams = row.get(field)
+                return grams/1000 if type(grams) in (int,float) and 0 < grams < weight else None
+            bone, muscle = kg('boneMass'), kg('muscleMass')
+            if (bone or muscle) and (bone or 0)+(muscle or 0) <= weight/1000:
+                days.setdefault(day,set()).add((bone,muscle))
+        if mcp_rich_passive.verified_scope(core,client) != scope:
+            return None
+        # There is no within-day clock in this projection. Never mix readings
+        # or choose between conflicting observations on the same date.
+        fallback = None
+        for day in sorted(days,reverse=True):
+            if len(days[day]) != 1:
+                continue
+            bone, muscle = next(iter(days[day]))
+            item = dict(date=str(day),boneMassKg=bone,muscleMassKg=muscle)
+            if bone is not None:
+                return item
+            fallback = fallback or item
+        return fallback
+    except (OSError,ValueError,TypeError,AttributeError,KeyError,OverflowError):
+        return None
+
+
 def profile_view(core,state=None):
     from .vo2_profile import load as legacy_load,location as legacy_location
     from nutrition.local_garmin import weight_history
@@ -213,7 +280,8 @@ def profile_view(core,state=None):
             'legacyReference':legacy.model_dump() if legacy else None,
             'latestWeight':rows[-1] if rows else None,'weightHistory':[r for r in rows if r['date']>=str(today-timedelta(days=27))],
             'manualHistory':all_manual,'garminAvailable':bool(result.get('ok')),
-            'fitnessAge':latest_fitness_age(core,today)}
+            'fitnessAge':latest_fitness_age(core,today), 'scaleComposition':scale_composition(core,today),
+            'muscleEstimate':muscle_estimate(profile, rows[-1] if rows else None)}
 
 async def parse_body(request):
     if request.headers.get('content-type','').partition(';')[0].strip().lower()!='application/json':raise problem(415,'Zahtjev mora biti JSON.')

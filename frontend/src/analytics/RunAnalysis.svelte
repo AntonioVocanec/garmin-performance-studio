@@ -32,6 +32,7 @@
  import RunSimilarSession from './RunSimilarSession.svelte';
  import RunInterpretation from './RunInterpretation.svelte';
  import RunHeader from './RunHeader.svelte';
+ import RunRecoveryContext, {type Sauna, type Fuel} from './RunRecoveryContext.svelte';
  import type {SourceStatus} from './RunConditions.svelte';
  import checkUrl from './runner-check.html?url&no-inline';
  let sources=$state.raw<SourceStatus|null>(null);
@@ -50,7 +51,7 @@
  import {carbContrast, bestComparison, shortDay,
    type Metric, type Food, type Run, type Context, type Group, type Usual} from '../lib/trainingFuel';
 
- type Workout={differentSegmentsDay?:string;similarSession?:import("../lib/runPerformance").SimilarSession;precedingLoad?:import("../lib/runStability").LoadWindow[];priorRuns?:number;longerRuns?:number;verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
+ type Workout={sauna?:Sauna;fuel?:Fuel;differentSegmentsDay?:string;similarSession?:import("../lib/runPerformance").SimilarSession;precedingLoad?:import("../lib/runStability").LoadWindow[];priorRuns?:number;longerRuns?:number;verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run & {durationSeconds?:number|null};groups:Group[];mixed:boolean;method:string};
  type Report={date:string;latestRunDate?:string|null;start:string;windowDays:number;food:Food;usual?:Usual;runDayFood?:Food;context:Context;workouts:Workout[];
    coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
 
@@ -356,6 +357,12 @@
       {#if inOverview}<a href="#day-flow" onclick={showInFlow}>Prikaži u Tijeku dana</a>{/if}
      {/snippet}
    </RunHeader>
+   {#if selected.sauna && selected.fuel}
+    {#key reportDay+'|'+runId}
+     <RunRecoveryContext sauna={selected.sauna} fuel={selected.fuel} days={selected.windowDays??report.windowDays}
+       pulse={selected.run.avgHeartRate} duration={selected.run.durationSeconds} rpe={selected.run.review?.rpe}/>
+    {/key}
+   {/if}
    {#if !beltOff}
     {#if requestBelt && !updating && selected.run.type==='treadmill_running' && selected.differentSegmentsDay}
      <p>Trening na traci od {shortDay(selected.differentSegmentsDay)} ima isti naziv, ali Garminove radne dionice se razlikuju.</p>

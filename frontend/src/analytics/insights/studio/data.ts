@@ -1,11 +1,11 @@
 import {num,fromArchive,trimpRaw,type Interval,type PulseProfile} from '../overview/metrics.ts';
 export type Range=[number,number];
-type Lap={distanceMeters:number;durationSeconds:number;avgHeartRate:number|null;power:number|null;elevationGain:number|null};
+type Lap={distanceMeters:number;durationSeconds:number;avgHeartRate:number|null;power:number|null;elevationGain:number|null;cadenceSpm?:number|null};
 type Summary={distanceMeters:number;durationSeconds:number}&Record<string,number|null|undefined>;
-type Point={fraction:number;v:number|null;breakBefore?:boolean};
+type Point={fraction:number;v:number|null;breakBefore?:boolean;lap?:number};
 type Signal={title:string;unit:string;accent:string;digits:number;points:Point[];origin:string;inverted:boolean};
 type Profile={max:number|null;rest:number|null;coefficients:PulseProfile['coefficients']|null;date:string;floors:(number|null)[]};
-type Km={km:number;pace:number;cadenceSpm:number|null}&Record<string,number|null|undefined>;
+type Km={km:number;pace:number;cadenceSpm:number|null;verticalOscillation?:number|null;verticalRatio?:number|null}&Record<string,number|null|undefined>;
 type Bin=[number,number,number|null,number|null,number|null,number|null,number|null];
 export type Run={id:string;type:string;day:string;name:string;date:string;indoor:boolean;s:Summary;path:Range[];gpsState?:'recorded'|'no_gps'|'unavailable';
   gps?:{offset?:number|null;times:number[];fractions:number[];breaks:number[];meters:number};zones:number[];period:number|null;bins:Bin[];cadenceUnit?:'rpm'|'spm';km:Km[];laps:Lap[];
@@ -25,6 +25,20 @@ const good=(n:unknown):n is number=>ok(n)&&n>0;
 const sum=(values:number[])=>values.reduce((a,b)=>a+b,0);
 const qualify=(total:number,v:number)=>Math.abs(total-v)<.002;
 export const quality=(r:Run)=>r.bins.length?'Intervali':r.laps.length||r.unalignedLaps?.length?'Dionice':r.km.length?'Kilometri':'Sažetak';
+
+// Use the same boundaries as route colouring. The archive keeps unaligned laps separate.
+export function lapRanges({s,laps}:Run):Range[]{
+  const matches=(a:number,b:number)=>good(b)&&Math.abs(a-b)<=Math.max(1,b*.001);
+  const length=sum(laps.map(l=>l.distanceMeters));
+  if(!laps.length||!laps.every(l=>good(l.distanceMeters)&&good(l.durationSeconds))||
+    !matches(length,s.distanceMeters)||!matches(sum(laps.map(l=>l.durationSeconds)),s.durationSeconds))return [];
+  let d=0;
+  return laps.map(l=>{
+    const from=d/length;
+    d+=l.distanceMeters;
+    return [from,d/length];
+  });
+}
 
 // Interval duration must belong to timer time. Distinguish an approximation from timed samples.
 export function loadFrom(run:Run){
@@ -107,7 +121,13 @@ export function makeModel(run:Run,profile:Profile){
   if(profile.floors.every(ok)&&profile.floors.length===5)thresholds.hr=profile.floors.slice(1);
   const zone=(k:string,v:number)=>thresholds[k].filter(n=>n<=v).length;
   const mint='#78e5cb',lime='#b8ef85',pink='#ff7e8d',blue='#78c9ff',orange='#ffc171',purple='#c1a0ff';
-  const label=good(period)?period+' s':'Intervali',kilometer='Po punom kilometru';
+  const label=good(period)?period+' s':'Intervali',kilometer='Po punom kilometru',lapLabel='Prosjek po dionici sata';
+  const direct=lapRanges(run);
+  const perLap=(extract:(l:Lap)=>number|null)=>direct.map(([a,b],lap)=>({
+    fraction:(a+b)/2,lap,v:extract(laps[lap]),breakBefore:true
+  }));
+  const lapPulse=(l:Lap)=>good(l.avgHeartRate)&&l.avgHeartRate>=25&&l.avgHeartRate<=240?l.avgHeartRate:null;
+  const lapPower=(l:Lap)=>ok(l.power)&&l.power>=0?l.power:null;
   const binGaps:Range[]=[];
   if(good(period)&&bins.length){
     let end=0,from=0;
@@ -128,18 +148,21 @@ export function makeModel(run:Run,profile:Profile){
   const timePoints=(extract:(b:Bin,i:number)=>number|null|undefined)=>bins.map((b,i)=>({
     fraction:clamp(b[1]/s.distanceMeters),v:extract(b,i)??null,breakBefore:i>0&&(!good(period)||bins[i-1][0]+period!==b[0])
   }));
-  const timed=(key:string,title:string,unit:string,tone:string,bin:(b:Bin)=>number|null,split:(b:Km)=>number|null|undefined,digits=0)=>{
-    if(bins.length)add(key,title,unit,tone,label,timePoints(bin),digits);
-    if(!signals[key])add(key,title,unit,tone,kilometer,perKm(split),digits);
+  const timed=(key:string,title:string,unit:string,tone:string,bin:(b:Bin)=>number|null,split:(b:Km)=>number|null|undefined,
+    lap:(l:Lap)=>number|null,digits=0,prefix='')=>{
+    if(bins.length)add(key,title,unit,tone,prefix+label,timePoints(bin),digits);
+    if(!signals[key])add(key,title,unit,tone,prefix+kilometer,perKm(split),digits);
+    if(!signals[key])add(key,title,unit,tone,prefix+lapLabel,perLap(lap),digits);
   };
-  timed('hr','Puls','bpm',pink,b=>b[2],b=>b.pulse);
-  timed('pace','Tempo','/km',lime,b=>good(b[3])?1000/b[3]:null,b=>b.pace);
-  timed('power','Snaga','W',purple,b=>b[4],b=>b.power);
+  timed('hr','Puls','bpm',pink,b=>b[2],b=>b.pulse,lapPulse);
+  timed('pace','Tempo','/km',lime,b=>good(b[3])?1000/b[3]:null,b=>b.pace,l=>1000*l.durationSeconds/l.distanceMeters);
+  timed('power','Snaga','W',purple,b=>b[4],b=>b.power,lapPower);
   timed('cadence','Kadenca','spm',blue,b=>{
     if(!ok(b[6]))return null;
     const steps=run.cadenceUnit==='rpm'?2*b[6]:run.cadenceUnit==='spm'?b[6]:null;
     return steps!==null&&steps>=0&&steps<=300?steps:null;
-  },b=>validCadence(b.cadenceSpm)?b.cadenceSpm:null);
+  },b=>validCadence(b.cadenceSpm)?b.cadenceSpm:null,
+    l=>ok(l.cadenceSpm)&&l.cadenceSpm>=0&&l.cadenceSpm<=300?l.cadenceSpm:null);
   function derivedMetric(from:string,key:string,title:string,unit:string,color:string,fn:(v:number)=>number|null,digits=1){
     const sig=signals[from];
     if(sig)add(key,title,unit,color,'Izvedeno · '+sig.origin,sig.points.map(p=>({...p,v:p.v===null?null:fn(p.v)})),digits);
@@ -149,6 +172,8 @@ export function makeModel(run:Run,profile:Profile){
   add('height','Visina','m',orange,label,timePoints(b=>b[5]),1);
   add('stride','Duljina koraka','m',mint,kilometer,perKm(b=>b.strideLength),2);
   add('gct','Dodir s tlom','ms',purple,kilometer,perKm(b=>b.groundContactTime));
+  add('verticalOscillation','Vertikalna oscilacija','cm',lime,kilometer,perKm(b=>good(b.verticalOscillation)?b.verticalOscillation:null),1);
+  add('verticalRatio','Vertikalni omjer','%',orange,kilometer,perKm(b=>good(b.verticalRatio)?b.verticalRatio:null),1);
   const flight=(b:Km)=>stepFlight(b.cadenceSpm,b.groundContactTime);
   add('flight','Vrijeme leta','ms',lime,'Iz kadence i dodira · '+kilometer,perKm(b=>flight(b).ms));
   add('flightRatio','Udio leta','%',orange,'Iz kadence i dodira · '+kilometer,perKm(b=>flight(b).fraction),1);
@@ -179,8 +204,9 @@ export function makeModel(run:Run,profile:Profile){
   }
   function ratio(key:string,title:string,unit:string,tone:string,fn:(spd:number,power:number,hr:number)=>number|null){
     const extract=(p:number|null|undefined,w:number|null|undefined,h:number|null|undefined)=>fn(p??0,w??0,h??0);
-    const pts=bins.length?timePoints(b=>extract(b[3],b[4],b[2])):perKm(b=>extract(good(b.pace)?1000/b.pace:0,b.power,b.pulse));
-    add(key,title,unit,tone,'Izvedeno · '+(bins.length?label:kilometer),pts,2);
+    timed(key,title,unit,tone,b=>extract(b[3],b[4],b[2]),
+      b=>extract(good(b.pace)?1000/b.pace:0,b.power,b.pulse),
+      l=>extract(l.distanceMeters/l.durationSeconds,lapPower(l),lapPulse(l)),2,'Izvedeno · ');
   }
   ratio('perBeat','Metri po otkucaju','m/otk.',blue,(v,w,h)=>v>0&&h>0?60*v/h:null);
   ratio('perW','Brzina po vatu','m/min/W',lime,(v,w)=>v>0&&w>0?60*v/w:null);
@@ -190,11 +216,9 @@ export function makeModel(run:Run,profile:Profile){
     derivedMetric('power','relativePower','Relativna snaga','W/kg',purple,w=>w*factor,2);
     ratio('re','Učinkovitost trčanja','kg/N',mint,(v,w)=>v>0&&w>0?v/(w*factor):null);
   }
-  const direct=laps.map((l,i)=>({start:sum(laps.slice(0,i).map(a=>a.distanceMeters))/s.distanceMeters,end:sum(laps.slice(0,i+1).map(a=>a.distanceMeters))/s.distanceMeters}));
   const kmLaps=km.filter(b=>good(b.pace)).map(b=>({distanceMeters:1000,durationSeconds:b.pace,avgHeartRate:b.pulse??null,power:b.power??null,elevationGain:b.ascent??null,km:b.km}));
-  const segments=laps.length?direct:kmLaps.map(b=>({start:(b.km-1)/distance,end:b.km/distance}));
-  const ranges=segments.map(x=>[clamp(x.start),clamp(x.end)] as Range);
-  const rows=laps.length?laps:kmLaps;
+  const ranges=direct.length?direct:kmLaps.map(b=>[clamp((b.km-1)/distance),clamp(b.km/distance)] as Range);
+  const rows=direct.length?laps:kmLaps;
   // Timeline anchors use only ordered observations. No synthetic metric samples are generated.
   const knots=[[0,0]];
   function knot(f:number,t:number){
@@ -203,9 +227,9 @@ export function makeModel(run:Run,profile:Profile){
   }
   if(period&&bins.length&&Math.abs((s.elapsedSeconds??duration)-duration)<1){
     for(const b of bins)knot(b[1]/s.distanceMeters,(b[0]+period)/duration);
-  }else if(laps.length){
+  }else if(direct.length){
     let t=0;
-    for(const [i,l] of laps.entries()){t+=l.durationSeconds;knot(direct[i].end,t/duration)}
+    for(const [i,l] of laps.entries()){t+=l.durationSeconds;knot(direct[i][1],t/duration)}
   }else{
     let t=0;
     for(const [i,b] of km.entries()){
@@ -260,9 +284,14 @@ export function makeModel(run:Run,profile:Profile){
     }
     add('gpsSpeed','GPS brzina','km/h',mint,'Iz GPS točaka · oko 15 s',points,1);
   }
-  function nearest(k:string,f:number){
+  function nearest(k:string,f:number):Point{
     const points=signals[k].points;
     let lo=0,hi=points.length-1;
+    if(points[0].lap!==undefined){
+      // Unequal laps belong to their full distance interval, not to the nearest midpoint.
+      while(lo<hi){const mid=(lo+hi)>>1;if(direct[mid][1]<=f)lo=mid+1;else hi=mid}
+      return points[lo];
+    }
     while(lo<hi){const mid=(lo+hi)>>1;if(points[mid].fraction<f)lo=mid+1;else hi=mid}
     const p=points[lo>0&&f-points[lo-1].fraction<points[lo].fraction-f?lo-1:lo];
     if(k==='gpsSpeed')return gpsGap(f)?{fraction:f,v:null}:p;
@@ -283,7 +312,7 @@ export function makeModel(run:Run,profile:Profile){
     ['tempo','Tempo i brzina','pace',lime,['pace','speed','gpsSpeed','moving','rolling','gap','stopped']],
     ['snaga','Snaga','power',purple,['power','relativePower','perW','perHr','re']],
     ['visina','Visina i uspon','height',orange,['height','relative','grade','ascent','vam']],
-    ['dinamika','Dinamika trčanja','run',blue,['cadence','stride','gct','flight','flightRatio']],
+    ['dinamika','Dinamika trčanja','run',blue,['cadence','stride','gct','verticalOscillation','verticalRatio','flight','flightRatio']],
     ['uvjeti','Uvjeti i dojam','time',mint,['head']]
   ] as const;
   return {run,profile,math,paceDrift:drift(run,3),powerDrift:drift(run,4),signals,thresholds,nearest,convert,axisConvert,axisDuration,gpsGap,distance,duration,display,zone,pace,mainKeys,ranges,rows,

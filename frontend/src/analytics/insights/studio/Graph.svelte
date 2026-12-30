@@ -54,7 +54,7 @@
     const bottom=k==='heading'?0:lo-pad,ceiling=k==='heading'?360:hi+pad;
     const project=(v:number)=>top+H*(sig.inverted?(v-bottom)/(ceiling-bottom):(ceiling-v)/(ceiling-bottom));
     const label=(fraction:number)=>display(k,sig.inverted?bottom+(ceiling-bottom)*fraction:ceiling-(ceiling-bottom)*fraction,ceiling-bottom>=4);
-    type Dot={x:number;y:number};
+    type Dot={x:number;y:number;lap?:number};
     const segments:Dot[][]=[];
     let current:Dot[]=[];
     for(const p of sig.points){
@@ -62,7 +62,7 @@
       if(!valid||p.breakBefore)current=[];
       if(!valid||p.v===null)continue;
       if(!current.length)segments.push(current);
-      current.push({x:x(p.fraction),y:project(p.v)});
+      current.push({x:x(p.fraction),y:project(p.v),lap:p.lap});
     }
     const dots=segments.flat();
     const lines=segments.filter(seg=>seg.length>1).map(seg=>{
@@ -117,7 +117,10 @@
     move(null);pick(next);
   }
   function description(f:number){
-    return num(f*distance,2)+' km, '+clock(convert(f)*duration)+', '+keys.map(k=>signals[k].title+' '+display(k,nearest(k,f)?.v??null)+' '+signals[k].unit).join(', ');
+    return num(f*distance,2)+' km, '+clock(convert(f)*duration)+', '+keys.map(k=>{
+      const p=nearest(k,f);
+      return signals[k].title+(p.lap===undefined?' ':' · prosjek '+(p.lap+1)+'. dionice ')+display(k,p.v)+' '+signals[k].unit;
+    }).join(', ');
   }
 </script>
 <div class="graph" class:hero bind:this={node} bind:clientWidth={width} bind:clientHeight={height}
@@ -154,6 +157,14 @@
         <path d={a.stroke} stroke={a.sig.accent} stroke-width={width>460?1.95:1.55} stroke-linejoin="round" fill="none"/>
       {/if}
       {#each a.markers as p}
+        {#if p.lap!==undefined}
+          {@const span=model.ranges[p.lap]}
+          {@const start=x(span[0])}
+          {@const end=x(span[1])}
+          {#if end-start>5}
+            <line x1={start+1.5} x2={end-1.5} y1={p.y} y2={p.y} stroke={a.sig.accent} stroke-width="2.5"/>
+          {/if}
+        {/if}
         <circle cx={p.x} cy={p.y} r={a.sparse?3.5:width>650?2.45:1.75} fill={a.sig.accent} opacity={a.sparse?1:.8}/>
       {/each}
     {/each}
@@ -174,7 +185,8 @@
     <div class="tooltip" style:left={clamp(x(cursor)+(x(cursor)<width*.5?12:-203),0,Math.max(0,width-190))+'px'}>
       <strong>{num(cursor*distance,2)} km · {model.run.gps?'GPS ':''}{clock(convert(cursor)*duration)}</strong>
       {#each keys as k}
-        <div><span style:color={signals[k].accent}>{signals[k].title}</span><b>{display(k,nearest(k,cursor)?.v??null)} {signals[k].unit}</b></div>
+        {@const p=nearest(k,cursor)}
+        <div><span style:color={signals[k].accent}>{signals[k].title}{p.lap===undefined?'':' · Ø '+(p.lap+1)+'.'}</span><b>{display(k,p.v)} {signals[k].unit}</b></div>
       {/each}
     </div>
   {/if}

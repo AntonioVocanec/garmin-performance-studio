@@ -63,7 +63,20 @@
   }
 </script>
 
-<div class="laps">
+{#snippet difference(lap: (typeof laps)[number])}
+  {@const diff = lap.difference}
+  {@const d = Math.round(diff ?? 0)}
+  <span class="gap" class:fast={d < 0} class:slow={d > 0}>
+    {#if diff !== null && !lap.short}
+      <span class="bar" aria-hidden="true">
+        <i class:left={d < 0} style:width={d === 0 ? '0%' : 50 * Math.abs(diff) / extent + '%'}></i>
+      </span>
+    {/if}
+    <span>{delta(diff, 0, 's')}</span>
+  </span>
+{/snippet}
+
+<div class="laps" class:watch={!rows[0]?.km}>
   <div class="heading">
     <h2>{rows[0]?.km?'Puni kilometri':'Dionice sata'}</h2>
     <div class="options">
@@ -121,6 +134,45 @@
         <span class="fast">− brže</span><span class="slow">+ sporije</span>
       {/if}
     </p>
+    {#if !rows[0]?.km}
+      <div class="mobile-laps">
+        <div class="mobile-head" aria-hidden="true">
+          <span>Br.</span><span>Duljina</span><span>Vrijeme</span><span>Tempo/km</span>
+        </div>
+        <ol aria-label="Garminove dionice">
+          {#each laps as lap, i}
+            <li class:selected={active === i}>
+              <details>
+                <summary aria-label={'Dionica ' + numberOf(i) + ', ' + distance(lap.distanceMeters) +
+                  ', vrijeme ' + time(lap.durationSeconds) + ', tempo ' + time(lap.pace) +
+                  ' po kilometru, razlika ' + delta(lap.difference,0,'s')}>
+                  <span class="lap-number">{numberOf(i)}</span>
+                  <span>{distance(lap.distanceMeters)}</span>
+                  <span>{time(lap.durationSeconds)}</span>
+                  <strong>{time(lap.pace)}</strong>
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  {@render difference(lap)}
+                </summary>
+                <dl>
+                  <div><dt>Prolaz</dt><dd>{time(lap.total)}</dd></div>
+                  <div><dt>Puls</dt><dd>{value(lap.avgHeartRate, 'bpm')}</dd></div>
+                  <div><dt>Snaga</dt><dd>{value(lap.power, 'W')}</dd></div>
+                  <div><dt>Uspon</dt><dd>{value(lap.elevationGain, 'm')}</dd></div>
+                </dl>
+                {#if pick}
+                  <button type="button" aria-label={'Odaberi dionicu ' + numberOf(i)} aria-pressed={active === i}
+                    onclick={() => pick?.(active === i ? null : i)}>
+                    {active === i ? 'Poništi odabir' : 'Odaberi dionicu ' + numberOf(i)}
+                  </button>
+                {/if}
+              </details>
+            </li>
+          {/each}
+        </ol>
+      </div>
+    {/if}
     <table aria-label={rows[0]?.km?'Puni kilometri i odstupanje od prosječnog tempa':'Garminove dionice i odstupanje od prosječnog tempa'}>
       <thead>
         <tr>
@@ -132,8 +184,6 @@
       </thead>
       <tbody>
         {#each laps as lap, i}
-          {@const diff = lap.difference}
-          {@const d = Math.round(diff ?? 0)}
           <tr class:selected={active === i} class:short={lap.short}>
             <th scope="row">
               {#if pick}
@@ -146,16 +196,7 @@
             <td>{distance(lap.distanceMeters)}</td>
             <td>{time(lap.durationSeconds)}</td>
             <td><strong>{time(lap.pace)}</strong></td>
-            <td class="diff" class:fast={d < 0} class:slow={d > 0}>
-              <div class="gap">
-                {#if diff !== null && !lap.short}
-                  <span class="bar" aria-hidden="true">
-                    <i class:left={d < 0} style:width={d === 0 ? '0%' : 50 * Math.abs(diff) / extent + '%'}></i>
-                  </span>
-                {/if}
-                <span>{delta(diff, 0, 's')}</span>
-              </div>
-            </td>
+            <td class="diff">{@render difference(lap)}</td>
             <td class="extra"><small>Prolaz</small>{time(lap.total)}</td>
             <td class="extra"><small>Puls</small>{value(lap.avgHeartRate, 'bpm')}</td>
             <td class="extra"><small>Snaga</small>{value(lap.power, 'W')}</td>
@@ -216,7 +257,9 @@
   .bar i { position:absolute; height:100%; left:50%; background:currentColor; border-radius:0 4px 4px 0 }
   .bar i.left { left:auto; right:50%; border-radius:4px 0 0 4px }
   .extra small { display:none }
+  .mobile-laps { display:none }
   @container (max-width:760px) {
+    table { min-width:0 }
     table, thead, tbody { display:block }
     tr { display:grid; grid-template-columns:30px 1.15fr 1fr 1fr 1.65fr; align-items:center; border-bottom:1px solid #293941 }
     tbody tr { padding:3px 0 10px }
@@ -251,5 +294,47 @@
     .pair label { grid-column:1 }
     .swap { grid-row:1/3; grid-column:2 }
     select { flex:1 }
+  }
+  @container (max-width:620px) {
+    .watch table { display:none }
+    .mobile-laps { display:block }
+    .mobile-laps ol { list-style:none; padding:0; margin:0 }
+    .mobile-laps li { margin:0; padding:0; border-top:1px solid #30434d }
+    .mobile-head, .mobile-laps summary {
+      display:grid; grid-template-columns:30px 1.15fr 1fr 1fr 16px;
+      align-items:center; gap:4px 6px; padding:9px 5px;
+      text-align:right; font-size:14px; line-height:1.35; overflow-wrap:anywhere;
+    }
+    .mobile-head { color:#b6cbd3; font-weight:550; font-size:12px; padding-block:4px 8px }
+    .mobile-head span:first-child { text-align:center }
+    .mobile-laps summary { list-style:none; cursor:pointer; min-height:54px }
+    summary::-webkit-details-marker { display:none }
+    .mobile-laps summary:focus-visible { outline:2px solid #79e3cc; outline-offset:-2px; border-radius:8px }
+    .mobile-laps summary svg { color:#a5bac4; grid-column:5; grid-row:1 / 3 }
+    details[open] summary svg { transform:rotate(180deg); color:#79e3cc }
+    .lap-number { display:grid; place-items:center; grid-row:1 / 3; min-height:30px; border-radius:9px;
+      background:#233640; color:#d5e8ed; font-size:13px; font-weight:650 }
+    .mobile-laps .gap { grid-column:2 / 5; font-size:12px; padding:0; gap:7px; flex-wrap:nowrap }
+    .mobile-laps .gap > span:last-child { min-width:40px }
+    .mobile-laps .bar { flex:1; order:0; height:5px }
+    .mobile-laps .bar::after { top:-2px; height:9px }
+    .mobile-laps details[open] { background:#10212b; border-radius:10px; padding-bottom:10px }
+    .mobile-laps dl { grid-template-columns:repeat(4,minmax(0,1fr)); margin:0 10px; gap:8px; border-top:1px solid #2d424e; padding-top:9px }
+    .mobile-laps dd { font-size:14px; overflow-wrap:anywhere }
+    .mobile-laps button { color:#8dedda; background:#193738; min-height:44px; margin:10px 10px 0; width:calc(100% - 20px); border-radius:8px }
+    .mobile-laps .selected .lap-number { color:#0e272c; background:#79e3cc }
+    .watch .pair { display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr) }
+    .watch .pair label { grid-column:auto }
+    .watch .swap { grid-row:auto; grid-column:auto; width:44px; height:44px }
+    .watch select { flex:1; width:0; min-height:44px }
+    .watch .compare, .watch .reset { min-height:44px }
+  }
+  @container (max-width:360px) {
+    .mobile-laps dl { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .mobile-head, .mobile-laps summary { grid-template-columns:27px 1.16fr 1fr 1fr 16px; gap:3px; padding-inline:1px }
+    .mobile-laps summary { font-size:13px }
+    .watch .pair { grid-template-columns:minmax(0,1fr) 44px }
+    .watch .pair label { grid-column:1 }
+    .watch .swap { grid-row:1/3; grid-column:2 }
   }
 </style>

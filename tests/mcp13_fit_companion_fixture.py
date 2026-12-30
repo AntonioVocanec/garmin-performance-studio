@@ -53,6 +53,21 @@ def download(raw,*,pages=None):
 
 
 class CompanionFit(unittest.TestCase):
+    def test_running_dynamics_in_one_original_fit(self):
+        response,client,_=download(build_fit(1800,dynamics=True))
+        trace=validate(response,1800)
+        self.assertEqual(len(client.calls),1)
+        self.assertEqual(len(trace['samples']),1801)
+        self.assertEqual(trace['samples'][0][-4:],[1093,271.2,73,None])
+        self.assertEqual(trace['samples'][-1][-4:],[1093,271.2,73,6.68])
+        chart=fit_chart(trace,'321',FIT_CHART_PARAMS)
+        self.assertEqual([(x['key'],x['unit']) for x in chart['metricDescriptors'][-4:]],
+                         [('strideLength','mm'),('groundContactTime','ms'),
+                          ('verticalOscillation','mm'),('verticalRatio','%')])
+        self.assertEqual(chart['activityDetailMetrics'][0]['metrics'][-4:],[1093,271.2,73,None])
+        response,_,_=download(build_fit(60,sport=2,dynamics=True))
+        self.assertNotIn('strideLength',validate(response,60,sport='cycling')['fields'])
+
     def test_actual_binary_eight_durations(self):
         for minutes in (30,60,80,90,120,240,360,720):
             with self.subTest(minutes=minutes):

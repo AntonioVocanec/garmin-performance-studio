@@ -2,10 +2,11 @@
  import {zagrebToday} from '../lib/api';
  import {nutritionApi,type WeightGoal} from '../lib/nutritionApi';
  import {requestNutritionSettings} from './navigation';
+ import type {Estimate,ScaleComposition} from './bodyComposition';
  type Personal={birthDate:string|null;sex:'male'|'female'|null;heightCm:number|null};
  type Point={date:string;weightKg:number;measuredAtMs:number|null;source:string;id?:string};
  type Ref={sex:'male'|'female';bands:{from:string;to:string;band:number}[]};
- type Profile={revision:string;personal:Personal;age:number|null;reference:Ref|null;legacyReference:{sex:string;band:number}|null;latestWeight:Point|null;weightHistory:Point[];manualHistory:Point[];garminAvailable:boolean;fitnessAge?:{date:string;years:number;source:string}|null};
+ type Profile={revision:string;personal:Personal;age:number|null;reference:Ref|null;legacyReference:{sex:string;band:number}|null;latestWeight:Point|null;weightHistory:Point[];manualHistory:Point[];garminAvailable:boolean;fitnessAge?:{date:string;years:number;source:string}|null;muscleEstimate?:Estimate;scaleComposition?:ScaleComposition|null};
  type TargetSummary={date:string;targets:{calories:string|number|null;protein:string|number|null;carbs:string|number|null;fat:string|number|null;calorieGoalMode:string|null};preferences:{restrictions:string[];allergens:string[];excludedFoods:string[]};weightGoal:WeightGoal|null;provisional:boolean};
  let profile=$state.raw<Profile|null>(null),nutrition=$state.raw<TargetSummary|null>(null);
  let pending=$state(true),saving=$state(false),error=$state(''),nutritionError=$state(false);
@@ -17,6 +18,8 @@
   return typeof h==='number'&&Number.isFinite(h)&&h>0&&typeof kg==='number'&&Number.isFinite(kg)&&kg>0?kg/((h/100)**2):null;
  });
  let bmiVisible=$derived(bmiOpen||bmiHover||bmiFocus);
+ const muscle=$derived(profile?.muscleEstimate??'missing');
+ const scale=$derived(profile?.scaleComposition);
  function bmiDismiss(){bmiOpen=false;bmiHover=false;bmiFocus=false;}
 
  const fmt=(n:number|string|null|undefined,digits=1)=>n==null||n===''||!Number.isFinite(Number(n))?'—':Number(n).toLocaleString('hr-HR',{maximumFractionDigits:digits});
@@ -91,6 +94,38 @@
      </button>
      <div id="profile-bmi-range" class="bmi-range" hidden={!bmiVisible}>Referentni raspon BMI-ja za odrasle (20+): <b>18,5–&lt;25 kg/m²</b>. BMI ne razlikuje mišićnu i masnu masu.{#if profile.age!==null&&profile.age<20} Za mlađe osobe ovaj raspon nije primjenjiv.{/if}{#if bmi===null} Za izračun unesi visinu i masu.{/if}</div>
     </div></div>{#if profile.latestWeight}<div class="quiet">{sourceText(profile.latestWeight.source)} · {showDate(profile.latestWeight.date)} {showTime(profile.latestWeight)}</div>{:else}<div class="quiet">Nema potvrđenog mjerenja.</div>{/if}</div><div class="person-goal"><small>Cilj mase</small><b>{nutrition?.weightGoal?fmt(nutrition.weightGoal.targetKg)+' kg':'—'}</b><a href="#nutrition-trends">Uredi cilj ›</a></div></div>
+   <dl class="composition">
+    <div><dt>Skeletni mišići</dt>
+     {#if typeof muscle==='object'}
+      <dd class="estimate">{fmt(muscle.low)}–{fmt(muscle.high)} kg</dd><small>Procjena · Lee i sur.</small>
+     {:else}
+      <dd>—</dd><small>{muscle==='missing'?'Za procjenu trebaju datum rođenja, spol, visina i masa.':'Izvan raspona modela'}</small>
+     {/if}
+     {#if scale?.muscleMassKg!=null}<small>Garmin · {fmt(scale.muscleMassKg,2)} kg · {showDate(scale.date)}</small>{/if}
+    </div>
+    <div><dt>Koštana masa</dt>
+     {#if scale?.boneMassKg!=null}
+      <dd>{fmt(scale.boneMassKg,2)} kg</dd><small>Garmin · {showDate(scale.date)}</small>
+     {:else}
+      {#if profile.latestWeight}
+       <dd>≈ {fmt(profile.latestWeight.weightKg*0.07,2)} kg</dd><small>Primjer · 7 % mase prema prosjeku</small>
+      {:else}<dd>—</dd>{/if}
+      <small>Nema podatka s vage</small>
+     {/if}
+    </div>
+   </dl>
+   <details class="composition-method">
+    <summary>Kako se procjenjuje sastav tijela?</summary>
+    <p>Procjena skeletnih mišića koristi zadnju tjelesnu masu, visinu, spol i dob na dan vaganja{typeof muscle==='object'?' ('+muscle.age+' god.)':''}.
+     Raspon obuhvaća sve koeficijente podrijetla iz studije (−1,2, 0 i +1,4 kg). Studio ne pretpostavlja tvoje podrijetlo.</p>
+    <p>Stvarna masa može biti izvan raspona. Standardna pogreška procjene u studiji bila je 2,8 kg.
+     Prikaz je ograničen na dob od 20 do 81 godine i BMI od 20 do ispod 30. U istraživanju nisu sudjelovale osobe sa strukturiranim programom treninga.
+     <a href="https://pubmed.ncbi.nlm.nih.gov/10966902/" target="_blank" rel="noopener noreferrer">Lee i sur. (2000.), model 2</a></p>
+    <p><a href="https://support.garmin.com/en-GB/?faq=8snvbduvHyATw9F0svrAT9&amp;identifier=010-02294-13&amp;tab=topics" target="_blank" rel="noopener noreferrer">Garmin Index</a> procjenjuje sastav tijela mjerenjem prolaska slabe električne struje između stopala. Za suhu koštanu masu koristi dob i nemasnu masu tijela (tjelesna masa umanjena za masno tkivo). Iz te vrijednosti ne može se očitati mineralna gustoća kostiju.</p>
+    {#if profile.latestWeight}
+     <p><b>Primjer prema Garminovu prosjeku</b> · {fmt(profile.latestWeight.weightKg,3)} kg × 7 % ≈ {fmt(profile.latestWeight.weightKg*0.07,2)} kg. To je samo ilustracija prosjeka. Osobni rezultat vage može se razlikovati pa ga prikazujemo zasebno.</p>
+    {/if}
+   </details>
    {#if chart.length}<div class="person-chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Stvarna mjerenja tjelesne mase"><polyline points={chart.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--cyan)" stroke-width="2" vector-effect="non-scaling-stroke"/>{#each chart as row}<ellipse cx={row.x} cy={row.y} rx="0.65" ry="2.3" fill={row.p.source==='manual'?'var(--mint)':'var(--cyan)'}><title>{showDate(row.p.date)} {showTime(row.p)} · {fmt(row.p.weightKg,3)} kg · {sourceText(row.p.source)}</title></ellipse>{/each}</svg></div><div class="person-axis"><span>{showDate(chart[0].p.date)}</span><span>{showDate(chart[chart.length-1].p.date)}</span></div>{/if}
    <button class="btn person-history" onclick={()=>historyOpen=!historyOpen} aria-expanded={historyOpen}>Ručna mjerenja ({profile.manualHistory.length}) {historyOpen?'−':'+'}</button>
    {#if historyOpen}{#each [...profile.manualHistory].reverse() as row(row.id)}<div class="history-row"><span>{showDate(row.date)} {showTime(row)}</span><b>{fmt(row.weightKg,3)} kg</b>{#if removing===row.id}<button class="btn" onclick={()=>removing=null}>Ne</button><button class="btn" onclick={()=>void save({action:'remove',id:row.id})} disabled={saving}>Da, obriši</button>{:else}<button class="btn" onclick={()=>removing=row.id??null} aria-label={'Obriši ručno mjerenje '+showDate(row.date)}>Obriši</button>{/if}</div>{:else}<p class="quiet">Nema ručnih mjerenja.</p>{/each}{/if}
@@ -103,6 +138,16 @@
  {/if}
 </section>
 <style>
+ .composition{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 6px}
+ .composition>div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere}
+ .composition dt,.composition small{display:block;color:var(--muted);font-size:.8rem;line-height:1.35}
+ .composition dd{margin:4px 0;font-size:1.1rem;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}
+ .composition .estimate{color:var(--mint)}
+ .composition-method{font-size:.82rem;line-height:1.45;color:var(--muted)}
+ .composition-method summary{cursor:pointer;padding:5px 0;color:var(--cyan)}
+ .composition-method a{color:var(--cyan);text-decoration:underline}
+ .composition-method p{margin:5px 0 9px}
+ @media(max-width:450px){.composition{gap:7px}.composition>div{padding:9px}.composition dd{font-size:1rem}}
  .person-fitness{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;background:var(--surface)}.person-fitness small,.person-fitness span{color:var(--muted);font-size:.8rem}.person-fitness b{font-size:1.15rem;color:var(--cyan)}.person-fitness span{grid-column:1/-1}.weight-and-bmi{position:relative;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bmi-wrap{position:static}.bmi-button{min-width:56px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:4px 9px;color:var(--text);font:inherit;text-align:left;cursor:pointer}.bmi-button small{display:block;color:var(--muted);font-size:.75rem}.bmi-button b{font-size:1.15rem}.bmi-button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}.bmi-range{position:absolute;z-index:5;left:0;top:calc(100% + 6px);width:min(235px,64vw);background:var(--surface-hi);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:.8rem;color:var(--text);box-shadow:0 6px 16px #0005}.bmi-range[hidden]{display:none}
  @media(max-width:700px){.weight-and-bmi{gap:6px}.bmi-range{left:0;right:auto}}
  .person-profile{padding:0 0 16px}.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.person-card{padding:16px;min-width:0}.person-nutrition{grid-column:span 2}.person-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}.person-head h3{margin:0;font-size:1.04rem;flex:1;line-height:1.25}.person-head .btn{font-size:.875rem;flex:none}.person-icon{width:32px;height:32px;display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:10px;color:var(--cyan);background:var(--surface-hi)}.person-icon.food{color:var(--mint)}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.person-fields,.person-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.person-fields>div,.person-targets>div{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;min-width:0}.person-fields small,.person-targets small,.person-goal small{display:block;color:var(--muted);font-size:var(--text-caption,.8rem);margin-bottom:3px}.person-fields b{font-size:1.05rem}.person-note{font-size:.875rem;color:var(--muted);margin:12px 0 0}.person-note b{color:var(--cyan)}.person-weight{display:flex;justify-content:space-between;align-items:center;gap:12px}.person-weight strong{font-size:2.4rem;line-height:1.1;letter-spacing:-.05em}.person-weight span{color:var(--muted)}.person-goal{border-left:1px solid var(--line);padding-left:12px;text-align:right}.person-goal b{display:block;font-size:1.2rem}.person-goal a{font-size:.8rem;color:var(--cyan)}.person-chart{height:80px;margin-top:12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,transparent 32%,var(--line) 32.5%,transparent 33%,transparent 65%,var(--line) 65.5%,transparent 66%)}.person-chart svg{display:block;width:100%;height:100%;overflow:visible}.person-axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.75rem;margin-top:4px}.person-history{margin-top:12px;font-size:.82rem;width:100%;text-align:left}.history-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0;font-size:.82rem}.history-row span{color:var(--muted)}.history-row .btn{padding:5px 8px;font-size:.8rem}.person-targets{grid-template-columns:repeat(4,minmax(0,1fr))}.person-targets b{font-size:1.1rem;white-space:nowrap}.person-targets b span{font-size:.75rem;color:var(--muted);font-weight:500}.energy{color:var(--cyan)}.protein{color:var(--mint)}.carbs{color:var(--amber)}.fat{color:var(--violet)}.person-pref{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:10px;padding:8px 0 0;border-top:1px solid var(--line);font-size:.875rem}.person-pref span{color:var(--muted)}.person-pref b{text-align:right;overflow-wrap:anywhere}.person-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.person-edit label{display:flex;flex-direction:column;gap:4px;font-size:.875rem;color:var(--muted)}.person-edit input,.person-edit select{min-width:0;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;min-height:44px;width:100%}.person-actions{display:flex;justify-content:flex-end;gap:8px;grid-column:span 2}.save{color:var(--cyan);border-color:var(--cyan)}.warning{color:var(--amber);margin:10px 0}.quiet{font-size:.875rem;color:var(--muted)}

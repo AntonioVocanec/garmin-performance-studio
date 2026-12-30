@@ -19,7 +19,7 @@ import { CanvasRenderer } from "echarts/renderers";
 
 echarts.use([AriaComponent, BarChart, CanvasRenderer, DataZoomComponent, GridComponent, LegendPlainComponent, LineChart, MarkAreaComponent, MarkLineComponent, MarkPointComponent, ScatterChart, TooltipComponent]);
 
-const chartReferenceColor = "#82979f";
+const chartReferenceColor = "#a0b6c1";
 
 function dayCoverageLabel(total: number, available: number): string {
   if (!total) return "Nema dana za prikaz";
@@ -101,16 +101,16 @@ export function renderNutritionSeries(
           `${escapeTooltip(item.label)}: <b>${escapeTooltip(formatValue(point, item.key))}</b>`).join("<br/>")}`;
       },
     },
-    legend: { bottom: 0, textStyle: { color: "#94a9ae" }, selectedMode: !intakeStack,
+    legend: { bottom: 0, textStyle: { color: textColor }, selectedMode: !intakeStack,
       ...(nutrition ? {itemWidth: 18, itemHeight: 11} : {}) },
     // Reserve room for a second legend row even after resizing a wide chart to phone width.
     grid: { left: 48, right: 16, top: 20, bottom: nutrition && !weightRange ? 74 : 55 },
     useUTC: Boolean(weightRange),
     xAxis: weightRange
-      ? { type: "time", min: Date.parse(weightRange.start), max: Date.parse(weightRange.end), minInterval: 86400000, axisLabel: { hideOverlap: true, color: "#94a9ae", formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
-      : { type: "category", data: normalized.map(point => shortDate(point.date)), axisLabel: { color: "#94a9ae" } },
+      ? { type: "time", min: Date.parse(weightRange.start), max: Date.parse(weightRange.end), minInterval: 86400000, axisLabel: { hideOverlap: true, color: textColor, formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
+      : { type: "category", data: normalized.map(point => shortDate(point.date)), axisLabel: { color: textColor } },
     yAxis: {
-      type: "value", name: unit, scale: Boolean(weightRange), minInterval: ['kg','mg','µg'].includes(unit) ? undefined : 1, axisLabel: { color: "#94a9ae", ...(nutrition ? {formatter: (value: number) => value.toLocaleString("hr-HR")} : {}) }, splitLine: { lineStyle: { color: "#24363e" } },
+      type: "value", name: unit, scale: Boolean(weightRange), minInterval: ['kg','mg','µg'].includes(unit) ? undefined : 1, axisLabel: { color: textColor, ...(nutrition ? {formatter: (value: number) => value.toLocaleString("hr-HR")} : {}) }, splitLine: { lineStyle: { color: gridColor } },
       ...(weightGoal ? {
         min: ({min}: {min:number})=>Math.floor(Math.min(min,weightGoal.target,weightGoal.baseline??min))-.5,
         max: ({max}: {max:number})=>Math.ceil(Math.max(max,weightGoal.target,weightGoal.baseline??max))+.5,
@@ -169,7 +169,7 @@ export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],
 export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string,byKm=false):void {
  const points=runs.flatMap(r=>r.trace??[]);const target=prepareTarget(id,points,byKm?'Usporedba po kilometrima':'Usporedba trčanja po proteklom vremenu',260,points.filter(p=>p[metric]!=null).length);if(!target)return;
  const colors=['#69d7ef','#b9a2fa','#d9a6c8','#78bce8','#c6b4e8'];const chart=echarts.getInstanceByDom(target);
- chart?.setOption({animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:byKm?'km':'min:s',minInterval:1,axisLabel:{color:'#acbdc4',hideOverlap:true,formatter:(s:number)=>{if(byKm)return String(s);const whole=Math.round(s);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0')}}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':metric==='power'?'W':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>{
+ chart?.setOption({animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:textColor}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:byKm?'km':'min:s',minInterval:1,axisLabel:{color:textColor,hideOverlap:true,formatter:(s:number)=>{if(byKm)return String(s);const whole=Math.round(s);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0')}}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':metric==='power'?'W':'s/km',scale:true,axisLabel:{color:textColor},splitLine:{lineStyle:{color:gridColor}}},series:runs.map((r,i)=>{
   const trace=r.trace??[];let isolated=false;
   const data=trace.map((p,j)=>{
    const value=[byKm?p.km:p.elapsedSeconds,p[metric]??null];
@@ -319,8 +319,8 @@ interface TimeSeriesBinding {
 const timeSeriesBindings = new WeakMap<HTMLElement, TimeSeriesBinding>();
 const chartInspectorData = new WeakMap<HTMLDetailsElement, ChartInspectorData>();
 const axisFont = 12;
-const textColor = "#aebfc4";
-const gridColor = "#29383e";
+const textColor = "#b0c6d0";
+const gridColor = "#334b58";
 let activeChartAnnotations: ChartAnnotation[] = [];
 interface RangedChart {
   host: HTMLElement;
@@ -363,11 +363,11 @@ const tooltipBase = {
   className: "dashboard-chart-tooltip",
   triggerOn: window.matchMedia("(pointer: coarse)").matches ? "click" : "mousemove|click",
   confine: true,
-  backgroundColor: "#10191f",
-  borderColor: "#36515a",
+  backgroundColor: "#14242e",
+  borderColor: "#48616f",
   borderWidth: 1,
-  textStyle: { color: "#edf5f4", fontSize: 11 },
-  extraCssText: "border-radius:9px;box-shadow:0 8px 28px rgba(0,0,0,.35)",
+  textStyle: { color: "#f4fafc", fontSize: 12 },
+  extraCssText: "border-radius:10px;box-shadow:0 4px 16px rgba(3,12,20,.20)",
 };
 
 function shortDate(value: unknown): string {

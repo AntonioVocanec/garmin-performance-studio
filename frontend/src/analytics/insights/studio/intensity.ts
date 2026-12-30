@@ -1,4 +1,4 @@
-import {clock,gpsIntervals,zoneColors,type Run} from './data.ts';
+import {clock,gpsIntervals,lapRanges,zoneColors,type Run} from './data.ts';
 
 export type Metric='hr'|'pace'|'power';
 type GPS=NonNullable<Run['gps']>;
@@ -21,16 +21,11 @@ function* sources(run:Run,metric:Metric,gps:GPS){
     }));
     yield {spans,timed:true,source:'Intervali od '+period+' s · GPS vrijeme'};
   }
-  // Match the completeness tolerances in reader.laps_for. Normalise tiny rounding differences.
-  const matches=(a:number,b:number)=>positive(b)&&Math.abs(a-b)<=Math.max(1,b*.001);
-  const length=laps.reduce((sum,l)=>sum+l.distanceMeters,0);
-  if(laps.length&&laps.every(l=>positive(l.distanceMeters)&&positive(l.durationSeconds))&&
-      matches(length,s.distanceMeters)&&matches(laps.reduce((sum,l)=>sum+l.durationSeconds,0),s.durationSeconds)){
-    let d=0;
-    const spans=laps.map(l=>{
-      const from=d/length;
-      d+=l.distanceMeters;
-      return {from,to:d/length,value:reading(metric,metric==='hr'?l.avgHeartRate:
+  const ranges=lapRanges(run);
+  if(ranges.length){
+    const spans=ranges.map(([from,to],i)=>{
+      const l=laps[i];
+      return {from,to,value:reading(metric,metric==='hr'?l.avgHeartRate:
         metric==='power'?l.power:1000*l.durationSeconds/l.distanceMeters)};
     });
     yield {spans,timed:false,source:'Dionice sata · udio udaljenosti'};

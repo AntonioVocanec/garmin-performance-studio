@@ -8,7 +8,7 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   await mockDashboardApi(page);
   await page.goto('/?navigation=test');
   const dock=page.locator('.navigation-dock'),tabs=dock.getByRole('tab');
-  await expect(tabs).toHaveCount(4);
+  await expect(tabs).toHaveCount(5);
   for(const tab of await tabs.all()){
    expect(await tab.evaluate(el=>{
     const text=document.createRange();text.selectNodeContents(el.lastChild!);
