@@ -1,3 +1,4 @@
+import {compareRuns,runTab} from './run-navigation';
 import {expect, test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -47,7 +48,8 @@ test('a direct run analysis visit opens the linked reference, then the selected 
 
   await page.goto('/#run-analysis');
   const panel = page.locator('#dashboard-view-performance section#run-analysis #run-analysis-panel');
-  await expect(panel.getByRole('link',{name:'Otvori detalje aktivnosti'})).toBeVisible();
+  await expect(panel.getByRole('link',{name:'Detalji aktivnosti'})).toBeVisible();
+  await compareRuns(panel,'similar');
   await panel.getByText('Referentna trčanja, dnevnik i pokrivenost',{exact:true}).click();
   await panel.getByRole('link',{name:prior.name}).click();
   await expect(page).toHaveURL(/#activity-details$/);
@@ -58,7 +60,8 @@ test('a direct run analysis visit opens the linked reference, then the selected 
 
   await page.goBack();
   await expect(page).toHaveURL(/#run-analysis$/);
-  await panel.getByRole('link',{name:'Otvori detalje aktivnosti'}).click();
+  await runTab(panel,'Pregled');
+  await panel.getByRole('link',{name:'Detalji aktivnosti'}).click();
   await expect(page.locator('#activity-name')).toHaveText('Detalji · '+run.name);
   await expect(analysisLink).toBeVisible();
   await expect(page.locator('#activity-date')).toContainText(/31\.\s*10/);

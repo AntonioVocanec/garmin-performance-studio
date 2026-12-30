@@ -36,10 +36,10 @@ test('one carb history uses complete totals and compares lower intake with highe
   await route.fulfill({response,json:data});
  });
  await page.setViewportSize({width:320,height:844});
- await page.goto('/#run-analysis');
- const heading=page.getByText('Povijest prehrane i oporavka',{exact:true});
+ await page.goto('/#nutrition-trends');
+ const heading=page.locator('#nutrition-root .nutrition-details > summary').filter({hasText:'Povijest prehrane i oporavka'});
  await heading.click();
- const history=heading.locator('../..');
+ const history=heading.locator('..');
  await history.getByText('Obrasci prehrane i usporedivih trčanja',{exact:true}).click();
  const card=history.getByRole('region',{name:'Osobni obrazac'});
  await expect(card).toHaveCount(1);
@@ -83,8 +83,8 @@ test('patterns only load on disclosure and keep the latest period and date',asyn
   }
   await route.fulfill({response,json:payload}).catch(()=>{});
  });
- await page.goto('/#run-analysis');
- const summary=page.locator('#run-analysis-panel summary').filter({hasText:'Povijest prehrane i oporavka'});
+ await page.goto('/#nutrition-trends');
+ const summary=page.locator('#nutrition-root .nutrition-details > summary').filter({hasText:'Povijest prehrane i oporavka'});
  await expect(summary).toBeVisible();
  expect(calls).toHaveLength(0);
  await summary.focus();await summary.press('Enter');
@@ -103,8 +103,7 @@ test('patterns only load on disclosure and keep the latest period and date',asyn
  const previous=prev.toISOString().slice(0,10);
  await expect(page).toHaveURL(/#nutrition-diary$/);
  await expect(page.locator('#date')).toHaveValue(previous);
- await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
- await page.locator('.quick-nav a[href="#run-analysis"]').click();
+ await page.goto('/#nutrition-trends');
  await expect(summary).toBeVisible();
  if(!await panel.getByLabel('Razdoblje evidencije').isVisible())await summary.click();
  await expect(panel.getByLabel('Razdoblje evidencije')).toHaveValue('90');

@@ -1,3 +1,4 @@
+import {compareRuns,runTab} from './run-navigation';
 import {test, expect, type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -56,6 +57,7 @@ async function start(page:Page,state?:Parameters<typeof fixture>[0]){
   await page.goto('/#run-analysis');
   const panel=page.locator('#dashboard-view-performance section#run-analysis #run-analysis-panel');
   await expect(panel).toContainText(state==='rest'?'Nema evidentiranog trčanja':'Lagano trčanje uz rijeku');
+  if(state!=='rest')await compareRuns(panel,'similar');
   return panel;
 }
 
@@ -74,6 +76,7 @@ test('a large heart rate difference with uncertain run purposes stays descriptiv
   await page.setViewportSize({width:320,height:820});
   await page.goto('/#run-analysis');
   const panel=page.locator('#run-analysis-panel');
+  await compareRuns(panel,'similar');
   const pulse=panel.getByRole('button',{name:/Puls pri sličnom tempu/});
   await expect(pulse).toContainText('viši · 8 bpm');
   await expect(pulse).toContainText('ista namjena potvrđena za 1 od 3 trčanja');
@@ -97,6 +100,7 @@ test('one selected measure controls references, interpretation and the named dia
   await expect(interpretation).toContainText('Tempo pri sličnom pulsu');
   await expect(interpretation).toContainText('Nema potpunih potvrđenih zapisa o UH prije sličnih trčanja (0/1)');
   await pulse.click();
+  await runTab(panel,'Pokazatelji');
   await panel.getByText(/Dnevnik i izvori UH/).click();
   const fuel=panel.getByRole('region',{name:'Unos oko trčanja'});
   await expect(fuel).toContainText('212 g');
@@ -139,6 +143,7 @@ test('missing reference leads to its actual previous diary and manual windows ca
 for(const state of ['empty','partial','zero'] as const){
   test('diary distinguishes '+state+' intake from missing data',async({page})=>{
     const panel=await start(page,state);
+    await runTab(panel,'Pokazatelji');
     await panel.getByText(/Dnevnik i izvori UH/).click();
     const fuel=panel.getByRole('region',{name:'Unos oko trčanja'});
     await expect(fuel).toContainText(state==='empty'?'Nema evidentiranih unosa':state==='partial'?'Najmanje 37 g':'0 g');
@@ -166,6 +171,7 @@ test('rest day offers the most recent archived run without switching tabs',async
   await panel.getByRole('button',{name:/Prikaži zadnje trčanje/}).click();
   await expect(page.locator('#date')).toHaveValue(date);
   await expect(page).toHaveURL(/#run-analysis$/);
+  await runTab(panel,'Pokazatelji');
   await panel.getByText(/Dnevnik i izvori UH/).click();
   await expect(panel.getByRole('region',{name:'Unos oko trčanja'})).toBeVisible();
 });
@@ -188,6 +194,7 @@ test('pulse linked to carbs uses only confirmed diary dates even when the overal
   await page.route('**/api/analytics/training-nutrition?**',route=>route.fulfill({json:result}));
   await page.goto('/#run-analysis');
   const panel=page.locator('#run-analysis-panel');
+  await compareRuns(panel,'similar');
   const interpretation=panel.getByRole('complementary',{name:'Zajedničko tumačenje'});
   await expect(panel.getByRole('button',{name:/Puls pri sličnom tempu/})).toContainText('viši · 12,6 bpm');
   await expect(interpretation).toContainText('Manje UH i niži puls');

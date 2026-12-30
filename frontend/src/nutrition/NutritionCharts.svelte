@@ -12,6 +12,8 @@
  import TrendEnergy from './TrendEnergy.svelte';
  import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
  import {RecipeShelf} from '../lib/recipeShelf.svelte';
+ import NutritionPatterns from '../analytics/NutritionPatterns.svelte';
+ import {runTool,revealTool} from '../lib/runTools';
 
  type Weight={date:string;weightKg:number;source?:string;measuredAtMs?:number|null};
  type TrendSource<T>={status:'available'|'partial'|'unavailable';history:T[]};
@@ -20,6 +22,17 @@
    {label:'3 mjeseca',months:3},{label:'6 mjeseci',months:6},{label:'1 godina',months:12}] as const;
  let {date,today,energy,diary,onDate,revision,sourceRefresh,onLog,onFind,meals}:{meals:Record<string,string>;onFind:(r:import('../lib/nutritionApi').Recipe)=>void;onLog:(r:import('../lib/nutritionApi').Recipe,q:number,slot:string)=>void;diary:Diary|null;onDate:(d:string)=>void;date:string;today:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
  const shelf=new RecipeShelf();
+ let patterns=$state<NutritionPatterns>();
+ let comparison=$state.raw<{date:string;subtype?:string;treadmill:boolean;metric:string}>();
+ const context=$derived(comparison?.date===date?comparison:undefined);
+ $effect(()=>{
+   const target=$runTool;
+   if(target?.kind!=='nutrition'||date!==target.date||!patterns)return;
+   return revealTool(target,()=>{
+     comparison=target;
+     void patterns?.showComparisons();
+   });
+ });
  $effect(()=>{
    if(!shelf.requested)return;
    void sourceRefresh;
@@ -293,6 +306,8 @@
    <button onclick={()=>onDate(shift(date,1))} aria-label="Sljedeći datum" disabled={date>=today}>{@render arrow('right')}</button>
   </div>
  </div>
+ <NutritionPatterns bind:this={patterns} {date} {revision} {sourceRefresh}
+  subtype={context?.subtype} treadmill={context?.treadmill??false} metric={context?.metric}/>
  <article class="panel composition" aria-labelledby="tit">
    <div class="line title"><h3 id="tit">Energija i sastav prehrane</h3>
    <div class="segments filter" role="group" aria-label="Obuhvat">

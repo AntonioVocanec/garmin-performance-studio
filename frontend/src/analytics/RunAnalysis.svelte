@@ -1,22 +1,19 @@
 <script lang="ts">
- import {onMount,untrack} from 'svelte';
+ import {onMount,untrack,tick} from 'svelte';
  import './run-analysis.css';
  import './insights/insights.css';
  import RunCatalog from './insights/RunCatalog.svelte';
  import RunInsights from './insights/RunInsights.svelte';
- import Jump from './insights/Jump.svelte';
+ import {showMonitor,showNutrition,showPurposes} from '../lib/runTools';
  import {guardPress} from '../lib/runEvidence';
  import {viewIsActive} from '../lib/dashboardViews';
  import {dailyRevision,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {analyseRun,analysisTarget} from '../lib/selectedRun';
  import {daily,useOverviewV1} from '../overview/day';
- import {dateText} from '../lib/runPerformance';
- import {zagrebToday} from '../lib/api';
  import {overviewTraining,workout} from '../lib/overviewTraining';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
  import RunBackup from './RunBackup.svelte';
- import RunPurposeHistory from './RunPurposeHistory.svelte';
  import RunPurpose from './RunPurpose.svelte';
  import {createNotes} from '../lib/runNotes.svelte';
  import RunRetrospective from './RunRetrospective.svelte';
@@ -34,7 +31,6 @@
  import RunHeader from './RunHeader.svelte';
  import RunRecoveryContext, {type Sauna, type Fuel} from './RunRecoveryContext.svelte';
  import type {SourceStatus} from './RunConditions.svelte';
- import checkUrl from './runner-check.html?url&no-inline';
  let sources=$state.raw<SourceStatus|null>(null);
  function showSources(value:SourceStatus){sources=value}
  function showActivity(run:Run){
@@ -43,7 +39,6 @@
    }
    document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}));
  }
- import NutritionPatterns from './NutritionPatterns.svelte';
  import {analytics,dashboardSnapshot,hoursMinutes,numberText as fmt,selectedDate} from '../lib/analyticsApi';
 
  import RunFuel from './RunFuel.svelte';
@@ -59,8 +54,6 @@
  let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0),weatherRefresh=$state(0);
  let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
  let inquiry=$state<RunInquiry>();
- let prior=$state<RunPurposeHistory>();
- function reviewNames(ids:string[]){void prior?.focusRuns(ids)}
  let journey=$state<RunJourney>();
  let insight=$state.raw<SharedConditions|null>(null);
  let updating=$state(false);
@@ -99,14 +92,6 @@
    if(Array.isArray(daily)&&sameStart(all[0],normalized.activity)&&inDay.length===daily.length&&inDay.every((item,i)=>sameStart(item,daily[i])))return choices;
    return choices.sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
  });
- function pickRecent(select:HTMLSelectElement){
-   const run=recent.find(r=>r.id===select.value);
-   select.value='';
-   if(run){
-     analyseRun({activityId:run.id,activityType:run.type,date:run.date});
-     window.dispatchEvent(new Event('dashboard:scroll-analysis'));
-   }
- }
  function showInFlow(){
    window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'tijek',date:reportDay,activityId:String(runId),nav:true}}));
  }
@@ -134,7 +119,9 @@
    }
    let lastSource=performance.now();
    function sync(){
-     if(!viewIsActive('performance'))return;
+     // Studio also closes a panel when it hides the entire tool. That is navigation,
+     // not a request to discard this run's zoom, selected range or local conditions.
+     if(location.hash==='#nutrition-diary'||!viewIsActive('performance')||panel.closest('[data-nav-group]')?.hasAttribute('hidden'))return;
      open=panel.open;
      if(!open)return;
      const day=selectedDate();
@@ -175,21 +162,12 @@
    const stopGuard=guardPress(panel);
    const stop=onRemoteNutritionChange(sync);
    sync();
-   return ()=>{notes.cancelEarly();events.abort();stopGuard();stop()};
- });
-
- // Start the local summary while the wider food/training report loads. Never
- // speculate on an ambiguous day, a different day, or an indoor workout.
- $effect(()=>{
-   if(!open||error||requestBelt||snapshotData?.date!==date){notes.cancelEarly();return}
-   if(report)return;
-   const activities=(snapshotData?.normalized as {activities?:unknown})?.activities;
-   if(!Array.isArray(activities))return;
-   const runs=activities.map(workout).filter(r=>r.date===date&&r.canAnalyse);
-   const one=runs.length===1?runs[0]:null;
-   if(one&&['running','trail_running','track_running'].includes(one.type)&&/^[1-9]\d{0,19}$/.test(one.id))
-     notes.prime(date,one.id,sourceRefresh+revision+weatherRefresh);
-   else notes.cancelEarly();
+   window.addEventListener('run:purpose-changed',()=>sourceRefresh++,{signal});
+   function checkScroll(){
+    compact=!!frame&&frame.getBoundingClientRect().top<-48;
+   }
+   window.addEventListener('scroll',checkScroll,{signal,passive:true,capture:true});
+   return ()=>{events.abort();stopGuard();stop()};
  });
 
  // The link in activity details can be clicked before this module is loaded.
@@ -244,6 +222,7 @@
    return ()=>controller.abort();
  });
 
+ function purposeChanged(){window.dispatchEvent(new Event('run:purpose-changed'))}
  function changeRunDate(day:string){
    selectDay(day);
    window.dispatchEvent(new Event('dashboard:scroll-analysis'));
@@ -253,12 +232,12 @@
    if(input && input.value!==day){input.value=day;input.dispatchEvent(new Event('change',{bubbles:true}));}
  }
  function openDiary(day:string){
-   const run=report?.workouts.find(w=>w.run.id===id)?.run;
+   const run=selected?.run;
    if(location.hash==='#run-analysis'&&run){
      history.replaceState({...history.state,returnToRun:{activityId:run.id,activityType:run.type,date:run.date}},'');
    }
-   selectDay(day);
    if(window.location.hash!=='#nutrition-diary')window.location.hash='#nutrition-diary';
+   selectDay(day);
    if(location.hash==='#nutrition-diary')history.replaceState({...history.state,runDiaryDay:day},'');
  }
  function pace(value:number|null){
@@ -278,6 +257,95 @@
  }
  function contextValue(key:string,value:number|null,unit:string){
    return key==='sleepSeconds' ? hoursMinutes(value) : metricValue(value,unit);
+ }
+ type View='overview'|'laps'|'metrics'|'compare';
+ type LapMode='wind'|'watch'|'km'|'work'|'';
+ type Mode='similar'|'journey'|'interval'|'questions'|'expected'|'direct';
+ const tabs=[['overview','Pregled'],['laps','Dionice'],['metrics','Pokazatelji'],['compare','Usporedba']] as const;
+ let view=$state<View>('overview'),mode=$state<Mode>('similar'),group=$state(''),lapMode=$state<LapMode>('');
+ let loaded=$state(false),range=$state<[number,number]|null>(null);
+ let visited=$state<Partial<Record<Mode,boolean>>>({});
+ let compact=$state(false),settings=$state(false);
+ let toolbar=$state<HTMLElement>(),frame=$state<HTMLElement>();
+ const outdoor=$derived(['running','track_running','trail_running'].includes(runType??''));
+ const hasJourney=$derived(outdoor&&(selected?.run.distanceMeters??0)>=1000);
+ const summary=$derived(notes.summary?.id===runId&&notes.summary.day===reportDay?notes.summary:null);
+ const work=$derived(summary?.work??[]);
+ const hasRecovery=$derived(!!(selected?.sauna&&selected.fuel||report?.food.entryCount||report?.runDayFood?.entryCount||Object.values(report?.context.metrics??{}).some(m=>!m.retained&&m.reference.current!=null)||report?.context.previousTraining.load!=null));
+ const fallback=$derived([
+   ...(report?.workouts??[]).map(({run:r})=>({id:r.id,day:r.date,name:r.name||'Trčanje',date:r.startedAt??r.date,type:r.type})),
+   ...recent.map(r=>({id:r.id,day:r.date,name:r.name,date:r.startStamp,type:r.type}))
+ ]);
+ const currentWeather=$derived(runSources?.current);
+ const weather=$derived(currentWeather?.showKilometers?{...currentWeather,showKilometers:openWind}:currentWeather);
+ const windSection=$derived(view==='laps'&&lapMode==='wind');
+ const half=$derived(insight?.activityId===runId?insight:null);
+ const part=$derived.by(()=>{
+   if(!range||!selected?.run.distanceMeters||!hasJourney)return;
+   const start=Math.ceil(range[0]*selected.run.distanceMeters);
+   const length=Math.floor(range[1]*selected.run.distanceMeters)-start;
+   if(length>=1000)return {start,length};
+ });
+ let shown='';
+ $effect(()=>{
+   if(!runId)return;
+   const key=reportDay+'|'+runType+'|'+runId;
+   if(shown===key)return;
+   shown=key;
+   loaded=false;range=null;group='';lapMode='';visited={};mode='similar';view='overview';
+   notes.model='';notes.pattern='';notes.carbs=false;
+ });
+ $effect(()=>{
+   if(notes.intake?.id===runId&&notes.intake?.day===reportDay&&runId)openMode('similar');
+ });
+ $effect(()=>{
+   if(view==='compare'&&!beltOff)visited[mode]=true;
+ });
+ function navigate(next:View,lap?:LapMode){
+   if(lap!==undefined)lapMode=lap;
+   view=next;
+   if(frame && frame.getBoundingClientRect().top<0)frame.scrollIntoView({block:'start'});
+ }
+ async function openMode(next:Mode){
+   mode=next;
+   navigate('compare');
+   await tick();
+ }
+ notes.activate=openMode;
+ async function showBlocks(){
+   await openMode('similar');
+   const block=frame?.querySelector<HTMLDetailsElement>('.measured-blocks');
+   if(block){block.open=true;block.querySelector('summary')?.focus();block.scrollIntoView({block:'center'})}
+ }
+ async function openWind(){
+   const show=currentWeather?.showKilometers;
+   if(!show)return;
+   navigate('laps','wind');
+   await tick();
+   if(currentWeather?.showKilometers===show)show();
+ }
+ async function inspect(start:number,length:number,options?:import('../lib/runProgression').IntervalOptions){
+   await openMode('interval');
+   await inquiry?.openInterval(start,length,options);
+ }
+ async function historyRange(key?:'pace'|'pulse'){
+   await openMode('journey');
+   if(key)await journey?.showRange(key);else await journey?.openPlan();
+ }
+ function keys(e:KeyboardEvent){
+   const i=tabs.findIndex(([key])=>key===view);
+   const next=({ArrowLeft:(i+3)%4,ArrowRight:(i+1)%4,Home:0,End:3} as Record<string,number>)[e.key];
+   if(next===undefined)return;
+   e.preventDefault();
+   navigate(tabs[next][0]);
+   toolbar?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus({preventScroll:true});
+ }
+ function reviewNames(ids:string[]){showPurposes(ids)}
+ function broader(){
+   showNutrition({date,subtype:runType,treadmill:requestBelt,metric:comparison?.metric??(metric||'avgHeartRate')});
+ }
+ function signedDelta(n:number,unit:string){
+   return (n>0?'+':n<0?'−':'')+fmt(Math.abs(n),1)+' '+unit;
  }
 </script>
 
@@ -304,32 +372,19 @@
 {/snippet}
 
 
-<div class="analysis" aria-busy={updating}>
+<div class="analysis" aria-busy={updating} bind:this={frame}>
  {#if open}
-  <RunCatalog active={runId} revision={sourceRefresh}/>
-  <div class="top-tools"><div class="switch" class:past={date!==zagrebToday()}>
-   {#if recent.length}
-    <select aria-label="Odaberi drugo trčanje" onchange={e=>pickRecent(e.currentTarget)}>
-     <option value="">{date!==zagrebToday()?'Drugi datum':'Drugo trčanje'}</option>
-     {#each recent as run (run.id)}
-      <option value={run.id}>{dateText(run.date)} {run.time} · {run.name}</option>
+  <div class="run-bar" bind:this={toolbar}>
+   <RunCatalog active={runId} revision={sourceRefresh} day={date} {changeRunDate} {fallback} {compact}/>
+   {#if selected}
+    <div role="tablist" aria-label="Analiza trčanja" class="view-tabs">
+     {#each tabs as [key,label]}
+      <button role="tab" id={'run-tab-'+key} aria-selected={view===key} tabindex={view===key?0:-1}
+       aria-controls="run-view" onclick={()=>navigate(key)} onkeydown={keys}>{label}</button>
      {/each}
-    </select>
+    </div>
    {/if}
-   <label class="picker">
-    <span aria-hidden="true">
-     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-      <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>
-     </svg>
-     {dateText(date)}
-    </span>
-    <input aria-label="Datum pregleda" type="date" max={zagrebToday()} value={date} onchange={e=>{if(e.currentTarget.value&&e.currentTarget.validity.valid)changeRunDate(e.currentTarget.value);else e.currentTarget.value=date}}/>
-   </label>
-   {#if date!==zagrebToday()}<button class="btn" aria-label="Vrati se na danas" onclick={()=>changeRunDate(zagrebToday())}>Danas</button>{/if}
   </div>
-   <RunMonitor refresh={revision+sourceRefresh+weatherRefresh}/>
-  </div>
-  <RunTrackingNotice {date} {revision} {sourceRefresh}/>
  {/if}
  {#if error&&report}<p role="alert">Obnova nije uspjela. Zadržani su prethodni podaci. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>{/if}
  {#if error&&!report}
@@ -337,50 +392,133 @@
  {:else if open&&!report}
   <p role="status">Učitavanje lokalnih podataka…</p>
  {:else if open&&report}
-  {#if report.workouts.length>1}
-   <label class="run-choice">Taj dan <select aria-label="Odaberi trčanje" value={selected?.run.id??''} onchange={event=>{notes.intake=null;id=event.currentTarget.value;treadmill=false;metric=''}}>
-    {#each report.workouts as workout (workout.run.id)}<option value={workout.run.id}>{workout.run.startedAt?workout.run.startedAt.slice(11,16)+' · ':''}{workout.run.name||'Trčanje'}</option>{/each}
-   </select></label>
-  {/if}
   {#if selected}
-   {#key reportDay+'|'+runType+'|'+runId}
-    <Jump run={selected.run} {beltOff}/>
-    <RunInsights run={selected.run} revision={sourceRefresh+retry} weather={runSources?.current}
-     inspect={(start,len)=>inquiry?.openInterval(start,len)} saved={()=>retry++}/>
-   {/key}
-   <div class="bridge-heading" id="kontekst">
-    <div><span>Analiza izvedbe</span><h2>Kontekst treninga</h2></div>
-   </div>
-   <RunHeader run={selected.run} food={report.food} sources={runSources}
-     tempo={pace(selected.run.paceSecondsPerKm)} pulse={metricValue(selected.run.avgHeartRate,'bpm')}>
-     {#snippet action()}
-      <a href="#activity-details" onclick={()=>showActivity(selected!.run)}>Otvori detalje aktivnosti</a>
-      {#if inOverview}<a href="#day-flow" onclick={showInFlow}>Prikaži u Tijeku dana</a>{/if}
+   {@const run=selected.run}
+   <div role="tabpanel" tabindex="0" aria-labelledby={'run-tab-'+view} id="run-view">
+    {#key reportDay+'|'+runType+'|'+runId}
+     {#snippet observations()}
+      <div class="summary-notes">
+       {#if summary?.targets}
+        <button onclick={()=>showBlocks()}>Odstupanje do 5 s/km od cilja · <b>{summary.hits} / {summary.targets}</b> <span>Izvedeni blokovi ↗</span></button>
+       {/if}
+       {#if half?.pulseDelta!=null && half.paceDelta!=null && currentWeather?.showKilometers}
+        <button onclick={()=>{navigate('laps','wind')}}>Druga polovica · puls <b>{signedDelta(half.pulseDelta,'bpm')}</b> uz {half.similarPace?'sličan':'različit'} tempo <span>Usporedi polovice ↗</span></button>
+       {:else if comparison?.notable && comparison.delta!=null && comparison.distinctDates>=3 && comparison.samePurpose===comparison.count}
+        <button onclick={()=>openMode('similar')}>{title(comparison)} <b>{signedDelta(comparison.delta,comparison.unit)}</b> <span>{comparison.count} usporedivih trčanja ↗</span></button>
+       {/if}
+      </div>
      {/snippet}
-   </RunHeader>
-   {#if selected.sauna && selected.fuel}
-    {#key reportDay+'|'+runId}
-     <RunRecoveryContext sauna={selected.sauna} fuel={selected.fuel} days={selected.windowDays??report.windowDays}
-       pulse={selected.run.avgHeartRate} duration={selected.run.durationSeconds} rpe={selected.run.review?.rpe}/>
+     {#if !loaded && view==='overview'}
+      <RunHeader {run} tempo={pace(run.paceSecondsPerKm)} pulse={metricValue(run.avgHeartRate,'bpm')}/>
+     {/if}
+     <RunInsights {run} revision={sourceRefresh+retry} {weather} {inspect} saved={()=>retry++}
+      {view} {navigate} {hasRecovery} {work} {observations} bind:range bind:group bind:loaded bind:lapMode/>
+     {#if view==='overview'}
+      <div class="meta-line">
+       {#if !loaded}<RunContext {run} compact/>{:else if run.plan}<RunContext run={{plan:run.plan}} compact/>{/if}
+       <div class="links">
+        <a href="#activity-details" onclick={()=>showActivity(run)}>Detalji aktivnosti</a>
+        {#if inOverview}<a href="#day-flow" onclick={showInFlow}>Prikaži u Tijeku dana</a>{/if}
+       </div>
+      </div>
+      {#if run.plan&&outdoor}
+       <RunPurpose id={runId} day={reportDay} plan={run.plan} total={run.distanceMeters??0}
+        refresh={sourceRefresh} changed={purposeChanged} showPlan={()=>historyRange()} {inspect}/>
+      {/if}
+     {/if}
+     <div hidden={view!=='overview'} class="monitor-result">
+      <RunMonitor selected={{day:reportDay,activityId:runId}} refresh={revision+sourceRefresh+weatherRefresh}/>
+     </div>
+     {#if outdoor}
+      <div class="ra-weather" hidden={!windSection && !(view==='metrics'&&(group==='uvjeti'||!loaded||runSources?.weather==='Nedostupno'&&!currentWeather?.readings)) && !(view==='laps'&&!loaded)}>
+       <RunConditions analysis day={reportDay} activityId={runId} activityType={runType??''} revision={sourceRefresh}
+        onReport={acceptConditions} onSources={showSources} segmentsOnly={windSection} embedded={loaded}/>
+      </div>
+     {/if}
+     {#if view==='metrics' && (group==='recovery'||!loaded) && hasRecovery}
+      <div class="recovery">
+       {#if selected.sauna && selected.fuel}
+        <RunRecoveryContext sauna={selected.sauna} fuel={selected.fuel} days={selected.windowDays??report.windowDays}
+          pulse={run.avgHeartRate} duration={run.durationSeconds} rpe={run.review?.rpe}/>
+       {/if}
+       <section class="ra-card">
+        <h3>Priprema za trčanje</h3>
+        <dl class="prep">
+         {#each Object.entries(report.context.metrics) as [key,item]}
+          {#if healthNames[key]&&!item.retained&&item.reference.current!=null}
+           <div><dt>{healthNames[key]}</dt>
+            <dd>{contextValue(key,item.reference.current,item.reference.unit)}
+             {#if item.reference.median28d!=null}
+              <small>Osobni medijan · {contextValue(key,item.reference.median28d,item.reference.unit)}</small>
+             {/if}
+            </dd>
+           </div>
+          {/if}
+         {/each}
+         {#if report.context.previousTraining.load!=null}
+          <div><dt>Opterećenje dan prije</dt><dd>{fmt(report.context.previousTraining.load,0)}{report.context.previousTraining.activityCoverage?'':' · nepotpuno'}</dd></div>
+         {/if}
+         {#if report.food.entryCount}
+          <div><dt>Ugljikohidrati dan prije</dt><dd>{@render foodMetric(report.food.metrics.carbs)}
+            <small>{report.food.complete?'Potvrđen dnevnik':'Nepotvrđen dnevnik'}</small></dd></div>
+         {/if}
+        </dl>
+        <div class="links">
+         <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik · {shortDay(report.food.date)}</a>
+         <button onclick={broader}>Obrasci prehrane ↗</button>
+        </div>
+        <details class="intake">
+         <summary>Dnevnik i izvori UH · {shortDay(report.food.date)} – {shortDay(report.date)}</summary>
+         <RunFuel food={report.food} usual={report.usual} runDay={report.runDayFood} {openDiary}/>
+        </details>
+       </section>
+      </div>
+     {/if}
     {/key}
-   {/if}
-   {#if !beltOff}
-    {#if requestBelt && !updating && selected.run.type==='treadmill_running' && selected.differentSegmentsDay}
-     <p>Trening na traci od {shortDay(selected.differentSegmentsDay)} ima isti naziv, ali Garminove radne dionice se razlikuju.</p>
+    {#if view==='compare'}
+     {#if run.type==='treadmill_running'}
+      <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
+      {#if treadmill}<p class="quiet">Nagib, kalibracija i identitet trake mogu biti nepotvrđeni.</p>{/if}
+     {/if}
+     {#if !beltOff}
+      <div class="comparison-bar">
+       <label>Način usporedbe
+        <select bind:value={mode} aria-label="Način usporedbe">
+         <option value="similar">Slična trčanja · tempo i puls</option>
+         <option value="direct">S drugim trčanjem</option>
+         {#if hasJourney}<option value="journey">Ista dionica ranijih trčanja</option>{/if}
+         <option value="interval">Dionice i spremljena pitanja</option>
+         {#if outdoor}
+          <option value="questions">Osobni čimbenici</option>
+          <option value="expected">Očekivana izvedba</option>
+         {/if}
+        </select>
+       </label>
+       {#if part}
+        <button class="btn" onclick={()=>inspect(part!.start,part!.length)}>Usporedi odabir · {fmt(part.start/1000,2)} – {fmt((part.start+part.length)/1000,2)} km</button>
+       {/if}
+      </div>
+     {/if}
     {/if}
-    {#if requestBelt && !updating && selected.run.type==='treadmill_running' && selected.similarSession && selected.run.distanceMeters}
-     <RunSimilarSession activityId={selected.run.id} treadmill reload={()=>retry++} session={selected.similarSession} day={selected.run.date} km={selected.run.distanceMeters/1000} detailed={true}/>
-    {/if}
-    {#if requestBelt&&!updating&&selected.run.type==='treadmill_running'}
-     <RunComparisonLink run={selected.run} peer={selected.similarSession}/>
-    {/if}
-    <RunInterpretation kilometers={journey?.kilometers()??null} showRange={k=>journey?.showRange(k)} recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision+weatherRefresh} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
-      priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} {openDiary} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
-      food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
-      load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
-   {/if}
-   {#if !beltOff}
-    <section class="ra-card ra-reference" aria-label="Tempo i puls">
+    {#if !beltOff}
+     <div hidden={view!=='compare'||mode!=='direct'}>
+      {#if view==='compare' && mode==='direct'}
+       <section class="ra-card">
+        <h3>Usporedi dva trčanja</h3>
+        <p>Trčanje A je trenutačni odabir. U usporedbi odaberi drugo trčanje B. Razlike se računaju kao A − B.</p>
+        <RunComparisonLink {run} peer={outdoor?summary?.peer:selected.similarSession}/>
+       </section>
+      {/if}
+     </div>
+     <div class="similar-runs" hidden={view!=='compare'||mode!=='similar'}>
+      {#if view==='compare' && mode==='similar'}
+       {#if requestBelt && !updating && run.type==='treadmill_running' && selected.differentSegmentsDay}
+        <p>Trening na traci od {shortDay(selected.differentSegmentsDay)} ima isti naziv, ali Garminove radne dionice se razlikuju.</p>
+       {/if}
+       {#if requestBelt && !updating && run.type==='treadmill_running' && selected.similarSession && run.distanceMeters}
+        <RunSimilarSession activityId={run.id} treadmill reload={()=>retry++} session={selected.similarSession} day={run.date} km={run.distanceMeters/1000} detailed={true}/>
+       {/if}
+       <section class="ra-card ra-reference" aria-label="Tempo i puls">
   <div class="comparison-header">
    {#if selected && report}<h4>Usporedba s prethodnih {selected.windowDays??report.windowDays} dana</h4>{/if}
   <label class="period">Usporedno razdoblje
@@ -394,8 +532,8 @@
     <label class="belt"><input type="checkbox" bind:checked={confirmed}/> Samo potvrđene namjene u sažetku</label>
     {#if confirmed&&(selected.run.plan?.intent==='undecided'||selected.run.plan?.status==='inferred')}<small>Potvrdi namjenu odabranog trčanja za strogu usporedbu.</small>{/if}
     {#if groups.length}
-     <small class="scope">Puls ili tempo odaberi na kartici. Isti izbor koriste istraživanje i obrasci prehrane.</small>
-     <div class="performance" role="group" aria-label="Odaberi pokazatelj za analizu UH">
+     <small class="scope">Odabrano trčanje − referenca. Pozitivna razlika znači viši puls ili sporiji tempo.</small>
+     <div class="performance" role="group" aria-label="Odaberi pokazatelj za usporedbu">
       {#each groups as group (group.metric)}
        {@const partialIntent=group.samePurpose!=null&&group.samePurpose<group.count}
        <button type="button" aria-pressed={comparison===group} onclick={()=>metric=group.metric}>
@@ -422,81 +560,25 @@
     {/if}
     {#if coverage}<small class="scope">Arhiva aktivnosti · {coverage.completeDays} od {coverage.expectedDays} dana. Razlike su opisne i ne dokazuju uzrok.</small>{/if}
     </section>
-   {/if}
-   <section class="ra-card ra-tools" aria-label="Detalji izvedbe">
-   <h3>Izvedba i usporedbe</h3>
-   {#key selected.run.id}
-    {#if selected.run.plan && ['running','track_running','trail_running'].includes(selected.run.type)}
-     <RunPurpose id={runId} day={reportDay} plan={selected.run.plan} total={selected.run.distanceMeters??0}
-      refresh={sourceRefresh} changed={()=>sourceRefresh++} showPlan={()=>journey?.openPlan()}
-      inspect={(start,len)=>inquiry?.openInterval(start,len)}/>
-    {/if}
-    {#if ['running','track_running','trail_running'].includes(selected.run.type)}
-     <RunRetrospective day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh} onInsight={modelNote}/>
-    {/if}
-    {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}
-     <RunJourney {reviewNames} bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}
-      intent={selected.run.plan?.intent??'undecided'} refresh={sourceRefresh}
-      inspect={(start,len,options)=>inquiry?.openInterval(start,len,options)}/>
-    {/if}
-   {/key}
-   {#key runId+reportDay}<RunPurposeHistory bind:this={prior} day={reportDay} refresh={sourceRefresh} changed={()=>sourceRefresh++}/>{/key}
-   <RunBackup changed={()=>sourceRefresh++}/>
-   </section>
-   {#if !beltOff&&['running','track_running','trail_running'].includes(selected.run.type)}
-   <section class="ra-card ra-weather" aria-label="Uvjeti i osobni čimbenici">
-    <h3>Uvjeti i oporavak</h3>
-   {#key reportDay+'|'+runType+'|'+runId}
-    <RunConditions analysis day={reportDay} activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions} onSources={showSources}/>
-   {/key}
-    {#key runId}
-     <RunPersonalQuestions day={reportDay} activityId={runId} refresh={revision+sourceRefresh} {openDiary} weatherChanged={()=>weatherRefresh++}/>
-    {/key}
-   </section>
-   {/if}
-   {#if selected.run.type==='treadmill_running'}
-    <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
-    {#if treadmill}<p class="quiet">Nagib, kalibracija i identitet trake mogu biti nepotvrđeni.</p>{/if}
-   {/if}
-  {:else if requested}
-   <p role="status">Odabrano trčanje nije dostupno za ovaj datum.</p>
-   {#if report.workouts.length}<button class="btn" onclick={()=>{id=report!.workouts[0].run.id;metric='';treadmill=false}}>Prikaži dostupno trčanje</button>{/if}
-  {:else}
-   <p>{report.coverage.selectedDayComplete?'Nema evidentiranog trčanja za taj dan.':'Arhiva za odabrani dan nije potvrđena kao potpuna. Nema dostupnog trčanja.'}</p>
-   {#if report.latestRunDate}
-    <button class="btn" onclick={()=>changeRunDate(report!.latestRunDate!)}>Prikaži zadnje trčanje · {shortDay(report.latestRunDate)}</button>
-   {/if}
-   <p class="quiet">Za drugi dan odaberi datum uz ikonu kalendara u Analizi trčanja.</p>
-  {/if}
- {/if}
- {#if open && updating && selected && !beltOff}<p role="status">Učitavanje novog razdoblja…</p>
- {/if}
- {#if open && report && !error}
-  <section class="ra-card ra-food">
-  <h3>Prehrana i praćenje</h3>
-  {#if selected}
-   {#if !beltOff}
-    {#key selected.run.id}
-     <RunInquiry {reviewNames} total={selected.run.distanceMeters??0} outdoor={["running","trail_running","track_running"].includes(selected.run.type)} bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
-       metric={metric||comparison?.metric||'avgHeartRate'} onMetric={next=>metric=next}
-       {revision} {sourceRefresh} {insight} {openDiary}/>
-    {/key}
-   {/if}
-   <div class="next">
-    <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik</a>
-    {#if comparison && period!=='84' && (selected.windowDays??report.windowDays)<84 && comparison.status!=='missingCurrent' &&
-       (comparison.distinctDates<3 || carbContrast(comparison).availableDays<3)}
-     <button class="btn widen" onclick={()=>period='84'}>Potraži slična trčanja do 84 dana unatrag</button>
-    {/if}
-   </div>
-   <details class="intake">
-    <summary>Dnevnik i izvori UH · {shortDay(report.food.date)} – {shortDay(report.date)}</summary>
-    <RunFuel food={report.food} usual={report.usual} runDay={report.runDayFood} {openDiary}/>
-   </details>
-  {:else}
-   <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik</a>
-  {/if}
-  <details class="ra-method">
+      {/if}
+      <RunInterpretation active={!!visited.similar||!!visited.direct} kilometers={journey?.kilometers()??null} showRange={k=>historyRange(k)}
+        recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision+weatherRefresh}
+        {inspect} showComparisons={async()=>{await openMode('interval');await inquiry?.showComparisons()}}
+        showSections={async()=>{await openMode('interval');await inquiry?.showSections()}}
+        priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} {openDiary} group={comparison} mixed={selected.mixed} {run} {insight}
+        food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds?.retained?null:report.context.metrics.sleepSeconds?.reference.current??null}
+        load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
+      {#if view==='compare' && mode==='similar'}
+       <section class="ra-card ra-food">
+        <div class="next">
+         <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik</a>
+         <button class="btn" onclick={broader}>Obrasci prehrane</button>
+         {#if comparison && period!=='84' && (selected.windowDays??report.windowDays)<84 && comparison.status!=='missingCurrent' &&
+           (comparison.distinctDates<3 || carbContrast(comparison).availableDays<3)}
+          <button class="btn widen" onclick={()=>period='84'}>Potraži slična trčanja do 84 dana unatrag</button>
+         {/if}
+        </div>
+        <details class="ra-method">
    <summary>Referentna trčanja, dnevnik i pokrivenost</summary>
   {#if comparison}
    {@const item=carbContrast(comparison)}
@@ -551,15 +633,67 @@
     {/each}</ul>{/if}
    {/if}
   </details>
-  <NutritionPatterns metric={comparison?.metric??(metric||'avgHeartRate')} onMetric={(next:string)=>metric=next} {date} {revision} {sourceRefresh} subtype={runType} treadmill={requestBelt}/>
-  </section>
+       </section>
+      {/if}
+     </div>
+     {#key reportDay+'|'+runType+'|'+runId}
+      {#if visited.journey && hasJourney}
+       <section class="ra-card" hidden={view!=='compare'||mode!=='journey'} aria-label="Usporedba dionica">
+        <RunJourney {reviewNames} bind:this={journey} id={runId} day={reportDay} total={run.distanceMeters!}
+         intent={run.plan?.intent??'undecided'} refresh={sourceRefresh} {inspect}/>
+       </section>
+      {/if}
+      {#if visited.interval}
+       <section class="ra-card" hidden={view!=='compare'||mode!=='interval'} aria-label="Dionice i spremljena pitanja">
+        <RunTrackingNotice {date} {revision} {sourceRefresh}/>
+        <RunInquiry {reviewNames} total={run.distanceMeters??0} {outdoor} bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
+         metric={metric||comparison?.metric||'avgHeartRate'} onMetric={next=>metric=next}
+         {revision} {sourceRefresh} {insight} {openDiary}/>
+       </section>
+      {/if}
+      {#if outdoor&&visited.questions}
+       <section class="ra-card" hidden={view!=='compare'||mode!=='questions'} aria-label="Osobni čimbenici">
+        {#if notes.pattern}<p class="pattern-note">{notes.pattern}</p>{/if}
+        <RunPersonalQuestions day={reportDay} activityId={runId} refresh={revision+sourceRefresh} {openDiary} weatherChanged={()=>weatherRefresh++}/>
+       </section>
+      {/if}
+      {#if outdoor&&visited.expected}
+       <section class="ra-card" hidden={view!=='compare'||mode!=='expected'} aria-label="Očekivana izvedba">
+        {#if notes.model}<p class="model-note">{notes.model}</p>{/if}
+        <RunRetrospective day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh} onInsight={modelNote}/>
+       </section>
+      {/if}
+     {/key}
+    {/if}
+   </div>
+  {:else if requested}
+   <p role="status">Odabrano trčanje nije dostupno za ovaj datum.</p>
+   {#if report.workouts.length}<button class="btn" onclick={()=>{id=report!.workouts[0].run.id;metric='';treadmill=false}}>Prikaži dostupno trčanje</button>{/if}
+  {:else}
+   <RunTrackingNotice {date} {revision} {sourceRefresh}/>
+   <p>{report.coverage.selectedDayComplete?'Nema evidentiranog trčanja za taj dan.':'Arhiva za odabrani dan nije potvrđena kao potpuna. Nema dostupnog trčanja.'}</p>
+   {#if report.latestRunDate}
+    <button class="btn" onclick={()=>changeRunDate(report!.latestRunDate!)}>Prikaži zadnje trčanje · {shortDay(report.latestRunDate)}</button>
+   {/if}
+   <p class="quiet">Za drugi dan promijeni datum ili odaberi trčanje iz arhive.</p>
+  {/if}
+ {/if}
+ {#if open && updating && selected && !beltOff}<p role="status">Učitavanje novog razdoblja…</p>
  {/if}
  {#if open}
-  <details class="analysis-help">
-   <summary>Pomoć i primjeri</summary>
-   <p>Četiri izmišljena treninga za vježbu čitanja rezultata. Odgovori ostaju na ovom uređaju.</p>
-   <a href={checkUrl} target="_blank" rel="noopener noreferrer">Provjeri razumljivost na četiri primjera ↗</a>
-   <a href={checkUrl} download="provjera-trcanja.html">Preuzmi primjere za drugog trkača</a>
+  <details class="tool-settings" bind:open={settings}>
+   <summary>Postavke alata</summary>
+   {#if settings}
+    <div class="links">
+     <button onclick={()=>showPurposes([])}>Povijest namjena</button>
+     <button onclick={showMonitor}>Automatske provjere</button>
+     <button onclick={broader}>Obrasci prehrane</button>
+    </div>
+    {#if report&&!hasRecovery}
+     <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik · {shortDay(report.food.date)}</a>
+    {/if}
+    <RunBackup changed={purposeChanged}/>
+   {/if}
   </details>
  {/if}
 </div>
@@ -571,28 +705,6 @@
  .next a{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);font-weight:600}
  .period {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted);margin:0}
  .period select {width:auto;min-height:var(--studio-ui-touch,44px);max-width:100%}
- .switch{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:var(--studio-ui-text-detail,var(--text-detail))}
- .switch .picker{position:relative;display:grid;align-items:center;min-width:0;width:8.7rem}
- .switch .picker span{display:flex;align-items:center;justify-content:center;gap:.38rem;min-height:var(--studio-ui-touch,44px);border:1px solid var(--line);border-radius:.6rem;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
- .switch .picker svg{color:var(--cyan)}
- .switch .picker input{position:absolute;inset:0;width:100%;height:100%;max-width:100%;opacity:0;cursor:pointer}
- .switch .picker:focus-within span{visibility:hidden}
- .switch .picker input:focus{opacity:1}
- .switch :is(input,select,button){min-height:var(--studio-ui-touch,44px);min-width:0;max-width:100%;width:auto;font:inherit}
- .switch select{flex:1 1 7rem;max-width:min(100%,21rem)}
- .switch input{color-scheme:dark;background:var(--bg);color:var(--text);border-radius:.6rem;border:1px solid var(--line);padding:.35rem .5rem}
- .switch button{color:var(--cyan);padding:.4rem .6rem}
- @media(max-width:500px){
-   .switch{gap:.3rem}
-   .switch select{flex:1 1 5rem;padding-inline:.35rem!important}
-   .switch .picker{width:7.8rem}
-   .switch input{padding-inline:.22rem}
-   .switch button{padding-inline:.42rem}
-   .switch.past select{flex-basis:3.8rem}
-   .analysis :global(.workout .action a){font-size:var(--studio-ui-text-detail,var(--text-detail))}
- }
- .run-choice {margin:.75rem 0 0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem}
- h4 {margin:1rem 0 .4rem}
  .performance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-top:.5rem}
  .performance button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:.22rem;padding:.65rem .8rem;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4;background:var(--surface);border:1px solid var(--line);border-radius:.7rem;cursor:pointer}
  .performance button[aria-pressed=true]{border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 7%,var(--surface));box-shadow:inset 0 -2px var(--cyan)}
@@ -607,5 +719,39 @@
  label.belt input {width:20px;min-height:20px}
  .reference-list {padding-inline-start:1.2rem}
  .reference-list p {margin:.2rem 0 .55rem}
- .analysis>details {margin-top:.7rem}
+
+
+ .run-bar{z-index:15;align-self:start;position:sticky;top:var(--run-sticky-top,0px);background:var(--bg);padding-block:6px;min-width:0}
+ .view-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-top:7px}
+ .view-tabs button{font:inherit;font-weight:600;letter-spacing:-.01em;border:0;border-radius:10px;padding:0 3px;color:var(--muted);background:none;line-height:1.2}
+ .view-tabs button[aria-selected=true]{color:var(--mint);background:color-mix(in srgb,var(--mint) 12%,var(--surface));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mint) 30%,transparent)}
+ .view-tabs button:hover{color:var(--text);background:color-mix(in srgb,var(--text) 8%,var(--surface))}
+ #run-view{min-width:0}
+ #run-view > :global(*),.similar-runs> :global(*){min-width:0;max-width:100%;box-sizing:border-box}
+ .similar-runs,.recovery{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ra-gap)}
+ .summary-notes,.links,.meta-line,.comparison-bar{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap}
+ .links button,.summary-notes button{border:0;background:transparent;font:inherit;line-height:1.5;text-align:left;padding:4px 0}
+ .links :is(a,button),.summary-notes span{font-size:14px;font-weight:600;color:var(--cyan)}
+ .links a{min-height:44px;display:inline-flex;align-items:center}
+ .summary-notes button{font-size:14px;color:var(--text)}
+ .summary-notes b{font-size:15px;color:var(--mint)}
+ .summary-notes span{margin-left:4px}
+ .meta-line,.comparison-bar{justify-content:space-between;margin-block:8px}
+ .comparison-bar label{flex:1 1 270px;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;font-weight:600}
+ .comparison-bar select{flex:1 1 230px;font-weight:500;max-width:100%}
+ .comparison-bar{margin-bottom:16px}
+ .prep{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
+ .prep dt{color:var(--muted);font-size:14px}
+ .prep dd{font-weight:620}
+ .prep dd :global(small){display:block;font-weight:400;color:var(--muted)}
+ .tool-settings>summary{font-size:14px;font-weight:600}
+ @container run-view (max-width:540px){
+  .view-tabs{gap:1px;padding:3px;grid-template-columns:.9fr .88fr 1.12fr 1.1fr}
+  .view-tabs button{font-size:clamp(12px,3.8cqi,14px);padding:0;letter-spacing:-.03em}
+  .summary-notes{gap:0}
+  .links :is(a,button){font-size:13px}
+ }
+ @container run-view (max-width:290px){
+  .view-tabs{grid-template-columns:1fr 1fr}
+ }
 </style>

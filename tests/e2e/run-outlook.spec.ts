@@ -1,3 +1,4 @@
+import {compareRuns} from './run-navigation';
 import {expect,test,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -58,12 +59,13 @@ async function setup(page:Page,mismatch=false,extraLag={},extraExpected={},intak
    ok:true,activityId:'301',day,intakePairs,actual:[],plan:[],finish:null
  }}));
  await page.goto('/#run-analysis');
+ await compareRuns(page.locator('#run-analysis-panel'),'expected');
  const panel=page.locator('#run-analysis-panel');
  const card=panel.locator('.outlook'),summary=card.locator(':scope > summary');
  await expect(summary).toBeVisible();
  expect(requests).toEqual([]);
  await summary.press('Enter');
- return {card,summary,panel,insights:panel.locator('.insights'),requests};
+ return {card,summary,panel,insights:panel.locator('.model-note'),requests};
 }
 
 test('retrospective pulse, matched intake totals and elapsed recovery are lazy and keyboard accessible',async({page})=>{
@@ -106,7 +108,7 @@ test('retrospective pulse, matched intake totals and elapsed recovery are lazy a
  await expect(card).toContainText('Dani s oba podatka o unosu · 1/7');
  await expect(card.locator('.comparison').first()).toContainText('trebaju barem 3 para');
  await summary.press('Enter');
- await insights.getByRole('button',{name:'Puls i oporavak'}).press('Enter');
+ await summary.press('Enter');
  await expect(summary).toBeFocused();
  await expect(card).toContainText('138–142 bpm');
  expect(requests).toEqual(['301']);
@@ -126,12 +128,14 @@ test('opposite intake comparisons and energy signs name both operands',async({pa
  await expect(earlier).toContainText('broj parova 3');
  await expect(earlier).toContainText('Puls uz veći unos − puls uz manji unos');
  await expect(earlier).toContainText('Nakon većeg unosa · −5 bpm');
+ await compareRuns(panel,'similar');
  const recent=panel.locator('.intake-pairs');
  await recent.locator(':scope > summary').press('Enter');
  await expect(recent).toContainText('Broj parova · 3');
  await expect(recent).toContainText('Puls uz manji unos UH − puls uz veći unos UH');
  await expect(recent).toContainText('Medijan razlika · +5 bpm');
  await expect(recent.locator('article').first()).toContainText('Par 1 · +5 bpm');
+ await compareRuns(panel,'expected');
  await page.route('**/api/nutrition/trends/expenditure?**',r=>r.fulfill({json:{ok:true,data:{history:[{date:iso(30),totalCalories:2300,provisional:false}]}}}));
  await card.getByRole('button',{name:'Usporedi s potrošnjom'}).click();
  await expect(card).toContainText('Bilanca (unos − potrošnja) −300 kcal');
@@ -145,6 +149,7 @@ test('wrong activity is rejected and changing runs clears the prior insight',asy
  await card.getByRole('button',{name:'Ponovi dohvat'}).click();
  await expect(insights).toContainText('138–142 bpm');
  await panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true}).selectOption('302');
+ await compareRuns(panel,'expected');
  await expect(insights.filter({hasText:'138–142 bpm'})).toHaveCount(0);
  if(!await card.evaluate(el=>(el as HTMLDetailsElement).open))await card.locator(':scope > summary').press('Enter');
  await expect(card).toContainText('Premalo sličnih trčanja za procjenu pulsa (1 od potrebnih 5)');
@@ -303,6 +308,7 @@ test('one interval session explains changes without prior dates and shows which 
   await expect.poll(()=>current.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
  }
  await panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true}).selectOption('302');
+ await compareRuns(panel,'expected');
  await expect(current).toHaveCount(0);
  await expect(insights.filter({hasText:'7 bpm viši'})).toHaveCount(0);
 });

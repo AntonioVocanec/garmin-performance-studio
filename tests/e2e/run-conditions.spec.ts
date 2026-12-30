@@ -1,3 +1,4 @@
+import {compareRuns,runTab} from './run-navigation';
 import {expect, test, type Page, type Route} from '@playwright/test';
 import {mockOutdoorPair} from './run-conditions-fixture';
 import {mockDashboardApi} from './fixtures';
@@ -20,7 +21,7 @@ test('activity link opens the correct run on its own date even with two runs',as
   await expect(page.locator('#date')).toHaveValue('2026-10-31');
   await expect(page.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1002');
   expect(days).toEqual(['2026-10-31']);
-  await page.locator('#run-analysis').getByRole('link',{name:'Otvori detalje aktivnosti'}).click();
+  await page.locator('#run-analysis').getByRole('link',{name:'Detalji aktivnosti'}).click();
   await expect(page).toHaveURL(/#activity-details$/);
   await page.locator('.activity-select[data-activity-id="1001"]').click();
   await expect(page.locator('#activity-name')).toHaveText('Easy run');
@@ -32,13 +33,13 @@ test('activity link opens the correct run on its own date even with two runs',as
   await expect(picker).toHaveAttribute('max','2026-11-02');
   await panel.getByRole('button',{name:'Vrati se na danas'}).click();
   await expect(picker).toHaveValue('2026-11-02');
-  await expect(panel.locator('.picker span')).toHaveText('02.11.2026.');
+  await expect(picker).toBeVisible();
   await picker.focus();
   await expect(picker).toHaveCSS('opacity','1');
   // A native date input may expose several keyboard stops (day, month, year, calendar).
   for(let i=0;i<5 && await picker.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
   await expect(picker).not.toBeFocused();
-  await expect(panel.locator('.picker span')).toBeVisible();
+  await expect(picker).toHaveValue('2026-11-02');
   await expect(picker).toBeInViewport();
   await page.locator('a[data-dashboard-view="performance"][href="#activity-details"]').click();
   await page.locator('.activity-select[data-activity-id="1002"]').click();
@@ -74,11 +75,13 @@ test('activity links to the only conditions panel in analysis',async({page})=>{
   expect(calls).toEqual([]);
   await link.click();
   const analysis=page.locator('#run-analysis-panel');
+  await runTab(analysis,'Pokazatelji');
   const weather=analysis.getByRole('region',{name:'Vrijeme i vjetar na ruti'});
   await expect(weather.getByText('Dostupno',{exact:true})).toHaveCount(2);
   await weather.locator('summary').click();
   await expect(weather.getByText('U prsa 8,3 km/h')).toBeVisible();
   await analysis.getByLabel('Odaberi trčanje',{exact:true}).selectOption('1002');
+  await runTab(analysis,'Pokazatelji');
   await expect(weather.getByText('Dostupno',{exact:true})).toHaveCount(2);
   expect(calls).toEqual(['1001','1002']);
 });
@@ -131,6 +134,7 @@ async function openRuns(page:Page,respond:(route:Route,id:string)=>Promise<void>
   const select=panel.getByRole('combobox',{name:'Odaberi trčanje'});
   await expect(select).toHaveValue('301');
   await expect(select).toBeInViewport();
+  await runTab(panel,'Pokazatelji');
   return {calls,panel,select,region,summary:region.locator('summary'),retry:region.getByRole('button',{name:'Ponovno učitaj uvjete'})};
 }
 
@@ -211,6 +215,7 @@ test('a short finish cannot win the wind headline and distance halves show pulse
 
 test('missing recovery and food name the missing data and link to the correct day',async({page})=>{
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await compareRuns(panel,'similar');
   await panel.getByText('San, opterećenje i promjena pulsa',{exact:true}).click();
   const context=panel.locator('aside .context');
   await expect(context).toContainText('San uoči trčanja · 31. 10. Nema mjerenja');
@@ -282,6 +287,7 @@ test('changing runs drops delayed results and skips indoor runs and invalid iden
   });
   await expect.poll(()=>calls.slice()).toEqual(['301']);
   await select.selectOption('302');
+  await runTab(page.locator('#run-analysis-panel'),'Pokazatelji');
   await expect(summary).toContainText('17 °C');
   release();
   await summary.click();
@@ -293,6 +299,7 @@ test('changing runs drops delayed results and skips indoor runs and invalid iden
     await expect(region).toHaveCount(0);
   }
   await select.selectOption('302');
+  await runTab(page.locator('#run-analysis-panel'),'Pokazatelji');
   await expect(summary).toContainText('17 °C');
   await expect(region.getByRole('list')).toHaveCount(0);
   expect(calls).toEqual(['301','302','302']);
@@ -308,6 +315,7 @@ test('dated fuel evidence follows the chosen outcome and opens the previous diar
     diagnostics:{current,history:[],parts:[],work:[],groups:[],contrasts},
   }}));
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await compareRuns(panel,'similar');
   const evidence=panel.locator('.diagnostics');
   const menu=evidence.locator('summary').first();
   await expect(evidence.locator('.carbs')).toContainText('Dostupno je 0 od 3');
@@ -342,6 +350,7 @@ for(const scenario of ['steady','intervals','mixed']){
     fatigue:{tested:4,event:null,changes:[]},diagnostics:{current,history:[],parts:[],work,groups,contrasts}
   }}));
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await compareRuns(panel,'similar');
   const summary=panel.locator('.diagnostics');
   await expect(summary.locator('.reference')).toContainText('Na današnjem trčanju puls je bio 9 otkucaja/min viši');
   await expect(summary.locator('.carbs')).toContainText('dan prije · 0 g');
@@ -376,7 +385,7 @@ for(const scenario of ['steady','intervals','mixed']){
  });
 }
 
-test('dated pair reasons, independent periods, local feedback and anonymous practice',async({page})=>{
+test('dated pair reasons, independent periods and local feedback without practice prompts',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.setViewportSize({width:320,height:820});
   const day='2026-10-31';
@@ -393,6 +402,7 @@ test('dated pair reasons, independent periods, local feedback and anonymous prac
     diagnostics:{current,history,parts:[],work:[],groups:[],contrasts,excluded:[{day:'2026-10-29',reason:'distance'}]}
   }}));
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await compareRuns(panel,'similar');
   const root=panel.locator('.diagnostics');
   const feedback=root.locator('.feedback');
   await feedback.locator('summary').click();
@@ -402,6 +412,7 @@ test('dated pair reasons, independent periods, local feedback and anonymous prac
   await feedback.getByRole('button',{name:'Povijest ocjena'}).click();
   await expect(feedback.locator('li')).toContainText('31.10.2026. · ovo trčanje · Djelomično · Prehrana');
   await page.reload();
+  await compareRuns(panel,'similar');
   await expect(feedback.locator('summary')).toContainText('Djelomično');
   await feedback.locator('summary').click();
   await expect(feedback.getByRole('combobox')).toHaveValue('Prehrana');
@@ -409,18 +420,7 @@ test('dated pair reasons, independent periods, local feedback and anonymous prac
   await expect(feedback).toContainText('Ocijenjena trčanja · 1');
   await feedback.getByRole('button',{name:'Ukloni ocjenu'}).click();
   await expect(feedback).toContainText('Ocjena je uklonjena');
-  const popup=page.waitForEvent('popup');
-  const help=page.locator('#run-analysis-panel .analysis-help');
-  await help.locator('summary').click();
-  await help.getByRole('link',{name:/četiri primjera/}).click();
-  const quiz=await popup;
-  await quiz.getByRole('checkbox').check();
-  for(const n of [1,2,0,1])await quiz.getByRole('button').nth(n).click();
-  await expect(quiz.getByRole('heading',{level:2})).toContainText('4 od 4');
-  await expect(quiz.locator('#quiz')).toContainText('točno · nejasno');
-  await quiz.getByRole('button',{name:'Ponovi provjeru'}).click();
-  await expect(quiz.getByRole('checkbox')).not.toBeChecked();
-  await quiz.close();
+  await expect(panel.locator('.analysis-help')).toHaveCount(0);
   await root.locator('.evidence > summary').click();
   await expect(root.locator('.pair')).toContainText('Manji unos · 0 g');
   await expect(root.locator('.pair')).toContainText('Veći unos · 200 g');
@@ -459,6 +459,7 @@ test('saved fuel and its new revision survive a failed comparison refresh',async
     return route.fulfill({json:data});
   });
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await compareRuns(panel,'similar');
   await panel.locator('#run-intake-control').click();
   const form=panel.getByRole('region',{name:'Mjerenja i unos tijekom treninga'});
   await form.getByLabel('Minuta od starta').fill('4');
@@ -494,6 +495,7 @@ test('feedback sync needs consent and handles another device changing its rating
     return route.fulfill({json:{ok:true,answers,revision}});
   });
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await compareRuns(panel,'similar');
   await expect(panel.locator('.diagnostics .carbs')).toContainText('Dnevnik još nije potvrđen');
   const box=panel.locator('.feedback');
   const button=(name:string)=>box.getByRole('button',{name,exact:true});
@@ -533,6 +535,7 @@ test('saved laps, load and personal order are available without the watch',async
     diagnostics:{current,history:[],parts:[],work:[],groups:[],contrasts}
   }}));
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}),true);
+  await compareRuns(panel,'similar');
   const root=panel.locator('.diagnostics');
   const first=root.locator('.more button').first();
   await expect(first).toContainText('Spremljene dionice');
@@ -543,6 +546,7 @@ test('saved laps, load and personal order are available without the watch',async
   await root.getByLabel('Prilagodi redoslijed',{exact:false}).uncheck();
   await expect(first).toContainText('Kako se razlikuju');
   await page.reload();
+  await compareRuns(panel,'similar');
   await expect(first).toContainText('Kako se razlikuju');
   await first.click();
   await expect(root.locator('.highlights')).toContainText('48 h · nepotpuno');
@@ -563,6 +567,7 @@ test('direct comparison distinguishes calendar days, energy and baseline and ret
   await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',
     history:days.map((m,i)=>({date:m.day,totalCalories:2200,provisional:i===1}))}}}));
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await compareRuns(panel,'similar');
   const card=panel.locator('.diagnostics');
   await expect(card).toContainText('10 bpm niži nego jučer');
   await expect(card).toContainText('6 od 7');
@@ -606,6 +611,7 @@ test('dated story separates measured splits, reference, earlier food and provisi
   await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',
     history:days.map(m=>({date:m.day,totalCalories:2200,provisional}))}}}));
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await compareRuns(panel,'similar');
   const card=panel.locator('.diagnostics'),story=card.locator('.story');
   await expect(story).toContainText('10 bpm niži nego jučer');
   await expect(story).toContainText('na svih 7 usporedivih');
@@ -618,7 +624,9 @@ test('dated story separates measured splits, reference, earlier food and provisi
   await expect(brief).toHaveAttribute('aria-pressed','true');
   await expect(story.locator('h5')).toHaveCount(4);
   await expect(card.locator('.carbs')).toBeHidden();
+  await compareRuns(panel,'direct');
   await expect(panel.getByRole('link',{name:'Usporedi ova dva trčanja · 30.10.2026.'})).toHaveAttribute('href','#running-comparison');
+  await compareRuns(panel,'similar');
   await full.press('Enter');
   await expect(full).toHaveAttribute('aria-pressed','true');
   await expect(card.locator('.carbs')).toBeVisible();
@@ -634,6 +642,7 @@ test('dated story separates measured splits, reference, earlier food and provisi
   await expect(story).toContainText('200 kcal ispod');
   facts.previousSensor.status='check';
   await page.reload();
+  await compareRuns(panel,'similar');
   await expect(story).toContainText('provjeri zapis pulsa');
   await expect(story).not.toContainText('niži');
   await expect(story.locator('.timing')).toHaveCount(0);
@@ -658,6 +667,7 @@ test('saved wind, offline notice and manual retry remain bound to one run at 320
   await retry.click();
   await expect(summary).not.toContainText('bez veze s Garminom');
   await select.selectOption('302');
+  await runTab(page.locator('#run-analysis-panel'),'Pokazatelji');
   await expect(summary).toContainText('Vjetar na ruti');
   await summary.press('Enter');
   const erase=region.getByRole('button',{name:'Obriši lokalnu kopiju vremena'});

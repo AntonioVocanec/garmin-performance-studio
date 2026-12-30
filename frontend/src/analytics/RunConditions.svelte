@@ -27,8 +27,8 @@
    segments:Segment[];reason:string|null;
    insight?:SharedConditions; halves?:Section[]; timerCoverage?:number|null;
  };
- let {activityId,activityType,day,revision=0,onReport,onSources,analysis=false}:{
-   activityId:string;activityType:string;day:string;revision?:number;analysis?:boolean;onSources?:(value:SourceStatus)=>void;onReport?:(value:SharedConditions|null)=>void;
+ let {activityId,activityType,day,revision=0,onReport,onSources,analysis=false,embedded=false,segmentsOnly=false}:{
+   activityId:string;activityType:string;day:string;revision?:number;analysis?:boolean;embedded?:boolean;segmentsOnly?:boolean;onSources?:(value:SourceStatus)=>void;onReport?:(value:SharedConditions|null)=>void;
  }=$props();
  const eligible=$derived(/^[1-9][0-9]{0,19}$/.test(activityId) &&
    ['running','track_running','trail_running'].includes(activityType));
@@ -89,6 +89,7 @@
    kilometers?.scrollIntoView({block:'start'});
  }
  $effect(()=>{if(!expanded)comparison=null});
+ $effect(()=>{if(segmentsOnly)expanded=true});
  $effect(()=>{
    const value=eligible && insight?.activityId===activityId ? insight : null;
    const notify=onReport;
@@ -162,6 +163,11 @@
   {#if report && weather && wind}
    <details bind:open={expanded}>
     <summary>
+     {#if segmentsOnly}
+      <strong>Vjetar, bočna komponenta i prolazi</strong>
+     {:else if embedded}
+      <strong>Izvor procjene i pokrivenost rute{hasRoute?' · '+coverage(wind.coverage):''}</strong>
+     {:else}
      <span class="glance">
       <span>
        {@render status('Vrijeme',weather.status)}
@@ -182,6 +188,7 @@
        <span class="highlight">Najjači vjetar u prsa na <b>{strongestHeadwind.km}. km</b> · prosječno <b>{value(strongestHeadwind.head,'km/h')}</b></span>
       {/if}
      </span>
+     {/if}
      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
     </summary>
     {#if expanded}
@@ -189,13 +196,23 @@
       <RunSplitComparison segments={report.segments} hasRoute={!!hasRoute} initial={comparison} {back}/>
      {/if}
      <div class="detail" hidden={comparison!==null}>
+      {#if embedded && segmentsOnly}
+       {#if strongestHeadwind}
+        <p>Najjači vjetar u prsa na <b>{strongestHeadwind.km}. km</b> · prosječno <b>{value(strongestHeadwind.head,'km/h')}</b></p>
+       {/if}
+       {#if insight?.head!=null}<p>Prosjek na pokrivenom dijelu rute · {along(insight.head)}</p>{/if}
+      {/if}
+      {#if embedded && report.windCache==='offline'}<p>Spremljena procjena · bez veze s Garminom</p>{/if}
+      {#if !segmentsOnly}
       {#if weather.status==='available' || weather.status==='partial'}
+       {#if !embedded}
        <dl class="facts">
         <div><dt>Kiša</dt><dd>{value(weather.rain,'mm')}</dd></div>
         {#if !analysis}<div><dt>Vjetar na području</dt><dd>{value(weather.wind,'km/h')}</dd></div>{/if}
         <div><dt>Udari vjetra</dt><dd>{value(weather.gust,'km/h')}</dd></div>
         <div><dt>Vjetar iz smjera</dt><dd>{weather.direction==null?'—':fmt(weather.direction,0)+'°'}</dd></div>
        </dl>
+       {/if}
        {#if analysis && weather.wind==null}
         <p>Brzina vjetra na području nije dostupna.</p>
        {:else if analysis && !hasRoute}
@@ -216,6 +233,8 @@
        </dl>
       {/if}
       {#if report.reason}<p>{report.reason}</p>{/if}
+      {/if}
+      {#if segmentsOnly||!embedded||!hasRoute}
       {#if report.halves?.length===2 && insight}
        <div class="halves" role="region" aria-label="Usporedba polovica trčanja">
         <h4>Kako se mijenjao puls?</h4>
@@ -291,6 +310,8 @@
         {/each}
        </ol>
       {/if}
+      {/if}
+      {#if !segmentsOnly}
       {#if report.windCache}
        <p>Satne procjene spremljene su lokalno za ovo trčanje. Brisanje uklanja tu kopiju, a sažeci po kilometrima ostaju u analizi.</p>
        <button class="btn" type="button" disabled={pending||deleting} onclick={forget}>Obriši lokalnu kopiju vremena</button>
@@ -302,6 +323,7 @@
          <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">{weather.source}</a>
         {:else}{weather.source}{/if}
        </p>
+      {/if}
       {/if}
      </div>
     {/if}
@@ -323,7 +345,7 @@
 {/if}
 
 <style>
- ol{scroll-margin-block-start:5rem}
+ ol{scroll-margin-block-start:calc(140px + var(--run-sticky-top,0px))}
  section{container-type:inline-size;min-width:0;margin:.65rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail));font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--muted)}
  details,summary,dl,dd,h4,p,ol{margin:0}
  section summary{display:flex;align-items:center;gap:.55rem;list-style:none;min-height:var(--studio-ui-touch,44px);cursor:pointer;padding:.4rem 0}

@@ -1,3 +1,4 @@
+import {compareRuns,runTab} from './run-navigation';
 import {test,expect,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -110,6 +111,7 @@ test('training nutrition labels the result and keeps reference nutrition and sel
  await page.goto('/');await page.locator('#date').fill('2026-11-01');await page.locator('#date').press('Tab');
  await openRunAnalysis(page);
  const panel=runPanel(page);
+ await compareRuns(panel,'similar');
  await expect(panel).toContainText('Mješovit rezultat');
  await expect(panel).toContainText('Osjetno brži · 12 s/km');
  await expect(panel).toContainText('Osjetno viši · 4 bpm');
@@ -128,15 +130,18 @@ test('training nutrition labels the result and keeps reference nutrition and sel
  await expect(panel).toContainText('Trajanje sna · 7 h 0 min · osobni medijan 7 h 10 min');
  const select=panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true});
  await select.selectOption('103');
+ await compareRuns(panel,'similar');
  await expect(panel).toContainText('Nedostaje aktualno mjerenje');
  await expect(panel).toContainText('Nema prihvaćenih referenci');
- await panel.getByRole('link',{name:'Otvori detalje aktivnosti'}).click();
+ await runTab(panel,'Pregled');
+ await panel.getByRole('link',{name:'Detalji aktivnosti'}).click();
  await expect(page).toHaveURL(/#activity-details$/);
  await page.goBack();
  await expect(select).toHaveValue('103');
  await expect(page.locator('#date')).toHaveValue('2026-11-01');
  await page.setViewportSize({width:1440,height:950});
  await page.locator('#date').fill('2026-11-02');await page.locator('#date').press('Tab');
+ await compareRuns(panel,'similar');
  await expect(panel).toContainText('Osjetno sporiji · 12 s/km');
  await expect(panel).not.toContainText('Mješovit rezultat');
  await expect(panel.getByRole('link',{name:'Otvori prethodni dnevnik'})).toBeVisible();
@@ -173,6 +178,7 @@ test('run analysis retains recorded carbohydrates when the comparison lacks cove
   await openRunAnalysis(page);
   await input.fill(runDay);
   await input.press('Tab');
+  await compareRuns(panel,'similar');
   await expect(panel).toContainText('Medijan prema dnevnicima '+display+' g · 1 od 1 dnevnika');
   await expect(panel).toContainText('Ugljikohidrati upisani u '+coverage+' unosa.');
   await expect(panel).toContainText('Izvori mogu različito računati vlakna.');
@@ -218,6 +224,7 @@ test('nutrition result ignores a delayed selection and provides mobile and deskt
  await expect.poll(()=>held).toBe(true);
  try{
   await change(cases[0].day);
+  await compareRuns(panel,'similar');
   await expect(panel).toContainText(cases[0].label);
  }finally{release();}
  await expect(panel.getByText(/^2026-11-10 · .*min\/km/)).toHaveCount(0);
@@ -225,6 +232,7 @@ test('nutrition result ignores a delayed selection and provides mobile and deskt
   await page.setViewportSize({width,height});
   for(const entry of cases){
    await change(entry.day);
+   await compareRuns(panel,'similar');
    await expect(panel).toContainText(entry.label);
    if(entry.name==='sporije')await expect(panel).toContainText('Prethodni dnevnik još nije potvrđen.');
    if(screenshots&&info.project.name==='chromium'){
@@ -233,6 +241,7 @@ test('nutrition result ignores a delayed selection and provides mobile and deskt
    }
   }
   await panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true}).selectOption('103');
+  await compareRuns(panel,'similar');
   await expect(panel).toContainText('Nedostaje aktualno mjerenje');
   if(screenshots&&info.project.name==='chromium'){
    await panel.evaluate(ref=>ref.scrollIntoView({block:'start',behavior:'instant'}));
@@ -346,7 +355,9 @@ test('nutrition trends leave run analysis unloaded and preserve its date when th
  expect(patterns).toEqual([]);
  await openRunAnalysis(page);
  const panel=runPanel(page);
- await expect(panel.locator('.intake time').first()).toHaveAttribute('datetime','2026-11-13');
+ await runTab(panel,'Pokazatelji');
+ await expect(panel.locator('.intake summary')).toContainText('13. 11.');
+ await compareRuns(panel,'similar');
  await expect(panel).toContainText('Odabrano trčanje');
  await expect(panel).toContainText('Osjetno brži · 12 s/km');
  expect(requests).toEqual(['?day=2026-11-14&window=auto']);
@@ -370,6 +381,7 @@ test('the retired nutrition training address opens the visible analysis after Ac
  const section=page.locator('#dashboard-view-performance section#run-analysis');
  await expect(section.getByText('Analiza trčanja',{exact:true})).toBeVisible();
  await expect(runPanel(page).getByRole('combobox',{name:'Odaberi trčanje'})).toBeInViewport();
+ await compareRuns(runPanel(page),'similar');
  await expect(runPanel(page).getByLabel('Usporedno razdoblje')).toBeVisible();
  expect(calls).toEqual([await page.locator('#date').inputValue()]);
 });
@@ -411,10 +423,11 @@ test('fuel context keeps newest window, a single source without misleading goal 
  await page.goto('/#run-analysis');
  const panel=runPanel(page);
  const period=panel.getByLabel('Usporedno razdoblje');
- await expect(panel).toContainText('prethodnih 28 dana');
  await expect(panel).toContainText('Vrlo snažno');
  await expect(panel).toContainText('3/10');
  await expect(panel).toContainText('Lagano trčanje');
+ await compareRuns(panel,'similar');
+ await expect(panel).toContainText('prethodnih 28 dana');
  await expect(panel).not.toContainText('Mješovit rezultat');
  await expect(panel.getByRole('complementary',{name:'Zajedničko tumačenje'})).toHaveCount(1);
  await expect(panel).toContainText('Potpuni dnevnici prije sličnih trčanja · 1/1');
@@ -422,7 +435,11 @@ test('fuel context keeps newest window, a single source without misleading goal 
  await expect(panel).not.toContainText('% prema dnevniku');
  await expect(panel).not.toContainText('74 %');
  await expect(panel.getByText(/Medijan prema dnevnicima/)).toHaveCount(1);
+ await runTab(panel,'Pokazatelji');
+ await panel.locator('.intake > summary').click();
  await expect(panel).toContainText('EU · 1/11');
+ await expect(panel.locator('.intake')).not.toContainText('74 %');
+ await compareRuns(panel,'similar');
  await period.selectOption('7');
  await expect(panel).toContainText('prethodnih 7 dana');
  try{
@@ -432,16 +449,17 @@ test('fuel context keeps newest window, a single source without misleading goal 
   await expect(panel).toContainText('prethodnih 84 dana');
  }finally{release()}
  await expect(period).toHaveValue('84');
- await panel.getByText('Povijest prehrane i oporavka',{exact:true}).click();
- await panel.getByText(/Obrasci prehrane i usporedivih trčanja/).click();
- await expect(panel).toContainText('brži tempo u 4 od 5 parova');
- await panel.getByText('Upareni treninzi',{exact:true}).click();
- await expect(panel).toContainText('245 → 310 g');
+ await panel.getByRole('button',{name:'Obrasci prehrane'}).click();
+ await expect(page).toHaveURL(/#nutrition-trends$/);
+ const history=page.locator('#nutrition-root .nutrition-details');
+ await expect(history).toContainText('brži tempo u 4 od 5 parova');
+ await history.getByText('Upareni treninzi',{exact:true}).click();
+ await expect(history).toContainText('245 → 310 g');
  for(const width of [320,360,390,430,768,1366,1920]){
   await page.setViewportSize({width,height:900});
-  expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+  expect(await history.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
   if(width===390||width===1366){
-   await panel.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+   await history.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
    await page.screenshot({path:info.outputPath('fuel-'+width+'.png')});
   }
  }

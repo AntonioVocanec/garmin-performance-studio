@@ -6,8 +6,8 @@
  import {distinctCarbs} from '../lib/runEvidence';
  import type {SharedConditions} from './RunConditions.svelte';
 
- let {kilometers,showRange,recovery,loads,reviewNames,refresh,inspect,showComparisons,showSections,priorRuns,longerRuns,days,openDiary,group,food,usual,sleep,load,covered,mixed,run,insight}:{
-   kilometers:import('../lib/runProgression').Journey|null;showRange:(key:'pulse'|'pace')=>void;
+ let {active,kilometers,showRange,recovery,loads,reviewNames,refresh,inspect,showComparisons,showSections,priorRuns,longerRuns,days,openDiary,group,food,usual,sleep,load,covered,mixed,run,insight}:{
+   active:boolean;kilometers:import('../lib/runProgression').Journey|null;showRange:(key:'pulse'|'pace')=>void;
    recovery:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
    reviewNames:(ids:string[])=>void;refresh:number;inspect:(start:number,len:number)=>void;
    showSections:()=>void;priorRuns?:number;longerRuns?:number;days:number;openDiary:(day:string)=>void;
@@ -67,9 +67,10 @@
 
 <aside aria-label="Zajedničko tumačenje">
  {#key run.id}
-  <RunConclusion {days} {kilometers} {showRange} {recovery} {loads} {food} {usual} {reviewNames} {run} {group} {refresh} {inspect} {openDiary} insight={halves}
+  <RunConclusion {active} {days} {kilometers} {showRange} {recovery} {loads} {food} {usual} {reviewNames} {run} {group} {refresh} {inspect} {openDiary} insight={halves}
     carbGap={contrast&&!estimated?baseline?.delta??null:null} matchedDays={comparable} eligible={!!linked&&comparable&&!estimated}/>
  {/key}
+ {#if active}
  <details class="food-history">
   <summary>Usporedi prethodni dnevnik s ranijim unosima</summary>
   <div aria-live="polite" aria-atomic="true">
@@ -151,6 +152,7 @@
   {/if}
   <p class="limit">Za isticanje razlike UH tražimo barem 5 g i 10 % prosjeka obaju unosa. To je pravilo prikaza, bez procjene tvojih fizioloških potreba. Za procjenu drugih čimbenika otvori istraživanje.</p>
  </details>
+ {/if}
 </aside>
 <style>
  aside{border:1px solid var(--line);background:var(--surface-hi);border-radius:.9rem;padding:clamp(.65rem,2vw,1.1rem);margin:.3rem 0}

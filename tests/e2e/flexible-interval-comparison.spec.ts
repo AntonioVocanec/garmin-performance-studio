@@ -1,3 +1,4 @@
+import {compareRuns} from './run-navigation';
 import {expect, test, type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -37,6 +38,7 @@ async function setupTempo(page:Page, basis:'blocks'|'title'='title', pulse:numbe
         differentSegmentsDay:kind==='conflict'?previous:null,similarSession:activityId==='301'&&kind!=='conflict'?similarSession:null}}});
   });
   await page.goto('/#run-analysis');
+ await compareRuns(page.locator('#run-analysis-panel'),'similar');
   const panel=page.locator('#run-analysis-panel');
   if(kind!=='belt'&&kind!=='conflict')await expect(panel.locator('.similar-session')).toBeVisible();
   return panel;
@@ -87,6 +89,7 @@ for(const width of [320,390,1366]) test('compare seven v five phases through Ana
     return r.fulfill({json:{ok:true,first:{activityId:'301',day},second:{activityId:'201',day:other},phaseComparison:{rows,pairedWork:5,firstWork:7,secondWork:5},
       km:[{km:1,first:{pace:240,pulse:149},second:{pace:244,pulse:148},comparable:false,reason:'task'}]}});
   });
+  await compareRuns(panel,'direct');
   await panel.getByRole('link',{name:/Usporedi treninge i dionice/}).click();
   const result=page.getByRole('region',{name:'Usporedba spremljenih faza'});
   await expect(result).toContainText('5 uparenih radnih dionica');

@@ -1,4 +1,4 @@
-import {clock,stamp,stepFlight,validCadence,type Model} from './data.ts';
+import {clock,stepFlight,validCadence,type Model} from './data.ts';
 import {num} from '../overview/metrics.ts';
 export function factsFor(m:Model){
   const {s,weather:w}=m.run,{distance,duration,profile,math}=m;
@@ -20,12 +20,12 @@ export function factsFor(m:Model){
     snaga:[['Prosječna snaga',v('power','W')],['Najviša snaga',v('maxPower','W')],['Relativna snaga',v('powerPerKg','W/kg',2)],['Učinkovitost trčanja',value(s.powerPerKg?distance*1000/duration/s.powerPerKg:null,'kg/N',2)],
       ['Snaga / puls',value(s.power!=null&&s.avgHeartRate?s.power/s.avgHeartRate:null,'W/bpm',2)],
       ['Brzina / snaga',value(s.power?distance*60000/duration/s.power:null,'m/min/W',2)]],
-    visina:[['Udaljenost',value(distance,'km',2)],['Uspon',v('elevationGain','m')],['Silazak',v('elevationLoss','m')],
+    visina:[['Uspon',v('elevationGain','m')],['Silazak',v('elevationLoss','m')],
       ['Uspon po kilometru',value(s.elevationGain!=null?s.elevationGain/distance:null,'m/km',1)]],
     dinamika:[['Kadenca',value(cadence,'spm')],['Duljina koraka',v('strideLength','m',2)],['Vertikalna oscilacija',v('verticalOscillation','cm',1)],
       ['Vertikalni omjer',v('verticalRatio','%',1)],['Dodir s tlom',v('groundContactTime','ms')],['Vrijeme leta · procjena',value(flight.ms,'ms')],['Udio leta · procjena',value(flight.fraction,'%',1)],
       ['Koraci · procjena',value(cadence===null?null:cadence*duration/60)]],
-    uvjeti:[['Početak',stamp(m.run)],['RPE',v('rpe','/ 10')],['Osjećaj',v('feel','/ 100')],
+    uvjeti:[
       ['Temperatura',x('temperature','°C',1)],['Vlažnost',x('humidity','%')],['Vjetar',x('wind','km/h',1)],['Udari',x('gust','km/h',1)],['Smjer vjetra',x('direction','°')],['Kiša',x('rain','mm',1)]]
   };
   return data;

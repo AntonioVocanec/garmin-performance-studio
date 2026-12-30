@@ -62,14 +62,12 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
   await expect(page).toHaveURL(/#run-analysis$/);
   const selected = page.locator('#run-analysis').getByRole('combobox',{name:'Odaberi trčanje'});
   await expect(selected).toHaveValue('1004');
-  const rating=page.locator('#run-analysis .workout .numbers');
-  const context=page.locator('#run-analysis .workout .run-details');
+  const rating=page.locator('#run-analysis .meta-line');
   await expect(rating).toContainText('7/10');
   await expect(rating).toContainText('Garmin');
   await expect(rating).not.toContainText(/ručno/i);
-  await expect(context).toContainText('Snažno');
-  await expect(context).not.toContainText(/ručno/i);
-  await expect(context).not.toContainText('7/10');
+  await expect(rating).toContainText('Snažno');
+  expect((await rating.innerText()).match(/7\/10/g)).toHaveLength(1);
   await expect(page.locator('#date')).toHaveValue(date);
   await expect.poll(() => conditions.at(-1)).toBe('1004');
   expect(requested).toEqual([date]);
@@ -77,7 +75,7 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
   await page.goBack();
   await first.locator(analysis).click();
   await expect(selected).toHaveValue('1001');
-  await expect(rating).not.toContainText('7/10');
+  await expect(page.locator('#run-analysis-panel')).not.toContainText('7/10');
   await expect(page.locator('#run-analysis .run-details')).toHaveCount(0);
   expect(reviews).toEqual([]);
   await expect.poll(() => conditions.at(-1)).toBe('1001');
@@ -145,8 +143,8 @@ test('mobile analysis picks an earlier run by ID, skips other sports and returns
   await page.goto('/');
   await page.locator('#day-summary').getByRole('link',{name:'Analiziraj ovo trčanje'}).click();
   const panel=page.locator('#run-analysis-panel');
-  const recent=panel.getByRole('combobox',{name:'Odaberi drugo trčanje'});
-  await expect(recent.locator('option')).toHaveCount(3);
+  const recent=panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true});
+  await expect(recent.locator('option[value="301"],option[value="302"],option[value="303"]')).toHaveCount(3);
   await expect(recent).not.toContainText('Bicikl');
   await recent.selectOption('303');
   await expect(panel.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('303');
@@ -154,5 +152,5 @@ test('mobile analysis picks an earlier run by ID, skips other sports and returns
   await expect(panel.getByLabel('Datum pregleda')).toHaveValue(earlier);
   await panel.getByRole('button',{name:'Vrati se na danas'}).click();
   await expect(page.locator('#date')).toHaveValue(today);
-  await expect(panel.locator('.workout')).toContainText('Trčanje 301');
+  await expect(panel.locator('#activity-chooser option:checked')).toContainText('Trčanje 301');
 });

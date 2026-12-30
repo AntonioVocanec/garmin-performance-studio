@@ -1,11 +1,11 @@
 <script lang="ts">
- import {untrack} from 'svelte';
- import {useNotes} from '../lib/runNotes.svelte';
+ import {onMount,tick,untrack} from 'svelte';
+ import {showMonitor} from '../lib/runTools';
  import {dateText,diff} from '../lib/runPerformance';
- import {changeLabel,factors,levels,pulseContrast,maxWatches,watchId,type Watch} from '../lib/runMonitor.svelte';
- let {choice,refresh}:{choice?:Watch;refresh?:number}=$props();
- const monitor=useNotes().monitor;
+ import {changeLabel,factors,levels,monitor,pulseContrast,maxWatches,watchId,type Watch,type Item} from '../lib/runMonitor.svelte';
+ let {choice,refresh,selected}:{choice?:Watch;refresh?:number;selected?:Pick<Watch,'day'|'activityId'>}=$props();
  const items=$derived(monitor.data?.items??[]);
+ const relevant=$derived(items.filter(i=>i.watch.day===selected?.day&&i.watch.activityId===selected?.activityId));
  const active=$derived(choice&&items.find(i=>choice&&watchId(i.watch)===watchId(choice)));
  const changes=$derived(items.filter(i=>changeLabel(i)).length);
  const stale=$derived(items.filter(i=>i.stale).length);
@@ -23,17 +23,40 @@
    sensor:'Treba provjeriti zapis pulsa',task:'Drugačiji zadatak ili nedovoljno podataka za usporedbu',
    factor:'Nedostaju pouzdani podaci za odabrano pitanje',load:'Nedostaje prethodno opterećenje',
    limited:'Odabir parova nije potvrđen',unpaired:'Bez zasebnog para koji zadovoljava uvjete'};
+ let heading=$state<HTMLElement>(),open=$state(false);
+ export async function reveal(){
+  open=true;
+  await tick();
+  heading?.focus({preventScroll:true});
+  heading?.scrollIntoView({block:'start'});
+ }
+ onMount(()=>monitor.observe());
+ let last=untrack(()=>refresh);
  $effect(()=>{
-  if(choice)return;
-  refresh;
-  const sync=()=>{if(!document.hidden)void monitor.request()};
+  if(refresh===last)return;
+  last=refresh;
   untrack(()=>void monitor.request());
-  const timer=setInterval(sync,180000);
-  document.addEventListener('visibilitychange',sync);
-  return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',sync)};
  });
 </script>
 
+{#snippet status(item:Item)}
+ {@const result=item.result}
+ <small>{item.stale?'Zadnji poznati rezultat':'Do '+dateText(result.through)} ·
+  {result.level==='limited'||result.count==null?'Odabir parova nije potvrđen':result.count<3?result.count+' od 3 potrebna para':levels[result.level]+' · broj parova '+result.count}</small>
+{/snippet}
+{#snippet difference(item:Item)}
+ {@const result=item.result}
+ {#if result.delta!=null&&result.level!=='limited'&&result.count!=null&&result.count>=3}
+  <p>{pulseContrast[item.watch.key]} · medijan · <strong>{diff(result.delta)} bpm</strong>. Povezanost ne dokazuje uzrok.</p>
+  {#if result.level==='stable'}<small>Smjer ostaje i kad izostavimo bilo koji pojedini par.</small>{/if}
+ {/if}
+{/snippet}
+{#snippet manage()}
+ <button class="btn" onclick={showMonitor}>Upravljaj provjerama</button>
+{/snippet}
+{#snippet retry()}
+ <p role="status">Ne mogu potvrditi stanje automatske provjere. <button class="btn" onclick={()=>monitor.request()}>Ponovno učitaj stanje</button></p>
+{/snippet}
 {#snippet actions(watch:Watch)}
  <div class="actions">
   {#if confirmId===watchId(watch)}
@@ -46,32 +69,49 @@
   {/if}
  </div>
 {/snippet}
-{#if !choice}<div class="monitor-message" role="status">{monitor.message}</div>{/if}
-{#if monitor.error}
- <p role="status">Ne mogu potvrditi stanje automatske provjere. <button class="btn" onclick={()=>monitor.request()}>Ponovno učitaj stanje</button></p>
+{#if selected}
+ {#if relevant.length&&!monitor.error}
+  <details class="opt-result">
+   <summary>Praćenje ovog trčanja · {relevant.length}</summary>
+   {#each relevant as item (watchId(item.watch))}
+    <strong>{factors[item.watch.key].label} · {item.watch.days} dana</strong>
+    {@render status(item)}
+    {@render difference(item)}
+   {/each}
+   {@render manage()}
+  </details>
+ {/if}
+{:else if choice&&monitor.error}
+ {@render retry()}
 {:else if choice&&monitor.data}
  <div class="opt">
   {#if active}
-   <small>Automatska provjera je uključena. Rezultat je na vrhu Analize trčanja.</small>
-   {@render actions(active.watch)}
-   {#if monitor.message.startsWith('Provjera je')||monitor.message.startsWith('Neke provjere')}
-    <small role="status">{monitor.message}</small>
-   {/if}
+   <small role="status">Automatska provjera je uključena.</small>
+   {@render manage()}
   {:else if items.length>=maxWatches}
-   <small>Pratiš svih {maxWatches} pitanja. Za dodavanje novog zaustavi jedno u odjeljku „Automatske provjere” na vrhu analize.</small>
+   <small>Pratiš svih {maxWatches} pitanja. Za dodavanje novog zaustavi jednu provjeru u Mojoj izvedbi.</small>
+   {@render manage()}
   {:else}
    <small>Lokalni poslužitelj provjerava do {maxWatches} pitanja otprilike svakih 15 minuta, čak i kad zatvoriš preglednik. Rezultate vide svi uređaji povezani s ovim poslužiteljem.</small>
    <small>Polazno trčanje · {reference(choice)} · {choice.days} dana</small>
    <button class="btn" disabled={monitor.saving} onclick={()=>monitor.request('add',choice)}>{items.length?'Dodaj pitanje za praćenje':'Uključi automatsku provjeru'}</button>
   {/if}
  </div>
-{:else if !choice&&items.length}
- <details class="monitor">
-  <summary>Automatske provjere · {items.length}/{maxWatches}
+{:else if !choice}
+ <details class="monitor" bind:open>
+  <summary bind:this={heading}>Automatske provjere{monitor.data?' · '+items.length+'/'+maxWatches:''}
    {#if items.length===1}<small>{factors[items[0].watch.key].label}</small>{/if}
    {#if changes}<small class="update">Zadnje promjene · {changes}</small>{/if}
    {#if stale}<small>Prikazani raniji rezultati · {stale}</small>{/if}
   </summary>
+  {#if monitor.message}<div role="status">{monitor.message}</div>{/if}
+  {#if monitor.error}
+   {@render retry()}
+  {:else if !monitor.data}
+   <p role="status">Učitavam provjere…</p>
+  {:else if !items.length}
+   <p>Za praćenje pitanja otvori <a href="#run-analysis">Analizu trčanja</a> i u Usporedbi odaberi „Osobni čimbenici”.</p>
+  {:else}
   <p>Za svako pitanje uspoređujemo slična trčanja do datuma provjere, uključujući ona nakon polaznog trčanja. Polazni datum izostavljamo. Kako se razdoblje pomiče, parovi se mogu promijeniti.</p>
   {#if items.length>1}<button class="btn" disabled={monitor.saving} onclick={()=>monitor.request('refresh')}>Provjeri sva pitanja</button>{/if}
   {#each items as item (watchId(item.watch))}
@@ -81,14 +121,10 @@
    <details class="watch">
     <summary>{factors[watch.key].label}
      <small>Polazno trčanje · {reference(watch)} · {watch.days} dana</small>
-     <small>{item.stale?'Zadnji poznati rezultat':'Do '+dateText(result.through)} ·
-      {result.level==='limited'||result.count==null?'Odabir parova nije potvrđen':result.count<3?result.count+' od 3 potrebna para':levels[result.level]+' · broj parova '+result.count}</small>
+     {@render status(item)}
      {#if change}<small class="update">{change}</small>{/if}
     </summary>
-    {#if result.delta!=null&&result.level!=='limited'&&result.count!=null&&result.count>=3}
-     <p>{pulseContrast[watch.key]} · medijan · <strong>{diff(result.delta)} bpm</strong>. Povezanost ne dokazuje uzrok.</p>
-     {#if result.level==='stable'}<small>Smjer ostaje i kad izostavimo bilo koji pojedini par.</small>{/if}
-    {/if}
+    {@render difference(item)}
     <p>Broj parova pri uključivanju · {item.initial??'nepotvrđeno'}. Pri zadnjoj provjeri · {result.count??'nepotvrđeno'}.</p>
     {#if change&&item.previous}
      <small>Prijašnji rezultat · {new Date(item.previous.checked).toLocaleDateString('hr-HR')} · {item.previous.level==='limited'?'odabir nije potvrđen':levels[item.previous.level]}</small>
@@ -101,12 +137,15 @@
     {@render actions(watch)}
    </details>
   {/each}
+  {/if}
  </details>
 {/if}
 <style>
  .watch{margin-top:.7rem;border-top:1px solid var(--line,#304650)}
  .update{color:var(--accent,#66dff4);font-weight:600}
- .monitor-message:empty{position:absolute}
+ .opt-result{overflow-wrap:anywhere;min-width:0}
+ .opt-result>strong{display:block;margin:.5rem 0 .25rem}
+ .opt-result>.btn{margin-top:.5rem}
  .opt,.monitor{padding:.75rem;border:1px solid var(--line,#304650);border-radius:var(--studio-ui-radius-card,14px);overflow-wrap:anywhere}
  .opt,.actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
  .actions{margin-top:.6rem}

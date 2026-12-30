@@ -4,12 +4,27 @@
  import {analytics,selectedDate,numberText as fmt,shift} from '../lib/analyticsApi';
  import {onVisibleDate} from '../lib/dashboardViews';
  import {analyseRun} from '../lib/selectedRun';
+ import {runTool,revealTool} from '../lib/runTools';
  import {pace,dateText,names,diff,type Local,type PerformanceData,type N} from '../lib/runPerformance';
  import RunCurve from './RunCurve.svelte';
  import RunBackfill from './RunBackfill.svelte';
  import RunFullArchive from './RunFullArchive.svelte';
  import RunProfile from './RunProfile.svelte';
  import RunOutlook from './RunOutlook.svelte';
+ import RunPurposeHistory from './RunPurposeHistory.svelte';
+ import RunMonitor from './RunMonitor.svelte';
+ let purposes=$state<RunPurposeHistory>(),monitor=$state<RunMonitor>();
+ $effect(()=>{
+   const target=$runTool;
+   if(!target||target.kind==='nutrition'||!day||!purposes||!monitor)return;
+   return revealTool(target,()=>{
+     if(target.kind==='purposes')void purposes?.focusRuns(target.ids);
+     else void monitor?.reveal();
+   });
+ });
+ function purposeChanged(){
+   window.dispatchEvent(new Event('run:purpose-changed'));
+ }
  let saving=$state(false);
  let localRead:AbortController|undefined;
  async function archive(run:PerformanceData['runs'][number]){
@@ -58,9 +73,11 @@
    day=selectedDate();
    const panel=document.querySelector<HTMLDetailsElement>('#my-performance-panel')!;
    const update=()=>{day=panel.open?selectedDate():''};
+   const refreshPurposes=()=>{if(panel.open)reload++};
    panel.addEventListener('toggle',update);
+   window.addEventListener('run:purpose-changed',refreshPurposes);
    const clear=onVisibleDate('performance',update);
-   return ()=>{clear();panel.removeEventListener('toggle',update)};
+   return ()=>{clear();panel.removeEventListener('toggle',update);window.removeEventListener('run:purpose-changed',refreshPurposes)};
  });
  $effect(()=>{
    reload;span;day;
@@ -89,6 +106,12 @@
   <label>Razdoblje <select bind:value={span}>{#each [28,56,90,180,365] as n}<option value={n}>{n} dana</option>{/each}</select></label>
   <button class="btn" onclick={()=>reload++}>Osvježi izvedbu</button>
  </header>
+ {#if day}
+  {#key day}
+   <RunPurposeHistory bind:this={purposes} {day} refresh={reload} changed={purposeChanged}/>
+  {/key}
+  <RunMonitor bind:this={monitor}/>
+ {/if}
  {#if error}<p role="alert">{error}</p>
   {#if day!==zagrebToday()}<button class="btn" onclick={today}>Vrati se na danas</button>{/if}
  {:else if !data}<p role="status">Učitavam lokalna mjerenja…</p>

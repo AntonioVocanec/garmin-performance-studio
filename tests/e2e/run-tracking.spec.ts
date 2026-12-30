@@ -1,3 +1,4 @@
+import {compareRuns} from './run-navigation';
 import {test,expect,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -248,6 +249,7 @@ test('sync is opt-in, merges local questions, handles conflicts and stops withou
     return route.fulfill({json:{ok:true,...remote}});
   });
   const panel=await setup(page);
+  await compareRuns(panel,'interval');
   const tracking=panel.locator('#run-followup');
   await panel.getByText('Istraži prehranu i izvedbu',{exact:true}).click();
   const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});

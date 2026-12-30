@@ -3,40 +3,20 @@ import {getContext,setContext,tick} from 'svelte';
 const key=Symbol('run-evidence');
 const sources={pattern:'.personal-questions',model:'#run-retrospective'};
 type Kind=keyof typeof sources;
-import {Monitor} from './runMonitor.svelte';
-import {analytics} from './analyticsApi';
-import type {Local} from './runPerformance';
+
+
 class Notes {
- // One speculative local read, owned by this panel, consumed at most once.
- private early?:{key:string;controller:AbortController;value:Promise<Local|null>};
- prime(day:string,activityId:string,version:number){
-  const key=[day,activityId,version].join('/');
-  if(this.early?.key===key)return;
-  this.cancelEarly();
-  const controller=new AbortController();
-  const value=analytics<Local>('/run-local?'+new URLSearchParams({day,activityId}),controller.signal)
-   .catch(()=>null);
-  this.early={key,controller,value};
- }
- cancelEarly(){this.early?.controller.abort();this.early=undefined}
- async local(day:string,activityId:string,version:number,signal:AbortSignal){
-  const early=this.early;
-  if(early?.key===[day,activityId,version].join('/')){
-   this.early=undefined;
-   const cancel=()=>early.controller.abort();
-   signal.addEventListener('abort',cancel,{once:true});
-   const data=await early.value;
-   signal.removeEventListener('abort',cancel);
-   if(data?.day===day&&data.activityId===activityId)return data;
-  }else this.cancelEarly();
-  return analytics<Local>('/run-local?'+new URLSearchParams({day,activityId}),signal);
- }
- monitor=new Monitor();
- intake=$state<{id:string;day:string}|null>(null);
+ // Observations are tied to the same validated local review as the detailed comparison.
+ summary=$state.raw<{id:string;day:string;targets:number;hits:number;
+  work:Array<{startMeters:number;endMeters:number;seconds:number;pulse:number|null;pace:number|null;target?:number|null}>;
+  peer?:{id:string;day:string;differentStructure?:boolean}|null}|null>(null);
+ activate?:(mode:'similar'|'questions'|'expected')=>Promise<void>;
+  intake=$state<{id:string;day:string}|null>(null);
  pattern=$state('');
  carbs=$state(false);
  model=$state('');
  async reveal(kind:Kind){
+  await this.activate?.(kind==='pattern'?'questions':'expected');
   const root=document.getElementById('run-analysis-panel');
   const panel=root?.querySelector<HTMLDetailsElement>(sources[kind]);
   if(!panel)return;

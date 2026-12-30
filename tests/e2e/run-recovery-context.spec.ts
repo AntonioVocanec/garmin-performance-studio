@@ -1,3 +1,4 @@
+import {runMetrics} from './run-navigation';
 import {test, expect} from '@playwright/test';
 import {mockDashboardApi, dashboardPayload} from './fixtures';
 
@@ -60,6 +61,7 @@ for(const width of [390,1366]){
   });
   await page.goto('/#run-analysis');
   const panel=page.locator('#run-analysis-panel'),block=panel.locator('#priprema-trcanja');
+  await runMetrics(panel,'recovery');
   await expect(block).toBeVisible();
   await expect(block).toContainText('Sauna');
   const rhythm=block.getByRole('meter',{name:'Kontinuitet saune'});
@@ -96,6 +98,7 @@ for(const width of [390,1366]){
   }
   await panel.locator('#activity-chooser').selectOption('104');
   await expect(panel.locator('.new-insights[data-activity]')).toHaveAttribute('data-activity','104');
+  await runMetrics(panel,'recovery');
   await expect(block).toContainText('Nepotpuna arhiva');
   await expect(index).toHaveCount(0);
   await expect(rhythm).toHaveCount(0);
@@ -105,6 +108,8 @@ for(const width of [390,1366]){
   await expect(block).toContainText('nedostaje potvrđeni unos UH');
   await expect(block).not.toContainText(/83|\d+\s*%|NaN|undefined|null/);
   await panel.locator('#activity-chooser').selectOption('105');
+  await expect(panel.locator('.new-insights[data-activity]')).toHaveAttribute('data-activity','105');
+  await runMetrics(panel,'recovery');
   await expect(block).toContainText('83');
   await expect(block).not.toContainText('Nepotpuna arhiva');
   if(width===390){
@@ -119,6 +124,7 @@ for(const width of [390,1366]){
     Object.assign(selected.sauna,{bins,count,observedCount:count,minutes:count*20,
       hoursSinceLast:count?(6-bins.findLastIndex(n=>n>0))*24+1:null});
     await page.reload();
+    await runMetrics(panel,'recovery');
     await expect(rhythm).toHaveAttribute('aria-valuenow',String(score));
     await expect(block).toContainText(label);
    }

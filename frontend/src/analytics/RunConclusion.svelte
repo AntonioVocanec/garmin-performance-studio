@@ -1,6 +1,5 @@
 <script lang="ts">
  import {windText} from '../lib/runWind';
- import RunComparisonLink from './RunComparisonLink.svelte';
  import RunInsights from './RunInsights.svelte';
  import RunIntakePairs,{type Drift,type MatchedIntake} from './RunIntakePairs.svelte';
  import RunDiagnostics from './RunDiagnostics.svelte';
@@ -21,8 +20,8 @@
  type Pair={day:string;pulse:number;pace:number;ascent:number;sleep:number|null;load:number|null;diary:string|null;carbs:number|null};
  type Review={metricsUpdated?:string|null;demand?:import('../lib/runBaseline').Demand|null;drift?:Drift|null;watchSuggestion?:string;intakePairs?:MatchedIntake[];diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
    start:number;end:number;partial:boolean;pairs?:{day:string;pulse:number;pace:number}[];wide?:{days:string[];pulse:number;pace:number;roles:number}|null;pair:Pair|null}};
- let {days,kilometers,showRange,recovery,loads,food,usual,reviewNames,run,group,insight,refresh,carbGap,matchedDays,eligible,inspect,openDiary}:{
-   days:number;kilometers:import('../lib/runProgression').Journey|null;showRange:(key:'pulse'|'pace')=>void;
+ let {active,days,kilometers,showRange,recovery,loads,food,usual,reviewNames,run,group,insight,refresh,carbGap,matchedDays,eligible,inspect,openDiary}:{
+   active:boolean;days:number;kilometers:import('../lib/runProgression').Journey|null;showRange:(key:'pulse'|'pace')=>void;
    recovery:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
    food:import('../lib/trainingFuel').Food;usual?:import('../lib/trainingFuel').Usual;
    reviewNames:(ids:string[])=>void;run:Run;group?:Group;insight:SharedConditions|null;refresh:number;
@@ -34,14 +33,6 @@
    try{return localStorage.getItem(displayKey)==='full'}catch{return false}
  }
  let detailed=$state(readDisplay()),saveFailed=$state(false);
- function jump(selector:string){
-   const el=document.querySelector<HTMLElement>('#run-analysis-panel '+selector);
-   if(!el)return;
-   if(el instanceof HTMLDetailsElement)el.open=true;
-   const control=el.querySelector<HTMLElement>('summary,button,select')??el;
-   control.focus({preventScroll:true});
-   el.scrollIntoView({block:'start'});
- }
  function chooseDisplay(full:boolean){
    detailed=full;
    try{
@@ -158,10 +149,10 @@
  $effect(()=>{
    const activityId=id,stamp=day.slice(0,10),controller=new AbortController();
    refresh;localRevision;
-   if(!outdoor)return;
+   if(!outdoor||!active)return;
    localFailed=false;localSlow=false;
    const pending=setTimeout(()=>localSlow=true,1800);
-   void notes.local(stamp,activityId,refresh,controller.signal)
+   void analytics<Local>('/run-local?'+new URLSearchParams({day:stamp,activityId}),controller.signal)
      .then(d=>{
        if(controller.signal.aborted)return;
        if(d?.activityId!==activityId||d.day!==stamp||current?.revision!=null&&(d.revision==null||d.revision<current.revision)){
@@ -203,6 +194,16 @@
  const actual=$derived(review?.actual??[]);
  const targets=$derived(actual.filter(r=>r.target!=null&&r.pace!=null));
  const hit=$derived(targets.filter(r=>Math.abs(r.pace!-r.target!)<=5));
+ $effect(()=>{
+   // The interval reader classifies work as active. A generic active lap alone is not a work interval.
+   const rows=actual.filter(b=>b.kind==='active');
+   const efforts=review?.series?.work;
+   const verified=efforts?.length===rows.length&&rows.length>0&&rows.every((b,i)=>
+     efforts[i].seconds===b.seconds&&Math.abs(efforts[i].meters-(b.endMeters-b.startMeters))<.01);
+   notes.summary={id,day,peer,targets:targets.length,hits:hit.length,
+     work:actual.filter(b=>(b.kind==='fast'||b.kind==='work'||(verified&&b.kind==='active')) && b.startMeters>=0 && b.endMeters>b.startMeters && b.seconds>0)};
+   return ()=>{notes.summary=null};
+ });
  const last=$derived(actual.at(-1)),before=$derived(actual.at(-2));
  const easing=$derived(last?.plannedEnd!=null&&['easy','cooldown','recovery'].includes(last.kind)&&before?.kind==='fast'&&last.pace!=null&&before.pace!=null&&last.pace>before.pace+5);
  const finish=$derived(review?.finish),pair=$derived(finish?.pair);
@@ -224,6 +225,7 @@
 {#snippet factors()}
  <RunFactors {saved} bind:expanded bind:findingsOpen local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
+{#if active}
 <section tabindex="-1" aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak
   {#if current?.diagnostics||!loading}
@@ -233,20 +235,6 @@
    </div>
   {:else if loading}<span>Provjeravam dionice…</span>{/if}
  </div>
-   {#if detailed}
-    <nav class="ra-index" aria-label="Skoči na temu">
-     <button onclick={()=>jump('.ra-reference')}>Tempo i puls</button>
-     {#if outdoor}
-      <button onclick={()=>jump('#run-retrospective')}>Očekivana izvedba</button>
-      {#if (run.distanceMeters??0)>=1000}<button onclick={()=>jump('.journey')}>Dionice</button>{/if}
-      <button onclick={()=>jump('.ra-weather details')}>Uvjeti</button>
-      <button onclick={()=>jump('.personal-questions')}>Osobna pitanja</button>
-     {/if}
-     <button onclick={()=>jump('.inquiry')}>Prehrana</button>
-     {#if review?.intakePairs?.length}<button onclick={()=>jump('.intake-pairs')}>Parovi UH</button>{/if}
-     <button onclick={()=>jump('#run-followup')}>Praćenje</button>
-    </nav>
-   {/if}
  {#if saveFailed}<small role="status">Preglednik nije mogao zapamtiti odabrani prikaz.</small>{/if}
  {#if !review?.series&&(!current?.diagnostics||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
  {#if slow}<small role="status">Još čekam dionice sa sata. Ostale podatke možeš pregledati odmah.</small>{/if}
@@ -256,7 +244,7 @@
  {#if current?.diagnostics}
   {#key id}<RunDiagnostics {detailed} reload={()=>localRevision++} archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
- {#if outdoor}<RunComparisonLink {run} {peer}/>{/if}
+
  {#if outdoor&&!current?.diagnostics?.overview}<RunInsights/>{/if}
  {#if targets.length===1&&!review?.series&&!current?.diagnostics?.parts.some(b=>b.eased)}
   {@const t=targets[0]}
@@ -359,7 +347,7 @@
   {@render comparisonDetails()}
  {/if}
  {#if actual.length}
-  <details>
+  <details class="measured-blocks">
    <summary>Izvedeni blokovi · {actual.length}</summary>
    <small>Granice iz Garminovih intervala. Cilj prikazujemo samo uz podudaran redoslijed i duljine. Za usporedbu tempa koristimo odstupanje do 5 s/km.</small>
    {#each actual as r}
@@ -383,6 +371,7 @@
   {#if review.sourceStatus&&review.sourceStatus!=='none'&&review.sourceStatus!=='missing'}<button class="btn" disabled={wait>0} onclick={()=>retry++}>Ponovi dohvat blokova</button>{/if}
  {/if}
 </section>
+{/if}
 <style>
  section{min-width:0;overflow-wrap:anywhere;border-bottom:1px solid var(--line);margin-bottom:.65rem;padding-bottom:.6rem}
  .label,.facts,.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.3rem .8rem}

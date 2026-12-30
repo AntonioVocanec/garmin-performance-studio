@@ -2,7 +2,7 @@
  import {tick} from 'svelte';
  let ids=$state<string[]|null>(null),heading=$state<HTMLElement>();
  export async function focusRuns(keys:string[]){
-  ids=keys;all=false;open=true;await tick();
+  ids=keys.length?keys:null;all=false;open=true;await tick();
   heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'});
  }
  import {analytics,numberText as fmt} from '../lib/analyticsApi';

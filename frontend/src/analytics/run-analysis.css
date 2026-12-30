@@ -132,18 +132,6 @@
 #run-analysis-root .ra-card > details > summary:hover{color:var(--mint)}
 #run-analysis-root .scope {display:block;font-size:14px;color:var(--muted);margin:6px 0 0}
 #run-analysis-root .analysis .comparison-header h4{font-size:20px;letter-spacing:-.025em}
-#run-analysis-root .analysis .switch{margin:0;flex-wrap:wrap}
-@container run-view (min-width:880px){
- #run-analysis-root .analysis:has(> .run-choice){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
- #run-analysis-root .analysis:has(> .run-choice)>*{grid-column:1/-1}
- #run-analysis-root .analysis:has(> .run-choice)>.top-tools{grid-column:1;grid-row:2}
- #run-analysis-root .analysis:has(> .run-choice)>.run-choice{grid-column:2;grid-row:2}
- #run-analysis-root .analysis .run-choice select{width:100%;min-width:0;text-overflow:ellipsis}
-}
-#run-analysis-root .analysis .switch .picker{width:9.6rem}
-#run-analysis-root .analysis .switch .picker span{color:var(--mint);background:var(--surface)}
-#run-analysis-root .analysis .run-choice{margin:0}
-#run-analysis-root .analysis .performance{gap:var(--studio-ui-space-3,12px)}
 #run-analysis-root .performance button{border-radius:var(--studio-ui-radius-card,14px);padding:15px}
 #run-analysis-root .performance button[aria-pressed=true]{border-color:var(--mint);background:#87e8cb0d;box-shadow:none}
 #run-analysis-root .performance button[aria-pressed=true] span{color:var(--mint)}
@@ -156,19 +144,15 @@
 #run-analysis-root .analysis .story h5:first-child{margin-top:5px}
 #run-analysis-root .analysis .story p{max-width:88ch}
 #run-analysis-root .analysis .story .caution{color:var(--muted);font-size:14px}
-#run-analysis-root .analysis .ra-index{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-#run-analysis-root .analysis .ra-index button{font:inherit;font-size:14px;color:var(--mint);background:#112731;border:1px solid var(--line);border-radius:var(--studio-ui-radius-card,14px);padding:6px 12px}
-#run-analysis-root .analysis .ra-index button:hover{border-color:var(--mint)}
-#run-analysis-root .analysis .analysis-help a{display:flex;align-items:center;min-height:var(--studio-ui-touch,44px)}
 #run-analysis-root .analysis table{max-width:100%}
 @container run-view (max-width:560px){
  #run-analysis-root .analysis .performance{grid-template-columns:minmax(0,1fr)}
- #run-analysis-root .analysis .switch select{flex:1 1 6rem;max-width:100%;text-overflow:ellipsis}
- #run-analysis-root .analysis .switch .picker{width:8.2rem}
  #run-analysis-panel > summary span.quiet{display:none}
- #run-analysis-root .analysis .run-choice{gap:var(--studio-ui-space-2,8px)}
- #run-analysis-root .analysis .run-choice select{width:100%;min-width:0;text-overflow:ellipsis}
  #run-analysis-root .analysis .period {width:100%}
- #run-analysis-root .analysis .ra-index{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- #run-analysis-root .analysis .ra-index button{padding:6px}
 }
+
+#run-analysis-panel .analysis [hidden]{display:none!important}
+#run-analysis-panel .analysis :is(summary,button,a,select,input,[tabindex]){scroll-margin-top:calc(135px + var(--run-sticky-top,0px))}
+#run-analysis-panel .analysis > .run-bar :is(button,input,select){scroll-margin-top:0}
+#run-analysis-panel .analysis .ra-weather{min-width:0}
+#run-analysis-panel .analysis .ra-weather:not([hidden]){margin-top:10px}

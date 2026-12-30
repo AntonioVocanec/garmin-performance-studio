@@ -3,21 +3,29 @@
   let mapTheme:'dark'|'light'='dark';
 </script>
 <script lang="ts">
-  import { tick, setContext, untrack } from 'svelte';
+  import { tick, setContext, untrack, type Snippet } from 'svelte';
   import ActivityOverview from '../overview/ActivityOverview.svelte';
   import Icon from '../overview/Icon.svelte';
   import {num} from '../overview/metrics';
-  import Vista from '../Vista.svelte';
+  import {type WatchData,watchFeelNames} from '../../WatchRating.svelte';
   import Graph from './Graph.svelte';
   import Route from './Route.svelte';
   import {intensity,type Metric} from './intensity';
   import Laps from './Laps.svelte';
   import Distribution from './Distribution.svelte';
-  import {makeModel,stamp,iso,clock,type Run,type Archive,type Range,type Model} from './data';
+  import {makeModel,iso,clock,type Run,type Archive,type Range,type Model,type AnalysisView,type LapMode,type WorkBlock} from './data';
   import {factsFor} from './facts';
   import Interval from '../Interval.svelte';
   import type {RunWeather} from '../../RunConditions.svelte';
-  let {run,profile,inspect,review,weather}:{run:Run;inspect:(start:number,len:number)=>void;review:(model:Model)=>void;profile:Archive['profile'];weather?:RunWeather}=$props();
+  let {run,profile,inspect,review,weather,rating,work=[],view,navigate,hasRecovery,observations,
+       lapMode=$bindable(''),group=$bindable(''),range=$bindable(null)}:{
+    run:Run;inspect:(start:number,len:number)=>void;review:(model:Model)=>void;profile:Archive['profile'];weather?:RunWeather;
+    rating:WatchData&{manualRpe:number|null;manualFeel:number|null};work?:WorkBlock[];
+    view:AnalysisView;navigate:(view:AnalysisView,mode?:LapMode)=>void;hasRecovery:boolean;observations?:Snippet;
+    lapMode?:LapMode|'';group?:string;range?:Range|null
+  }=$props();
+  const rpe=$derived(rating.manualRpe??rating.watchRpe??run.s.rpe);
+  const feel=$derived(rating.manualFeel??rating.watchFeel??run.s.feel);
   // Conditions may arrive after the archived charts. Keep the route and selections mounted.
   const model=$derived(makeModel(weather?.readings?{...run,weather:weather.readings}:run,profile,weather?.kilometers));
   const layers=untrack(()=>({
@@ -29,14 +37,74 @@
   let metric=$state<Metric|'route'>(layers.hr?'hr':layers.pace?'pace':layers.power?'power':'route');
   const paint=$derived(layers[metric]);
   setContext('activity',untrack(()=>model));
-  const {math,signals,mainKeys,groups,rows,pace,distance,duration,axisConvert,axisDuration,gpsGap}=$derived(model);
-  const separate=$derived(run.unalignedLaps??[]);
+  const {math,signals,mainKeys,groups,pace,distance,duration,axisConvert,axisDuration,gpsGap}=$derived(model);
+  const separate=$derived(model.watchRanges.length?[]:run.laps.length?run.laps:run.unalignedLaps??[]);
   const lapMeters=$derived(separate.reduce((n,r)=>n+r.distanceMeters,0));
   const lapSeconds=$derived(separate.reduce((n,r)=>n+r.durationSeconds,0));
   const facts=$derived(factsFor(model));
-  const available=$derived(groups.filter(g=>g.options.length||facts[g.id].some(f=>f[1]!=='—')));
+  const available=$derived(groups.filter(g=>{
+    if(g.id==='uvjeti'&&run.indoor)return false;
+    if(g.id==='puls'&&run.zones.length)return true;
+    return g.options.length||facts[g.id].some(([,value])=>value!=='—');
+  }));
+  const categories=$derived([
+    ...available.map(g=>({id:g.id,name:g.name})),
+    ...(hasRecovery?[{id:'recovery',name:'Priprema i oporavak'}]:[])
+  ]);
+  const activeGroup=$derived(categories.find(c=>c.id===group)?.id??categories[0]?.id??'');
+  let chosen=$state<Record<string,string>>({});
+  let more=$state(false),expanded=$state(false),together=$state(false),compareRange=$state(false);
   let body:HTMLDivElement;
-  let byTime=$state(false),range=$state<Range|null>(null),hover=$state<number|null>(null),pin=$state<number|null>(null),lap=$state<number|null>(null);
+  let byTime=$state(false),hover=$state<number|null>(null),pin=$state<number|null>(null);
+
+  // The graph uses the original watch boundaries. Switching tables must never replace them.
+  const blocks=$derived(work.filter(b=>b.startMeters>=0&&b.endMeters>b.startMeters&&
+    b.endMeters<=run.s.distanceMeters&&b.seconds>0&&Number.isFinite(b.seconds)));
+  const workRows=$derived(blocks.map(b=>({
+    distanceMeters:b.endMeters-b.startMeters,durationSeconds:b.seconds,avgHeartRate:b.pulse,
+    power:null,elevationGain:null,end:b.endMeters,measuredPace:b.pace,target:b.target
+  })));
+  const workRanges=$derived(blocks.map(b=>[b.startMeters/run.s.distanceMeters,b.endMeters/run.s.distanceMeters] as Range));
+  const sources:Record<LapMode,string>={watch:'Dionice sata',km:'Puni kilometri',work:'Radni intervali',wind:'Vjetar po kilometrima'};
+  const haveWind=$derived(!run.indoor&&!!weather?.showKilometers);
+  const lapChoices=$derived((Object.keys(sources) as LapMode[]).filter(k=>
+    k==='watch'?separate.length||run.laps.length:k==='km'?model.kmLaps.length:k==='work'?blocks.length:haveWind));
+  const mode=$derived(lapMode&&lapChoices.includes(lapMode)?lapMode:lapChoices[0]);
+  const unaligned=$derived(mode==='watch'&&!!separate.length);
+  const rows=$derived(mode==='work'?workRows:mode==='km'?model.kmLaps:unaligned?separate:run.laps);
+  const spans=$derived(mode==='work'?workRanges:mode==='km'?model.kmRanges:model.watchRanges);
+  const lap=$derived.by(()=>{
+    if(!range||mode==='wind')return null;
+    const i=spans.findIndex(([a,b])=>Math.abs(a-range![0])<1e-8&&Math.abs(b-range![1])<1e-8);
+    return i>=0?i:null;
+  });
+  let visitedLaps=$state(false);
+  $effect(()=>{
+    if(view==='laps'){
+      visitedLaps=true;
+      if(mode&&lapMode!==mode)lapMode=mode;
+    }
+    if(view==='metrics'&&group!==activeGroup)group=activeGroup;
+  });
+  function chooseMode(k:LapMode){
+    if(k==='wind')weather?.showKilometers?.();
+    else lapMode=k;
+  }
+  async function showRange(){
+    navigate('overview');
+    await tick();
+    const target=body.querySelector<HTMLElement>('#tijek');
+    target?.scrollIntoView({block:'start'});
+    body.querySelector<HTMLElement>('#clear')?.focus({preventScroll:true});
+  }
+  function preview(i:number){
+    const span=spans[i];
+    if(span&&span[0]<span[1])select(span);
+  }
+  function pickLap(i:number|null){
+    if(i===null)select(null);
+    else{preview(i);void showRange()}
+  }
   const cursor=$derived(hover??pin);
   const sample=$derived.by(()=>{
     const f=cursor
@@ -45,19 +113,9 @@
   })
   const cursorSeconds=$derived(axisConvert(cursor??0)*axisDuration);
   let keys=$state(untrack(()=>mainKeys.slice(0,2)));
-  let chosen=$state<string[]>(untrack(()=>available.map(g=>g.options[0]??'distribution')));
-  let expanded=$state(false),together=$state(false);
   const act=(f:number|null)=>hover=f;
   function pick(f:number|null){pin=f;hover=null}
-  function select(r:Range|null){lap=null;range=r;pin=null;hover=null}
-  async function pickLap(i:number|null){
-    select(i===null?null:model.ranges[i]);lap=i;
-    if(i!==null){
-      await tick();
-      body.querySelector<HTMLElement>('#tijek')?.scrollIntoView({block:'start'});
-      body.querySelector<HTMLElement>('#clear')?.focus({preventScroll:true});
-    }
-  }
+  function select(r:Range|null){range=r;pin=null;hover=null;compareRange=false}
   function toggle(k:string){
     if(keys.includes(k)){if(keys.length>1)keys=keys.filter(v=>v!==k)}
     else keys=[keys[0],k];
@@ -69,26 +127,32 @@
     tempo:'Tempo prema nagibu procjenjuje se za dijelove od 100 m s dostupnim visinskim profilom i detaljnim intervalima.',
     dinamika:'Kadenca je u koracima u minuti. Preračun iz ciklusa (×2) primjenjuje se samo za potvrđenu jedinicu. Koraci su procijenjeni iz prosječne kadence i trajanja. Vrijeme leta dobiveno je oduzimanjem dodira s tlom od trajanja koraka.',
     visina:'Relativna visina prati visinsku razliku od prve poznate točke. Nagib je izračunat za dionice od 100 m.',
-    uvjeti:'Procjena po punom kilometru s najmanje 95 % pokrića. Plus (+) označava vjetar u prsa, a minus (−) vjetar u leđa.',
+    uvjeti:'Model Open-Meteo i smjer GPS rute. Procjena po punom kilometru s najmanje 95 % pokrića. Plus (+) označava vjetar u prsa, a minus (−) vjetar u leđa.',
     puls:'Zone prikazuju vrijeme spremljeno uz aktivnost. Omjer HRmax računa se prema posljednjoj dostupnoj postavci trčanja. Pa:Hr i Pw:Hr uspoređuju brzinu ili snagu po otkucaju između vremenskih polovica treninga.'
   };
 </script>
 <div class="outer detail-body" bind:this={body} id="pregled">
-  <div class="banner">
-    <Vista/>
-    <div class="title">
-      <div class="course"><Icon name="run" size={18}/>{run.indoor?'Trčanje na traci':'Trčanje na otvorenom'} <i></i> {num(distance,2)} km</div>
-      <h1>{run.name}</h1>
-      <div class="date"><Icon name="calendar" size={15}/>{stamp(run)} <Icon name="time" size={15}/>{clock(duration)}</div>
+  <div hidden={view!=='overview'}>
+    <ActivityOverview data={math.overview} {more}/>
+    <div class="summary-actions">
+      <button class="more" aria-expanded={more} onclick={()=>more=!more}>
+        {more?'Manje pokazatelja':'Više pokazatelja'} <Icon name="right" size={16}/>
+      </button>
+      <button class="quick-review" aria-label="Napor i osjećaj" onclick={()=>review(model)}>
+        Napor i osjećaj
+        {#if rpe!=null}<strong>{rpe}/10</strong>{/if}
+        {#if feel!=null}<span>{watchFeelNames[feel]??feel+' / 100'}</span>{/if}
+        <Icon name="right" size={16}/>
+      </button>
+      {#if haveWind}
+        <button onclick={()=>chooseMode('wind')}>Vjetar po kilometrima <Icon name="right" size={16}/></button>
+      {/if}
     </div>
-    <button class="quick-review" onclick={()=>review(model)}>Napor i osjećaj ↗</button>
-  </div>
-  <ActivityOverview data={math.overview}/>
+    {@render observations?.()}
+    {#if more}
   <details class="report" id="izracun">
     <summary>
       <span class="report-title"><Icon name="calculator" size={19}/> Izračuni i podaci</span>
-      <span>VO₂max <samp>{fmt(math.overview.vo2,2)}</samp></span>
-      <span>TRIMP <samp>{math.overview.trimp??'—'}</samp> <small>{math.method}</small></span>
       <span class="diff">Pojedinosti <Icon name="right" size={17}/></span>
     </summary>
     <div class="report-body">
@@ -105,11 +169,16 @@
       <div class="scope">
         <h3>Dostupno za ovo trčanje</h3>
         <p>{run.bins.length} intervala · {run.laps.length||separate.length} dionica sata · {run.km.length} punih kilometara · {run.hill.points?.length??0} točaka visinskog profila · {run.path.length} GPS točaka.</p>
-        <p>Sažeci i serije prikazuju se prema dostupnosti. Signal disanja, ravnoteža kontakta s tlom, temperatura senzora i osobni pragovi tempa i snage nisu u ovom izvozu. {run.gps?'Vrijeme na grafu i karti računa se od prve GPS točke, uključujući pauze. Prikazani kilometri slijede udio GPS puta u ukupnoj udaljenosti treninga. Vrijeme mjerača ostaje izvor za tempo i opterećenje.':'Vremenska os između poznatih točaka je približna.'}</p>
+        {#if !run.path.length}
+          <p class="gps-note">{run.gpsState==='no_gps'?(run.indoor?'Trčanje na traci · potvrđeno bez GPS zapisa.':'Za ovo trčanje potvrđen je izostanak GPS zapisa.'):'GPS zapis za ovo trčanje nije dostupan ili se ne može potvrditi.'}</p>
+        {/if}
+        <p>{run.gps?'Vrijeme na grafu i karti računa se od prve GPS točke, uključujući pauze. Prikazani kilometri slijede udio GPS puta u ukupnoj udaljenosti treninga. Vrijeme mjerača ostaje izvor za tempo i opterećenje.':'Vremenska os između poznatih točaka je približna.'}</p>
       </div>
     </div>
   </details>
-  <section id="tijek" class="lead">
+  {/if}
+  <section id="tijek" class="lead" class:solo={!keys.length||!run.path.length}>
+    {#if keys.length||range}
     <article class="card lead-chart">
       {#if keys.length}
         <div class="line"><h2>Tijek trčanja</h2>
@@ -128,6 +197,7 @@
           <p class="guide">Vodoravne crte prikazuju prosjek svake dionice sata. Promjene unutar dionice nisu poznate.</p>
         {/if}
         {#if run.gps&&byTime}<p class="guide">Vrijeme od prve GPS točke uključuje pauze.</p>{/if}
+      {/if}
         {#if range}
           {@const d=(range[1]-range[0])*distance}
           {@const seconds=(axisConvert(range[1])-axisConvert(range[0]))*axisDuration}
@@ -135,26 +205,33 @@
             <div class="line"><strong>{num(range[0]*distance,2)} – {num(range[1]*distance,2)} km</strong><button class="jump" id="clear" onclick={()=>select(null)}>Poništi <Icon name="x" size={15}/></button></div>
             {#if lap!==null}
               {@const l=rows[lap]}
-              <div class="numbers"><b>{num(l.distanceMeters/1000,2)} km</b><b>{clock(l.durationSeconds)}</b><b>{clock(l.durationSeconds*1000/l.distanceMeters)} /km</b><b>{fmt(l.avgHeartRate)} bpm</b><b>{fmt(l.power)} W</b></div>
+              <div class="numbers">
+                <b>{num(l.distanceMeters/1000,2)} km</b><b>{clock(l.durationSeconds)}</b>
+                {#if 'measuredPace' in l}
+                  {#if l.measuredPace!=null}<b>{clock(l.measuredPace)} /km</b>{/if}
+                {:else}
+                  <b>{clock(l.durationSeconds*1000/l.distanceMeters)} /km</b>
+                {/if}
+                {#if l.avgHeartRate!=null}<b>{fmt(l.avgHeartRate)} bpm</b>{/if}
+                {#if l.power!=null}<b>{fmt(l.power)} W</b>{/if}
+              </div>
             {:else}
               <div class="numbers"><span>{run.gps?'Procjena · GPS vrijeme':'Procjena'}</span><b>{num(d,2)} km</b><b>{clock(seconds)}</b><b>{d?clock(seconds/d):'—'} /km</b></div>
             {/if}
-            <Interval {run} {range} {inspect}/>
+            {#if (run.km.length||!run.indoor)&&d>=.99999}
+              <button type="button" class="jump" aria-expanded={compareRange} onclick={()=>compareRange=!compareRange}>
+                {compareRange?'Zatvori usporedbu':'Usporedi dionicu'}
+              </button>
+              {#if compareRange&&view==='overview'}<Interval {run} {range} {inspect}/>{/if}
+            {/if}
           </div>
         {:else}
           <div class="line guide"><span><Icon name="hand" size={15}/> Povuci po grafu za odabir dijela.</span>
             {#if pin!==null}<button class="jump" onclick={()=>pick(null)}>Ukloni točku <Icon name="x" size={14}/></button>{:else}<span>{[...new Set(keys.map(k=>signals[k].origin))].join(' · ')}</span>{/if}
           </div>
         {/if}
-      {:else}
-        <h2>Vrijeme u zonama pulsa</h2>
-        <Distribution {model}/>
-        <p class="guide">Arhiva ima sažetak ovog trčanja bez niza mjerenja po vremenu ili kilometrima.</p>
-      {/if}
-      {#if run.gps&&keys.length&&run.zones.length}
-        <details class="gps-zones"><summary>Vrijeme u zonama pulsa</summary><Distribution {model}/></details>
-      {/if}
     </article>
+    {/if}
     {#if run.path.length}
       <article id="karta" class="card map-card" class:expanded>
         <div class="line"><h2>GPS ruta</h2>
@@ -225,71 +302,90 @@
           <p class="guide">GPS · {run.path.length} točaka. Položaj prema udjelu duljine rute.</p>
         {/if}
       </article>
-    {:else}
-      <article class="card secondary">
-        {#if keys.length}
-          <h2><Icon name="heart" size={19}/>Vrijeme u zonama pulsa</h2>
-          <Distribution {model}/>
-        {:else}
-          <h2>Učinak treninga</h2>
-          {#each ['trainingEffect','anaerobicEffect'] as effect,i}
-            {@const v=run.s[effect]}
-            {#if v!=null}
-              <div class="impact"><div class="line">{i?'Anaerobni':'Aerobni'}<strong>{num(v,1)} / 5</strong></div><meter min="0" max="5" value={v} aria-label={i?'Anaerobni učinak':'Aerobni učinak'}></meter></div>
-            {/if}
-          {/each}
-        {/if}
-        <div class="gps-note"><Icon name="pin" size={18}/><span>{run.gpsState==='no_gps'?(run.indoor?'Trčanje na traci · potvrđeno bez GPS zapisa.':'Za ovo trčanje potvrđen je izostanak GPS zapisa.'):'GPS zapis za ovo trčanje nije dostupan ili se ne može potvrditi.'}</span></div>
-      </article>
     {/if}
   </section>
-  {#if range||pin!==null}
-    <div class="sticky-selection">
-      <button type="button" onclick={()=>{body.querySelector<HTMLElement>('#tijek')?.scrollIntoView()}}>{range?num(range[0]*distance,2)+' – '+num(range[1]*distance,2)+' km':num((pin??0)*distance,2)+' km · '+(run.gps?'GPS ':'')+clock(axisConvert(pin??0)*axisDuration)}</button>
+  {#if !keys.length&&!run.path.length}
+    <p class="guide">Dostupan je sažetak bez niza mjerenja za graf.</p>
+  {/if}
+  </div>
+  {#if view!=='overview'&&(range||pin!==null)}
+    <div class="range-bar">
+      <button type="button" onclick={showRange}>
+        {range?num(range[0]*distance,2)+' – '+num(range[1]*distance,2)+' km':num((pin??0)*distance,2)+' km · '+clock(axisConvert(pin??0)*axisDuration)}
+        · Pogledaj u pregledu <Icon name="right" size={16}/>
+      </button>
       <button onclick={()=>select(null)}>Poništi odabir <Icon name="x" size={15}/></button>
     </div>
   {/if}
-  {#if separate.length}
-    <article class="card lap-card" id="dionice">
-      <Laps rows={separate} pace={lapSeconds*1000/lapMeters} active={null}>
-        <p class="guide">Zbroj dionica iznosi <strong>{num(lapMeters,1)} m · {clock(lapSeconds)}</strong>.
-          Sažetak trčanja bilježi {num(run.s.distanceMeters,1)} m · {clock(duration)}.
-          Dionice možeš usporediti zasebno. Zbog razlike u zapisu ne utječu na izračune, grafove ni kartu.</p>
-      </Laps>
-    </article>
+  {#if visitedLaps||view==='laps'}
+    <div hidden={view!=='laps'}>
+      {#if lapChoices.length}
+        <div class="tabs lap-modes" role="group" aria-label="Prikaz dionica">
+          {#each lapChoices as option}
+            <button type="button" aria-pressed={mode===option} onclick={()=>chooseMode(option)}>{sources[option]}</button>
+          {/each}
+        </div>
+        {#if mode!=='wind'}
+          <article class="card lap-card" id="dionice">
+            {#key mode}
+              <Laps {rows} pace={unaligned?lapSeconds*1000/lapMeters:pace} active={lap}
+                    pick={unaligned?undefined:pickLap} preview={unaligned?undefined:preview}>
+                {#if unaligned}
+                  <p class="guide">Zbroj dionica iznosi <strong>{num(lapMeters,1)} m · {clock(lapSeconds)}</strong>.
+                    Sažetak trčanja bilježi {num(run.s.distanceMeters,1)} m · {clock(duration)}.
+                    Dionice možeš usporediti zasebno. Zbog razlike u zapisu ne utječu na izračune, grafove ni kartu.</p>
+                {:else if mode==='km'}
+                  <p class="guide">Samo puni kilometri s pouzdanim zapisom. Broj označava kilometar od početka trčanja.</p>
+                {:else if mode==='work'}
+                  <p class="guide">Prema Garminovim prijelazima. Kraj označava udaljenost od početka treninga.</p>
+                {/if}
+              </Laps>
+            {/key}
+          </article>
+        {/if}
+      {:else}
+        <p class="guide">Za ovo trčanje nema zabilježenih dionica ni potpunih kilometara.</p>
+      {/if}
+    </div>
   {/if}
-  {#if rows.length}
-    <article class="card lap-card" id={separate.length?'puni-kilometri':'dionice'}>
-      <Laps {rows} {pace} pick={pickLap} active={lap}/>
-      {#if !run.laps.length}<p class="guide">Prikazani su samo puni kilometri s pouzdanim zapisom. Nedostupni kilometri i završni ulomak nisu uključeni u tablicu.</p>{/if}
-    </article>
-  {/if}
-  <div class="line view-options">
-    <h2>Analiza pokazatelja</h2>
-    {#if Object.keys(signals).length}
-      <button class="jump" aria-pressed={together} onclick={()=>together=!together}>{together?'Jedan graf po skupini':'Prikaži sve grafove'}</button>
+  {#if view==='metrics'}
+    {#if categories.length}
+      <div class="line view-options">
+        <select aria-label="Skupina pokazatelja" value={activeGroup} onchange={event=>{group=event.currentTarget.value;together=false}}>
+          {#each categories as c}
+            <option value={c.id}>{c.name}</option>
+          {/each}
+        </select>
+        {#if Object.keys(signals).length}
+          <button class="jump" aria-pressed={together} onclick={()=>{together=!together;if(together&&activeGroup==='recovery')group=available[0].id}}>
+            {together?'Prikaži odabranu skupinu':'Prikaži sve grafove'}
+          </button>
+        {/if}
+      </div>
+    {:else}
+      <p class="guide">Dostupan je samo sažetak trčanja.</p>
     {/if}
-  </div>
   <div class="groups">
-    {#each available as group,j}
-      {@const key=group.id==='uvjeti'?group.options[0]:chosen[j]}
+    {#each available.filter(g=>together||g.id===activeGroup) as group (group.id)}
       {@const distribution=group.id==='puls'&&run.zones.length?'hr':group.id==='tempo'&&signals.pace?'pace':group.id==='snaga'&&signals.power?'power':null}
-      {@const choices=distribution&&group.options.length?[...group.options,'distribution']:group.options}
+      {@const choices=distribution?[...group.options,'distribution']:group.options}
+      {@const key=choices.includes(chosen[group.id])?chosen[group.id]:choices[0]}
       <article class="card group" id={group.id} style:--tone={group.accent} class:small={!choices.length}>
         <div class="line"><h2><Icon name={group.icon} size={21}/>{group.name}</h2><span class="origin">{!choices.length?'Sažetak':together?'Svi grafovi':key==='distribution'?'Raspodjela':signals[key].origin}</span></div>
         <div class="content">
           <div class="facts">
             <dl>{#each facts[group.id] as [k,v]}{#if v!=='—'}<div><dt>{k}</dt><dd>{v}</dd></div>{/if}{/each}</dl>
-            {#if group.id==='uvjeti'&&weather?.showKilometers}
-              <button type="button" class="jump" onclick={weather.showKilometers}>Vjetar po kilometrima <Icon name="right" size={16}/></button>
+            {#if group.id==='uvjeti'&&haveWind}
+              <button type="button" class="jump" onclick={()=>chooseMode('wind')}>Vjetar po kilometrima <Icon name="right" size={16}/></button>
             {/if}
+            {#if group.id==='uvjeti'&&!choices.length}<p class="guide">{weather?.readings?'Procjena Open-Meteo za područje trčanja.':'Sažetak vremenskih uvjeta iz arhive.'}</p>{/if}
           </div>
           {#if choices.length}
             <div class="detail-charts">
-              {#if !together}
+              {#if !together&&choices.length>1}
                 <div class="tabs" role="group" aria-label={group.name}>
                   {#each choices as metric}
-                    <button aria-pressed={key===metric} style:--tone={signals[metric]?.accent??group.accent} onclick={()=>chosen[j]=metric}>{metric==='distribution'?(distribution==='hr'?'Zone':'Raspodjela'):signals[metric].title}</button>
+                    <button aria-pressed={key===metric} style:--tone={signals[metric]?.accent??group.accent} onclick={()=>chosen[group.id]=metric}>{metric==='distribution'?(distribution==='hr'?'Zone':'Raspodjela'):signals[metric].title}</button>
                   {/each}
                 </div>
               {/if}
@@ -309,9 +405,36 @@
       </article>
     {/each}
   </div>
+  {/if}
 </div>
 
 <style>
+  .summary-actions,.range-bar{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;margin:7px 0 12px}
+  .summary-actions button,.range-bar button{min-height:40px;font-size:13px;font-weight:600;color:var(--accent);line-height:1.35}
+  .summary-actions .more[aria-expanded=true] :global(svg){transform:rotate(90deg)}
+  :global(#run-analysis-panel .new-insights) .summary-actions button.quick-review{
+    position:static;margin:0;padding:0 12px;background:#193238;border:1px solid #335753;border-radius:10px;
+    color:var(--accent);flex-wrap:wrap;gap:4px 8px
+  }
+  .summary-actions .quick-review :is(strong,span){color:var(--text);font-weight:550}
+  .summary-actions button:hover,.range-bar button:hover{color:white}
+  .range-bar{background:#142d34;border:1px solid #35555e;border-radius:12px;padding:3px 14px;justify-content:space-between}
+  .lead.solo{grid-template-columns:100%}
+  .detail-body .view-options{margin:8px 0 16px}
+  .view-options select{max-width:100%;min-width:0;background:#172b35;border:1px solid #3b5866;color:#eaf7f9;
+    font-weight:600;font-size:15px;min-height:44px;border-radius:10px;padding:0 12px}
+  .view-options select:focus-visible{outline:2px solid #7be8d6;outline-offset:3px}
+  .detail-body .lap-modes{--tone:#88ead0;margin:6px 0 14px}
+  .lap-modes button,.view-options .jump,.group .jump{min-height:42px}
+  .detail-body .group:only-child{grid-column:span 2}
+  .detail-body .group:only-child .facts{border-top:none}
+  .detail-body #tijek{scroll-margin-block-start:var(--analysis-offset,150px)}
+  @media(max-width:680px){
+    .summary-actions{gap:4px 12px;justify-content:space-between}
+    .summary-actions button,.range-bar button{font-size:12px;min-height:44px}
+    .view-options select{flex:auto}
+    .range-bar{gap:0 10px}
+  }
   .map-card{container-type:inline-size}
   .map-bar,.key-title,.mode-group{display:flex;align-items:center}
   .map-bar,.key-title{justify-content:space-between;gap:6px;flex-wrap:wrap}

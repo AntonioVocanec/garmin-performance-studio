@@ -1,3 +1,4 @@
+import {compareRuns} from './run-navigation';
 import {test, expect, type Locator, type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -68,6 +69,7 @@ async function start(page:Page,weatherRequests?:string[]){
   }}));
   await page.goto('/#run-analysis');
   const panel=page.locator('#run-analysis-panel');
+  await compareRuns(panel,'interval');
   const heading=panel.getByText('Istraži prehranu i izvedbu',{exact:true});
   await expect(heading).toBeVisible();
   return {heading,panel};
@@ -129,8 +131,10 @@ test('the run inquiry isolates earlier pairs, combines complete days, filters wh
   await expect(finding).toContainText('515 g');
   for(const window of ['7','84','28']){
     const refreshed=page.waitForResponse(r=>r.url().includes('/training-nutrition?')&&new URL(r.url()).searchParams.get('window')===window);
+    await compareRuns(panel,'similar');
     await panel.getByLabel('Usporedno razdoblje').selectOption(window);
     await refreshed;
+    await compareRuns(panel,'interval');
     await expect(finding).toContainText('515 g');
     await expect(inquiry.getByLabel('Razdoblje istraživanja')).toHaveValue('90');
     await expect(inquiry.getByRole('checkbox',{name:'Energija'})).toBeChecked();
@@ -287,7 +291,8 @@ for(const previousPulse of [142,154]){
     const dateInput=page.locator('#date');
     await dateInput.fill(prior.date);
     await dateInput.press('Tab');
-    await expect(panel).toContainText('Lagano trčanje 2');
+    await expect(panel.locator('#activity-chooser option:checked')).toContainText('Lagano trčanje 2');
+    await compareRuns(panel,'interval');
     await heading.click();
     const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
     await inquiry.getByLabel('Obrok za usporedbu').selectOption('dinner');
@@ -302,7 +307,8 @@ for(const previousPulse of [142,154]){
     await expect(tracking).toContainText('Dan prije · Večera');
     await dateInput.fill(date);
     await dateInput.press('Tab');
-    await expect(panel).toContainText('Lagano trčanje 0');
+    await expect(panel.locator('#activity-chooser option:checked')).toContainText('Lagano trčanje 0');
+    await compareRuns(panel,'interval');
     await expect(tracking.locator('summary')).toContainText('usporedi');
     await tracking.locator('summary').click();
     await expect(tracking).toContainText('190 → 80 g');

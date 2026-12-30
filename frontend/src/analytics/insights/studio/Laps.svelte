@@ -8,16 +8,23 @@
     power: number | null
     elevationGain: number | null
     km?: number
+    end?: number
+    measuredPace?: number | null
+    target?: number | null
   }
-  let { rows, pace, active, pick, children }: {
+  let { rows, pace, active, pick, preview, children }: {
     rows: Lap[]
     pace: number
     active: number | null
     pick?: (i: number | null) => void
+    preview?: (i: number) => void
     children?: import('svelte').Snippet
   } = $props()
 
   const km = new Intl.NumberFormat('hr-HR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const work=$derived(rows[0]?.end!=null)
+  const title=$derived(work?'Radni intervali':rows[0]?.km?'Puni kilometri':'Dionice sata')
+  const label=$derived(work?'Radni intervali':rows[0]?.km?'Puni kilometri':'Garminove dionice')
   const numberOf = (i:number)=>rows[i]?.km??(i+1)
   const known = (v: number | null): v is number => v !== null && Number.isFinite(v)
   const time = (v: number | null) => known(v) && v >= 0 ? elapsedLabel(Math.round(v)) : '—'
@@ -39,10 +46,10 @@
     return rows.map((r, i) => {
       if(r.km!==undefined&&r.km!==i+1)total=NaN
       total += known(r.durationSeconds) && r.durationSeconds >= 0 ? r.durationSeconds : NaN
-      const speedPace = r.distanceMeters > 0 && r.durationSeconds > 0
+      const speedPace = r.measuredPace!==undefined ? r.measuredPace : r.distanceMeters > 0 && r.durationSeconds > 0
         ? r.durationSeconds * 1000 / r.distanceMeters : null
       const difference = known(speedPace) && known(pace) && pace > 0 ? speedPace - pace : null
-      return { ...r, pace: speedPace, difference, total, short: i === rows.length - 1 && r.distanceMeters < median / 2 }
+      return { ...r, pace: speedPace, difference, total, short: !work && i === rows.length - 1 && r.distanceMeters < median / 2 }
     })
   })
   // The incomplete last lap must not change the chart scale for full laps.
@@ -52,6 +59,16 @@
   let b = $state(1)
   const first = $derived(laps[a])
   const second = $derived(laps[b])
+  function changeA(i:number) {
+    if (i===b) b=a
+    a=i
+    preview?.(a)
+  }
+  function choose(i:number) {
+    const next=active===i?null:i
+    if(comparing&&next!==null)changeA(next)
+    pick?.(next)
+  }
   function toggleComparison() {
     if (!comparing) {
       a = active !== null && laps[active] ? active : 0
@@ -76,9 +93,9 @@
   </span>
 {/snippet}
 
-<div class="laps" class:watch={!rows[0]?.km}>
+<div class="laps">
   <div class="heading">
-    <h2>{rows[0]?.km?'Puni kilometri':'Dionice sata'}</h2>
+    <h2>{title}</h2>
     <div class="options">
       {#if active !== null}
         <button type="button" class="reset" onclick={() => pick?.(null)}>Sve dionice</button>
@@ -101,13 +118,13 @@
       <div class="comparison">
         <div class="pair">
           <label>A
-            <select bind:value={a} aria-label="Dionica A">
+            <select value={a} onchange={event=>changeA(Number(event.currentTarget.value))} aria-label="Dionica A">
               {#each laps as lap, i}
                 <option value={i} disabled={i === b}>{numberOf(i)}. · {distance(lap.distanceMeters)}</option>
               {/each}
             </select>
           </label>
-          <button type="button" class="swap" aria-label="Zamijeni dionice A i B" onclick={() => { [a, b] = [b, a] }}>⇄</button>
+          <button type="button" class="swap" aria-label="Zamijeni dionice A i B" onclick={() => changeA(b)}>⇄</button>
           <label>B
             <select bind:value={b} aria-label="Dionica B">
               {#each laps as lap, i}
@@ -134,12 +151,11 @@
         <span class="fast">− brže</span><span class="slow">+ sporije</span>
       {/if}
     </p>
-    {#if !rows[0]?.km}
       <div class="mobile-laps">
         <div class="mobile-head" aria-hidden="true">
           <span>Br.</span><span>Duljina</span><span>Vrijeme</span><span>Tempo/km</span>
         </div>
-        <ol aria-label="Garminove dionice">
+        <ol aria-label={label}>
           {#each laps as lap, i}
             <li class:selected={active === i}>
               <details>
@@ -156,14 +172,14 @@
                   {@render difference(lap)}
                 </summary>
                 <dl>
-                  <div><dt>Prolaz</dt><dd>{time(lap.total)}</dd></div>
+                  <div><dt>{work?'Kraj':'Prolaz'}</dt><dd>{lap.end!=null?distance(lap.end):time(lap.total)}</dd></div>
                   <div><dt>Puls</dt><dd>{value(lap.avgHeartRate, 'bpm')}</dd></div>
-                  <div><dt>Snaga</dt><dd>{value(lap.power, 'W')}</dd></div>
+                  <div><dt>{work?'Cilj /km':'Snaga'}</dt><dd>{work?time(lap.target??null):value(lap.power, 'W')}</dd></div>
                   <div><dt>Uspon</dt><dd>{value(lap.elevationGain, 'm')}</dd></div>
                 </dl>
                 {#if pick}
                   <button type="button" aria-label={'Odaberi dionicu ' + numberOf(i)} aria-pressed={active === i}
-                    onclick={() => pick?.(active === i ? null : i)}>
+                    onclick={() => choose(i)}>
                     {active === i ? 'Poništi odabir' : 'Odaberi dionicu ' + numberOf(i)}
                   </button>
                 {/if}
@@ -172,14 +188,13 @@
           {/each}
         </ol>
       </div>
-    {/if}
-    <table aria-label={rows[0]?.km?'Puni kilometri i odstupanje od prosječnog tempa':'Garminove dionice i odstupanje od prosječnog tempa'}>
+    <table aria-label={label+' i odstupanje od prosječnog tempa'}>
       <thead>
         <tr>
           <th scope="col">Br.</th><th scope="col">Duljina</th><th scope="col">Vrijeme</th>
           <th scope="col">Tempo <span>/km</span></th><th scope="col" class="diff">Razlika</th>
-          <th scope="col" class="extra">Prolaz</th><th scope="col" class="extra">Puls</th>
-          <th scope="col" class="extra">Snaga</th><th scope="col" class="extra">Uspon</th>
+          <th scope="col" class="extra">{work?'Kraj':'Prolaz'}</th><th scope="col" class="extra">Puls</th>
+          <th scope="col" class="extra">{work?'Cilj /km':'Snaga'}</th><th scope="col" class="extra">Uspon</th>
         </tr>
       </thead>
       <tbody>
@@ -188,7 +203,7 @@
             <th scope="row">
               {#if pick}
                 <button type="button" aria-pressed={active === i} aria-label={'Dionica ' + numberOf(i) + ', ' + distance(lap.distanceMeters)}
-                  onclick={() => pick?.(active === i ? null : i)}>{numberOf(i)}</button>
+                  onclick={() => choose(i)}>{numberOf(i)}</button>
               {:else}
                 {numberOf(i)}
               {/if}
@@ -197,9 +212,9 @@
             <td>{time(lap.durationSeconds)}</td>
             <td><strong>{time(lap.pace)}</strong></td>
             <td class="diff">{@render difference(lap)}</td>
-            <td class="extra"><small>Prolaz</small>{time(lap.total)}</td>
+            <td class="extra"><small>{work?'Kraj':'Prolaz'}</small>{lap.end!=null?distance(lap.end):time(lap.total)}</td>
             <td class="extra"><small>Puls</small>{value(lap.avgHeartRate, 'bpm')}</td>
-            <td class="extra"><small>Snaga</small>{value(lap.power, 'W')}</td>
+            <td class="extra"><small>{work?'Cilj /km':'Snaga'}</small>{work?time(lap.target??null):value(lap.power,'W')}</td>
             <td class="extra"><small>Uspon</small>{value(lap.elevationGain, 'm')}</td>
           </tr>
         {/each}
@@ -296,7 +311,7 @@
     select { flex:1 }
   }
   @container (max-width:620px) {
-    .watch table { display:none }
+    .laps table { display:none }
     .mobile-laps { display:block }
     .mobile-laps ol { list-style:none; padding:0; margin:0 }
     .mobile-laps li { margin:0; padding:0; border-top:1px solid #30434d }
@@ -323,18 +338,18 @@
     .mobile-laps dd { font-size:14px; overflow-wrap:anywhere }
     .mobile-laps button { color:#8dedda; background:#193738; min-height:44px; margin:10px 10px 0; width:calc(100% - 20px); border-radius:8px }
     .mobile-laps .selected .lap-number { color:#0e272c; background:#79e3cc }
-    .watch .pair { display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr) }
-    .watch .pair label { grid-column:auto }
-    .watch .swap { grid-row:auto; grid-column:auto; width:44px; height:44px }
-    .watch select { flex:1; width:0; min-height:44px }
-    .watch .compare, .watch .reset { min-height:44px }
+    .laps .pair { display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr) }
+    .laps .pair label { grid-column:auto }
+    .laps .swap { grid-row:auto; grid-column:auto; width:44px; height:44px }
+    .laps select { flex:1; width:0; min-height:44px }
+    .laps .compare, .laps .reset { min-height:44px }
   }
   @container (max-width:360px) {
     .mobile-laps dl { grid-template-columns:repeat(2,minmax(0,1fr)) }
     .mobile-head, .mobile-laps summary { grid-template-columns:27px 1.16fr 1fr 1fr 16px; gap:3px; padding-inline:1px }
     .mobile-laps summary { font-size:13px }
-    .watch .pair { grid-template-columns:minmax(0,1fr) 44px }
-    .watch .pair label { grid-column:1 }
-    .watch .swap { grid-row:1/3; grid-column:2 }
+    .laps .pair { grid-template-columns:minmax(0,1fr) 44px }
+    .laps .pair label { grid-column:1 }
+    .laps .swap { grid-row:1/3; grid-column:2 }
   }
 </style>

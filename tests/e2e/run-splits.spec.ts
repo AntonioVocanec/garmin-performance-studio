@@ -1,3 +1,4 @@
+import {runTab} from './run-navigation';
 import {expect, test, type Page} from '@playwright/test';
 import {mockOutdoorPair} from './run-conditions-fixture';
 import {mockDashboardApi} from './fixtures';
@@ -38,6 +39,7 @@ async function open(page:Page,partial=false){
   await page.locator('.activity-select[data-activity-id="1001"]').press('Enter');
   await expect(page.locator('#activity-name')).toHaveText('Easy run');
   await page.locator('#activity-conditions-root').getByRole('link',{name:'Otvori analizu trčanja'}).click();
+  await runTab(page.locator('#run-analysis-panel'),'Pokazatelji');
   const region=page.locator('#run-analysis-panel').getByRole('region',{name:'Vrijeme i vjetar na ruti'});
   const summary=region.locator('summary');
   await summary.press('Enter');
@@ -123,6 +125,7 @@ test('a new activity cannot inherit a split comparison and one kilometre cannot 
   await compare.click();
   await expect(panel).toBeVisible();
   await page.locator('#run-analysis-panel').getByLabel('Odaberi trčanje',{exact:true}).selectOption('1002');
+  await runTab(page.locator('#run-analysis-panel'),'Pokazatelji');
   await expect(summary).toBeVisible();
   await expect(panel).toHaveCount(0);
   await summary.click();

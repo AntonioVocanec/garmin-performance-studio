@@ -1,5 +1,8 @@
 import {num,fromArchive,trimpRaw,type Interval,type PulseProfile} from '../overview/metrics.ts';
 export type Range=[number,number];
+export type AnalysisView='overview'|'laps'|'metrics'|'compare';
+export type LapMode='watch'|'km'|'work'|'wind';
+export type WorkBlock={startMeters:number;endMeters:number;seconds:number;pulse:number|null;pace:number|null;target?:number|null};
 type Lap={distanceMeters:number;durationSeconds:number;avgHeartRate:number|null;power:number|null;elevationGain:number|null;cadenceSpm?:number|null};
 type Summary={distanceMeters:number;durationSeconds:number}&Record<string,number|null|undefined>;
 type Point={fraction:number;v:number|null;breakBefore?:boolean;lap?:number};
@@ -219,8 +222,9 @@ export function makeModel(run:Run,profile:Profile,wind?:{km:number;head:number|n
     derivedMetric('power','relativePower','Relativna snaga','W/kg',purple,w=>w*factor,2);
     ratio('re','Učinkovitost trčanja','kg/N',mint,(v,w)=>v>0&&w>0?v/(w*factor):null);
   }
-  const kmLaps=km.filter(b=>good(b.pace)).map(b=>({distanceMeters:1000,durationSeconds:b.pace,avgHeartRate:b.pulse??null,power:b.power??null,elevationGain:b.ascent??null,km:b.km}));
-  const ranges=direct.length?direct:kmLaps.map(b=>[clamp((b.km-1)/distance),clamp(b.km/distance)] as Range);
+  const kmLaps=km.filter(b=>good(b.pace)&&Number.isInteger(b.km)&&b.km>=1&&b.km<=distance).map(b=>({distanceMeters:1000,durationSeconds:b.pace,avgHeartRate:b.pulse??null,power:b.power??null,elevationGain:b.ascent??null,km:b.km}));
+  const kmRanges=kmLaps.map(b=>[clamp((b.km-1)/distance),clamp(b.km/distance)] as Range);
+  const ranges=direct.length?direct:kmRanges;
   const rows=direct.length?laps:kmLaps;
   // Timeline anchors use only ordered observations. No synthetic metric samples are generated.
   const knots=[[0,0]];
@@ -317,9 +321,9 @@ export function makeModel(run:Run,profile:Profile,wind?:{km:number;head:number|n
     ['snaga','Snaga','power',purple,['power','relativePower','perW','perHr','re']],
     ['visina','Visina i uspon','height',orange,['height','relative','grade','ascent','vam']],
     ['dinamika','Dinamika trčanja','run',blue,['cadence','stride','gct','verticalOscillation','verticalRatio','flight','flightRatio']],
-    ['uvjeti','Uvjeti i dojam','time',mint,['head']]
+    ['uvjeti','Uvjeti','time',mint,['head']]
   ] as const;
-  return {run,profile,math,paceDrift:drift(run,3),powerDrift:drift(run,4),signals,thresholds,nearest,convert,axisConvert,axisDuration,gpsGap,distance,duration,display,zone,pace,mainKeys,ranges,rows,
+  return {run,profile,math,paceDrift:drift(run,3),powerDrift:drift(run,4),signals,thresholds,nearest,convert,axisConvert,axisDuration,gpsGap,distance,duration,display,zone,pace,mainKeys,ranges,rows,kmLaps,kmRanges,watchRanges:direct,
     groups:groups.map(([id,name,icon,accent,options])=>({id,name,icon,accent,options:options.filter(k=>signals[k])}))};
 }
 export type Model=ReturnType<typeof makeModel>;

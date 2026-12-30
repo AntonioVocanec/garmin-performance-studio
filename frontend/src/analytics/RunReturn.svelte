@@ -1,5 +1,8 @@
 <script lang="ts">
- function go(){
+ import {useNotes} from '../lib/runNotes.svelte';
+ const notes=useNotes();
+ async function go(){
+  await notes.activate?.('similar');
   const target=document.querySelector<HTMLElement>('#run-analysis-panel [aria-label="Zaključak o trčanju"]');
   target?.focus({preventScroll:true});
   target?.scrollIntoView({block:'start'});

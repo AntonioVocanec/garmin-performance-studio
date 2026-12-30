@@ -33,6 +33,7 @@ export type Item={watch:Watch;result:Result;initial:number|null;stale:boolean;pr
 type Status={revision:number;items:Item[]};
 type Action='add'|'remove'|'refresh';
 export const maxWatches=5;
+const refreshInterval=180000;
 export const watchId=(watch:Watch)=>[watch.day,watch.activityId,watch.days,watch.key].join('/');
 function validResult(value:Result){
  return value&&Array.isArray(value.recent)&&value.recent.every(row=>Array.isArray(row)&&row.length===3)&&
@@ -64,10 +65,31 @@ export class Monitor {
  saving=$state(false);
  message=$state('');
  private seq=0;
+ private reading=false;
+ private listeners=0;
+ private lastChecked=-Infinity;
+ private timer?:ReturnType<typeof setInterval>;
+ private sync=()=>{if(!document.hidden)void this.request()};
+
+ // A handoff between panels can briefly unmount both. Keep a fresh result
+ // across that gap, but share only one polling loop while either is mounted.
+ observe(){
+  if(++this.listeners===1){
+   if(this.error||performance.now()-this.lastChecked>=refreshInterval)void this.request();
+   this.timer=setInterval(this.sync,refreshInterval);
+   document.addEventListener('visibilitychange',this.sync);
+  }
+  return ()=>{
+   if(--this.listeners)return;
+   clearInterval(this.timer);
+   document.removeEventListener('visibilitychange',this.sync);
+  };
+ }
 
  async request(action?:Action,watch:Watch|null=null){
-  if(this.saving||action&&(!this.data||this.error))return;
+  if(this.saving||(!action&&this.reading)||action&&(!this.data||this.error))return;
   const id=++this.seq;
+  if(!action)this.reading=true;
   this.saving=!!action;
   if(action)this.message='';
   try{
@@ -84,8 +106,10 @@ export class Monitor {
      affected.some(i=>i.stale)?'Neke provjere nisu uspjele. Prikazani su zadnji poznati rezultati.':'Provjera je dovršena.';
    }else if(data.revision!==this.data?.revision)this.message='';
    this.data=data;
+   this.lastChecked=performance.now();
    this.error=false;
   }catch{if(id===this.seq)this.error=true}
-  finally{if(id===this.seq)this.saving=false}
+  finally{if(!action)this.reading=false;if(id===this.seq)this.saving=false}
  }
 }
+export const monitor=new Monitor();

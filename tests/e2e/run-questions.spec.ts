@@ -1,3 +1,4 @@
+import {compareRuns} from './run-navigation';
 import {expect,test,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -57,6 +58,7 @@ async function setup(page:Page){
   }});
  });
  await page.goto('/#run-analysis');
+ await compareRuns(page.locator('#run-analysis-panel'),'questions');
  const card=page.locator('#run-analysis-panel .personal-questions');
  const summary=card.locator(':scope > summary');
  await expect(summary).toBeVisible();
@@ -123,6 +125,7 @@ test('reject a stale activity and persist only the local question and period on 
  await expect(card).toContainText('Nedovoljno parova');
  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage)).toEqual({key:'earlier',days:365});
  await page.reload();
+ await compareRuns(page.locator('#run-analysis-panel'),'questions');
  await expect(summary).toBeVisible();
  await expect(summary).toContainText('365 dana');
  await expect(summary).toContainText('0 parova · Nedovoljno parova');
@@ -273,22 +276,32 @@ test('five opt-in questions stay independent through refresh, conflict, cancel a
  await card.getByRole('checkbox').check();
  expect(puts).toBe(0);
  await card.getByText('Uključi automatsku provjeru').click();
- const panel=page.locator('.monitor');
+ const navigate=card.getByRole('button',{name:'Upravljaj provjerama'});
+ const back=async()=>{
+  await page.goBack();
+  await expect(page).toHaveURL(/#run-analysis$/);
+  await compareRuns(page.locator('#run-analysis-panel'),'questions');
+  if(!await key.isVisible())await card.locator(':scope > summary').click();
+ };
+ await navigate.click();
+ await expect(page).toHaveURL(/#my-performance$/);
+ const panel=page.locator('#my-performance-panel .monitor');
  await expect(panel).toContainText('2 od 3 potrebna para');
  expect(watches).toEqual([{day,activityId:'301',key:'earlier',days:180}]);
- await key.selectOption('sleep');
  await expect(panel).toContainText('UH dva i tri dana prije');
- await panel.locator(':scope > summary').press('Enter');
+ await expect(panel).toHaveAttribute('open','');
  const earlier=panel.locator('.watch').filter({hasText:'UH dva i tri dana prije'});
  await earlier.locator('summary').press('Enter');
  await expect(earlier).toContainText('U paru s');
  await expect(earlier).toContainText('Treba provjeriti zapis pulsa');
+ await back();
+ await key.selectOption('sleep');
  revision++;
  const add=card.getByText('Dodaj pitanje za praćenje');
  await add.click();
  await card.getByText('Ponovno učitaj stanje').click();
  await add.click();
- await expect(panel).toContainText('San prije trčanja');
+ await expect(card).toContainText('Automatska provjera je uključena');
  for(const k of ['long','deficit','load']){
   await key.selectOption(k);
   if(k==='long')await expect(card).toContainText('18 sati');
@@ -299,7 +312,8 @@ test('five opt-in questions stay independent through refresh, conflict, cancel a
  await key.selectOption('temp');
  await expect(card).toContainText('Pratiš svih 5 pitanja');
  await expect(add).toHaveCount(0);
- await panel.locator(':scope > summary').press('Enter');
+ await navigate.click();
+ await expect(panel).toContainText('San prije trčanja');
  await panel.getByText('Provjeri sva pitanja').click();
  await expect(earlier).toContainText('Obrazac je postao postojan');
  await expect(panel.locator('.watch').filter({hasText:'San prije trčanja'})).toContainText('Više nema dovoljno parova');
@@ -315,5 +329,7 @@ test('five opt-in questions stay independent through refresh, conflict, cancel a
  await expect(page.getByText('Automatska provjera je zaustavljena.')).toBeVisible();
  await expect(panel.locator('.watch')).toHaveCount(4);
  expect(watches.map(w=>w.key)).toEqual(['sleep','long','deficit','load']);
+ await back();
+ await key.selectOption('temp');
  await expect(add).toBeVisible();
 });

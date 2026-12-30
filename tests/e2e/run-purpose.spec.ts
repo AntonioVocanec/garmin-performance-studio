@@ -1,3 +1,4 @@
+import {compareRuns,runTab} from './run-navigation';
 import {test,expect,type Page} from '@playwright/test';
 import {dashboardPayload,mockDashboardApi} from './fixtures';
 
@@ -77,9 +78,12 @@ test('unverified run purpose unlocks the open inquiry on manual confirmation and
   await expect(purpose).toContainText('Plan ima vremenske korake');
   await expect(purpose.getByRole('button',{name:/Istraži blok|Usporedi blokove/})).toHaveCount(0);
   expect(Object.fromEntries(requests[0])).toEqual({day,activityId});
+  await compareRuns(panel,'interval');
   const followup=panel.locator('#run-followup');
   await followup.locator('summary').click();
   await expect(followup).toContainText('potrebna potvrđena namjena oba treninga');
+  await runTab(panel,'Pregled');
+  await summary.click();
   const select=purpose.getByLabel('Namjena trčanja');
   const save=purpose.getByRole('button',{name:'Potvrdi namjenu'});
   await expect(save).toBeDisabled();
@@ -89,11 +93,15 @@ test('unverified run purpose unlocks the open inquiry on manual confirmation and
   await expect(summary).toContainText('Ručno potvrđeno');
   await expect(purpose).toContainText('Ručni odabir · Dužina');
   await expect(save).toBeDisabled();
+  await compareRuns(panel,'interval');
   await expect(followup.getByLabel('Što želiš provjeriti?')).toBeVisible();
+  await runTab(panel,'Pregled');
+  await summary.click();
   expect(writes).toEqual([{day,activityId,intent:'long',previous:null}]);
   await purpose.getByRole('button',{name:'Vrati automatski'}).click();
   await expect(summary).toContainText('Provjeri namjenu');
   await expect(select).toHaveValue('');
+  await compareRuns(panel,'interval');
   await expect(followup).toContainText('potrebna potvrđena namjena oba treninga');
   expect(writes).toEqual([{day,activityId,intent:'long',previous:null},{day,activityId,intent:null,previous:'long'}]);
   expect(evidence).toEqual(['undecided','long','undecided']);
@@ -194,6 +202,7 @@ test('progression stays on demand, compares fixed dates, handles keyboard, quart
     return route.fulfill({json:chartData(params)});
   });
   const {panel}=await setup(page,{known:true});
+  await compareRuns(panel,'journey');
   await page.setViewportSize({width:390,height:900});
   const summary=panel.locator('.journey > summary');
   await expect(summary).toHaveText('Dionice u odnosu na ranija trčanja');
@@ -297,6 +306,7 @@ test('unified conclusion reads watch transitions, preserves selected run and rev
     {id:'123456',name:'Ranija dužina',distance:20700,day:before(7),manual:!!oldIntent,intent:oldIntent??'undecided'}]}}));
   page.on('request',req=>{if(req.url().includes('training-nutrition?'))queries.push(new URL(req.url()).searchParams)});
   const {panel}=await setup(page,{known:true});
+  await compareRuns(panel,'similar');
   await page.route('**/api/analytics/run-purpose',route=>{
     const change=route.request().postDataJSON();
     expect(change.activityId).toBe('123456');
@@ -311,20 +321,29 @@ test('unified conclusion reads watch transitions, preserves selected run and rev
   await expect(result).toContainText('Za ovaj par nema dva potpuna');
   await result.locator('summary').filter({hasText:'Izvedeni blokovi'}).click();
   await expect(result.getByRole('button',{name:/Istraži izvedeni blok/})).toHaveCount(3);
-  const old=panel.locator('.prior-purpose');
-  await old.locator('summary').click();
+  await panel.getByLabel('Samo potvrđene namjene u sažetku').check();
+  await expect.poll(()=>queries.at(-1)?.get('confirmed')).toBe('true');
+  await panel.getByText('Postavke alata',{exact:true}).click();
+  await panel.getByRole('button',{name:'Povijest namjena'}).click();
+  await expect(page).toHaveURL(/#my-performance$/);
+  const old=page.locator('#my-performance-panel .prior-purpose');
+  await expect(old).toHaveAttribute('open','');
   await old.getByRole('combobox').selectOption('long');
   await old.getByRole('button',{name:'Potvrdi',exact:true}).click();
   await expect(old.locator('article')).toContainText('ručno potvrđeno');
   await expect(page.locator('#date')).toHaveValue(day);
-  await panel.getByLabel('Samo potvrđene namjene u sažetku').check();
-  await expect.poll(()=>queries.at(-1)?.get('confirmed')).toBe('true');
   await old.getByRole('button',{name:'Vrati automatski'}).click();
   await expect(old).toContainText('Nepotvrđena namjena · 1 od 1');
   for(const width of [320,390,862,1366]){
     await page.setViewportSize({width,height:950});
+    expect(await old.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
+  }
+  await page.goBack();
+  await compareRuns(panel,'similar');
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:950});
     await result.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
-    for(const box of [result,old])expect(await box.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
+    expect(await result.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
     if(width===390)await page.screenshot({path:info.outputPath('conclusion.png')});
   }
 });
@@ -350,6 +369,7 @@ test('short repeats pair matching ordinals, support recovery, tracking and safe 
     return route.fulfill({json:{ok:true,choices,added:1,skipped:0}});
   });
   const {panel}=await setup(page,{known:true,intervals:true});
+  await compareRuns(panel,'similar');
   const section=panel.getByRole('region',{name:'Analiza intervala'});
   await expect(section).toContainText('Viši puls pri sličnom tempu');
   await section.getByLabel('Mjera ponavljanja').selectOption('rest');
@@ -368,6 +388,7 @@ test('short repeats pair matching ordinals, support recovery, tracking and safe 
     expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
     if(width===390)await page.screenshot({path:info.outputPath('repeats.png')});
   }
+  await panel.getByText('Postavke alata',{exact:true}).click();
   await panel.getByText('Sigurnosna kopija postavki').click();
   const download=page.waitForEvent('download');
   await panel.getByText('Izvezi postavke').click();
@@ -396,11 +417,12 @@ test('retry distinguishes source failure and explains a reversal with relevant d
   await page.route('**/api/analytics/run-purpose?**',route=>route.fulfill({json:{ok:true,day,runs:['1234','4567'].map((id,i)=>({
     id,day:before(2+i),name:'Test '+id,manual:false,intent:'undecided',distance:20400}))}}));
   const {panel}=await setup(page,{known:true});
+  await compareRuns(panel,'similar');
   await expect(panel).toContainText('Zbroj udaljenosti ili trajanja intervala');
   await panel.getByText('Ponovi dohvat blokova').click();
   await expect(panel).toContainText('Zašto se smjer razlike mijenja?');
   await panel.getByText(/Provjeri namjene za završnicu/).click();
-  const old=panel.locator('.prior-purpose');
+  const old=page.locator('#my-performance-panel .prior-purpose');
   await expect(old.locator('article')).toHaveCount(1);
   await expect(old).toContainText('Test 1234');
   await old.getByText('Vrati cijeli popis').click();
@@ -419,6 +441,7 @@ test('series audit separates streaks, transitions and per-date repeat statistics
   await page.route('**/api/analytics/run-review?**',route=>route.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,
     food:{day:before(1),grams:265,two:565},history:{rows:[row(3,240),row(7,250),row(14,230)],more:false,total:3}}}));
   const {panel}=await setup(page,{known:true,intervals:true});
+  await compareRuns(panel,'similar');
   const s=panel.getByRole('region',{name:'Analiza intervala'});
   await expect(s).toContainText('Od #4 do #6 · 3 zaredom sporije');
   await s.getByText(/Aktivni oporavak ·/).click();
@@ -449,6 +472,7 @@ test('provisional splits never replace a settled chart',async({page})=>{
     return route.fulfill({json:{...chartData(params),preview,timing:{sourceMs:125,calculationMs:11}}});
   });
   const {panel}=await setup(page,{known:true});
+  await compareRuns(panel,'journey');
   await panel.locator('.journey > summary').click();
   await expect(panel).toContainText('Prvi rezultati · odabrano trčanje');
   finish();
@@ -481,6 +505,7 @@ test('interval sources refresh independently, compare the same transition and ke
     return route.fulfill({json:{...base,series:params.has('history')?updated:series,history:{rows:[row(3),row(7)],more:false,total:2}}});
   });
   const {panel}=await setup(page,{known:true,intervals:true});
+  await compareRuns(panel,'similar');
   const s=panel.getByRole('region',{name:'Analiza intervala'});
   await expect(s.locator('.sources')).toContainText('Plan · nepotvrđen · Puls · dostupan');
   await expect(s.locator('.sources')).not.toContainText(/(?:\d+|—) ms/);
@@ -522,6 +547,8 @@ test('partial settings restore retries only unfinished stores',async({page})=>{
     return route.fulfill({json:{ok:true,choices:{},added:1,skipped:0}});
   });
   const {panel}=await setup(page,{known:true});
+  await compareRuns(panel,'similar');
+  await panel.getByText('Postavke alata',{exact:true}).click();
   await panel.getByText('Sigurnosna kopija postavki').click();
   const data={version:1,choices:{[before(7)+'/1123']:'intervals'},questions:[],watch:{day:before(7),id:'1123',number:1}};
   await panel.getByLabel('Uvezi kopiju').setInputFiles({name:'settings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
@@ -555,6 +582,7 @@ test('one interval verdict separates early and late repetitions from pace groups
     work:work.filter(r=>r.number%2).map(r=>({...r,peers:[]}))}
  }}));
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  const top=s.locator('.verdict');
  await expect(panel.locator('.diagnostics .strip button')).toHaveCount(8);
@@ -609,6 +637,7 @@ test('limited plan waits for retry and resumes the saved comparison without poll
       previous:empty.snapshot,state:'ready',source,elapsed:72,history:{rows:[prev],more:false,total:1}}});
  });
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  await expect(s).toContainText('Privremeno ograničenje');
  const resume=s.getByText('Nastavi provjeru spremljenog para');
@@ -635,6 +664,7 @@ test('mixed tasks use separate 30 second samples and only actionable diary days'
    work:i===5?[]:work.map(x=>({...x,hr30:i===4?null:145+i,hr60:null}))}));
  await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{grams:210,two:420},history:{rows,more:false,total:6}}}));
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  await s.getByText('Provjeri UH na istom ponavljanju').click();
  await expect(s.locator('.readiness')).toContainText('do medijana nedostaje 3');
@@ -665,6 +695,7 @@ test('same position compares opposite recovery bands once per day with matched n
     day:before(Math.max(i,1)),id:String(301+i),match:'same',food:{grams:205},work,links:[{...x,...delta}]}));
  await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{grams:250},history:{rows,more:false,total:6}}}));
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  await s.getByText('Provjeri UH na istom ponavljanju').click();
  await s.locator('.paired summary').click();
@@ -693,6 +724,7 @@ test('earlier source repair preserves other dates and waits out block limits',as
    return r.fulfill({json:{...base,series,history:{rows,total:2,more:false}}});
  });
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const retry=panel.getByText('Ponovi dohvat blokova');
  await expect(retry).toBeDisabled();
  await page.clock.setFixedTime(new Date(day+'T12:00:04Z'));
@@ -719,6 +751,7 @@ test('loading additional runs keeps the first results visible and prevents dupli
   await r.fulfill({json:chartData(params)});
  });
  const {panel}=await setup(page,{known:true});
+ await compareRuns(panel,'journey');
  await panel.locator('.journey > summary').click();
  const chart=panel.getByRole('region',{name:'Tijek trčanja po dionicama'});
  const more=chart.getByRole('button',{name:'Učitaj još trčanja'});
@@ -742,6 +775,7 @@ test('audit isolates prior work, explains skipped pairs and offers a common chec
     links:[{...x,hr30:148,hr60:null,...delta}]}));
  await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{grams:250},history:{rows,more:false,total:6}}}));
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  await s.getByText('Provjeri UH na istom ponavljanju').click();
  const verdict=s.locator('.verdict');
@@ -793,6 +827,7 @@ test('refresh preserves the current interval during a saved pair retry',async({p
       previous:empty.snapshot,state:'ready',source,elapsed:72,history:{rows:[prev],more:false,total:1}}});
  });
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
 
  await expect(s).toContainText('Raspored odgovara.');
@@ -830,6 +865,7 @@ test('aborted splits and retries show actions without request logs',async({page}
    return r.fulfill({status:429,json:{detail:'limited'}});
  });
  const {panel}=await setup(page,{known:true});
+ await compareRuns(panel,'journey');
  const pane=panel.locator('.journey');
  await pane.locator(':scope > summary').click();
  await expect.poll(()=>calls).toBeGreaterThan(0);
@@ -854,6 +890,7 @@ test('rate limited refresh retains the selected lap and gates full and individua
    return route.fulfill({json:{ok:true,day,activityId,series:calls.length===2?limited:ready,actual:[],plan:[],food:{grams:300}}});
  });
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  const pick=s.getByLabel('Odaberi ponavljanje');
  await pick.selectOption('2');
@@ -911,6 +948,7 @@ test('peer work compares different ordinals only on demand and drops results wit
    return route.fulfill({json:{ok:true,day,activityId,series,actual:[],plan:[],food:{grams:300}}});
  });
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  await s.getByText('Usporedi sličan rad prije #5').click();
  await expect(s.locator('.peers summary')).toBeFocused();
@@ -930,6 +968,7 @@ test('sustained drift and paired intake show the selected span and require expli
  const drift={valid:17,total:19,tested:11,structured:true,event:{start:9,end:11,kind:'pulse',pulse:7,pace:1,ascent:0,base:3}};
  await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,day,activityId,actual:[],plan:[],drift,intakePairs}}));
  const {panel}=await setup(page,{known:true});
+ await compareRuns(panel,'similar');
  const conditions:string[]=[];
  await page.route(/\/api\/activities\/(3|7)\/conditions$/,route=>{
    const id=new URL(route.request().url()).pathname.split('/')[3];
@@ -973,6 +1012,7 @@ test('personal ranges are requested from the brief, validated and linked to the 
      windows,firstDeparture:{pulse:0,pace:null}}});
  });
  const {panel}=await setup(page,{known:true});
+ await compareRuns(panel,'similar');
  const q=panel.locator('.questions').filter({hasText:'Provjeri osobnu usporedbu'});
  await q.getByText('Je li unos UH bio drukčiji?').click();
  await expect(q).toContainText('medijan prije sličnih treninga 300 g');
@@ -1007,6 +1047,7 @@ test('tier B is separate from direct matches and series flags sustained loss by 
       {tier:'B',comparison:{here:1,there:.9},exactReason:'work',day:before(8),number:9,meters:3200,seconds:796,pace:248,pause:60,point:60,start:0,end:4,rise:4}]}}});
  });
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  await expect(s.locator('.quality summary')).toContainText('Kako su ponavljanja pratila zadani tempo?');
  await s.locator('.quality summary').click();
@@ -1034,6 +1075,7 @@ test('interval progression distinguishes the task index from the lap and keeps k
  await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,
    actual:[],plan:[],series,food:{grams:210,two:420}}}));
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  const task=s.getByLabel('Zadatak za zaključak');
  await task.selectOption('0');
@@ -1072,6 +1114,7 @@ test('interval recovery separates HR rises from drops and avoids pulse claims fo
  await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,
    actual:[],plan:[],series,food:{grams:210,two:420}}}));
  const {panel}=await setup(page,{known:true,intervals:true});
+ await compareRuns(panel,'similar');
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  const progression=s.locator('.progression');
  await expect(progression).toContainText('Puls je bio viši pri sličnom tempu.');

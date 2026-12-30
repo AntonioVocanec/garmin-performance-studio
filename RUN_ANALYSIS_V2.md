@@ -2,9 +2,20 @@
 
 Alat se otvara iz Trening & Load, iz detalja aktivnosti ili preko `#run-analysis`. Odabir iz popisa trčanja postavlja i odgovarajući datum Studija. Kod više trčanja istog dana odabir je vezan uz ID i lokalni datum. Prečac za zadnju četvrtinu i povratak na početak dijele istu tipku kako bi se očuvao fokus. Sidra `#run-analysis-panel` i `#run-analysis-root` ostaju ista.
 
+## Jedan odabir i četiri prikaza
+
+Birač prikazuje naziv, datum i početak odabranog trčanja. Strelice uz birač prelaze na susjedne rezultate. Za drugi datum koristi kalendar, a za uži izbor **Pretraži i filtriraj**. Strelicama lijevo i desno u traci prikaza mijenjaš karticu. Home i End otvaraju prvu i zadnju.
+
+- **Pregled** prikazuje udaljenost, trajanje, tempo i prosječni puls. **Više pokazatelja** otvara preostalih sedam, objašnjenja i izvore. Kad postoji dovoljno podataka, kratke opaske vode do izvedenih blokova, polovica ili sličnih trčanja. Uz rezultat možeš urediti napor, osjećaj i namjenu treninga.
+- **Dionice** prvo otvara izvorne dionice sata kad postoje. Puni kilometri, radni intervali i procjena vjetra imaju zasebne izbore. Radni intervali slijede mjerene granice i potvrđenu seriju. Neusklađene dionice sata mogu se međusobno usporediti, ali ne određuju položaj na karti. Dodir mobilnog retka otvara ostala mjerenja.
+- **Pokazatelji** nude skupine za koje postoje podaci. Odaberi graf ili prikaži sve grafove. Zone pulsa na satu odnose se na cijelu aktivnost. U pripremi i oporavku dostupni su prehrana, san, opterećenje i sauna, ovisno o zapisima. Dnevnik otvara odgovarajući datum.
+- **Usporedba** razlikuje slična trčanja, izravnu usporedbu s drugim treningom, istu dionicu ranijih trčanja, spremljena pitanja, osobne čimbenike i očekivanu izvedbu. Kod označenog raspona od najmanje jednog punog kilometra na otvorenom možeš prenijeti početak i duljinu u usporedbu. U sažetku se od odabranog trčanja oduzima referenca. U izravnoj usporedbi od A oduzima se trčanje u odgovarajućem stupcu.
+
+**Postavke alata** čuvaju izvoz i uvoz uz potvrdu obnove. Odavde se izravno otvaraju povijest namjena i automatske provjere u Mojoj izvedbi te obrasci prehrane u Trendovima prehrane. Povratak čuva kontekst istog treninga. Promjena treninga čisti odabir raspona.
+
 ## Pregled i karta odabranog trčanja
 
-Pretraži arhivu po datumu, nazivu ili udaljenosti. **Vrsta zapisa** filtrira treninge na otvorenom, traku, intervale, dionice sata, kilometre, sažetke, visinske profile i GPS rute. Odabir iz Pregleda otvara isto trčanje u Analizi. Skokovi vode do grafova, karte, dionica i postojećih zaključaka o treningu. **Napor i osjećaj** sprema korisnikove izmjene kroz pregled aktivnosti u Studiju. Podaci sata ostaju sačuvani.
+Pretraži arhivu po datumu, nazivu ili udaljenosti. **Vrsta zapisa** filtrira treninge na otvorenom, traku, intervale, dionice sata, kilometre, sažetke, visinske profile i GPS rute. Odabir iz Pregleda otvara isto trčanje u Analizi. **Napor i osjećaj** sprema korisnikove izmjene kroz pregled aktivnosti u Studiju. Podaci sata ostaju sačuvani.
 
 - Jedanaest pokazatelja ima objašnjenja i izvore. Procjene efektivnog VO₂max i TRIMP-a ovise o dostupnim postavkama pulsa i preciznosti mjerenja. Izračuni razlikuju trajanje mjerača od ukupnog vremena aktivnosti. Moguće je da najnovije zone iz profila ne odgovaraju povijesnim zonama.
 - Pokazivač na grafu ili karti označava isti položaj. Klizač prikazuje vrijeme od prve GPS točke, uključujući pauze. Pomaže pri ponovljenom prolasku istom dionicom. Strelice pomiču odabir za 100 m, uz Shift za kilometar. Tipke + i − mijenjaju povećanje, a 0 vraća cijelu rutu. Esc uklanja odabir.
@@ -19,7 +30,7 @@ Karta koristi [izvadak Hrvatske iz Geofabrika](https://download.geofabrik.de/eur
 
 ## Kako čitati rezultate
 
-- Zaglavlje pokazuje odabrano trčanje i dostupnost izvora. Zaključak razdvaja izmjereni rezultat od usporedbe s osobnim referencama. Sličan tempo i sličan puls odgovaraju na različita pitanja.
+- Birač pokazuje odabrano trčanje. Dostupnost izvora vidi se uz pripadajući pokazatelj. Zaključak razdvaja izmjereni rezultat od usporedbe s osobnim referencama. Sličan tempo i sličan puls odgovaraju na različita pitanja.
 - Tijek ovog trčanja po kilometrima daje redoslijed unutar jedne aktivnosti. Dionice u odnosu na ranija trčanja prikazuju i podatke odabrane aktivnosti kad nema dovoljne povijesti za usporedbu. U intervalima se odvojeno prikazuju izvedba prema planu i mogući porast umora.
 - Regionalni vjetar i projekcija vjetra duž rute imaju različito značenje. Pokrivenost rute ostaje uz procjenu. San i opterećenje imaju datum i osobnu referencu gdje postoji dovoljno podataka.
 - Za nova trčanja na otvorenom red za vremenske podatke u „Mojoj izvedbi” koristi potvrđeni sažetak i lokalni GPS istog profila. FIT i položaj povezuju se po vremenu UTC. Tek kada je potvrđeno da FIT nije dostupan ili je izvan podržanih granica može se koristiti neprekinuta GPS putanja provjerene duljine. Na traci se uvjeti na otvorenom ne računaju.

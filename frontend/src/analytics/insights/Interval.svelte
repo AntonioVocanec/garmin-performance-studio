@@ -35,7 +35,8 @@
    </table>
   </div>
   {#if rows.length>1}
-   <p class="guide">Do pet prijašnjih treninga iste vrste s najmanje 95 % pokrića svakog kilometra. Podudarnost rute nije potvrđena.</p>
+   {@const days=rows.slice(1).map(row=>row.day).sort()}
+   <p class="guide">Ranija trčanja iste vrste · {days.length} od najviše 5 · {iso(days[0])}{days[0]!==days.at(-1)?' – '+iso(days[days.length-1]):''}. Svaki kilometar ima najmanje 95 % pokrića. Prikazane su vrijednosti na istoj udaljenosti od početka. Podudarnost rute nije potvrđena.</p>
    <RunComparisonLink run={{id:run.id,type:run.type,date:run.day}} peer={{id:rows[1].id,day:rows[1].day}}/>
   {:else}<p class="guide">Nema ranijeg zapisa s dovoljnom pokrivenošću ovih kilometara.</p>{/if}
   {:else}<p class="guide">Nedostaje pouzdan zapis za cijele kilometre u odabiru.</p>{/if}

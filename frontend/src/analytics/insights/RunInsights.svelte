@@ -3,17 +3,22 @@
   import type {Run as ReportRun} from '../../lib/trainingFuel';
   import type {WatchData} from '../WatchRating.svelte';
   import type {RunWeather} from '../RunConditions.svelte';
-  import type {Model,Run,Archive} from './studio/data';
+  import type {Snippet} from 'svelte';
+  import type {Model,Run,Archive,AnalysisView,LapMode,Range,WorkBlock} from './studio/data';
   import Detail from './studio/Detail.svelte';
   import Review from './Review.svelte';
   type Rating=WatchData&{manualRpe:number|null;manualFeel:number|null};
   type Payload={run:Run;profile:Archive['profile'];review:Rating};
-  let {run,revision,inspect,saved,weather}:{
-    run:ReportRun;revision:number;inspect:(start:number,length:number)=>void;saved:()=>void;weather?:RunWeather
+  let {run,revision,inspect,saved,weather,view,navigate,work,observations,hasRecovery,
+    loaded=$bindable(false),lapMode=$bindable(''),group=$bindable(''),range=$bindable(null)}:{
+    run:ReportRun;revision:number;inspect:(start:number,length:number)=>void;saved:()=>void;weather?:RunWeather;
+    view:AnalysisView;navigate:(view:AnalysisView,mode?:LapMode)=>void;work?:WorkBlock[];observations?:Snippet;
+    hasRecovery:boolean;loaded?:boolean;lapMode?:LapMode|'';group?:string;range?:Range|null
   }=$props();
   let data=$state.raw<Payload|null>(null),editing=$state.raw<Model|null>(null);
   let failed=$state(false),retry=$state(0);
   const id=$derived(run.id),day=$derived(run.date),type=$derived(run.type),distance=$derived(run.distanceMeters);
+  $effect(()=>{loaded=data!==null});
   $effect(()=>{
     revision;retry;
     const request=new AbortController();
@@ -44,7 +49,8 @@
 {#if data}
   <div class="new-insights" data-activity={data.run.id}>
     {#key data.run}
-      <Detail run={data.run} profile={data.profile} {inspect} {weather} review={model=>editing=model}/>
+      <Detail run={data.run} profile={data.profile} {inspect} {weather} review={model=>editing=model}
+        rating={data.review} {work} {view} {navigate} {hasRecovery} {observations} bind:lapMode bind:group bind:range/>
     {/key}
   </div>
   {#if editing}

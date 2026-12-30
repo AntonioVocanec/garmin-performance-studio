@@ -1,3 +1,4 @@
+import {compareRuns} from './run-navigation';
 import {expect,test,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -50,6 +51,7 @@ async function setup(page:Page){
    return route.fulfill({json:{ok:true,day,activityId,lag,expected,...data}});
  });
  await page.goto('/#run-analysis');
+ await compareRuns(page.locator('#run-analysis-panel'),'expected');
  const card=page.locator('#run-retrospective');
  await card.locator(':scope > summary').press('Enter');
  return card;
@@ -97,6 +99,7 @@ test('weather profile separates the compared conditions and withholds limited re
  await expect(factors.last()).toContainText('Uz sličnu temperaturu');
  await expect(factors.last()).toContainText('1 od 3 potrebna para');
  await page.locator('#run-analysis-panel').getByRole('combobox',{name:'Odaberi trčanje',exact:true}).selectOption('302');
+ await compareRuns(page.locator('#run-analysis-panel'),'expected');
  if(!await card.evaluate(el=>(el as HTMLDetailsElement).open))await card.locator(':scope > summary').press('Enter');
  await expect(factors).toHaveCount(1);
  if(!await card.locator('.weather-profile').evaluate(el=>(el as HTMLDetailsElement).open))await toggle.press('Enter');

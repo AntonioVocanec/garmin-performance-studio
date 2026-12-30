@@ -32,6 +32,7 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 ## Izmjene
 
 ### 2026-12-30 | Analiza trčanja
+- GPS-20261230-run-clean-01 objavljen. RunAnalysis čuva raspon kroz četiri kartice i dohvaća vjetar jednom. Svelte, build, tri preglednika i obje adrese. Vidi gps-run-analysis-cleanup-20261230.
 - GPS-20261230-run-wind-01 objavljen. run_local_weather spaja FIT i GPS po UTC, run_queue obnavlja vrijeme bez promjene MCP-a. Uvjeti prikazuju vjetar po km uz 95 % pokrića. Provjereni stvarna dopuna, 163 Python, 8 Node, Svelte, build i 78 E2E. Vidi gps-run-sauna-20261230.
 - GPS-20261230-run-sauna-01. Profil, kapacitet, saldo 7+ dana, puls/RPE i teme. GPS-20261230-laps-mobile-01 aktivan. Laps na mobitelu, kontinuitet saune i zaseban graf studije. Prošli testovi, build, E2E, usporedba piksela na računalu i obje adrese. Vidi gps-run-sauna-20261230.
 - GPS-20261230-run-series-01 aktivan nakon 155 Python, 6 binarnih FIT, 19 Node i 72 E2E provjere. run_insights_api i run_insights_fit vežu sažetak i profil. MCP čita četiri dodatna polja dinamike. Kod ponovljenog početka provjeri rubne uzorke, trajanje i duljinu. Vidi gps-activity-overview-20261228.

@@ -11,18 +11,24 @@
   // At higher zoom the camera remains inside the initial footprint. Only a resize can enlarge it.
   const extent=(n:number,min:number)=>Math.min(1400,Math.max(min,Math.ceil(n/(2*base*50))*50+50))
   const halfW=$derived(extent(width,300)), halfH=$derived(extent(height,250))
+  // An inactive view reports a zero size. Reuse the loaded extent on return.
+  const visible=$derived(width>0&&height>0)
+  let drawn=''
   $effect(()=>{
+    if(!visible)return
     const key=encodeURIComponent(run.id)
     const params=new URLSearchParams({day:run.day,type:run.type,w:String(halfW),h:String(halfH)})
+    const url='/run-map/'+key+'?'+params
+    if(drawn===url)return
     const job=new AbortController()
     failed=false
     const timer=setTimeout(async()=>{
       try{
-        const data=await analytics<MapPacket|{available:false}>('/run-map/'+key+'?'+params,job.signal)
+        const data=await analytics<MapPacket|{available:false}>(url,job.signal)
         if(!data.available||!data.features?.length)throw Error()
-        if(!job.signal.aborted)packet=data
+        if(!job.signal.aborted){packet=data;drawn=url}
       }catch{
-        if(!job.signal.aborted){failed=true;packet=null;ready=false}
+        if(!job.signal.aborted){failed=true;packet=null;ready=false;drawn=''}
       }
     },80)
     return ()=>{clearTimeout(timer);job.abort()}

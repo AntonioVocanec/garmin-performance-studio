@@ -1,3 +1,4 @@
+import {compareRuns,runTab} from './run-navigation';
 import {expect, test, type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -34,6 +35,7 @@ async function setupTempo(page:Page, basis:'blocks'|'title'='title', pulse:numbe
   });
   await page.goto('/#run-analysis');
   const panel=page.locator('#run-analysis-panel');
+  if(kind==='belt')await runTab(panel,'Usporedba');else await compareRuns(panel,'similar');
   if(kind!=='belt'&&kind!=='conflict')await expect(panel.locator('.similar-session')).toBeVisible();
   return panel;
 }
@@ -58,9 +60,11 @@ for(const width of [320,1440]){
   expect(await card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   const picker=panel.getByRole('combobox',{name:'Odaberi trčanje'});
   await picker.selectOption('302');
+  await compareRuns(panel,'similar');
   await expect(card).toHaveCount(0);
   await expect(panel.locator('.diagnostics')).toContainText('Nema dovoljno sličnih');
   await picker.selectOption('301');
+  await compareRuns(panel,'similar');
   await expect(more).toContainText('W1 Thu Tempo');
  });
 }
@@ -90,6 +94,7 @@ for(const mode of ['matched','missing','older']){
    return route.fulfill({json:{ok:true,first:{activityId:'301',day:'2026-10-31'},second:{activityId:'201',day:past},km:[]}});
   });
   await expect(panel.getByRole('combobox',{name:'Usporedi s trčanjem B'})).toHaveCount(0);
+  await compareRuns(panel,'direct');
   await panel.getByRole('link',{name:/Usporedi ova dva trčanja/}).press('Enter');
   await expect(page).toHaveURL(/#running-comparison$/);
   const target=page.locator('#running-comparison');
@@ -110,6 +115,7 @@ test('analysis can send A alone after the selection changes',async({page})=>{
  const panel=await setupTempo(page);
  await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:[],total:0,suggestions:[]}}));
  await panel.getByLabel('Odaberi trčanje',{exact:true}).selectOption('302');
+ await compareRuns(panel,'direct');
  await panel.getByRole('link',{name:'Usporedi s drugim trčanjem'}).click();
  const target=page.locator('#running-comparison');
  await expect(target).toContainText('Odaberi drugo trčanje.');
@@ -135,8 +141,10 @@ test('treadmill comparisons require opt-in and disappear on switch',async({page}
  await expect(compare).toHaveCount(0);
  await belt.check();
  await expect(panel.locator('.similar-session')).toContainText('5 bpm viši');
+ await compareRuns(panel,'direct');
  await expect(compare).toHaveCount(1);
  await panel.getByRole('combobox',{name:'Odaberi trčanje'}).selectOption('302');
+ await runTab(panel,'Usporedba');
  await expect(belt).not.toBeChecked();
  await expect(compare).toHaveCount(0);
  await expect(panel.locator('.similar-session')).toHaveCount(0);

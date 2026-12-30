@@ -6,7 +6,7 @@
  import RunContext,{type RunDetails} from './RunContext.svelte';
  import DiaryCoverage from "./DiaryCoverage.svelte";
  import {analytics,hoursMinutes,numberText as fmt,type PersonalReference} from '../lib/analyticsApi';
- let {date,revision,sourceRefresh,subtype,treadmill,metric,onMetric}:{date:string;revision:number;sourceRefresh:number;subtype?:string;treadmill:boolean;metric?:string;onMetric?:(next:string)=>void}=$props();
+ let {date,revision,sourceRefresh,subtype,treadmill,metric}:{date:string;revision:number;sourceRefresh:number;subtype?:string;treadmill:boolean;metric?:string}=$props();
  type M={recorded?:{value:string|null;knownSum:string|null;covered:number;estimated:boolean};value:string|null;knownSum:string|null;unit:string;covered:number;total:number;estimated:boolean};
  type Food={date:string;complete:boolean;entryCount:number;realized:number;pending:Record<string,{entries:number;portions:number}>;metrics:Record<string,M>;targets:Record<string,unknown>;sources:string[]};
  type Run=RunDetails & {id:string;name:string;type:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;trainingLoad:number|null;rpe:number|null;paceReference:number|null;pulseReference:number|null};
@@ -120,14 +120,11 @@
   {@const unit=kcal?'kcal':'g'}
   <details class="patterns" bind:open={pairsOpen}>
    <summary>Obrasci prehrane i usporedivih trčanja</summary>
-   <small>Pokazatelj izvedbe dijele sažetak, istraživanje i obrasci prehrane. Odabir UH ili energije vrijedi samo za ove obrasce.</small>
+   <small>Razdoblje, pokazatelj izvedbe i odabir UH ili energije vrijede za ove obrasce.</small>
    <div class="controls">
     {#if available.length>1}
      <label>Pokazatelj izvedbe
-      <select aria-label="Pokazatelj izvedbe" value={measure[0]} onchange={e=>{
-        if(onMetric)onMetric(e.currentTarget.value);
-        else chosenMetric=e.currentTarget.value;
-      }}>
+      <select aria-label="Pokazatelj izvedbe" value={measure[0]} onchange={e=>chosenMetric=e.currentTarget.value}>
        {#each available as [key,title]}<option value={key}>{title}</option>{/each}
       </select>
      </label>
@@ -248,6 +245,8 @@
  {/if}{/if}
 </details>
 <style>
+ .nutrition-details{min-width:0;max-width:100%;overflow-wrap:anywhere;scroll-margin-block-start:5rem}
+ .nutrition-details summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center}
  .controls{display:flex;align-items:center;gap:.4rem 1rem;flex-wrap:wrap}
  .controls label{display:grid;min-width:0;gap:.25rem}
  .pattern{display:flex;flex-direction:column;gap:.55rem;min-width:0;background:var(--surface-hi);border-radius:.7rem;padding:.85rem;overflow-wrap:anywhere;container-type:inline-size}

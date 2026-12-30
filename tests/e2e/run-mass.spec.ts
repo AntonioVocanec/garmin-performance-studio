@@ -1,3 +1,4 @@
+import {compareRuns} from './run-navigation';
 import {expect,test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
@@ -47,6 +48,7 @@ test('weight is opt-in and only verified pre-run measurements enter carbohydrate
    return route.fulfill({json:{ok:true,data:weights}});
  });
  await page.goto('/#run-analysis');
+ await compareRuns(page.locator('#run-analysis-panel'),'similar');
  const method=page.locator('#run-analysis-panel .diagnostics .method');
  await method.locator(':scope > summary').press('Enter');
  const panel=method.locator('.mass');

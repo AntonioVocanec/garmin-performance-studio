@@ -1,3 +1,4 @@
+import {runMetrics,runTab} from './run-navigation';
 import {test, expect, type Page} from '@playwright/test';
 import {mockDashboardApi, dashboardPayload} from './fixtures';
 
@@ -22,7 +23,7 @@ const food={date:'2026-10-30',complete:false,entryCount:0,targets:{},metrics:{ca
 const context={metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}};
 
 async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=>Promise<void>){
-  await page.setViewportSize({width,height:900});
+  await page.setViewportSize({width,height:905});
   await page.clock.setFixedTime(new Date(date+'T17:00:00Z'));
   await mockDashboardApi(page,{expandedOverview:true});
   const errors:string[]=[], external:string[]=[];
@@ -37,7 +38,7 @@ async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=
     coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}
   }}));
   const calls={gps:0,saves:0};
-  const review={watchRpe:3,watchFeel:50,manualRpe:null as number|null,manualFeel:null,checkedAt:null};
+  const review={watchRpe:3,watchFeel:50,manualRpe:null as number|null,manualFeel:null as number|null,checkedAt:null};
   await page.route('**/api/analytics/run-catalog',r=>r.fulfill({json:{ok:true,items:runs}}));
   await page.route('**/api/analytics/run-gps-index',r=>{
     calls.gps++;
@@ -64,8 +65,8 @@ async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=
   await page.route('**/api/analytics/run-map/105?**',r=>r.fulfill({json:background}));
   await page.route('**/api/analytics/activity-review/105?**',r=>{
     expect(r.request().method()).toBe('POST');
-    expect(r.request().postDataJSON()).toEqual({rpe:6});
-    calls.saves++;review.manualRpe=6;
+    expect(r.request().postDataJSON()).toEqual({rpe:6,feel:75});
+    calls.saves++;review.manualRpe=6;review.manualFeel=75;
     return r.fulfill({json:{ok:true,...review}});
   });
   await beforeOpen?.();
@@ -99,12 +100,17 @@ test('Kasni odgovor za vrijeme dopunjuje graf uz očuvanu rutu i odabir',async({
   await expect(chart).toHaveCount(0);
   const power=detail.locator('.map-card [data-metric=power]');
   await power.click();
-  await detail.locator('#dionice tbody button').first().click();
-  await expect(detail.locator('.sticky-selection')).toBeVisible();
+  await runTab(panel,'Dionice');
+  const firstKm=detail.locator('.lap-card .mobile-laps li').first();
+  await firstKm.locator('summary').click();
+  await firstKm.getByRole('button',{name:'Odaberi dionicu 1',exact:true}).click();
+  await expect(detail.locator('.lead-chart .selected')).toBeVisible();
   release();
-  await expect(chart).toHaveAccessibleName(/Čeoni vjetar/);
+  await expect(detail.getByRole('button',{name:'Vjetar po kilometrima'})).toBeVisible();
   await expect(power).toHaveAttribute('aria-pressed','true');
-  await expect(detail.locator('.sticky-selection')).toBeVisible();
+  await expect(detail.locator('.lead-chart .selected')).toBeVisible();
+  await runMetrics(panel,'uvjeti');
+  await expect(chart).toHaveAccessibleName(/Čeoni vjetar/);
   for(const text of ['8,5 °C','77 %','12,0 km/h','24,0 km/h','0 °','0,0 mm'])await expect(card.locator('dl')).toContainText(text);
   await chart.press('Home');
   await expect(chart).toHaveAttribute('aria-valuetext',/\+8,3 km\/h/);
@@ -120,7 +126,7 @@ test('Kasni odgovor za vrijeme dopunjuje graf uz očuvanu rutu i odabir',async({
   await panel.locator('#activity-chooser').selectOption('104');
   await expect(detail).toHaveAttribute('data-activity','104');
   await expect(chart).toHaveCount(0);
-  await expect(card).not.toContainText('12,0 km/h');
+  await expect(panel.getByRole('button',{name:'Vjetar po kilometrima'})).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
 });
@@ -144,6 +150,7 @@ test('Uvjeti prije detalja poštuju nulu i prag pokrića te se dopunjuju na pono
     });
   });
   const card=detail.locator('#uvjeti'),chart=card.getByRole('slider');
+  await runMetrics(panel,'uvjeti');
   await expect(card.locator('dl')).toContainText('0,0 km/h');
   await expect(card.locator('dl')).not.toContainText('Smjer vjetra');
   await expect(chart).toHaveAttribute('aria-valuetext',/vjetar 0,0 km\/h/);
@@ -158,8 +165,14 @@ test('Uvjeti prije detalja poštuju nulu i prag pokrića te se dopunjuju na pono
 for(const width of [390,1366]){
  test('Studio analysis, original context, review and local map at '+width,async({page})=>{
   const {panel,detail,calls,errors,external}=await openAnalysis(page,width);
-  await expect(panel.locator('.workout')).toContainText('Popodnevno trčanje');
-  await expect(detail.locator('.metric-item')).toHaveCount(11);
+  const picker=panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true});
+  await expect(picker.locator('option:checked')).toContainText('Popodnevno trčanje');
+  await expect(panel.locator('.workout')).toHaveCount(0);
+  await expect(detail.locator('.metric-item:visible')).toHaveCount(4);
+  await expect(panel.getByRole('tab',{name:'Dionice',exact:true})).toBeInViewport();
+  const more=detail.getByText('Više pokazatelja',{exact:true});
+  await more.click();
+  await expect(detail.locator('.metric-item:visible')).toHaveCount(11);
   const card=detail.locator('.map-card');
   await expect(card.locator('.osm-credit')).toBeVisible();
   expect(calls.gps).toBe(0);
@@ -184,18 +197,31 @@ for(const width of [390,1366]){
   await card.locator('.surface').press('Escape');
   await panel.locator('.quick-review').click();
   const dialog=page.locator('dialog[open]').filter({hasText:'Napor (RPE)'});
+  await expect(dialog.getByRole('slider')).toHaveCount(0);
   await dialog.locator('.levels label').nth(6).click();
+  await dialog.locator('.feel label').nth(3).click();
   await dialog.getByRole('button',{name:'Spremi ocjenu'}).click();
   await expect.poll(()=>calls.saves).toBe(1);
   await dialog.getByRole('button',{name:'Zatvori detalje aktivnosti'}).click();
+  await panel.locator('.quick-review').click();
+  await expect(dialog.locator('.levels input:checked')).toHaveValue('6');
+  await expect(dialog.locator('.feel input:checked')).toHaveValue('75');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   await panel.locator('#activity-chooser').selectOption('104');
   await expect(detail).toHaveAttribute('data-activity','104');
   await expect(card).toHaveCount(0);
-  await expect(panel.locator('.gps-note')).toBeVisible();
-  await expect(panel.locator('.workout')).toContainText('Jutarnje trčanje');
+  await more.click();
+  await detail.locator('#izracun > summary').click();
+  await expect(panel.locator('.gps-note')).toContainText('izostanak GPS');
+  await expect(picker.locator('option:checked')).toContainText('Jutarnje trčanje');
+  await panel.locator('#activity-chooser').scrollIntoViewIfNeeded();
+  await panel.locator('.analysis').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+  await panel.getByRole('button',{name:'Pretraži i filtriraj'}).click();
   await panel.locator('#activity-filter').selectOption('split');
   await expect(panel.locator('#activity-chooser option')).toHaveCount(1);
-  const laps=detail.locator('#dionice');
+  await runTab(panel,'Dionice');
+  const laps=detail.locator('.lap-card:visible');
   await expect(laps.getByRole('heading',{name:'Dionice sata'})).toBeVisible();
   await expect(laps).toContainText('Zbroj dionica');
   await expect(laps).toContainText('Prosjek dionica 5:08');
@@ -212,13 +238,16 @@ for(const width of [390,1366]){
   await laps.locator('button.compare').click();
   await laps.locator('button.swap').click();
   await expect(laps.getByLabel('Dionica A',{exact:true})).toHaveValue('1');
-  await expect(detail.locator('.sticky-selection')).toHaveCount(0);
-  await expect(detail.locator('#puni-kilometri tbody button')).toHaveCount(2);
-  await expect(detail.locator('#puni-kilometri table')).toBeVisible();
-  await expect(detail.locator('#puni-kilometri .mobile-laps')).toHaveCount(0);
+  await expect(detail.locator('.lead-chart .selected,.range-bar')).toHaveCount(0);
+  await detail.getByRole('group',{name:'Prikaz dionica'}).getByRole('button',{name:'Puni kilometri'}).click();
+  await expect(laps.locator('tbody button')).toHaveCount(2);
+  await expect(laps.locator(width===390?'.mobile-laps':'table')).toBeVisible();
+  await expect(laps.locator('.mobile-laps li')).toHaveCount(2);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  if(!await panel.locator('#activity-filter').isVisible())await panel.getByRole('button',{name:'Pretraži i filtriraj'}).click();
   await panel.locator('#activity-filter').selectOption('gps');
   await expect(detail).toHaveAttribute('data-activity','105');
+  await runTab(panel,'Pregled');
   await expect(card.locator('.osm-credit')).toBeVisible();
   expect(calls.gps).toBe(1);
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
@@ -231,7 +260,8 @@ test('Dionice sata zadržavaju odabir i usporedbu pri promjeni širine',async({p
   const {panel,detail,errors,external}=await openAnalysis(page,390,true);
   await panel.locator('#activity-chooser').selectOption('104');
   await expect(detail).toHaveAttribute('data-activity','104');
-  const laps=detail.locator('#dionice'),table=laps.locator('table'),mobile=laps.locator('.mobile-laps');
+  await runTab(panel,'Dionice');
+  const laps=detail.locator('.lap-card:visible'),table=laps.locator('table'),mobile=laps.locator('.mobile-laps');
   const fits=()=>expect.poll(()=>laps.evaluate(el=>[el,...el.querySelectorAll('.mobile-laps li,.comparison,.pair')].every(
     node=>node.scrollWidth<=node.clientWidth+1))).toBe(true);
   await expect(mobile).toBeVisible();
@@ -248,23 +278,27 @@ test('Dionice sata zadržavaju odabir i usporedbu pri promjeni širine',async({p
   const pick=first.getByRole('button',{name:'Odaberi dionicu 1',exact:true});
   await expect(pick).toHaveAttribute('aria-pressed','false');
   await pick.click();
+  await expect(detail.locator('.lead-chart .selected')).toContainText('0,80 km');
+  await runTab(panel,'Dionice');
   await expect(pick).toHaveAttribute('aria-pressed','true');
-  await expect(detail.locator('.sticky-selection')).toContainText('0,80 km');
   await laps.locator('button.compare').click();
   await laps.locator('button.swap').click();
   const a=laps.getByLabel('Dionica A',{exact:true});
   await expect(a).toHaveValue('1');
   await fits();
 
-  await page.setViewportSize({width:1366,height:900});
+  await page.setViewportSize({width:1366,height:905});
   await expect(mobile).toBeHidden();
   await expect(table).toBeVisible();
   await expect(table.locator('thead th:visible')).toHaveCount(9);
   await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(table.locator('tbody button').first()).toHaveAttribute('aria-pressed','true');
+  await expect(table.locator('tbody button').first()).toHaveAttribute('aria-pressed','false');
+  await expect(table.locator('tbody button').last()).toHaveAttribute('aria-pressed','true');
   await expect(a).toHaveValue('1');
-  await table.locator('tbody button').last().click();
-  await expect(detail.locator('.sticky-selection')).toContainText('2,00 km');
+  await expect(detail.locator('.range-bar')).toContainText('2,00 km');
+  await detail.locator('.range-bar').getByRole('button',{name:/Pogledaj u pregledu/}).click();
+  await expect(detail.locator('.lead-chart .selected')).toContainText('2,00 km');
+  await runTab(panel,'Dionice');
   await fits();
 
   await page.setViewportSize({width:320,height:740});
@@ -277,8 +311,125 @@ test('Dionice sata zadržavaju odabir i usporedbu pri promjeni širine',async({p
   await expect(current).toHaveAttribute('aria-pressed','true');
   await fits();
   await laps.getByRole('button',{name:'Sve dionice',exact:true}).click();
+  await runTab(panel,'Dionice');
   await expect(current).toHaveAttribute('aria-pressed','false');
-  await expect(detail.locator('.sticky-selection')).toHaveCount(0);
+  await expect(detail.locator('.lead-chart .selected,.range-bar')).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
+});
+
+for(const width of [320,390,430,1366,1440]){
+  test('Jedan odabir, sažet prvi zaslon i povratak s dionica na '+width,async({page})=>{
+    const {panel,detail,errors,external}=await openAnalysis(page,width,true,async()=>{
+      await page.route('**/api/activities/105/conditions',r=>r.fulfill({json:conditions()}));
+    });
+    const picker=panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true});
+    const tabs=panel.getByRole('tablist');
+    const overview=tabs.getByRole('tab',{name:'Pregled',exact:true});
+    const laps=tabs.getByRole('tab',{name:'Dionice',exact:true});
+    await expect(picker).toHaveCount(1);
+    await expect(picker).toBeInViewport();
+    await expect(picker.locator('option:checked')).toContainText('16:00');
+    await expect(picker.locator('option[value="104"]')).toContainText('09:00');
+    await expect(tabs.getByRole('tab')).toHaveText(['Pregled','Dionice','Pokazatelji','Usporedba']);
+    await expect(overview).toHaveAttribute('aria-selected','true');
+    await expect(laps).toBeInViewport();
+    const values=detail.locator('.metric-item:visible');
+    await expect(values).toHaveCount(4);
+    for(const entry of await values.all())await expect(entry).toBeInViewport();
+    await expect(panel.locator('.analysis-help,.bridge-heading')).toHaveCount(0);
+    const fits=()=>expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await fits();
+    await expect.poll(()=>panel.locator('.analysis').evaluate(el=>el.getBoundingClientRect().height/innerHeight)).toBeLessThanOrEqual(width<600?3:2);
+    await picker.selectOption('104');
+    await expect(detail).toHaveAttribute('data-activity','104');
+    await expect(laps).toBeInViewport();
+    await laps.click();
+    const rows=detail.locator('.lap-card:visible');
+    await expect(rows.getByRole('heading',{name:'Dionice sata'})).toBeVisible();
+    if(width<600)await expect(rows.locator('.mobile-laps li')).toHaveCount(2);
+    else await expect(rows.locator('thead th:visible')).toHaveCount(9);
+    await fits();
+    await laps.press('ArrowRight');
+    const metrics=tabs.getByRole('tab',{name:'Pokazatelji',exact:true});
+    await expect(metrics).toBeFocused();
+    await expect(metrics).toHaveAttribute('aria-selected','true');
+    await fits();
+    await metrics.press('End');
+    const compare=tabs.getByRole('tab',{name:'Usporedba',exact:true});
+    await expect(compare).toBeFocused();
+    await fits();
+    await compare.press('Home');
+    await expect(overview).toBeFocused();
+    await expect(picker).toHaveValue('104');
+    await expect(detail.locator('.map-card')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    expect(external).toEqual([]);
+  });
+}
+
+test('Kasni odgovor starijeg dana ne prepisuje noviji odabir, a prazan dan ostavlja birač',async({page})=>{
+  const {panel,detail,calls,errors}=await openAnalysis(page,390,true);
+  const old='2026-10-28',empty='2026-10-29';
+  const dateInput=panel.getByLabel('Datum pregleda',{exact:true});
+  const picker=panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true});
+  let unblock!:()=>void;
+  const blocked=new Promise<void>(resolve=>{unblock=resolve});
+  let started!:()=>void;
+  const seen=new Promise<void>(resolve=>{started=resolve});
+  await page.route('**/api/dashboard?**',r=>{
+    const d=new URL(r.request().url()).searchParams.get('date');
+    if(d===date)return r.fallback();
+    return r.fulfill({json:dashboardPayload(d!)});
+  });
+  await page.route('**/api/analytics/training-nutrition?**',async r=>{
+    const d=new URL(r.request().url()).searchParams.get('day');
+    if(d===date)return r.fallback();
+    if(d===old){started();await blocked}
+    await r.fulfill({json:{ok:true,date:d,start:'2026-10-20',windowDays:7,food:{...food,date:'2026-10-27'},context,
+      workouts:[],coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}}}).catch(()=>{});
+  });
+  // WebKit commits a keyboard-edited native date when the control loses focus.
+  await dateInput.fill(old);
+  await dateInput.blur();
+  await seen;
+  await dateInput.fill(empty);
+  await dateInput.blur();
+  await expect(panel).toContainText('Nema evidentiranog trčanja');
+  await expect(detail).toHaveCount(0);
+  await panel.getByRole('button',{name:'Vrati se na danas'}).click();
+  await expect(detail).toHaveAttribute('data-activity','105');
+  await picker.selectOption('104');
+  await expect(detail).toHaveAttribute('data-activity','104');
+  unblock();
+  await runTab(panel,'Dionice');
+  await expect(dateInput).toHaveValue(date);
+  await expect(picker).toHaveValue('104');
+  await expect(detail.locator('.lap-card:visible')).toContainText('Dionice sata');
+  expect(calls.saves).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('Radni intervali prate izmjerene granice i izostavljaju oporavak',async({page})=>{
+  const actual=[
+    {kind:'warmup',startMeters:0,endMeters:400,seconds:140,pace:350,pulse:114},
+    {kind:'active',startMeters:400,endMeters:1000,seconds:156,pace:260,pulse:155,target:260},
+    {kind:'recovery',startMeters:1000,endMeters:1400,seconds:144,pace:360,pulse:139},
+    {kind:'active',startMeters:1400,endMeters:2000,seconds:160,pace:800/3,pulse:164,target:260}
+  ];
+  const work=actual.filter(r=>r.kind==='active').map((r,i)=>({...r,number:i+1,meters:r.endMeters-r.startMeters}));
+  const {panel,detail,errors}=await openAnalysis(page,1366,true,async()=>{
+    await page.route('**/api/analytics/run-review?**',route=>route.fulfill({json:{
+      ok:true,activityId:'105',day:date,plan:[],actual,finish:null,series:{work,trends:[],protocol:null}
+    }}));
+  });
+  await expect(panel.locator('.summary-notes')).toContainText('1 / 2');
+  await runTab(panel,'Dionice');
+  await detail.getByRole('button',{name:'Radni intervali',exact:true}).click();
+  const rows=detail.locator('.lap-card tbody tr:visible');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('4:20');
+  await expect(rows.last()).toContainText('4:27');
+  await expect(rows.last()).toContainText('164');
+  expect(errors).toEqual([]);
 });

@@ -2,23 +2,19 @@
   import {onMount,untrack} from 'svelte';
   import {analytics} from '../../lib/analyticsApi';
   import {watchFeelNames, type WatchData} from '../WatchRating.svelte';
-  import {num} from './overview/metrics';
-  import {clock,stamp,type Model,type Range} from './studio/data';
-  import Graph from './studio/Graph.svelte';
+  import {stamp,type Model} from './studio/data';
 
   type Rating = WatchData & { manualRpe:number|null; manualFeel:number|null };
   let {model,initial,close,saved}:{
     model:Model; initial:Rating; close:()=>void; saved:(value:Rating)=>void;
   }=$props();
   const run=$derived(model.run);
-  const pulse=$derived(run.s.avgHeartRate);
   const reviewInitial=untrack(()=>initial);
 
   const uid=$props.id();
   const feelings=[0,25,50,75,100];
   let dialog:HTMLDialogElement;
   let review=$state.raw<Rating>(reviewInitial);
-  let hover=$state<number|null>(null), pinned=$state<number|null>(null), range=$state<Range|null>(null);
   let rpe=$state(reviewInitial.manualRpe??reviewInitial.watchRpe);
   let feel=$state(reviewInitial.manualFeel??reviewInitial.watchFeel);
   let saving=$state(false);
@@ -30,7 +26,6 @@
     ...(feel!==null && feel!==(review?.manualFeel??review?.watchFeel) ? {feel} : {})
   });
   const changed=$derived(fields.rpe!==undefined || fields.feel!==undefined);
-  const keys=$derived(model.mainKeys.slice(0,2));
 
   onMount(()=>{dialog.showModal();return ()=>pending.abort()});
   function apply(data:Rating) {
@@ -72,35 +67,6 @@
     </button>
   </div>
   <div class="content">
-      <dl>
-        <div><dt>Udaljenost</dt><dd>{num(model.distance,2)} <small>km</small></dd></div>
-        <div><dt>Trajanje</dt><dd>{clock(model.duration)}</dd></div>
-        <div><dt>Tempo</dt><dd>{clock(model.pace)} <small>/km</small></dd></div>
-        <div><dt>Prosječni puls</dt><dd>{pulse==null?'—':num(pulse)} {#if pulse!=null}<small>bpm</small>{/if}</dd></div>
-      </dl>
-      {#if keys.length}
-        <details>
-          <summary>Graf trčanja
-            {#each keys as key}
-              <span style:color={model.signals[key].accent}>{model.signals[key].title}</span>
-            {/each}
-          </summary>
-          <div class="new-insights">
-            <Graph {model} {keys} byTime={false} {range} cursor={hover??pinned}
-              move={f=>hover=f} pick={f=>pinned=f} select={r=>range=r}/>
-          </div>
-          <div class="chart-note">
-            {#if range}
-              {num(range[0]*model.distance,2)} – {num(range[1]*model.distance,2)} km
-            {:else}
-              {[...new Set(keys.map(k=>model.signals[k].origin))].join(' · ')}
-            {/if}
-            {#if range||pinned!==null}
-              <button onclick={()=>{range=null;pinned=null}}>Poništi odabir</button>
-            {/if}
-          </div>
-        </details>
-      {/if}
       <fieldset disabled={saving}>
         <legend>Napor (RPE)</legend>
         <div class="levels">
@@ -162,7 +128,7 @@
   dialog[open]{display:flex;flex-direction:column}
   dialog::backdrop{background:#03090dc9;backdrop-filter:blur(4px)}
   dialog,dialog *{box-sizing:border-box}
-  .top,.actions,.chart-note,.ends,.source{display:flex;align-items:center;justify-content:space-between;gap:8px 14px}
+  .top,.actions,.ends,.source{display:flex;align-items:center;justify-content:space-between;gap:8px 14px}
   .top,.actions{padding:18px 24px;flex-shrink:0}
   .top{border-bottom:1px solid var(--border)}
   .overline{font-size:13px;font-weight:600;color:var(--aqua)}
@@ -172,15 +138,7 @@
   button:enabled:hover{border-color:var(--aqua)}
   button:disabled{opacity:.55;cursor:default}
   .content{padding:0 24px 20px;overflow:auto;overscroll-behavior:contain;scrollbar-color:#46666f transparent}
-  dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 8px;margin:17px 0}
-  dt,small,.source,.ends,.actions div,.chart-note{color:var(--dim);font-size:13px}
-  dd{font-weight:650;font-size:19px;margin:3px 0 0}
-  small{font-weight:500}
-  details{margin:0 0 6px;border-block:1px solid var(--border)}
-  summary{line-height:44px;min-height:44px;font-weight:600;cursor:pointer}
-  summary::marker{color:var(--aqua)}
-  summary span{margin-left:10px;font-size:13px}
-  .chart-note{padding-bottom:10px;flex-wrap:wrap}
+  .source,.ends,.actions div{color:var(--dim);font-size:13px}
   fieldset{margin:18px 0 0;padding:0;min-width:0;border:0}
   legend{margin:0 0 9px;padding:0;font-size:16px;font-weight:650}
   .levels,.feel{display:grid;gap:5px}
@@ -193,7 +151,7 @@
   .feel span{padding:10px 3px;font-size:13px}
   label:hover span{border-color:#5a9a91}
   input:checked+span{color:var(--aqua);border-color:var(--aqua);background:#173c3d;box-shadow:inset 0 0 0 1px var(--aqua)}
-  button:focus-visible,summary:focus-visible,input:focus-visible+span{outline:2px solid #9adbff;outline-offset:2px}
+  button:focus-visible,input:focus-visible+span{outline:2px solid #9adbff;outline-offset:2px}
   .ends,.source{margin-top:7px;flex-wrap:wrap}
   .source{justify-content:flex-start}
   .actions{border-top:1px solid var(--border)}
@@ -202,7 +160,6 @@
   @media(max-width:600px){
     .top,.actions{padding:13px 15px}
     .content{padding:0 15px 20px}
-    dl{grid-template-columns:1fr 1fr}
     .levels{grid-template-columns:repeat(6,minmax(0,1fr))}
     .feel{grid-template-columns:repeat(3,minmax(0,1fr))}
     .feel span{font-size:12px;line-height:1.3}
