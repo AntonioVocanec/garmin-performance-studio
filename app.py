@@ -734,6 +734,24 @@ def get_training_log(day: date, request: Request, calendarGoalStart: bool = Fals
     return JSONResponse({**data, **chronic}, headers={"Cache-Control": "private, no-store"})
 
 
+@app.get("/api/analytics/run-insights/{key}", tags=["analytics"])
+def run_insights(request: Request, key: str, day: date, sport: Annotated[str, Query(alias="type")],
+                 route: bool = False):
+    """Selected run and optional relative GPS path from the local archive."""
+    from studio_analytics import run_insights_api as insights
+    data = insights.detail(core, request, key, day, sport, route)
+    return JSONResponse(data, headers=insights.PRIVATE)
+
+
+@app.get("/api/analytics/run-map/{key}", tags=["analytics"])
+def run_map(request: Request, key: str, day: date, sport: Annotated[str, Query(alias="type")],
+            w: int = 350, h: int = 300):
+    """Read the selected run's offline map, without transmitting a geographic query."""
+    from studio_analytics import run_insights_api as insights
+    data = insights.local_map(core, request, key, day, sport, w, h)
+    return JSONResponse(data, headers=insights.PRIVATE)
+
+
 @app.get("/api/activities/{activity_id}/archive", tags=["activities"])
 def archived_activity(activity_id: str, response: Response):
     """Only locally verified measurements. Opening this view never contacts Garmin."""
@@ -899,6 +917,26 @@ def local_overview_intraday(day: date, request: Request, response: Response):
         return Response(status_code=304,headers=headers)
     response.headers.update(headers)
     return result
+
+
+@app.get("/api/analytics/run-catalog", tags=["analytics"])
+def run_catalog(request: Request):
+    from studio_analytics import run_insights_catalog as runs
+    return JSONResponse(runs.catalog(core, request), headers=runs.PRIVATE)
+
+
+@app.get("/api/analytics/run-gps-index", tags=["analytics"])
+def run_gps_index(request: Request):
+    from studio_analytics import run_insights_catalog as runs
+    return JSONResponse(runs.gps_index(core, request), headers=runs.PRIVATE)
+
+
+@app.get("/api/analytics/run-kilometers/{key}", tags=["analytics"])
+def run_kilometers(request: Request, key: str, day: date, subtype: str = Query(alias="type"),
+                   first: int = Query(1, ge=1, le=500), last: int = Query(..., ge=1, le=500)):
+    from studio_analytics import run_insights_catalog as runs
+    result = runs.kilometers(core, request, key, str(day), subtype, first, last)
+    return JSONResponse(result, headers=runs.PRIVATE)
 
 
 @app.get('/api/source-refresh', tags=['dashboard'])

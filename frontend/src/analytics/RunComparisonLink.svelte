@@ -1,7 +1,7 @@
 <script lang="ts">
  import {dateText} from '../lib/runPerformance';
  import type {Run} from '../lib/trainingFuel';
- let {run,peer,origin}:{run:Pick<Run,'id'|'date'|'type'>;peer?:{day:string;id:string;differentStructure?:boolean}|null;origin?:'records'}=$props();
+ let {run,peer,origin,compact=false}:{compact?:boolean;run:Pick<Run,'id'|'date'|'type'>;peer?:{day:string;id:string;differentStructure?:boolean}|null;origin?:'records'}=$props();
  const a=$derived({id:String(run.id),date:run.date,type:run.type});
  // Both same-task sources require the same Garmin subtype. Never infer an ID from a date.
  const b=$derived(peer&&peer.day<a.date&&peer.id!==a.id&&/^[1-9]\d{0,19}$/.test(peer.id)
@@ -18,7 +18,7 @@
   <a class="btn compare record-compare" href="#running-comparison" aria-label={'Usporedi trčanje · '+dateText(a.date)} onclick={transfer}>Usporedi →</a>
  {:else}
   <a class="btn compare" href="#running-comparison" onclick={transfer}>
-   {b?(peer?.differentStructure?'Usporedi treninge i dionice':'Usporedi ova dva trčanja')+' · '+dateText(b.date):'Usporedi s drugim trčanjem'}
+   {b?(peer?.differentStructure?'Usporedi treninge i dionice':'Usporedi ova dva trčanja')+' · '+dateText(b.date):compact?'Usporedi':'Usporedi s drugim trčanjem'}
   </a>
  {/if}
 {/if}

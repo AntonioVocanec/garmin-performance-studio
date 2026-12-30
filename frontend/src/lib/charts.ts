@@ -166,13 +166,13 @@ export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],
   if(target && !echarts.getInstanceByDom(target))target.setAttribute('aria-label',title);
 }
 
-export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string):void {
- const points=runs.flatMap(r=>r.trace??[]);const target=prepareTarget(id,points,'Usporedba trčanja po proteklom vremenu',260,points.filter(p=>p[metric]!=null).length);if(!target)return;
+export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string,byKm=false):void {
+ const points=runs.flatMap(r=>r.trace??[]);const target=prepareTarget(id,points,byKm?'Usporedba po kilometrima':'Usporedba trčanja po proteklom vremenu',260,points.filter(p=>p[metric]!=null).length);if(!target)return;
  const colors=['#69d7ef','#b9a2fa','#d9a6c8','#78bce8','#c6b4e8'];const chart=echarts.getInstanceByDom(target);
- chart?.setOption({animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:'min:s',minInterval:1,axisLabel:{color:'#acbdc4',hideOverlap:true,formatter:(s:number)=>{const whole=Math.round(s);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0')}}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>{
+ chart?.setOption({animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:byKm?'km':'min:s',minInterval:1,axisLabel:{color:'#acbdc4',hideOverlap:true,formatter:(s:number)=>{if(byKm)return String(s);const whole=Math.round(s);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0')}}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':metric==='power'?'W':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>{
   const trace=r.trace??[];let isolated=false;
   const data=trace.map((p,j)=>{
-   const value=[p.elapsedSeconds,p[metric]??null];
+   const value=[byKm?p.km:p.elapsedSeconds,p[metric]??null];
    if(p[metric]!=null && trace[j-1]?.[metric]==null && trace[j+1]?.[metric]==null){
     isolated=true;return {value,symbol:'circle',symbolSize:6};
    }

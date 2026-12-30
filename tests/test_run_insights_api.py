@@ -1,0 +1,168 @@
+"""Isolated API checks. No application lifespan, live providers or private data."""
+from contextlib import closing, contextmanager
+from hashlib import sha256
+import json
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+import app
+from studio_analytics import gps_private, run_insights_api as api
+
+DAY = "2026-01-01"
+KEY = "42"
+RUN = dict(id=KEY, date=DAY, type="running", distanceMeters=1000, durationSeconds=300)
+
+
+class RunInsightsAPI(unittest.TestCase):
+    def setUp(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        self.db = folder / "test.sqlite3"
+        owner = "a" * 64
+        self.scope = (api.retention._ref(self.db), owner)
+        (folder / api.retention.BIND).write_bytes(api.retention._binding(self.db, owner))
+        self.hill = dict(account=owner, profiles={})
+        self.store = api.LocalRuns(self.db)
+        self.enterContext(patch.object(api.retention, "root", return_value=folder))
+        self.enterContext(patch.object(app.core, "ARCHIVE_PATH", self.db))
+        self.enterContext(patch.object(app.core, "archive_connection", self.readonly))
+        self.enterContext(patch.object(app.app.state, "hill", SimpleNamespace(data=self.hill), create=True))
+        self.enterContext(patch.object(api.osm_local, "URI", (folder/"absent.gpkg").as_uri()+"?mode=ro"))
+        self.enterContext(patch.object(app.core, "safe_call", side_effect=AssertionError("network")))
+        self.enterContext(patch.object(app.core, "_get_garmin_connect_client", side_effect=AssertionError("network")))
+        with closing(sqlite3.connect(self.db)) as db:
+            db.executescript("""
+                CREATE TABLE activities(activity_id TEXT PRIMARY KEY, activity_date TEXT, sport TEXT, is_run INTEGER,
+                    name TEXT, distance_meters REAL, duration_seconds REAL, average_heart_rate REAL,
+                    training_load REAL, elevation_gain REAL);
+                CREATE TABLE analytics_activity_snapshots(activity_id TEXT PRIMARY KEY, data_json TEXT);
+                CREATE TABLE activity_reviews(activity_id TEXT PRIMARY KEY, manual_rpe INTEGER, manual_feel INTEGER,
+                    watch_rpe INTEGER, watch_feel INTEGER, checked_at INTEGER);
+                CREATE TABLE activity_rpe(activity_id TEXT PRIMARY KEY, activity_date TEXT, rpe INTEGER);
+                INSERT INTO activities VALUES('42','2026-01-01','running',1,'Test A',1000,300,120,40,0);
+                INSERT INTO activities VALUES('43','2026-01-01','running',1,'Test B',2000,600,130,80,10);
+                INSERT INTO activities VALUES('44','2026-01-01','cycling',0,'Test C',2000,500,130,80,10);
+                INSERT INTO activity_reviews VALUES('42',0,0,2,75,1);
+            """)
+            snapshot = {**RUN, "isRun": True, "averagePower": 210, "zoneSeconds": [0,140,160,0,0],
+                        "date": DAY + "T01:00:00", "private": "do-not-export"}
+            db.execute("INSERT INTO analytics_activity_snapshots VALUES(?,?)", (KEY, json.dumps(snapshot)))
+            db.commit()
+        self.client = TestClient(app.app)
+        self.addCleanup(self.client.close)
+
+    @contextmanager
+    def readonly(self):
+        with closing(sqlite3.connect(self.db.as_uri()+"?mode=ro", uri=True)) as db:
+            db.execute("PRAGMA query_only=ON")
+            yield db
+
+    def get(self, endpoint="run-insights", key=KEY, **query):
+        response = self.client.get(f"/api/analytics/{endpoint}/{key}",
+                                   params={"day": DAY, "type": "running", **query})
+        self.assertIn("no-store", response.headers["cache-control"])
+        return response
+
+    def test_only_selected_run_and_no_implicit_gps_or_external_review(self):
+        checked = []
+        def read(store, run, kind="metrics"):
+            checked.append((run["id"], kind))
+            return {}
+        with patch.object(api.LocalRuns, "read", read), patch.object(gps_private, "read") as gps:
+            reply = self.get()
+        self.assertEqual(reply.status_code, 200)
+        data = reply.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(checked, [(KEY, "metrics"), (KEY, "wind")])
+        gps.assert_not_called()
+        self.assertEqual(data["run"]["s"]["power"], 210)
+        self.assertEqual(data["run"]["s"]["elevationGain"], 0)
+        self.assertEqual(data["run"]["s"]["rpe"], 0)
+        self.assertEqual(data["run"]["s"]["feel"], 0)
+        self.assertEqual(data["review"], dict(watchRpe=2, watchFeel=75, manualRpe=0, manualFeel=0, checkedAt=1))
+        self.assertNotIn("do-not-export", reply.text)
+        self.assertNotIn(self.scope[1], reply.text)
+
+    def test_mismatch_and_nonrun_rejected_before_private_reads(self):
+        with patch.object(gps_private, "read") as gps, patch.object(api.LocalRuns, "read") as store:
+            for endpoint in ("run-insights", "run-map"):
+                for query in ({"day":"2025-12-31"}, {"type":"trail_running"},
+                              {"key":"44", "type":"cycling"}, {"key":"99"}, {"key":"042"}):
+                    self.assertEqual(self.get(endpoint, **query).status_code, 404)
+        gps.assert_not_called()
+        store.assert_not_called()
+
+    def test_verified_profile_required_before_and_after(self):
+        with patch.object(api, "config", side_effect=self.change_profile):
+            self.assertEqual(self.get().status_code, 503)
+        with patch.object(gps_private, "read") as gps:
+            for endpoint in ("run-insights", "run-map"):
+                self.assertEqual(self.get(endpoint).status_code, 503)
+            gps.assert_not_called()
+
+    def change_profile(self, core, scope):
+        self.hill["account"] = "b" * 64
+        return {}, {}
+
+    def add_gps(self):
+        points = [[1767225600000 + 1000*i, 1, 1 + .00002*i] for i in range(10)]
+        gps_private.save(self.db, self.scope, KEY, DAY, points, "full_resolution", lambda:self.scope)
+
+    def test_verified_gps_only_returns_relative_projection(self):
+        self.add_gps()
+        run = self.get(route=True).json()["run"]
+        self.assertEqual(run["gpsState"], "recorded")
+        self.assertEqual(len(run["path"]), 10)
+        self.assertEqual(set(run["gps"]), {"times", "fractions", "breaks", "meters", "offset"})
+        self.assertEqual(run["gps"]["times"], list(range(10)))
+        self.assertEqual(run["gps"]["offset"], 0)
+        self.assertEqual(run["gps"]["fractions"][-1], 1)
+        self.assertNotIn("points", run)
+
+    def test_missing_and_confirmed_absence_are_distinct(self):
+        self.assertEqual(self.get(route=True).json()["run"]["gpsState"], "unavailable")
+        gps_private.save(self.db, self.scope, KEY, DAY, [], "no_polyline", lambda:self.scope)
+        self.assertEqual(self.get(route=True).json()["run"]["gpsState"], "no_gps")
+        self.assertFalse(self.get("run-map").json()["available"])
+
+    def test_map_requires_bound_gps_and_limited_viewport(self):
+        self.add_gps()
+        with patch.object(api.osm_local, "packet", return_value={"available":True, "features":[]}) as packet:
+            for w,h in ((249,300),(301,179),(500,500),(1401,200)):
+                self.assertEqual(self.get("run-map", w=w, h=h).status_code, 400)
+            packet.assert_not_called()
+            self.assertEqual(self.get("run-map").json(), dict(ok=True,available=True,features=[]))
+            self.assertIsInstance(packet.call_args.args[0], tuple)
+            packet.assert_called_once()
+        self.assertEqual(self.get("run-map").json(), dict(ok=True,available=False))
+
+    def test_unrelated_mcp_and_snapshot_are_ignored(self):
+        self.store.update(RUN, mcpActivity={"scope":[self.scope[0],"b"*64],"schema":1,
+                         "summary":{**RUN, "calories":900}})
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("UPDATE analytics_activity_snapshots SET data_json='{}'")
+            db.commit()
+        payload = self.get().json()["run"]["s"]
+        self.assertNotIn("calories", payload)
+        self.assertNotIn("power", payload)
+
+    def test_only_exact_profile_and_height_measurements(self):
+        name = sha256(KEY.encode()).hexdigest()[:20]+".json"
+        summary = dict(date=DAY, kind="run", distance=1000)
+        self.hill["profiles"][name] = dict(metadata={**summary,"file":name},
+            summary={**summary,"profile":[0,None,1],"breaks":[1,2]})
+        weights = [dict(calendarDate=DAY,weight=70000)]
+        with patch.object(api.mcp_profile_refresh, "read", return_value=weights):
+            run = self.get().json()["run"]
+            self.assertEqual(run["hill"], dict(points=[0,None,1],gaps=[1,2]))
+            self.assertEqual(run["s"]["powerPerKg"], 3)
+            weights.append(dict(calendarDate=DAY,weight=68000))
+            self.hill["profiles"][name]["metadata"]["date"]="2025-12-31"
+            run = self.get().json()["run"]
+            self.assertNotIn("powerPerKg", run["s"])
+            self.assertFalse(run["hill"])

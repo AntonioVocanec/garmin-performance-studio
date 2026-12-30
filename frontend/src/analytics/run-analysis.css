@@ -136,8 +136,8 @@
 @container run-view (min-width:880px){
  #run-analysis-root .analysis:has(> .run-choice){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  #run-analysis-root .analysis:has(> .run-choice)>*{grid-column:1/-1}
- #run-analysis-root .analysis:has(> .run-choice)>.switch{grid-column:1;grid-row:1}
- #run-analysis-root .analysis:has(> .run-choice)>.run-choice{grid-column:2;grid-row:1}
+ #run-analysis-root .analysis:has(> .run-choice)>.top-tools{grid-column:1;grid-row:2}
+ #run-analysis-root .analysis:has(> .run-choice)>.run-choice{grid-column:2;grid-row:2}
  #run-analysis-root .analysis .run-choice select{width:100%;min-width:0;text-overflow:ellipsis}
 }
 #run-analysis-root .analysis .switch .picker{width:9.6rem}

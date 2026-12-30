@@ -31,6 +31,9 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2026-12-30 | Analiza trčanja
+- GPS-20261230-run-analysis-01 aktivan. RunAnalysis i analytics/insights povezuju grafove, lokalni OSM i dionice. run_insights_api i run_insights_catalog provjeravaju profil, ID, datum i sport. Potvrđene sve lokalne rute, formule, 181 scenarij u tri preglednika i obje adrese. Izvor iz gps-analysis-20261230 provjeren prema svih 40 datoteka iz manifesta prije slanja na gps/unified-profile-20261225. Detalji u gps-activity-overview-20261228.
+
 ### 2026-12-29 | Aktivnosti svih sportova | Privatne GPS putanje
 
 - Sažeci aktivnosti i intervali nisu sadržavali koordinate. Jednokratni posao koristio je potvrđeni račun i postojeći MCP nakon dovršenog ciklusa. Izvorni popis s oznakom `hasPolyline` pokrio je cijelu lokalnu bazu i starije aktivnosti. Potvrđena je cjelovitost punih putanja s vremenom svake točke te zasebno evidentiran izostanak GPS-a. Dopuna je završila unutar šest sati. Privremeni izvršni alat uklonjen je nakon provjere, bez promjene redovnih ograničenja.
@@ -43,6 +46,14 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 - `studio_analytics/mcp_profile_companion_contract.py` provjerava i čuva `virtual_ride` za tip 10. Kod tipova 12–16 bez discipline samo cjelobrojna nula u identifikatoru aktivnosti znači da veza ne postoji. Identifikator rekorda i dalje mora biti pozitivan. Za tjedni niz bez vezane aktivnosti (tip 16) prihvaća se izričita brojčana nula. Nedostajuće vrijednosti, negativne vrijednosti i nevaljani datumi ostaju odbijeni.
 - Odvojena provjera preko instaliranog MCP-a nakon ciklusa vraćala je samo vrste polja i razloge odbacivanja. Nije spremala vrijednosti u arhivu. Isti provjereni ugovor primijenjen je u Studiju i MCP-u uz obnovu povezanih kontrolnih sažetaka. Raspored, broj registriranih alata i pravila pristupa ostali su isti.
 - Aktivno GPS-20261228-record-coverage-01. Prošla su 182 testa aplikacije i 20 testova objave. Sintetička provjera svih 15 tipova iz primjera pokriva ponovljeno čitanje, odvajanje šest trkačkih disciplina, provjere identiteta i razlikovanje nule od nedostajuće vrijednosti. Izdanje je potvrđeno na obje adrese, uz zadržane prethodne datoteke za sigurnosni povrat.
+
+### 2026-12-28 | Overview aktivnosti
+
+- Zasebni Overview i analiza s kartom i grafovima. Za model 4.3.x usporedi puls u jednakim razdobljima i odvoji precizne ulaze od prikazanih. Prošli Svelte, Vite, 12 testova modela, 2 × 12 scenarija i ponovni izračun. Bez ugradnje. Detalji u gps-activity-overview-20261228.
+- Zasebna analiza iz lokalne arhive. studio/izvoz.py i data.ts u prototipu vežu sažetke i mjerenja uz odabrano trčanje, razdvajaju izvore pulsa i čuvaju praznine bez izmišljanja GPS-a. Prošli Svelte, Vite, dvostruki izračun i odabir cijelog presjeka, 12 scenarija te sintetičke provjere karte. Odstupanja od vanjske reference. Bez stvarnih putanja i integracije. Isti Wiki zapis.
+- Spojeno/ izvan Studija. RunAnalysis povezuje grafove s odabirom preko ID-a, dana i podtipa, čuva vrijeme mjerača i potvrđenu kadencu. Cijeli kilometri uz najmanje 95 % pokrića ne potvrđuju trasu. Provjereni svi parovi izvora, formule, 14 izvornih i 60 spojenih scenarija, sesija, Svelte i Vite. Bez ugradnje i pozadinskog dohvata u prototipu. Vidi gps-activity-overview-20261228.
+- 29.12. Spojeno/gps_view.py koristi izvorni gps_private.read nakon provjere veze profila i baze. Popis dobiva samo dostupnost. Karta odabrane aktivnosti crta relativnu geometriju s prekidima, a grafovi prate GPS vrijeme odvojeno od mjerača. Potvrđene sve lokalne putanje trčanja, vremena točaka, formule, provjere obrade i tri preglednika. Ista stranica zadatka, bez promjena produkcije ili MCP-a.
+- 30.12. Spojeno/osm_local.py i Basemap.svelte prikazuju lokalni hrvatski OSM paket samo za čitanje s istom projekcijom kao GPS ruta. intensity.ts prati puls, tempo i snagu prema jednom izvoru po metrici uz označene praznine i jasnu GPS procjenu tempa. Provjerene sve dostupne rute, izračuni, rad bez vanjskih zahtjeva u tri preglednika, mobilne širine, Svelte i izgradnja. Zapis gps-activity-overview-20261228. Samo izdvojeni prototip.
 
 ### 2026-12-28 | Sinkronizacija osobnih rekorda i ekonomije trčanja
 

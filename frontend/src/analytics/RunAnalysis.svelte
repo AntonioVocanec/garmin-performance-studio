@@ -1,6 +1,10 @@
 <script lang="ts">
  import {onMount,untrack} from 'svelte';
  import './run-analysis.css';
+ import './insights/insights.css';
+ import RunCatalog from './insights/RunCatalog.svelte';
+ import RunInsights from './insights/RunInsights.svelte';
+ import Jump from './insights/Jump.svelte';
  import {guardPress} from '../lib/runEvidence';
  import {viewIsActive} from '../lib/dashboardViews';
  import {dailyRevision,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
@@ -300,7 +304,8 @@
 
 <div class="analysis" aria-busy={updating}>
  {#if open}
-  <div class="switch" class:past={date!==zagrebToday()}>
+  <RunCatalog active={runId} revision={sourceRefresh}/>
+  <div class="top-tools"><div class="switch" class:past={date!==zagrebToday()}>
    {#if recent.length}
     <select aria-label="Odaberi drugo trčanje" onchange={e=>pickRecent(e.currentTarget)}>
      <option value="">{date!==zagrebToday()?'Drugi datum':'Drugo trčanje'}</option>
@@ -320,8 +325,10 @@
    </label>
    {#if date!==zagrebToday()}<button class="btn" aria-label="Vrati se na danas" onclick={()=>changeRunDate(zagrebToday())}>Danas</button>{/if}
   </div>
+   <RunMonitor refresh={revision+sourceRefresh+weatherRefresh}/>
+  </div>
+  <RunTrackingNotice {date} {revision} {sourceRefresh}/>
  {/if}
- {#if open}<RunMonitor refresh={revision+sourceRefresh+weatherRefresh}/><RunTrackingNotice {date} {revision} {sourceRefresh}/>{/if}
  {#if error&&report}<p role="alert">Obnova nije uspjela. Zadržani su prethodni podaci. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>{/if}
  {#if error&&!report}
   <p role="alert">Pregled trenutačno nije dostupan. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>
@@ -334,6 +341,14 @@
    </select></label>
   {/if}
   {#if selected}
+   {#key reportDay+'|'+runType+'|'+runId}
+    <Jump run={selected.run} {beltOff}/>
+    <RunInsights run={selected.run} revision={sourceRefresh+retry}
+     inspect={(start,len)=>inquiry?.openInterval(start,len)} saved={()=>retry++}/>
+   {/key}
+   <div class="bridge-heading" id="kontekst">
+    <div><span>Analiza izvedbe</span><h2>Kontekst treninga</h2></div>
+   </div>
    <RunHeader run={selected.run} food={report.food} sources={sources?.id===runId?sources:null}
      tempo={pace(selected.run.paceSecondsPerKm)} pulse={metricValue(selected.run.avgHeartRate,'bpm')}>
      {#snippet action()}

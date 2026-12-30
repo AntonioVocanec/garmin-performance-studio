@@ -1,6 +1,21 @@
 # Analiza trčanja V2
 
-Alat se otvara iz Trening & Load, iz detalja aktivnosti ili preko `#run-analysis`. Promjena datuma u Analizi vrijedi samo za alat. Kod više trčanja istog dana odabir je vezan uz ID i lokalni datum. Prečac za zadnju četvrtinu i povratak na početak dijele istu tipku kako bi se očuvao fokus. Sidra `#run-analysis-panel` i `#run-analysis-root` ostaju ista.
+Alat se otvara iz Trening & Load, iz detalja aktivnosti ili preko `#run-analysis`. Odabir iz popisa trčanja postavlja i odgovarajući datum Studija. Kod više trčanja istog dana odabir je vezan uz ID i lokalni datum. Prečac za zadnju četvrtinu i povratak na početak dijele istu tipku kako bi se očuvao fokus. Sidra `#run-analysis-panel` i `#run-analysis-root` ostaju ista.
+
+## Pregled i karta odabranog trčanja
+
+Pretraži arhivu po datumu, nazivu ili udaljenosti. **Vrsta zapisa** filtrira treninge na otvorenom, traku, intervale, dionice sata, kilometre, sažetke, visinske profile i GPS rute. Odabir iz Pregleda otvara isto trčanje u Analizi. Skokovi vode do grafova, karte, dionica i postojećih zaključaka o treningu. **Napor i osjećaj** sprema korisnikove izmjene kroz pregled aktivnosti u Studiju. Podaci sata ostaju sačuvani.
+
+- Jedanaest pokazatelja ima objašnjenja i izvore. Procjene efektivnog VO₂max i TRIMP-a ovise o dostupnim postavkama pulsa i preciznosti mjerenja. Izračuni razlikuju trajanje mjerača od ukupnog vremena aktivnosti. Moguće je da najnovije zone iz profila ne odgovaraju povijesnim zonama.
+- Pokazivač na grafu ili karti označava isti položaj. Klizač prikazuje vrijeme od prve GPS točke, uključujući pauze. Pomaže pri ponovljenom prolasku istom dionicom. Strelice pomiču odabir za 100 m, uz Shift za kilometar. Tipke + i − mijenjaju povećanje, a 0 vraća cijelu rutu. Esc uklanja odabir.
+- Odaberi **Ruta**, **Puls**, **Tempo** ili **Snaga** i svijetlu ili tamnu podlogu. Kad su dostupne zone iz profila, puls slijedi njihove granice. Ostali prikazi dijele intenzitet na pet skupina prema pokrivenoj udaljenosti unutar treninga. Toplije boje znače veći intenzitet ili brži tempo. Legenda navodi pokriće i izvor. Prvo se koriste vremenska mjerenja usklađena s početkom GPS-a, zatim dionice sata ili puni kilometri. Samo tempo može imati zasebno označenu GPS procjenu kad izvornog zapisa nema. Siva isprekidana linija označava izostanak mjerenja, a prekid putanje nedostatak GPS položaja.
+- Na grafu odaberi pune kilometre. Za isto mjesto u tijeku treninga, primjerice kilometre 3 do 5, usporedba prikazuje do pet prethodnih trčanja istog podtipa s najmanje 95 % pokrića svakog kilometra. To ne potvrđuje istu geografsku rutu. U usporedbi više aktivnosti dostupni su izvorni graf, prikaz po kilometrima ili intervalima te procjene VO₂max i TRIMP-a.
+
+### Podaci i privatnost
+
+Pet GET ruta pod `/api/analytics` čita lokalnu arhivu za potvrđeni profil. Popis `run-catalog` ne sadrži putanje. `run-gps-index` vraća samo dostupnost na zahtjev filtra. `run-insights/{key}`, `run-map/{key}` i `run-kilometers/{key}` provjeravaju ID, datum i vrstu aktivnosti. Bez GPS zapisa prikazuje se razlog nedostupnosti. Relativna putanja i nazivi na karti i dalje su privatni podaci.
+
+Karta koristi [izvadak Hrvatske iz Geofabrika](https://download.geofabrik.de/europe/croatia/index.html), [© OpenStreetMap contributors, ODbL 1.0](https://www.openstreetmap.org/copyright). Studio otvara `karte/croatia.offline.gpkg` u privatnoj mapi samo za čitanje. Javni paket sadrži devet lokalnih prostornih indeksa. Ne šalju se zahtjevi vanjskim kartografskim servisima. Kad podloga nedostaje, putanja ostaje vidljiva na pomoćnoj mreži.
 
 ## Kako čitati rezultate
 

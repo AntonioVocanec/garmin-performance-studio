@@ -7,7 +7,7 @@
  import RunReferencePanel,{type RunReference} from './RunReference.svelte';
  import RunHistory from './RunHistory.svelte';
  import ComparisonSplits from './ComparisonSplits.svelte';
- import RunOverlay from './RunOverlay.svelte';
+ import CompareExtras from './insights/CompareExtras.svelte';
  interface Run {id:string;date:string;name:string;type:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;elevationGain:number|null;averageCadence?:number;strideLength?:number;groundContactTime?:number;averagePower?:number;verticalOscillation?:number;verticalRatio?:number;reason?:string;trace?:Record<string,unknown>[];differences?:Record<string,number|null>}
  let open=$state(false),end=$state(''),query=$state(''),submittedQuery='',offset=$state(0),shownOffset=$state(0),shownQuery='',shownEnd='',total=$state(0),runs=$state<Run[]>([]),suggested=$state<Run[]>([]),selected=$state<string[]>([]),same=$state(false),result=$state<{runs:Run[];routeStatus:string;warnings:string[]}|null>(null),error=$state(''),busy=$state(false);
  let report=$state<RunReference|null>(null);
@@ -146,7 +146,7 @@
    <ComparisonSplits runs={result.runs} {phasePeer}/>
  </div>
  <h3>Cijela trčanja</h3><p class="quiet">Razlika = A − trčanje u stupcu. Negativna razlika tempa znači da je A brži.</p><p><b>{result.routeStatus}</b></p>{#each result.warnings as note}<p class="quiet">{note}</p>{/each}<div class="analytics-table summary-table"><table><thead><tr><th>Pokazatelj</th>{#each result.runs as r,i}<th>{'ABCDE'[i]} · {r.date}<br/>{r.name}</th>{/each}</tr></thead><tbody><tr><th>Tempo</th>{#each result.runs as r}<td>{pace(r.paceSecondsPerKm)}<br/>Razlika {fromA(r.differences?.paceSecondsPerKm)} s/km</td>{/each}</tr>{#each metrics as [key,label,unit]}<tr><th>{label}</th>{#each result.runs as r}<td>{key==='strideLength'?strideMeters(r.strideLength):fmt((r as unknown as Record<string,unknown>)[key])} {unit}{#if key==='elevationGain'||key==='avgHeartRate'}<br/>Razlika {fromA(r.differences?.[key])} {unit}{/if}</td>{/each}</tr>{/each}</tbody></table></div>
- <RunOverlay runs={result.runs}/>{/if}
+ {#key result}<CompareExtras runs={result.runs}/>{/key}{/if}
  {#if selected.length}<label>Referentno razdoblje <select value={String(windowDays)} onchange={e=>{windowDays=Number(e.currentTarget.value);report=null;void search()}}><option value="7">7 dana</option><option value="28">28 dana</option></select></label>{/if}
  {#if report?.subtype==='treadmill_running' && !treadmill}
  <p>Nagib, kalibracija i identitet trake nisu potvrđeni za sve aktivnosti. Usporedba koristi zabilježeni tempo, puls i udaljenost.</p>
