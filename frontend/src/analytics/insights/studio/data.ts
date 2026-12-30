@@ -9,7 +9,7 @@ type Km={km:number;pace:number;cadenceSpm:number|null}&Record<string,number|null
 type Bin=[number,number,number|null,number|null,number|null,number|null,number|null];
 export type Run={id:string;type:string;day:string;name:string;date:string;indoor:boolean;s:Summary;path:Range[];gpsState?:'recorded'|'no_gps'|'unavailable';
   gps?:{offset?:number|null;times:number[];fractions:number[];breaks:number[];meters:number};zones:number[];period:number|null;bins:Bin[];cadenceUnit?:'rpm'|'spm';km:Km[];laps:Lap[];
-  hill:{points?:Array<number|null>;gaps?:number[]};weather:Record<string,number|undefined>};
+  unalignedLaps?:Lap[];hill:{points?:Array<number|null>;gaps?:number[]};weather:Record<string,number|undefined>};
 export type Archive={runs:Run[];profile:Profile;created:string;skipped:number};
 export const zoneColors=['#7792b0','#66bafb','#9ede84','#ffb667','#f77682'];
 export const clamp=(n:number,min=0,max=1)=>Math.min(max,Math.max(min,n));
@@ -24,7 +24,7 @@ const ok=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 const good=(n:unknown):n is number=>ok(n)&&n>0;
 const sum=(values:number[])=>values.reduce((a,b)=>a+b,0);
 const qualify=(total:number,v:number)=>Math.abs(total-v)<.002;
-export const quality=(r:Run)=>r.bins.length?'Intervali':r.laps.length?'Dionice':r.km.length?'Kilometri':'Sažetak';
+export const quality=(r:Run)=>r.bins.length?'Intervali':r.laps.length||r.unalignedLaps?.length?'Dionice':r.km.length?'Kilometri':'Sažetak';
 
 // Interval duration must belong to timer time. Distinguish an approximation from timed samples.
 export function loadFrom(run:Run){

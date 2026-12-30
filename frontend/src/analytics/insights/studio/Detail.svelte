@@ -29,6 +29,9 @@
   const paint=$derived(layers[metric]);
   setContext('activity',model);
   const {math,signals,mainKeys,groups,rows,pace,distance,duration,axisConvert,axisDuration,gpsGap}=model;
+  const separate=$derived(run.unalignedLaps??[]);
+  const lapMeters=$derived(separate.reduce((n,r)=>n+r.distanceMeters,0));
+  const lapSeconds=$derived(separate.reduce((n,r)=>n+r.durationSeconds,0));
   const facts=factsFor(model);
   const available=groups.filter(g=>g.options.length||facts[g.id].some(f=>f[1]!=='—'));
   let body:HTMLDivElement;
@@ -100,7 +103,7 @@
       </div>
       <div class="scope">
         <h3>Dostupno za ovo trčanje</h3>
-        <p>{run.bins.length} intervala · {run.laps.length} dionica sata · {run.km.length} punih kilometara · {run.hill.points?.length??0} točaka visinskog profila · {run.path.length} GPS točaka.</p>
+        <p>{run.bins.length} intervala · {run.laps.length||separate.length} dionica sata · {run.km.length} punih kilometara · {run.hill.points?.length??0} točaka visinskog profila · {run.path.length} GPS točaka.</p>
         <p>Sažeci i serije prikazuju se prema dostupnosti. Signal disanja, ravnoteža kontakta s tlom, temperatura senzora i osobni pragovi tempa i snage nisu u ovom izvozu. {run.gps?'Vrijeme na grafu i karti računa se od prve GPS točke, uključujući pauze. Prikazani kilometri slijede udio GPS puta u ukupnoj udaljenosti treninga. Vrijeme mjerača ostaje izvor za tempo i opterećenje.':'Vremenska os između poznatih točaka je približna.'}</p>
       </div>
     </div>
@@ -242,8 +245,17 @@
       <button onclick={()=>select(null)}>Poništi odabir <Icon name="x" size={15}/></button>
     </div>
   {/if}
-  {#if rows.length}
+  {#if separate.length}
     <article class="card lap-card" id="dionice">
+      <Laps rows={separate} pace={lapSeconds*1000/lapMeters} active={null}>
+        <p class="guide">Zbroj dionica iznosi <strong>{num(lapMeters,1)} m · {clock(lapSeconds)}</strong>.
+          Sažetak trčanja bilježi {num(run.s.distanceMeters,1)} m · {clock(duration)}.
+          Dionice možeš usporediti zasebno. Zbog razlike u zapisu ne utječu na izračune, grafove ni kartu.</p>
+      </Laps>
+    </article>
+  {/if}
+  {#if rows.length}
+    <article class="card lap-card" id={separate.length?'puni-kilometri':'dionice'}>
       <Laps {rows} {pace} pick={pickLap} active={lap}/>
       {#if !run.laps.length}<p class="guide">Prikazani su samo puni kilometri s pouzdanim zapisom. Nedostupni kilometri i završni ulomak nisu uključeni u tablicu.</p>{/if}
     </article>

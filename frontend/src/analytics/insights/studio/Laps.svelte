@@ -9,11 +9,12 @@
     elevationGain: number | null
     km?: number
   }
-  let { rows, pace, active, pick }: {
+  let { rows, pace, active, pick, children }: {
     rows: Lap[]
     pace: number
     active: number | null
-    pick: (i: number | null) => void
+    pick?: (i: number | null) => void
+    children?: import('svelte').Snippet
   } = $props()
 
   const km = new Intl.NumberFormat('hr-HR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -67,7 +68,7 @@
     <h2>{rows[0]?.km?'Puni kilometri':'Dionice sata'}</h2>
     <div class="options">
       {#if active !== null}
-        <button type="button" class="reset" onclick={() => pick(null)}>Sve dionice</button>
+        <button type="button" class="reset" onclick={() => pick?.(null)}>Sve dionice</button>
       {/if}
       {#if laps.length > 1}
         <button type="button" class="compare" aria-expanded={comparing} onclick={toggleComparison}>
@@ -79,6 +80,7 @@
       {/if}
     </div>
   </div>
+  {@render children?.()}
   {#if !laps.length}
     <p>Nema zabilježenih dionica.</p>
   {:else}
@@ -115,11 +117,11 @@
     {/if}
     <p class="guide">
       {#if known(pace) && pace > 0}
-        Prosjek <strong>{time(pace)} min/km</strong>
+        {pick?'Prosjek':'Prosjek dionica'} <strong>{time(pace)} min/km</strong>
         <span class="fast">− brže</span><span class="slow">+ sporije</span>
       {/if}
     </p>
-    <table aria-label="Garminove dionice i odstupanje od prosječnog tempa">
+    <table aria-label={rows[0]?.km?'Puni kilometri i odstupanje od prosječnog tempa':'Garminove dionice i odstupanje od prosječnog tempa'}>
       <thead>
         <tr>
           <th scope="col">Br.</th><th scope="col">Duljina</th><th scope="col">Vrijeme</th>
@@ -134,8 +136,12 @@
           {@const d = Math.round(diff ?? 0)}
           <tr class:selected={active === i} class:short={lap.short}>
             <th scope="row">
-              <button type="button" aria-pressed={active === i} aria-label={'Dionica ' + numberOf(i) + ', ' + distance(lap.distanceMeters)}
-                onclick={() => pick(active === i ? null : i)}>{numberOf(i)}</button>
+              {#if pick}
+                <button type="button" aria-pressed={active === i} aria-label={'Dionica ' + numberOf(i) + ', ' + distance(lap.distanceMeters)}
+                  onclick={() => pick?.(active === i ? null : i)}>{numberOf(i)}</button>
+              {:else}
+                {numberOf(i)}
+              {/if}
             </th>
             <td>{distance(lap.distanceMeters)}</td>
             <td>{time(lap.durationSeconds)}</td>

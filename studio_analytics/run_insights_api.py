@@ -112,12 +112,31 @@ def samples(track,run):
         results.append([start,d,val('heartRate'),val('speed'),val('power'),val('altitude'),val('cadence')])
     return results
 
-def laps_for(rows,s):
+def _lap_values(rows):
     if not isinstance(rows,list) or not rows or not all(isinstance(row,dict) for row in rows):return []
-    laps=[{k:number(row.get(k)) for k in ('distanceMeters','durationSeconds','power','avgHeartRate','elevationGain')} for row in rows]
+    return [{k:number(row.get(k)) for k in ('distanceMeters','durationSeconds','power','avgHeartRate','elevationGain')} for row in rows]
+
+def laps_for(rows,s):
+    laps=_lap_values(rows)
+    if not laps:return []
     if any((l['durationSeconds'] or 0)<=0 or (l['distanceMeters'] or 0)<=0 for l in laps):return []
     for key in ('distanceMeters','durationSeconds'):
         if not same(sum(l[key] for l in laps),s[key],max(1,s[key]*.001)):return []
+    return laps
+
+def _unaligned_laps(mcp):
+    """Keep ordered watch measurements separate from the activity's time/distance axes."""
+    attempts=mcp.get('attempts')
+    attempt=attempts.get('splits') if isinstance(attempts,dict) else None
+    if not isinstance(attempt,dict) or attempt.get('state') not in ('verified','partial'):return []
+    rows=mcp.get('splits')
+    laps=_lap_values(rows)
+    if not laps or len(laps)>1000:return []
+    first=rows[0].get('lap')
+    if first not in (0,1) or any(type(r.get('lap')) is not int or r['lap']!=first+i for i,r in enumerate(rows)):return []
+    for key in ('distanceMeters','durationSeconds'):
+        values=[l[key] for l in laps]
+        if any(v is None or v<0 for v in values) or sum(values)<=0:return []
     return laps
 
 def one(row,store,scope,hill):
@@ -158,6 +177,7 @@ def one(row,store,scope,hill):
     track=details.get('track') or {}
     bins=samples(track,run)
     laps=laps_for(mcp.get('splits'),summary) or laps_for(details.get('splits'),summary)
+    unaligned=[] if laps else _unaligned_laps(mcp)
     checked=_measurements(run,record)[1]
     measured=[v[6] for v in bins if v[6] and v[6]>0]
     observed=summary.get('averageCadence')
@@ -187,7 +207,8 @@ def one(row,store,scope,hill):
             weather.update(numeric(obs,'humidity wind gust direction rain'))
             if number(obs.get('temp'))!=None:weather['temperature']=obs['temp']
     return dict(id=aid,type=run['type'],day=date,cadenceUnit=unit,date=run['date'],name=str(row['name'] or 'Trčanje')[:150],indoor=run['type']=='treadmill_running',
-                s=summary, zones=zone_seconds, km=km, laps=laps, bins=bins, period=track.get('periodSeconds') if bins else None,
+                s=summary, zones=zone_seconds, km=km, laps=laps, unalignedLaps=unaligned,
+                bins=bins, period=track.get('periodSeconds') if bins else None,
                 hill=hill_for(run,hill),weather=weather,path=[])
 
 def detail(core, request, key, day, sport, route):

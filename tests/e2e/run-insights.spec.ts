@@ -7,7 +7,7 @@ const profile={max:194,rest:49,coefficients:'male',date,floors:[95,116,132,147,1
 const runs=['105','104'].map((id,i)=>({
   id,day:date,date:date+(i?'T09:00:00':'T16:00:00'),type:'running',name:i?'Jutarnje trčanje':'Popodnevno trčanje',
   indoor:false,isRun:true,distanceMeters:2000,meters:2000,durationSeconds:600,paceSecondsPerKm:300,
-  avgHeartRate:140,trainingLoad:23,bins:40,laps:0,km:2,hill:0
+  avgHeartRate:140,trainingLoad:23,bins:40,laps:i?2:0,km:2,hill:0
 }));
 const timeline=Array.from({length:41},(_,i)=>i);
 const path=timeline.map(i=>[50+10*i,170+110*Math.sin(i/6)]);
@@ -52,6 +52,8 @@ for(const width of [390,1366]){
       ...item,s:{distanceMeters:2000,durationSeconds:600,elapsedSeconds:600,power:295,avgHeartRate:140,maxHeartRate:178,calories:200,elevationGain:8},
       km:[1,2].map(km=>({km,pace:300,power:295,pulse:140,coverage:1,pulseCoverage:1})),
       bins,period:15,laps:[],hill:{},zones:[0,80,440,80,0],weather:{},
+      unalignedLaps:id==='104'?[950,1000].map(distanceMeters=>({distanceMeters,durationSeconds:300,
+        avgHeartRate:155,power:250,elevationGain:0})):[],
       path:gps?path:[],gpsState:gps?'recorded':'no_gps',
       gps:gps?{times:timeline.map(n=>n*15),fractions:timeline.map(n=>n/40),breaks:[],meters:2000,offset:0}:undefined
     }}});
@@ -101,6 +103,20 @@ for(const width of [390,1366]){
   await expect(card).toHaveCount(0);
   await expect(panel.locator('.gps-note')).toBeVisible();
   await expect(panel.locator('.workout')).toContainText('Jutarnje trčanje');
+  await panel.locator('#activity-filter').selectOption('split');
+  await expect(panel.locator('#activity-chooser option')).toHaveCount(1);
+  const laps=detail.locator('#dionice');
+  await expect(laps.getByRole('heading',{name:'Dionice sata'})).toBeVisible();
+  await expect(laps).toContainText('Zbroj dionica');
+  await expect(laps).toContainText('Prosjek dionica 5:08');
+  await expect(laps.locator('tbody tr')).toHaveCount(2);
+  await expect(laps.locator('tbody button')).toHaveCount(0);
+  await laps.locator('button.compare').click();
+  await laps.locator('button.swap').click();
+  await expect(laps.getByLabel('Dionica A',{exact:true})).toHaveValue('1');
+  await expect(detail.locator('.sticky-selection')).toHaveCount(0);
+  await expect(detail.locator('#puni-kilometri tbody button')).toHaveCount(2);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await panel.locator('#activity-filter').selectOption('gps');
   await expect(detail).toHaveAttribute('data-activity','105');
   await expect(card.locator('.osm-credit')).toBeVisible();

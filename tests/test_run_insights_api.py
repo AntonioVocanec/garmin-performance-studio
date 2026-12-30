@@ -88,6 +88,42 @@ class RunInsightsAPI(unittest.TestCase):
         self.assertNotIn("do-not-export", reply.text)
         self.assertNotIn(self.scope[1], reply.text)
 
+    def test_unaligned_watch_measurements_are_separate_and_only_for_this_run(self):
+        rows=[dict(lap=i, distanceMeters=520, durationSeconds=150, power=0, private='hidden') for i in [1,2]]
+        entry=dict(scope=list(self.scope),schema=1,attempts={'splits':{'state':'partial'}},splits=rows)
+        self.store.update(RUN,mcpActivity=entry)
+        result=self.get().json()['run']
+        self.assertEqual(result['laps'],[])
+        self.assertEqual([x['distanceMeters'] for x in result['unalignedLaps']],[520,520])
+        self.assertEqual(result['unalignedLaps'][0]['power'],0)
+        self.assertNotIn('private',result['unalignedLaps'][0])
+        self.assertEqual(result['s']['distanceMeters'],1000)
+        self.assertFalse(self.get(key='43').json()['run']['unalignedLaps'])
+        self.store.update(RUN,mcpActivity={**entry, 'scope':[self.scope[0],'b'*64]})
+        self.assertFalse(self.get().json()['run']['unalignedLaps'])
+
+    def test_aligned_laps_keep_their_axis_and_are_not_duplicated(self):
+        rows=[dict(lap=i, distanceMeters=500, durationSeconds=150) for i in [1,2]]
+        entry=dict(scope=list(self.scope),schema=1,attempts={'splits':{'state':'verified'}},splits=rows)
+        self.store.update(RUN,mcpActivity=entry)
+        result=self.get().json()['run']
+        self.assertEqual(len(result['laps']),2)
+        self.assertEqual(result['unalignedLaps'],[])
+        rows[1]['durationSeconds']=152
+        self.store.update(RUN,mcpActivity=entry)
+        result=self.get().json()['run']
+        self.assertEqual(result['laps'],[])
+        self.assertEqual(len(result['unalignedLaps']),2)
+
+    def test_standalone_laps_need_source_order_and_valid_measurements(self):
+        first=dict(lap=0,distanceMeters=980,durationSeconds=290)
+        last=dict(lap=1,distanceMeters=0,durationSeconds=10)
+        entry=dict(attempts={'splits':{'state':'verified'}},splits=[first,last])
+        self.assertEqual(len(api._unaligned_laps(entry)),2)
+        for bad in [dict(lap=0),dict(lap=3),dict(durationSeconds=-1),dict(distanceMeters=None)]:
+            self.assertFalse(api._unaligned_laps({**entry,'splits':[first,{**last,**bad}]}))
+        self.assertFalse(api._unaligned_laps({**entry,'attempts':{}}))
+
     def test_mismatch_and_nonrun_rejected_before_private_reads(self):
         with patch.object(gps_private, "read") as gps, patch.object(api.LocalRuns, "read") as store:
             for endpoint in ("run-insights", "run-map"):

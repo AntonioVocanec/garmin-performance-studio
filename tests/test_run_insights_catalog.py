@@ -46,6 +46,17 @@ class RunCatalog(unittest.TestCase):
                     day=row["activity_date"], date=row["activity_date"]+(" 12:00" if row["activity_id"]=="7" else " 09:00"),
                     s=dict(distanceMeters=5000), bins=[], laps=[], km=km, hill={}, weather={})
 
+    def test_separate_laps_count_for_watch_filter_without_exposing_samples(self):
+        def watch(row, *args):
+            run = self.project(row)
+            if run:
+                run['unalignedLaps'] = [{'distanceMeters': 870}, {'distanceMeters': 120}]
+            return run
+        with patch.object(api.details, 'one', side_effect=watch):
+            items = api.catalog(self, self.request)['items']
+        self.assertTrue(items)
+        self.assertTrue(all(r['laps'] == 2 and 'unalignedLaps' not in r for r in items))
+
     def test_only_runs_and_no_gps_or_measurements_in_catalog(self):
         with patch.object(api.run_gps_view, "record", side_effect=AssertionError):
             data = api.catalog(self, self.request)

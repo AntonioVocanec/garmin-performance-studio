@@ -26,6 +26,8 @@ Karta koristi [izvadak Hrvatske iz Geofabrika](https://download.geofabrik.de/eur
 
 ## Izvori dionica i granice mjerenja
 
+Za izvorne dionice odaberi **Vrsta zapisa → Dionice sata**, izaberi trčanje i otvori **Dionice**. Usporedba A i B koristi izmjerene vrijednosti odabranih dionica. Ako se zbroj udaljenosti ili vremena razlikuje od sažetka iznad dopuštenog odstupanja (0,1 % ili najmanje 1 m odnosno 1 s), Studio prikazuje oba zbroja i računa prosječan tempo tablice iz samih dionica. Takve dionice ne ulaze u izračun opterećenja, prikaz na karti ili vremensku os. Puni kilometri ostaju zasebno dostupni kad ih arhiva sadrži.
+
 `SectionReader` koristi putanje sažetka i detalja odabrane aktivnosti. Ako postoji valjan sažetak i servis za graf vrati HTTP 404, samo Analiza preko već prijavljene Garmin Connect sesije čita detalje iste aktivnosti, uz iste veličine zahtjeva. Primjenjuju se postojeća predmemorija, ograničenja dohvata i provjera identiteta. Zabrana pristupa i ograničenje poziva ne pokreću zamjenski dohvat. Nema novog API-ja, pohrane traga ili sheme.
 
 `run_track` provjerava datum, UTC vrijeme, udaljenosti, aktivno vrijeme sata i valjanost susjednih uzoraka. `run_sections` reže samo valjane intervale na granicama dionice. Kad granica odgovara stvarnom uzorku, koristi se prvo vrijeme dosezanja te udaljenosti. Time rupa izvan dionice ne umanjuje njezinu vremensku pokrivenost. Stajanje na rezu pripada sljedećoj dionici, na stvarnom cilju završnoj. Pauza sata je isključena. Početak i kraj cijele aktivnosti zadržavaju stvarne vremenske granice.

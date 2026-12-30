@@ -33,7 +33,7 @@ def catalog(core, request):
             continue
         item = {key: run[key] for key in ("id", "day", "date", "name", "type", "indoor")}
         item.update(meters=run["s"]["distanceMeters"], bins=len(run["bins"]),
-                    laps=len(run["laps"]), km=len(run["km"]), gps=0,
+                    laps=len(run["laps"] or run.get("unalignedLaps", [])), km=len(run["km"]), gps=0,
                     hill=len(run["hill"].get("points", [])), weather=bool(run["weather"]))
         items.append(item)
     items.sort(key=lambda r: r["date"], reverse=True)
