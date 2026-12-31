@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 from studio_analytics.local_mcp_refresh import ServerRefresh, RefreshJob, Outcome, CHECK_INTERVAL
-from studio_analytics.mcp_refresh_jobs import FAST_SINGLE_READS, _pacing_snapshot
+from studio_analytics.mcp_refresh_jobs import FAST_SINGLE_READS, PROFILE_SINGLE_READS, COMPANION_SINGLE_READS, _pacing_snapshot
 
 KEYS=sorted(FAST_SINGLE_READS|{'recent_activity','vo2max'})
 class Clock:
@@ -44,7 +44,7 @@ class Pace(unittest.IsolatedAsyncioTestCase):
                 self.clear=False;return Outcome('blocked',7200)
             if mode=='cold':self.owner=('a'*64,'b'*64)
             if mode=='deferred':return Outcome('deferred')
-            return Outcome('received')
+            return Outcome('received',single_read=key in ('recent_activity','endurance_score') and mode=='ordinary')
         # Preserve actual constraints on the activity manual interval and zones.
         return RefreshJob(key,21600 if key=='running_hr_zones' else 600,run,
                          retry=600 if key=='recent_activity' else 1800,
@@ -53,7 +53,7 @@ class Pace(unittest.IsolatedAsyncioTestCase):
         return ServerRefresh(self.root/(name+'.json'),tuple(self.job(x) for x in keys),enabled=True,
             available=available or (lambda:self.clear),
             clock=lambda:self.clock.wall,monotonic=lambda:self.clock.mono,sleep=self.clock.sleep,
-            initial_delay=initial,fast_keys=set(keys)&FAST_SINGLE_READS if fast else (),
+            initial_delay=initial,fast_keys=set(keys)&(FAST_SINGLE_READS|PROFILE_SINGLE_READS|COMPANION_SINGLE_READS) if fast else (),
             pacing_snapshot=self.snapshot if fast else None)
     def reset_clock(self):
         self.clock=Clock();self.calls=[];self.total=0
@@ -67,25 +67,39 @@ class Pace(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await fast.cycle(),14)
         self.assertEqual([k for k,t in self.calls],baseline_calls);self.assertEqual(self.total,14)
         duration=self.clock.mono
-        self.assertEqual(duration,182)
+        self.assertEqual(duration,91)
         for (k,t),(_,next_t) in zip(self.calls,self.calls[1:]):
-            self.assertEqual(next_t-t,11 if k in FAST_SINGLE_READS else 30)
+            self.assertEqual(next_t-t,5 if k in FAST_SINGLE_READS or k=='recent_activity' else 30)
         print(f"SIMULATED all 14, each one-second runtime: before {baseline:.0f}s, after {duration:.0f}s, 14 logical admissions both")
     async def test_cold_binding_retains_default_then_fast(self):
         self.owner=None;self.mode['daily_summary']='cold'
         fast=self.service()
         self.assertEqual(await fast.cycle(),14)
         self.assertEqual(self.calls[1][1],30)
-        self.assertEqual(self.clock.mono,201)
-        print("SIMULATED 14 including first unbound profile stage: 201s")
+        self.assertEqual(self.clock.mono,116)
+        print("SIMULATED 14 including first unbound profile stage: 116s")
     async def test_noop_does_not_count_or_delay_another_provider(self):
         self.mode.update(prior_summary='noop',recent_activity='noop')
         fast=self.service()
         self.assertEqual(await fast.cycle(),14);self.assertEqual(self.total,12)
         i=KEYS.index('prior_summary');self.assertEqual(self.calls[i][1],self.calls[i+1][1])
         i=KEYS.index('recent_activity');self.assertEqual(self.calls[i][1],self.calls[i+1][1])
-        self.assertEqual(self.clock.mono,141)
-        print("SIMULATED 14 slots, 12 actual admissions (prior already final; activity no slot): 141s")
+        self.assertEqual(self.clock.mono,81)
+        print("SIMULATED 14 slots, 12 actual admissions (prior already final; activity no slot): 81s")
+    async def test_only_confirmed_catalogue_daily_endurance_and_pinned_profile_reads_are_fast(self):
+        simple=PROFILE_SINGLE_READS|COMPANION_SINGLE_READS|{'recent_activity','endurance_score'}
+        for key in sorted(simple|{'profile_records','profile_race','training_status_load','vo2max'}):
+            with self.subTest(key=key):
+                self.reset_clock()
+                job=self.service([key,'zz_after'],name=key)
+                self.assertEqual(await job.cycle(),2)
+                self.assertEqual(self.calls[1][1],5 if key in simple else 30)
+        for key in ('recent_activity','endurance_score'):
+            self.reset_clock()
+            self.mode[key]='legacy'
+            job=self.service([key,'zz_after'],name='legacy-'+key)
+            self.assertEqual(await job.cycle(),2)
+            self.assertEqual(self.calls[1][1],30)
     async def test_unattributed_marker_fanout_deferred_and_generation_use_default(self):
         keys=['daily_summary','heart_rate']
         for mode in ('fanout','unattributed','new_gen','new_owner','deferred'):

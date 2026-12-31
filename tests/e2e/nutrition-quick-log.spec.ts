@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { mockDashboardApi } from './fixtures';
 
+// These tests intercept diary responses. The service worker has its own integration suite.
+test.use({serviceWorkers:'block'});
+
 test('reuses the corrected portion and retries a committed diary write once', async ({ page, request }) => {
   const name = 'Zobene za brzi unos ' + crypto.randomUUID();
   const post = async (path: string, data: object) => {
@@ -112,6 +115,127 @@ test('save actions stay visible with a long recent foods list and a reduced view
   await expect(page.getByRole('dialog',{name:'Skeniraj barkod'})).toBeVisible();
 });
 
+test('ponavlja samo odabrane stavke, zadržava izmijenjene količine i povijesni izračun',async({page,request})=>{
+  const token=crypto.randomUUID();
+  const post=async(path:string,data:object)=>{
+    const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(response.ok(),await response.text()).toBe(true);
+    return (await response.json()).data;
+  };
+  const get=async(path:string)=>(await (await request.get('/api/nutrition'+path)).json()).data;
+  const sourceDate='2026-09-14',date='2026-09-15',meal='breakfast';
+  const names=['Jogurt','Bobičasto voće','Med'].map(name=>name+' '+token);
+  const items:{food:{id:string;version:number};entryId:string}[]=[];
+  for(const [i,name] of names.entries()){
+    const food=await post('/foods',{name,source:'Testna deklaracija',nutrients:{kcal:[70,50,300][i]}});
+    await post('/inventory/receipts',{foodId:food.id,quantity:'1000',location:'pantry',receivedOn:sourceDate});
+    const {entryId}=await post('/diary/entries',{date:sourceDate,meal,kind:'food',sourceId:food.id,quantity:['300','150','10'][i]});
+    items.push({food,entryId});
+  }
+  const changed=await request.patch('/api/nutrition/foods/'+items[0].food.id,{
+    data:{name:names[0],source:'Druga deklaracija',expectedVersion:items[0].food.version,nutrients:{kcal:125}},
+  });
+  expect(changed.ok()).toBe(true);
+  await page.setViewportSize({width:390,height:844});
+  await mockDashboardApi(page);
+  await page.goto('/#nutrition-overview');
+  await page.locator('#date').fill(date);
+  await page.locator('#date').dispatchEvent('change');
+  await expect(page.locator('.nutrition.daily-layout')).toHaveAttribute('aria-busy','false');
+  await page.getByRole('button',{name:'Dodaj unos · Doručak'}).press('Enter');
+  await page.getByRole('tab',{name:'Prethodni obroci',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Prethodni obroci'});
+  const list=dialog.getByRole('list',{name:'Prethodni obroci ovog tjedna'});
+  await expect(list).toContainText('315 kcal');
+  await expect(list.locator('img')).toHaveCount(3);
+  await list.getByRole('button',{name:/Ponovi obrok/}).click();
+  const form=dialog.locator('#repeat-meal-form');
+  const qty=dialog.getByLabel(names[0]+' · g',{exact:true});
+  const total=form.getByRole('status');
+  const save=dialog.getByRole('button',{name:'Potvrdi ponavljanje obroka'});
+  await expect(qty).toBeFocused();
+  await expect(total).toContainText('315 kcal');
+  await expect(form.locator('img')).toHaveCount(3);
+  await qty.fill('0');
+  await expect(total).not.toContainText('315 kcal');
+  await qty.fill('250,5');
+  await expect(form).toContainText('175 kcal');
+  await expect(total).toContainText('280 kcal');
+  await form.getByRole('button',{name:'Izostavi · '+names[0]}).press('Enter');
+  await expect(total).toContainText('105 kcal');
+  await expect(qty).toHaveCount(0);
+  await form.getByRole('button',{name:'Vrati · '+names[0]}).click();
+  await expect(qty).toHaveValue('250,5');
+  await form.getByRole('button',{name:'Izostavi · '+names[2]}).click();
+  await expect(total).toContainText('250 kcal');
+  const getRows=async(day:string)=>(await get('/diary?date='+day)).entries.filter((r:{name:string})=>names.includes(r.name));
+  const history=await getRows(sourceDate);
+  const stock=async()=> (await get('/inventory')).filter((lot:{food_id:string})=>lot.food_id===items[2].food.id);
+  const honey=await stock();
+  const pending=page.waitForRequest(req=>req.method()==='POST'&&req.url().endsWith('/diary/repeat-meal'));
+  await save.click();
+  const sent=await pending;
+  await expect(dialog).toBeHidden();
+  expect(sent.postDataJSON().excludedEntryIds).toEqual([items[2].entryId]);
+  expect(sent.postDataJSON().entries).toEqual([
+    {entryId:items[0].entryId,quantity:'250.5'},{entryId:items[1].entryId,quantity:'150'},
+  ]);
+  const rows=await getRows(date);
+  expect(rows).toHaveLength(2);
+  expect(rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({name:names[0],quantity:'250.5',nutrients:expect.objectContaining({kcal:'175.35'})}),
+    expect.objectContaining({name:names[1],quantity:'150',nutrients:expect.objectContaining({kcal:'75'})}),
+  ]));
+  expect(await getRows(sourceDate)).toEqual(history);
+  expect(honey.length).toBeGreaterThan(0);
+  expect(await stock()).toEqual(honey);
+});
+
+test('ponavljanje odvaja nepoznate kalorije, nedostupne stavke i prazan odabir',async({page})=>{
+  await page.setViewportSize({width:320,height:640});
+  await mockDashboardApi(page);
+  let requests=0;
+  let writes=0;
+  await page.route('**/api/nutrition/diary/previous-meals**',route=>{
+    requests++;
+    return route.fulfill({json:{ok:true,data:[{date:'2026-09-21',entries:[
+      {id:'portion',name:'Povrtna juha',quantity:'1',unit:'portion',kcal:'125',recipeIconId:'bowl',repeatable:false},
+      {id:'zero',name:'Voda',quantity:'250',unit:'ml',kcal:'0',repeatable:true},
+      {id:'missing',name:'Sendvič s povrćem i domaćim integralnim kruhom',quantity:'2',unit:'piece',kcal:null,repeatable:true},
+    ]}]}});
+  });
+  await page.route('**/api/nutrition/diary/repeat-meal',route=>{writes++;return route.abort()});
+  await page.goto('/#nutrition-overview');
+  await page.locator('#date').fill('2026-09-22');
+  await page.locator('#date').dispatchEvent('change');
+  await expect(page.locator('.nutrition.daily-layout')).toHaveAttribute('aria-busy','false');
+  await page.getByRole('button',{name:'Dodaj unos · Doručak'}).press('Enter');
+  await page.getByRole('tab',{name:'Prethodni obroci',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Prethodni obroci'});
+  const open=dialog.getByRole('button',{name:/Ponovi obrok/});
+  await expect(dialog).toContainText('najmanje 125 kcal');
+  await open.click();
+  const form=dialog.locator('#repeat-meal-form');
+  const total=form.getByRole('status');
+  await expect(form.locator('input')).toHaveCount(2);
+  await expect(total).toContainText('najmanje 0 kcal');
+  await expect(form).toContainText('— kcal');
+  await expect(form.getByRole('button',{name:/Vrati.*juha/})).toHaveCount(0);
+  await form.getByRole('button',{name:/Izostavi · Sendvič/}).click();
+  await expect(total).not.toContainText('najmanje');
+  await expect(total).toContainText('0 kcal');
+  await form.getByRole('button',{name:'Izostavi · Voda'}).click();
+  await expect(form.locator('input')).toHaveCount(0);
+  await expect(dialog.getByRole('button',{name:'Potvrdi ponavljanje obroka'})).toHaveCount(0);
+  await form.getByRole('button',{name:'Vrati · Voda'}).click();
+  await expect(form.locator('input')).toHaveValue('250');
+  expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await form.getByRole('button',{name:'Natrag na prethodne obroke'}).click();
+  await expect(open).toBeFocused();
+  expect(requests).toBe(1);
+  expect(writes).toBe(0);
+});
+
 test('repeats only the same meal from earlier this week and commits the whole meal together',async({page,request})=>{
   const token=crypto.randomUUID();
   const post=async(path:string,data:object)=>{
@@ -143,7 +267,7 @@ test('repeats only the same meal from earlier this week and commits the whole me
   const dialog=page.getByRole('dialog',{name:'Prethodni obroci'});
   const list=dialog.getByRole('list',{name:'Prethodni obroci ovog tjedna'});
   await expect(list.getByRole('listitem')).toHaveCount(1);
-  await expect(list).toContainText('3 stavki · 150 kcal');
+  await expect(list).toContainText('3 stavke · 150 kcal');
   await list.getByRole('button',{name:/Ponovi obrok/}).click();
   const quantity=dialog.getByLabel(names[0]+' · g',{exact:true});
   await expect(quantity).toBeFocused();
@@ -188,7 +312,7 @@ test('recipe search filters alphabetic recipes and keeps confirmation visible',a
     return route.fulfill({json:{ok:true,data:{}}});
   });
   await page.goto('/#nutrition-overview');
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).press('Enter');
   const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
   const recent=dialog.getByRole('tab',{name:'Nedavne namirnice'});
   await expect(recent).toBeFocused();

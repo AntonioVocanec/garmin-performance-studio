@@ -24,6 +24,24 @@ Pretraži arhivu po datumu, nazivu ili udaljenosti. **Vrsta zapisa** filtrira tr
 - Odaberi **Ruta**, **Puls**, **Tempo** ili **Snaga** i svijetlu ili tamnu podlogu. Kad su dostupne zone iz profila, puls slijedi njihove granice. Ostali prikazi dijele intenzitet na pet skupina prema pokrivenoj udaljenosti unutar treninga. Toplije boje znače veći intenzitet ili brži tempo. Legenda navodi pokriće i izvor. Prvo se koriste vremenska mjerenja usklađena s početkom GPS-a, zatim dionice sata ili puni kilometri. Samo tempo može imati zasebno označenu GPS procjenu kad izvornog zapisa nema. Siva isprekidana linija označava izostanak mjerenja, a prekid putanje nedostatak GPS položaja.
 - Na grafu odaberi pune kilometre. Za isto mjesto u tijeku treninga, primjerice kilometre 3 do 5, usporedba prikazuje do pet prethodnih trčanja istog podtipa s najmanje 95 % pokrića svakog kilometra. To ne potvrđuje istu geografsku rutu. U usporedbi više aktivnosti dostupni su izvorni graf, prikaz po kilometrima ili intervalima te procjena VO₂max i Garminovo vrijeme oporavka.
 
+### Kada će trčanje biti dostupno?
+
+Kad Garmin objavi trčanje, Studio ga traži u redovnom desetominutnom ciklusu. U istom poslu za jedno trčanje čita sažetak, dionice sata, FIT, GPS i dostupne intervale. Već provjereni dijelovi ne preuzimaju se ponovno. Oprema može stići poslije. Ako je više trčanja preneseno odjednom, sljedeće dolazi na red u idućem ciklusu.
+
+Otvorena Analiza provjerava novu verziju čim se mjerenja spreme. Na traci se dionice i grafovi mogu prikazati bez putanje. Nepotvrđenu putanju Studio ne izmišlja. Izračun vjetra po kilometrima i naknadna očitanja oporavka ovise o zasebnim izvorima.
+
+Uspješna pojedinačna čitanja imaju razmak od četiri sekunde. Potvrđena lokalna stranica već otvorenog zapisa ne traži novo preuzimanje s Garmina. Zaštite računa, ograničenja Garmina i dnevni limit od 256 otvaranja izvora aktivnosti ostaju na snazi. Nepotpun podatak zadržava svoj rok za ponovnu provjeru. Deset minuta označava razmak provjera. Trajanje prijenosa ovisi i o Garminu.
+
+Ako Windows privremeno blokira zamjenu zapisa zaštite, Studio još najviše tri puta pokušava zamijeniti istu lokalnu datoteku nakon 20, 50 i 100 ms. To ne otvara novi zahtjev prema Garminu. Trajna pogreška zadržava zaštitu.
+
+### Što znače dionice i zone?
+
+Ako sat ponovi početak u polju završetka, za razmak veći od jedne i manji od dvije sekunde do kraja Studio traži potpuni niz uzoraka svake sekunde i neovisnu potvrdu početka, vremena bez stanki i udaljenosti. Zadržava trajanje sesije i sve izvorne uzorke. Nepokriveno vrijeme ne pripisuje zonama.
+
+Prosjeci dionica prikazuju se stupcima, a vremenske serije krivuljom. Pod Puls su vrijeme i postotak Z1–Z5 prema vremenu mjerača za cijeli trening, uključujući objašnjenje eventualne razlike. Prednost imaju zone iz Garmina. Kada je pokrivenost dovoljna, izvor može biti FIT puls uz pragove profila. Iz prosječnog pulsa dionice ne računaju se zone.
+
+U usporedbi odaberi **Dionice sata** za izvorni redoslijed i posljednju kraću dionicu. Neusklađeni zbrojevi ostaju označeni. **Radni intervali** zahtijevaju dodatnu potvrdu rasporeda. **Kilometri** koriste postojeća mjerenja. Kad za kilometar postoji samo zapis vjetra, Studio zadržava vjetar i traži tempo i puls u drugim provjerenim izvorima. Praznine se mogu prikazati iz provjerenog FIT zapisa ili iz jedne dionice čiji početak, kraj i duljina odgovaraju punom kilometru unutar jednog metra, uz usklađen sažetak. Dopunska očitanja imaju oznaku izvora i ne utječu na zaključke o ekonomičnosti ni broju usporedivih kilometara.
+
 ### Podaci i privatnost
 
 Od izdanja P2 birač najprije šalje `GET /api/analytics/run-catalog` sa zaglavljem `Prefer: return=minimal`. Odmah su dostupni provjereni identiteti, nazivi, datumi, udaljenosti i vrste trčanja. Ako poslužitelj vrati `pending: true`, birač u pozadini traži potpuni odgovor bez tog zaglavlja. Dok traje provjera, izostanak broja uzoraka ne znači da je dostupan samo sažetak. Nakon pogreške osnovni popis ostaje dostupan uz ponovni pokušaj.

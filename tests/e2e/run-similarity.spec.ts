@@ -14,6 +14,7 @@ async function setupTempo(page:Page, basis:'blocks'|'title'='title', pulse:numbe
   const parts=[1,4,6].map((n,i)=>({start:n*1000,end:(n+3-i)*1000,kind:'active',n:3-i,peers:[]}));
   const similarSession={day:previous,id:'201',name:'W1 Thu Tempo - Tempo 3-2-1 (10km)',meters:10500,currentPace:310.78,currentPulse:143,segments:null,differentRecovery:false,
     label:basis==='blocks'?'3 + 2 + 1 km':'Tempo 3-2-1',basis,pace:306.05,pulse};
+  if(kind==='watch')Object.assign(similarSession,{label:'Easy Run',watchPair:{current:7,previous:7,commonKm:6,structured:false,type:'running'}});
   if(kind==='intervals'){
     Object.assign(similarSession,{label:'400 m Repeats',segments:'10 × 400 m',differentRecovery:true});
     Object.assign(current,{pace:225,pulse:175});
@@ -68,6 +69,17 @@ for(const width of [320,1440]){
   await expect(more).toContainText('W1 Thu Tempo');
  });
 }
+
+test('Sličan trening prikazuje lokalne dionice i vodi na isti par bez dohvata',async({page})=>{
+  await page.setViewportSize({width:320,height:844});
+  const panel=await setupTempo(page,'title',138,'2026-10-10','watch');
+  const card=panel.locator('.similar-session');
+  await expect(card).toContainText('Dionice sata · A 7 · B 7');
+  await expect(card).toContainText('Zajednički puni kilometri · 6');
+  await expect(card.getByRole('button',{name:/Provjeri/})).toHaveCount(0);
+  await expect(card.getByRole('link',{name:/Usporedi ova dva trčanja/})).toHaveAttribute('href','#running-comparison');
+  expect(await card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+});
 
 test('matching blocks do not infer missing heart rate',async({page})=>{
  const panel=await setupTempo(page,'blocks',null);

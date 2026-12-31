@@ -4,6 +4,10 @@
 
 `studioPalette.css` sadrži obje palete i lokalni DM Sans. `studioDesign.css` uređuje zajednički raspored, navigaciju i fokus. Pri promjeni teme grafovi mijenjaju boje uz očuvanje korisnikova odabira. Podloga karte ima vlastiti izbor. Na manjim zaslonima upravljanje ostaje dostupno tipkovnicom i dodirom.
 
+U produkcijskom HTML-u `#gps-production-version` već postoji pri učitavanju. U `dashboardViews.ts` paneli se umeću ispred oznake kako bi ona ostala ispod svih prikaza. Bez oznake paneli se dodaju na kraj istog elementa. Provjera u `studio-theme.spec.ts` obuhvaća položaj i font u obje teme. U Detaljima aktivnosti pritisak ili fokus na popisu i poveznici zaustavlja naknadno vraćanje na početak. Nakon Taba Studio otkriva odabrani red ako ga preglednik ostavi izvan vidljivog prostora. `run-conditions.spec.ts` provjerava odabir tijekom osvježavanja.
+
+Kad je otvorena aktivnost, postojeći odgovor o napretku može sadržavati brojčanu oznaku `activeCycle.activityRevision` u obliku teksta. Nakon promjene oznake `toolFreshness.ts` provjerava lokalnu reviziju aktivnog prikaza. Ponovljena oznaka ne izaziva novo učitavanje. Za ostale prikaze vrijedi uobičajena provjera završetka ciklusa.
+
 `RefreshIndicator.svelte` javlja završetak ciklusa modulu `toolFreshness.ts`. Aktivni prikaz provjerava zaglavlje `X-Studio-Revision` na lokalnom odgovoru. Ako provjera već traje, slijedi jedna dodatna provjera kako prethodni odgovor ne bi prikrio noviju objavu. Otvoreni profil čuva nedovršeni unos, a usporedbe zadržavaju odabir.
 
 U `studio_analytics/mcp_tool_freshness.py` dodatni izvori u `REVISION_ONLY` sudjeluju samo u izračunu oznake promjene. Time se ne mijenjaju redoslijed, ograničenja ni broj zahtjeva prema Garminu. Provjere su u `tests/test_mcp_refresh_priority.py` i `tests/e2e/mcp-studio-refresh.spec.ts`.

@@ -357,6 +357,12 @@ def create_router(core,detail_loader=None,detail_paths=None,*,local_comparison_d
                 except (ArchiveError,HTTPException,ValueError,TypeError):
                     pass
             items.append(item)
+        from .run_archive import LocalRuns
+        from .run_duel import watch_records
+        store = LocalRuns(getattr(core, 'ARCHIVE_PATH', None))
+        for item, watch in zip(items, watch_records(core, store, items)):
+            if watch:
+                item['watch'] = watch
         try:return comparison(items,body.sameRouteConfirmed)
         except ValueError as exc:raise HTTPException(422,str(exc)) from exc
 

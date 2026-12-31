@@ -342,7 +342,7 @@ def register_performance(router,core,sections):
                 # This descriptive match must never train the baseline, diary pairs or yesterday's comparison.
                 if facts['sensor']['status']!='check':
                     from .run_similarity import similar_session
-                    peer=similar_session(run,trusted,snapshot,report=run['diagnostics'])
+                    peer=similar_session(run,trusted,snapshot,report=run['diagnostics'],core=core)
                     if peer:
                         run['diagnostics']['similarSession']=peer
                 readiness={}

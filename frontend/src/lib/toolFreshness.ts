@@ -125,8 +125,8 @@ function resume() {
 }
 
 // Reuse the status indicator's completion signal. No extra clock or source request.
-export function sourcePublicationFinished() {
-  if (!started) return;
+export function sourcePublicationFinished(only?:'activity') {
+  if (!started || (only && visibleTool() !== only)) return;
   if (pending) recheck = 'publication';
   else resume();
 }

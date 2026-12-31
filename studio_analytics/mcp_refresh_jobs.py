@@ -337,13 +337,21 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
                 observed,wait=Observation(),0
             return Outcome('received' if saved else 'empty',wait,observed)
     return RefreshJob(key,600,run,retry=1800)
-# Pinned stock 8358db9 / garminconnect 0.3.2 ordinary success paths:
+# Pinned stock 8358db9 / garminconnect 0.3.22 ordinary success paths:
 # one base Connect read for these exact registered date/range contracts.
-# VO2 can internally fan out; recent activity may download FIT and has its
-# own UTC256/337.5s ledger. Neither belongs in the shortened class.
+# VO2 and training load may fan out. The activity and endurance jobs
+# identify their single-read branches on the actual outcome.
 FAST_SINGLE_READS=frozenset({
     'daily_summary','prior_summary','heart_rate','sleep','steps','stress_battery',
     'weight','hill_score','pulse_ox','readiness_scores','running_tolerance','running_hr_zones',
+})
+
+# Exact settings, date-range composition and one page per inventory call.
+# Race predictions and personal records can also load the social profile.
+PROFILE_SINGLE_READS=frozenset({'settings_profile','profile_body'})
+COMPANION_SINGLE_READS=frozenset({
+    'running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform',
+    'profile_gear','fitness_age','fitness_age_history','health_status',
 })
 
 
@@ -467,10 +475,13 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None, ratio_service=N
                 return run(deadline)
         return None
     telemetry=getattr(mcp,'refresh_telemetry_snapshot',None)
+    fast=FAST_SINGLE_READS
+    if enabled:fast=fast|PROFILE_SINGLE_READS
+    if extended:fast=fast|COMPANION_SINGLE_READS
     worker=ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
                          selected,
                          enabled=enabled, available=available,
-                         fast_keys=(FAST_SINGLE_READS | ({'running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform'} if extended else set())) if jobs is None else (),
+                         fast_keys=fast.intersection(job.key for job in selected) if jobs is None else (),
                          pacing_snapshot=(lambda reset: _pacing_snapshot(mcp,reset)) if jobs is None else None,
                          binding_ready=binding_ready if binding_keys else None,
                          binding_keys=binding_keys,

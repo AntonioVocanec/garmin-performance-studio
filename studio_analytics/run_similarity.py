@@ -75,7 +75,7 @@ def _metrics(row, data):
     return (pace if pace and 90 <= pace <= 900 else None), pulse
 
 
-def similar_session(run, trusted, store, *, report=None):
+def similar_session(run, trusted, store, *, report=None, core=None):
     """Use screened earlier records only. Never select by the resulting pace or pulse."""
     distance = finite(run.get('distanceMeters'))
     title = _task(run)
@@ -117,7 +117,7 @@ def similar_session(run, trusted, store, *, report=None):
             continue
         rank = (not named, not segments, different_recovery, abs(meters-distance), -date.fromisoformat(old['date']).toordinal(), str(old['id']))
         if best is None or rank < best:
-            best = rank
+            best, previous = rank, old
             pace, pulse = _metrics(old, data)
             current_pace, current_pulse = _metrics(run, current)
             result = dict(day=old['date'], id=str(old['id']), name=old.get('name') or other, meters=meters,
@@ -129,4 +129,12 @@ def similar_session(run, trusted, store, *, report=None):
                 result['differentStructure'] = True
     if conflict and not result and report is not None:
         report['differentSegmentsDay'] = conflict
+    if result and result['basis']=='title' and core is not None:
+        from .run_duel import watch_records, watch_km
+        pair = watch_records(core, store, (run, previous))
+        if pair and all(pair):
+            a, b = pair
+            result['watchPair'] = dict(current=len(a['rows']), previous=len(b['rows']),
+                commonKm=len(watch_km(a).keys() & watch_km(b).keys()), type=run['type'],
+                structured=intent=='intervals' or bool(_prescription(title)))
     return result

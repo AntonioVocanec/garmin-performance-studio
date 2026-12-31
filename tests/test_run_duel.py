@@ -22,6 +22,100 @@ def data(**values):
 
 
 class Duel(TestCase):
+    def test_wind_only_cache_preserves_watch_and_fit_display_in_both_orders(self):
+        scope=('database','account')
+        one=run(durationSeconds=1200)
+        record=dict(schema=1,scope=list(scope),attempts=dict(splits=dict(state='verified')),
+                    splits=[dict(lap=i+1,distanceMeters=1000,durationSeconds=300,avgHeartRate=135+i)
+                            for i in range(4)])
+        source=dict(mcpActivity=record,km=[dict(km=i,coverage=.99,head=i-2) for i in range(1,5)])
+        store=SimpleNamespace(read=lambda r:source if r['id']=='1' else data())
+        def result(reverse=False, owner=scope):
+            pair=(run(2),one) if reverse else (one,run(2))
+            with patch('studio_analytics.run_duel._diaries',return_value={}):
+                return duel(None,*pair,store,mcp_scope=owner)
+        for reverse,side in ((False,'first'),(True,'second')):
+            with self.subTest(side=side):
+                report=result(reverse)
+                original=result(reverse,None)
+                self.assertEqual(report['matched'],0)
+                self.assertEqual(report['economy'],original['economy'])
+                self.assertTrue(all(r[side]['pulse'] is None for r in original['km']))
+                for i,row in enumerate(report['km']):
+                    self.assertEqual(row[side+'Source'],'watch')
+                    # Wind carries no stop information. Preserve that warning
+                    # rather than inferring continuous motion from lap means.
+                    self.assertEqual(row['reason'],original['km'][i]['reason'])
+                    self.assertFalse(row['comparable'])
+                    self.assertEqual((row[side]['pace'],row[side]['pulse'],row[side]['head']),(300,135+i,i-1))
+        self.assertTrue(all(set(k)=={'km','coverage','head'} for k in source['km']))
+        source['km'][0]['pulse']=None
+        source['km'][1].update(pace=331,pulse=141,pulseCoverage=.3)
+        source['km'].append(source['km'][2].copy())
+        record['fitTrace']={'version':1}
+        with patch('studio_analytics.run_insights_fit.projection',return_value=([],[segment(i,pace=332) for i in range(1,5)],{},{})):
+            rows=result()['km']
+            self.assertTrue(all('firstSource' not in row for row in rows[:3]))
+            self.assertIsNone(rows[1]['first']['pulse'])
+            self.assertIsNone(rows[2]['first'])
+            self.assertEqual((rows[3]['firstSource'],rows[3]['first']['pace'],rows[3]['first']['head']),('fit',332,2))
+
+    def test_only_ordered_bound_single_kilometre_laps_fill_display(self):
+        scope=('database','account')
+        one=run(durationSeconds=1215,distanceMeters=4050)
+        rows=[dict(lap=i+1,distanceMeters=m,durationSeconds=.3*m,avgHeartRate=135+i)
+              for i,m in enumerate([1000,1000,1000,1000,50])]
+        record=dict(schema=1,scope=list(scope),attempts=dict(splits=dict(state='verified')),splits=rows)
+        source={'mcpActivity':record}
+        store=SimpleNamespace(read=lambda r:source if r['id']=='1' else data())
+        def result(bound=scope):
+            with patch('studio_analytics.run_duel._diaries',return_value={}):
+                return duel(None,one,run(2),store,mcp_scope=bound)
+        x=result()
+        self.assertEqual(len(x['km']),4)
+        self.assertEqual([r['first']['pulse'] for r in x['km']],[135,136,137,138])
+        self.assertTrue(all(r['firstSource']=='watch' and r['reason']=='supplemental' for r in x['km']))
+        self.assertEqual(x['matched'],0)
+        self.assertFalse(x['continuous'])
+        self.assertEqual(x['economy'],result(None)['economy'])
+        for owner in (None,('database','different')):
+            self.assertFalse(any(row['first'] for row in result(owner)['km']))
+        rows[0]['lap']=2
+        self.assertFalse(any(row['first'] for row in result()['km']))
+        rows[0]['lap']=1
+        rows[0]['distanceMeters']=800
+        self.assertFalse(any(row['first'] for row in result()['km']))
+        rows[2]['distanceMeters']=1200
+        self.assertEqual([r['km'] for r in result()['km'] if r['first']],[4])
+        rows[3]['avgHeartRate']=None
+        self.assertIsNone(result()['km'][3]['first']['pulse'])
+        source['km']=[segment(4),segment(4)]
+        self.assertIsNone(result()['km'][3]['first'])
+        source['km']=[segment(4,pulseCoverage=.3)]
+        self.assertIsNone(result()['km'][3]['first']['pulse'])
+        source['km']=[]
+        record['fitTrace']={'version':1}
+        with patch('studio_analytics.run_insights_fit.projection',return_value=([],[segment(4,pace=332)],{},{})):
+            last=result()['km'][3]
+            self.assertEqual((last['firstSource'],last['first']['pace']),('fit',332))
+
+    def test_watch_rows_remain_separate_for_unaligned_and_partial_records(self):
+        from studio_analytics.run_duel import watch_records, watch_km
+        scope=('db','user')
+        who=SimpleNamespace(garmin_mcp_source=SimpleNamespace(client=object()))
+        raw=[dict(lap=i,distanceMeters=1000,durationSeconds=300,avgHeartRate=135+i) for i in range(4)]
+        record=dict(schema=1,scope=list(scope),attempts=dict(splits=dict(state='partial')),splits=raw)
+        store=SimpleNamespace(read=lambda run:dict(mcpActivity=record) if run['id']=='1' else
+                              dict(multisport=dict(splits=raw)))
+        pair=[run(durationSeconds=1300,type='treadmill_running'),run(2,durationSeconds=1200)]
+        with patch('studio_analytics.mcp_rich_passive.verified_scope',side_effect=[scope,scope,scope,('db','other')]):
+            first,last=watch_records(who,store,pair)
+            self.assertEqual(len(first['rows']),4)
+            self.assertFalse(first['aligned'])
+            self.assertEqual(watch_km(first),{})
+            self.assertEqual(set(watch_km(last)),{1,2,3,4})
+            self.assertEqual(watch_records(who,store,pair),[])
+
     def compare(self, a, b, first=None, second=None):
         store = SimpleNamespace(read=lambda r:a if str(r['id'])=='1' else b)
         with patch('studio_analytics.run_duel._diaries',return_value={}):

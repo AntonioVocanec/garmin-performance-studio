@@ -25,6 +25,54 @@ class RepeatedEatenRecipe(unittest.TestCase):
         res = self.client.post('/api/nutrition'+url,headers={'Idempotency-Key':key},json=data)
         if ok: self.assertEqual(res.status_code,200,res.text)
         return res
+
+    def _previous_breakfast(self):
+        self.now = date(2026, 11, 17)
+        recipe = self.post('/recipes', 'breakfast-recipe', dict(
+            name='Kaša od zobi', iconId='bowl', portions=2,
+            ingredients=[dict(foodId=self.food['id'], quantity='100')])).json()['data']
+        ids = []
+        for i, (kind, source, quantity) in enumerate((
+                ('food', self.food['id'], '20'), ('recipe', recipe['versionId'], '1'),
+                ('food', self.food['id'], '10'))):
+            row = self.post('/diary/entries', f'source-{i}', dict(
+                date='2026-11-16', meal='breakfast', kind=kind, sourceId=source,
+                quantity=quantity, consumeInventory=False)).json()['data']
+            ids.append(row['entryId'])
+        contents = dict(date='2026-11-17', meal='breakfast', sourceDate='2026-11-16',
+                        entries=[dict(entryId=ids[0], quantity='12.125')], excludedEntryIds=ids[1:])
+        return ids, contents
+
+    def test_explicit_omissions_keep_history_portions_and_one_operation(self):
+        ids, contents = self._previous_breakfast()
+        def diary(day):
+            return self.client.get('/api/nutrition/diary', params={'date':day}).json()['data']['entries']
+        previous = diary(contents['sourceDate'])
+        options = self.client.get('/api/nutrition/diary/previous-meals', params={
+            'date':contents['date'], 'meal':'breakfast'}).json()['data'][0]['entries']
+        self.assertEqual([x['id'] for x in options], ids)
+        self.assertEqual(options[1]['recipeIconId'], 'bowl')
+        ack = self.post('/diary/repeat-meal', 'partial', contents).json()['data']
+        self.assertEqual(ack, self.post('/diary/repeat-meal', 'partial', contents).json()['data'])
+        self.assertEqual(len(ack['entries']), 1)
+        self.assertEqual([(x['quantity'], x['nutrients']['kcal']) for x in diary(contents['date'])],
+                         [('12.125', '48.5')])
+        self.assertEqual(previous, diary(contents['sourceDate']))
+
+    def test_partial_repeat_rejects_stale_unknown_duplicate_overlapping_or_empty_selection(self):
+        ids, contents = self._previous_breakfast()
+        for i, (entries, omitted) in enumerate((
+                (contents['entries'], []), (contents['entries'], ids[1:]+['foreign']),
+                (contents['entries'], ids), (contents['entries'], ids[1:]+[ids[-1]]),
+                (contents['entries']*2, ids[1:]), ([], ids))):
+            response = self.post('/diary/repeat-meal', f'bad-{i}', {
+                **contents, 'entries':entries, 'excludedEntryIds':omitted}, False)
+            self.assertIn(response.status_code, (409, 422))
+        self.post('/diary/entries', 'later', dict(date='2026-11-16', meal='breakfast',
+                  kind='food', sourceId=self.food['id'], quantity='25', consumeInventory=False))
+        self.assertEqual(self.post('/diary/repeat-meal', 'stale', contents, False).status_code, 409)
+        self.assertFalse(self.client.get('/api/nutrition/diary', params={'date':'2026-11-17'}).json()['data']['entries'])
+
     def test_eaten_recipe_repeated_to_future_is_planned_like_normal_add(self):
         day='2026-11-17'
         self.now=date(2026,11,16)

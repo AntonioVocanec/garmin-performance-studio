@@ -54,6 +54,7 @@ body {font:450 var(--studio-body)/1.5 var(--studio-font);background:var(--bg);co
 }
 .app-frame {background:var(--bg);color:var(--text)}
 .app-frame :is(button,input,textarea,select){font-family:var(--studio-font)}
+#gps-production-version code {font:inherit}
 .shell[data-active-view] :where(.btn,.ps-menu button,.quick-nav a,.blood-lab-file-row button,.blood-lab-file input::file-selector-button,.blood-lab-comparisons>summary){
  min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)
 }

@@ -45,7 +45,7 @@
   const facts=$derived(factsFor(model));
   const available=$derived(groups.filter(g=>{
     if(g.id==='uvjeti'&&run.indoor)return false;
-    if(g.id==='puls'&&run.zones.length)return true;
+    if(g.id==='puls')return true;
     return g.options.length||facts[g.id].some(([,value])=>value!=='—');
   }));
   const categories=$derived([
@@ -136,7 +136,7 @@
     dinamika:'Kadenca je u koracima u minuti. Preračun iz ciklusa (×2) primjenjuje se samo za potvrđenu jedinicu. Koraci su procijenjeni iz prosječne kadence i trajanja. Vrijeme leta dobiveno je oduzimanjem dodira s tlom od trajanja koraka.',
     visina:'Relativna visina prati visinsku razliku od prve poznate točke. Nagib je izračunat za dionice od 100 m.',
     uvjeti:'Model Open-Meteo i smjer GPS rute. Procjena po punom kilometru s najmanje 95 % pokrića. Plus (+) označava vjetar u prsa, a minus (−) vjetar u leđa.',
-    puls:'Zone prikazuju vrijeme spremljeno uz aktivnost. Omjer HRmax računa se prema posljednjoj dostupnoj postavci trčanja. Pa:Hr i Pw:Hr uspoređuju brzinu ili snagu po otkucaju između vremenskih polovica treninga.'
+    puls:'Udio HRmax računa se prema posljednjoj dostupnoj postavci trčanja. Pa:Hr i Pw:Hr uspoređuju brzinu ili snagu po otkucaju između vremenskih polovica treninga.'
   };
 </script>
 <div class="outer detail-body" bind:this={body} id="pregled">
@@ -202,7 +202,7 @@
         </div>
         <Graph {keys} {...graphProps} hero/>
         {#if keys.some(k=>signals[k].points[0]?.lap!==undefined)}
-          <p class="guide">Vodoravne crte prikazuju prosjek svake dionice sata. Promjene unutar dionice nisu poznate.</p>
+          <p class="guide">Stupci prikazuju prosjek svake dionice sata. Promjene unutar dionice nisu poznate.</p>
         {/if}
         {#if run.gps&&byTime}<p class="guide">Vrijeme od prve GPS točke uključuje pauze.</p>{/if}
       {/if}
@@ -391,12 +391,12 @@
     {/if}
   <div class="groups">
     {#each available.filter(g=>together||g.id===activeGroup) as group (group.id)}
-      {@const zones=group.id==='puls'&&run.zones.length===5}
+      {@const zones=group.id==='puls'}
       {@const distribution=group.id==='tempo'&&signals.pace?'pace':group.id==='snaga'&&signals.power?'power':null}
       {@const choices=distribution?[...group.options,'distribution']:group.options}
       {@const key=choices.includes(chosen[group.id])?chosen[group.id]:choices[0]}
       <article class="card group" id={group.id} style:--tone={group.accent} class:small={!choices.length&&!zones}>
-        <div class="line"><h2><Icon name={group.icon} size={21}/>{group.name}</h2><span class="origin">{!choices.length?(zones?(run.zoneSource==='fit'?'FIT':'Garmin'):'Sažetak'):together?'Svi grafovi':key==='distribution'?'Raspodjela':signals[key].origin}</span></div>
+        <div class="line"><h2><Icon name={group.icon} size={21}/>{group.name}</h2><span class="origin">{!choices.length?(zones&&run.zones.length===5?(run.zoneSource==='fit'?'FIT':'Garmin'):'Sažetak'):together?'Svi grafovi':key==='distribution'?'Raspodjela':signals[key].origin}</span></div>
         <div class="content">
           <div class="facts">
             <dl>{#each facts[group.id] as [k,v]}{#if v!=='—'}<div><dt>{k}</dt><dd>{v}</dd></div>{/if}{/each}</dl>
@@ -414,6 +414,22 @@
                   {/each}
                 </div>
               {/if}
+              {#if zones}
+                <h3>Raspodjela zona pulsa</h3>
+                {#if run.zones.length===5}
+                  <Distribution {model} metric="hr"/>
+                {:else}
+                  <p class="guide unavailable-zones" role="status">Udio vremena u zonama Z1–Z5 još nije dostupan.
+                    {#if !run.bins.length}
+                      Čekamo Garminove zone ili FIT zapis pulsa. Prosjeci dionica nisu dovoljni za izračun.
+                    {:else if !model.thresholds.hr}
+                      Za izračun iz FIT zapisa nedostaju pragovi zona pulsa u profilu.
+                    {:else}
+                      Nema potvrđenih vremena iz Garmina ni dovoljno potpunog FIT zapisa pulsa.
+                    {/if}
+                  </p>
+                {/if}
+              {/if}
               {#each (together?choices:key?[key]:[]) as metric}
                 {#if metric==='distribution'&&distribution}
                   {#if together}<h3>Raspodjela</h3>{/if}
@@ -423,10 +439,6 @@
                   <Graph keys={[metric]} {...graphProps} scatter={group.id==='dinamika'||metric==='head'} bands={false}/>
                 {/if}
               {/each}
-              {#if zones}
-                <h3>Raspodjela zona pulsa</h3>
-                <Distribution {model} metric="hr"/>
-              {/if}
               {#if group.id==='uvjeti'&&archivedWind}
                 <p class="guide">Arhivirani čeoni vjetar po punom kilometru. Plus (+) označava vjetar u prsa, a minus (−) vjetar u leđa.</p>
               {:else if note[group.id]}<p class="guide">{note[group.id]}</p>{/if}
@@ -440,6 +452,7 @@
 </div>
 
 <style>
+  .unavailable-zones{padding-bottom:14px}
   .summary-actions,.range-bar{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;margin:7px 0 12px}
   .summary-actions button,.range-bar button{min-height:40px;font-size:13px;font-weight:600;color:var(--accent);line-height:1.35}
   .summary-actions .more[aria-expanded=true] :global(svg){transform:rotate(90deg)}

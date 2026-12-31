@@ -51,6 +51,45 @@ class GuardTests(unittest.TestCase):
         g=mcp.ProviderGuard(self.guard_path);r=mcp.Reservation();g.begin(r)
         with patch.object(g,'_save',side_effect=OSError),self.assertRaises(mcp.SourceBlocked):g.finish(r,'clear')
         self.assertEqual(mcp.ProviderGuard(self.guard_path).phase,'pending')
+    def test_temporary_windows_reader_retries_same_completion_only(self):
+        g=mcp.ProviderGuard(self.guard_path);r=mcp.Reservation();g.begin(r)
+        pending=self.guard_path.read_bytes()
+        replace=mcp.os.replace
+        with self.guard_path.open('rb') as reader:
+            def rename(*args):
+                if mcp.os.name!='nt' and not reader.closed:
+                    error=PermissionError();error.winerror=32
+                    raise error
+                return replace(*args)
+            def release(delay):
+                self.assertEqual(self.guard_path.read_bytes(),pending)
+                reader.close()
+            with patch.object(mcp.os,'replace',side_effect=rename) as write,patch.object(mcp.time,'sleep',side_effect=release):
+                if mcp.os.name=='nt':
+                    g.finish(r,'clear')
+                    self.assertEqual(write.call_count,2)
+                    self.assertEqual(write.call_args_list[0],write.call_args_list[1])
+                    self.assertEqual(mcp.ProviderGuard(self.guard_path).phase,'clear')
+                else:
+                    with self.assertRaises(mcp.SourceBlocked):g.finish(r,'clear')
+                    self.assertEqual(write.call_count,1)
+                    self.assertEqual(self.guard_path.read_bytes(),pending)
+        self.assertEqual(g.reserved_attempts,1)
+        self.assertFalse(list(self.root.glob('*.tmp')))
+    def test_persistent_or_unrelated_guard_error_stays_blocked(self):
+        for code in (5,32,33,112,None):
+            with self.subTest(code=code):
+                path=self.root/(str(code)+'.json')
+                g=mcp.ProviderGuard(path);r=mcp.Reservation();g.begin(r)
+                pending=path.read_bytes()
+                error=OSError();error.winerror=code
+                with patch.object(mcp.os,'replace',side_effect=error) as write,patch.object(mcp.time,'sleep') as delay:
+                    with self.assertRaises(mcp.SourceBlocked):g.finish(r,'clear')
+                    attempts=4 if mcp.os.name=='nt' and code in (5,32,33) else 1
+                    self.assertEqual((write.call_count,delay.call_count),(attempts,attempts-1))
+                self.assertEqual(path.read_bytes(),pending)
+                self.assertEqual((g.phase,g.reserved_attempts),('uncertain',1))
+                self.assertFalse(list(self.root.glob('*.tmp')))
     def test_wrong_waiter_cannot_abandon_other_reservation(self):
         g=mcp.ProviderGuard(self.guard_path);a,b=mcp.Reservation(),mcp.Reservation()
         g.begin(a);g.abandon(b);self.assertIs(g.active,a);g.finish(a,'clear')

@@ -12,6 +12,7 @@ export const splitReasons={
  task:'Treninzi nisu dovoljno slični za usporedbu.',
  short:'Jedno trčanje završava prije kraja ove dionice.',
  missing:'Nedostaje zapis ove dionice.',
+ supplemental:'Dopunski zapis služi prikazu tempa i pulsa. Za usporedbu napora nedostaju podaci o mjerenju.',
  stop:'Zabilježena je stanka dulja od 5 s ili nedostaje pouzdan podatak o stajanju.',
  pace:'Nema pouzdanog mjerenja tempa.',
  pulse:'Nema pouzdanog mjerenja pulsa.',

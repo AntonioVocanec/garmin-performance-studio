@@ -58,6 +58,56 @@ def validation(raw,seconds=900,distance=3000,sport='running'):
 
 
 class FitWire(TestCase):
+    def test_exact_unpaused_run_with_short_unsampled_tail(self):
+        from studio_analytics.run_insights_fit import pulse_zones, projection
+        raw,_=collected(*wire())
+        raw['sessions'][0][2]=stamp(0)
+        raw['sessions'][0][5:7]=[901.057,901.057]
+        row=dict(id='321',date=stamp(0)[:10],type='running',isRun=True,durationSeconds=901.05701,distanceMeters=3000.0001)
+        summary=dict(startTimeGMT=stamp(0),startTimeLocal=stamp(0),elapsedDuration=901.057,duration=901.057,distance=3000)
+        trace=fit_trace_rich(row,summary,raw)
+        self.assertEqual(trace['sessionTimestampGmt'],START)
+        self.assertAlmostEqual(trace['endGmt'],START+901.057)
+        self.assertEqual(trace['sessions'][0]['endGmt'],trace['endGmt'])
+        self.assertEqual([s[0] for s in trace['samples']],[START+i for i in range(901)])
+        self.assertTrue(fit_chart(trace,'321',FIT_CHART_PARAMS,validate_only=True))
+        source=dict(fitTrace=trace,summaryDTO=summary,attempts={k:dict(state='verified') for k in ('summary','fit')})
+        self.assertEqual(sum(pulse_zones(row,source,[95,110,125,140,165])),900)
+        bins,km,_,_=projection(row,source,need_bins=True,need_km=True,need_hill=False)
+        self.assertTrue(bins)
+        self.assertEqual(len(km),3)
+
+    def test_unsampled_tail_needs_exact_clock_distance_and_continuity(self):
+        raw,_=collected(*wire())
+        raw['sessions'][0][2]=stamp(0)
+        raw['sessions'][0][5:7]=[901.057,901.057]
+        row=dict(id='321',date=stamp(0)[:10],type='running',isRun=True,durationSeconds=901.057,distanceMeters=3000)
+        summary=dict(startTimeGMT=stamp(0),elapsedDuration=901.057,duration=901.057,distance=3000)
+        for edit in (
+            lambda r,s,a:r['records'][0].__setitem__(1,stamp(-1)),
+            lambda r,s,a:r['records'][300].__setitem__(1,stamp(299)),
+            lambda r,s,a:r['records'][-1].__setitem__(2,2999.9),
+            lambda r,s,a:r['records'][-1].__setitem__(2,None),
+            lambda r,s,a:r['sessions'][0].__setitem__(6,901),
+            lambda r,s,a:s.update(startTimeGMT=stamp(1)),
+            lambda r,s,a:s.update(elapsedDuration=901),
+            lambda r,s,a:s.update(duration=901),
+            lambda r,s,a:s.pop('distance'),
+            lambda r,s,a:s.update(distance=2999.9),
+            lambda r,s,a:a.update(durationSeconds=901),
+            lambda r,s,a:a.update(distanceMeters=2999.9),
+        ):
+            altered=deepcopy(raw);dto=dict(summary);run=dict(row)
+            edit(altered,dto,run)
+            with self.assertRaises(ValueError):fit_trace_rich(run,dto,altered)
+        for seconds,accepted in ((901.001,True),(901.999,True),(902,False),(902.01,False),(898.943,False)):
+            raw['sessions'][0][5:7]=[seconds,seconds]
+            row['durationSeconds']=summary['elapsedDuration']=summary['duration']=seconds
+            if accepted:
+                self.assertAlmostEqual(fit_trace_rich(row,summary,raw)['endGmt'],START+seconds)
+            else:
+                with self.assertRaises(ValueError):fit_trace_rich(row,summary,raw)
+
     def test_repeated_start_stamp_requires_independent_running_bounds(self):
         raw,_=collected(*wire())
         raw['sessions'][0][2]=stamp(0)

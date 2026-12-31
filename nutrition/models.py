@@ -412,6 +412,8 @@ class RepeatMeal(Input):
     meal: Meal
     sourceDate: date
     entries: list[RepeatMealItem] = Field(min_length=1)
+    excludedEntryIds: list[Annotated[str, Field(min_length=1, max_length=150)]] = Field(
+        default_factory=list, exclude_if=lambda ids: not ids)
     allowShortage: bool = False
 
 

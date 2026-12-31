@@ -947,13 +947,32 @@ class NutritionService:
 
     def previous_meals(self, db, day, meal):
         groups = {}
+        recipe_items = {}
         for entry in self._previous_meal_entries(db, day, meal):
             snapshot = json.loads(entry['snapshot_json'])
-            groups.setdefault(entry['entry_date'], []).append({
+            provenance = snapshot.get('provenance') or {}
+            item = {
                 'id': entry['id'], 'name': entry['name'], 'unit': entry['unit'],
                 'quantity': text(decimal(entry['quantity'])), 'kcal': snapshot.get('kcal'),
                 'repeatable': self._repeatable_source(db, entry, snapshot, day),
-            })
+            }
+            if snapshot.get('sourceKind') in ('recipe', 'portion'):
+                version = snapshot.get('sourceId') if snapshot['sourceKind'] == 'recipe' else provenance.get('recipeVersionId')
+                recipe_items.setdefault(version, []).append(item)
+                item['recipeIconId'] = None
+            else:
+                icon = (provenance.get('nutritionData') or {}).get('labelIcon')
+                if icon:
+                    item['labelIcon'] = icon
+                if entry['unit'] == 'piece' and snapshot.get('quantityInputUnit') == 'g' and provenance.get('gramsPerUnit'):
+                    item['gramsPerUnit'] = provenance['gramsPerUnit']
+            groups.setdefault(entry['entry_date'], []).append(item)
+        if recipe_items:
+            for version, icon in db.execute(
+                    "SELECT id, json_extract(data_json,'$.iconId') FROM nutrition_recipe_versions "
+                    "WHERE id IN (SELECT value FROM json_each(?))", (dumps(list(recipe_items)),)):
+                for item in recipe_items[version]:
+                    item['recipeIconId'] = icon
         return [{'date': day, 'entries': entries} for day, entries in groups.items()]
 
     def _repeatable_source(self, db, entry, snapshot, target_day):
@@ -981,10 +1000,15 @@ class NutritionService:
             originals = {entry['id']: entry for entry in self._previous_meal_entries(db, data['date'], data['meal'])
                          if entry['entry_date'] == source_day}
             quantities = {item['entryId']: item['quantity'] for item in data['entries']}
-            if not originals or originals.keys() != quantities.keys() or len(quantities) != len(data['entries']):
+            # Every source row must be accounted for exactly once, even after an intentional omission.
+            excluded = data.get('excludedEntryIds', [])
+            if (not quantities or len(originals) != len(data['entries']) + len(excluded)
+                    or originals.keys() != quantities.keys() | set(excluded)):
                 raise DomainError('Prethodni obrok se promijenio ili je izvan odabranog tjedna. Ponovno otvori pregled.')
             results, shortages = [], []
             for index, (entry_id, entry) in enumerate(originals.items()):
+                if entry_id not in quantities:
+                    continue
                 snapshot = json.loads(entry['snapshot_json'])
                 if not self._repeatable_source(db, entry, snapshot, data['date']):
                     raise DomainError('Neke stavke ovog obroka više se ne mogu ponoviti.')

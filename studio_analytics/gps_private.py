@@ -182,7 +182,7 @@ class TrackQueue:
         return data is not None and (data['state'] == 'recorded' or hint in ('absent', 'unknown')
                                      or hint == 'position' and data['reason'] == 'empty_polyline')
 
-    def discover(self, rows, limit, current, now, reviewing=False):
+    def discover(self, rows, limit, current, now, reviewing=False, *, head=False):
         # Keep the GPS projection independent of sport, duration and the
         # two-day SQLite insert filter. Continue past a burst of new uploads.
         previous = bool(self.pending) or next(self.directory.glob('*.json.gz'), None) is not None
@@ -207,8 +207,8 @@ class TrackQueue:
                     self.pending[aid] = item
                     changed = True
         if reviewing:
-            # Late imports are sorted by activity date. Reuse an otherwise
-            # idle catalogue slot, never a second call or a detail request.
+            # Late imports are sorted by activity date. Review only when
+            # recent activities have no outstanding detail requests.
             self.review = self.review + self.REVIEW_LIMIT if len(rows) == self.REVIEW_LIMIT else limit
             self.review_at = now + 3600
             self._commit(current)
@@ -218,16 +218,21 @@ class TrackQueue:
             self.review_at = now + 3600
             changed = True
         offset = self.offset + limit if previous and not overlap and len(rows) == limit else 0
+        if head and self.offset:
+            # Refreshing page zero must not advance or lose the next page.
+            offset = self.offset
         if changed or self.offset != offset:
             self.offset = offset
             self._commit(current)
 
-    def next_due(self, now, current):
+    def next_due(self, now, current, *, only=None):
         selected = None
         changed = False
         for aid, (day, hint, due) in sorted(self.pending.items(), key=lambda pair: pair[1][2]):
             if due > now:
                 break
+            if only is not None and aid != only:
+                continue
             if self._covered(aid, day, hint):
                 del self.pending[aid]
                 changed = True

@@ -35,7 +35,18 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 - Analiza trčanja učitava osnovni popis prije zahtjevnih filtara. Samo brojači potpune provjere ostaju u memoriji procesa. Potpis provjerava opseg, aktivnost, datoteke i profil. Usporediti sva polja prethodnog i novog odgovora, zatim provjeriti ponovnu izradu nakon promjene izvora. Izmjena druge aktivnosti ili nastavak dnevnog sažetka više ne ponavljaju dohvat uvjeta.
 - Otvoreni alati provjeravaju oznaku promjene nakon dovršenog ciklusa i čuvaju korisnikove unose. U testu promijeniti izvor dok stari odgovor još putuje, pa zasebno provjeriti naknadni Recovery Time. Dodatni izvori u REVISION_ONLY ne prijavljuju interes za novi dohvat. Nema izmjene ritma, ograničenja ni prioriteta radnika.
 - Obje teme koriste lokalni DM Sans, zasebne boje i zajedničku hijerarhiju. Provjeriti promjenu teme uz aktivan graf i kartu te dodir na izravnoj poveznici u mobilnom WebKitu. Poslije zadnjeg čistog ciklusa ponoviti snimanje svih odredišta uz provjere mrežnih odgovora, teksta i kontrasta. Usporediti slike i potvrditi stvarne interakcije u pregledniku.
-- Završeno 1 067 provjera bez greške, preskakanja ili ponovnog pokušaja. U tri preglednika provjerene su 492 kombinacije prikaza, teme i širine. Izdanje GPS-20261231-studio-p2-01 aktivirano je i provjereno na obje adrese. Nakon objave provjeriti i označeni HTML jer oznaka izdanja nastaje tek nakon izrade paketa. Detalji su u APP_SHELL.md, RUN_ANALYSIS_V2.md i privatnom zapisu gps-run-analysis-cleanup-20261230.
+- GPS-20261231-studio-p2-01 aktiviran nakon 1 067 provjera. U GPS-20261231-run-meals-01 dashboardViews.ts umeće panele prije oznake ili na kraj ako je nema. Provjereno u obje teme na obje adrese. APP_SHELL.md, studio-theme.spec.ts i gps-run-analysis-cleanup-20261230.
+
+### 2026-12-31 | Dohvat novog trčanja
+- GPS-20261231-run-meals-01. mcp_activity_refresh učitava katalog i nedostajuće podatke jednog trčanja u jednom poslu. Potvrditi račun, izvor i rezervaciju pri nastavku. gps_private čuva red. local_mcp_refresh, mcp_refresh_jobs i mcp_endurance koriste 4 s za potvrđeno pojedinačno čitanje, 30 s za složeno. RefreshIndicator i toolFreshness osvježavaju aktivnost prije završetka ciklusa.
+- Istih 14 probnih poslova 182 → 91 s, trčanje s GPS-om 8 → 1 prolaz. Uz sintetičke odgovore oko 20 s. Provjereni pogrešan račun i odbijanje. test_mcp_run_ready, test_mcp_refresh_pacing, run-insights.spec.ts, RUN_ANALYSIS_V2.md.
+
+- garmin_mcp_source ponavlja samo zamjenu zapisa nakon kratke blokade na Windowsu. Trajna blokada čuva zaštitu. test_mcp_source_guard.
+- mcp_activity_details uz ponovljen početak i 1–2 s bez uzorka traži potpun niz 1 Hz i jednake zbrojeve. Vrijeme sesije ne dodaje uzorke. test_mcp13_activity_fit. mcp13-ui-revisions.spec.ts čeka stvaran broj uzoraka prije odabira.
+- run_duel i run_similarity koriste izvorne dionice. Usporediti oba smjera i uz sam vjetar. Grafovi odvajaju prosjek i uzorke. Puls navodi izvor zona ili razlog izostanka. dashboardViews i training.css čuvaju odabir od prelaska pokazivača do klika i vidljivost nakon Taba. run-conditions.spec.ts i run-conditions-fixture.ts.
+
+### 2026-12-31 | Prethodni obroci
+- PreviousMeals, nutrition/models.py i service.py skaliraju izvorne kalorije. Odabir i izostavljeni ID-jevi jednom pokrivaju obrok. Samo odabrano mijenja zalihe. test_eaten_recipe_repeat i nutrition-quick-log.spec.ts provjeravaju povijest, zalihe, izračun i ponovljeni zahtjev. Ukupno 1720 provjera bez grešaka i 492 kombinacije prikaza. gps-prethodni-obroci-20261231.
 
 ### 2026-12-30 | Analiza trčanja
 - GPS-20261230-run-recovery-01 objavljen i provjeren na obje adrese. run_recovery_time koristi jednoznačno očitanje nakon vježbe do 120 s iz mcp_health_metrics. Laps odvaja redni broj od osi, Puls označava FIT zone. studioDesign povezuje teme. Arhiva, Python, Node, Svelte, build i E2E. Vidi gps-run-analysis-cleanup-20261230.

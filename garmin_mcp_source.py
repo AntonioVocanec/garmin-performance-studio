@@ -112,7 +112,16 @@ class ProviderGuard:
                     out.write(json.dumps({'version':1,'phase':phase,'reservedLogicalAttempts':count},separators=(',',':')).encode())
                     out.flush()
                     os.fsync(out.fileno())
-                os.replace(temp,p)
+                # Windows readers can briefly deny replacement. Retry only the
+                # atomic rename of the same fsynced bytes, never the request.
+                for delay in (.02, .05, .1, None):
+                    try:
+                        os.replace(temp,p)
+                        break
+                    except OSError as exc:
+                        if delay is None or os.name!='nt' or getattr(exc,'winerror',None) not in (5,32,33):
+                            raise
+                        time.sleep(delay)
             finally:
                 if temp is not None:
                     temp.unlink(missing_ok=True)

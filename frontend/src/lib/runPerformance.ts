@@ -133,7 +133,8 @@ type PairPattern={periodSigns:number[];level:'insufficient'|'mixed'|'possible'|'
 type Observation=Partial<Conditions>&{activityId?:string;startMs?:N;measured?:number;expected?:number;diaryIssue?:DiaryIssue;secondIssue?:DiaryIssue;day:string;diary:string;second:string;carbs:N;two:N;during:N;load:N;pace:N;pulse:N;finish:N;onset:N};
 type Peer={day:string;pace:N;pulse:N};
 export type PairPeriod={n:number;delta:N;up:number;down:number};
-export type SimilarSession={day:string;id:string;name:string;meters:number;pace:N;pulse:N;basis:'title'|'blocks';label:string;currentPace:N;currentPulse:N;segments:string|null;differentRecovery:boolean;differentStructure?:boolean};
+export type SimilarSession={day:string;id:string;name:string;meters:number;pace:N;pulse:N;basis:'title'|'blocks';label:string;currentPace:N;currentPulse:N;segments:string|null;differentRecovery:boolean;differentStructure?:boolean;
+ watchPair?:{current:number;previous:number;commonKm:number;type:string;structured:boolean}};
 export type Diagnostics={
  differentSegmentsDay?:string;similarSession?:SimilarSession|null;
  pairingLimited?:boolean;

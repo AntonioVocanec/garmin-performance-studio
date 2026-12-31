@@ -257,7 +257,7 @@ def preceding_load(anchor, activities, coverage, *, windows=(24, 48, 72)):
     return result
 
 
-def _treadmill_session(run, records, store, workout):
+def _treadmill_session(run, records, store, workout, core=None):
     """Descriptive match from local records only, independent of the statistical groups."""
     from .run_archive import LocalRuns
     from .run_context_window import screen
@@ -269,7 +269,7 @@ def _treadmill_session(run, records, store, workout):
     if sensor(run, snapshot.read(run))['status'] == 'check':
         return None
     trusted, _ = screen(run, records, snapshot)
-    return similar_session(run, trusted, snapshot, report=workout)
+    return similar_session(run, trusted, snapshot, report=workout, core=core)
 
 
 def pulse_by_exposure(anchor, references, current, previous, *, include_rpe=False):
@@ -423,7 +423,7 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
             workouts[-1].update(sauna=sauna_context(anchor, activities, coverage, peers),
                                 fuel=fuel_context(week, anchor, foods, peers, indices))
         if enhanced and treadmill and anchor['type'] == 'treadmill_running':
-            peer = _treadmill_session(anchor, records, store, workouts[-1])
+            peer = _treadmill_session(anchor, records, store, workouts[-1], core=core)
             if peer:
                 workouts[-1]['similarSession'] = peer
     result = dict(ok=True,method='training-nutrition-day-v2' if enhanced else 'training-nutrition-day-v1',

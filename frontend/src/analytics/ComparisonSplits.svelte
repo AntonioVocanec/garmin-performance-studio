@@ -7,15 +7,17 @@
   import {splitReasons,type SplitReason} from '../lib/runEconomy';
   import {differentRunDistance,isWorkingLap,pairedWork,splitDeltaSummary,splitMetricReadings,type SplitMeasurement,type WorkingLap} from '../lib/splitDelta';
 
-  type Run={id:string;date:string;name:string;type:string;distanceMeters?:number|null};
+  type WatchLap=SplitMeasurement & {meters:number;seconds:number};
+  type Run={id:string;date:string;name:string;type:string;distanceMeters?:number|null;watch?:{rows:WatchLap[];aligned:boolean}};
+  type Mode='laps'|'km'|'watch';
   type Point=SplitMeasurement;
   type Lap=Point & WorkingLap;
   type Key={activityId:string;day:string};
   type Review=Key & {actual:Lap[];sourceStatus:string};
-  type Km={km:number;first:Point|null;second:Point|null;comparable:boolean;reason?:SplitReason};
+  type Km={km:number;first:Point|null;second:Point|null;comparable:boolean;reason?:SplitReason;firstSource?:'watch'|'fit';secondSource?:'watch'|'fit'};
   type Duel={first:Key;second:Key;km:Km[];phaseComparison?:PhaseComparison};
   let {runs,phasePeer=null}:{runs:Run[];phasePeer?:string|null}=$props();
-  let index=$state(1), selectedMode=$state<{pair:string;mode:'laps'|'km'}>(), lapRetry=$state(0), duelRetry=$state(0);
+  let index=$state(1), selectedMode=$state<{pair:string;mode:Mode}>(), lapRetry=$state(0), duelRetry=$state(0);
   const a=$derived(runs[0]), b=$derived(runs[index]);
   let laps=$state.raw<(Lap[]|null)[]>([]);
   let duel=$state.raw<Duel|null>(null);
@@ -25,10 +27,14 @@
   const pair=$derived(a.date+'/'+a.id+'|'+b.date+'/'+b.id);
   const preferredPhases=$derived(outdoor&&b.id===phasePeer);
   const localPhases=$derived(duel?.phaseComparison??null);
-  const mode=$derived(selectedMode?.pair===pair?selectedMode.mode:preferredPhases?'laps':outdoor?'km':'summary');
+  const watchCount=$derived(Math.max(a.watch?.rows.length??0,b.watch?.rows.length??0));
+  const mode=$derived(selectedMode?.pair===pair&&(selectedMode.mode!=='watch'||watchCount)?selectedMode.mode:preferredPhases?'laps':outdoor?'km':watchCount?'watch':'summary');
   const phaseOnly=$derived(preferredPhases||!!localPhases);
   const loading=$derived(mode==='laps'?(phaseOnly?loadingDuel:loadingLaps):mode==='km'&&loadingDuel);
-  const setMode=(mode:'laps'|'km')=>{selectedMode={pair,mode};};
+  const setMode=(mode:Mode)=>{selectedMode={pair,mode};};
+  function sourceNote(row:Km){
+    return [row.firstSource,row.secondSource].map((s,i)=>s?(i?'B':'A')+' · '+(s==='watch'?'dionica sata':'FIT'):'').filter(Boolean).join('   /   ');
+  }
   const missing=$derived(duel ? [
     {label:'A',run:a,available:km.some(row=>row.first!=null&&Object.values(splitMetricReadings(row.first)).some(v=>v!==null))},
     {label:'B',run:b,available:km.some(row=>row.second!=null&&Object.values(splitMetricReadings(row.second)).some(v=>v!==null))},
@@ -97,7 +103,7 @@
   </div>
 {/snippet}
 {#snippet noValue()}<span class="dash" aria-hidden="true">—</span><span class="split-sr">Nema zapisa</span>{/snippet}
-{#snippet card(title:string,columns:{side:'A'|'B';point:Point|null}[],compare=false,pulseFlag=false,note?:string,unverified?:'pace'|'pulse')}
+{#snippet card(title:string,columns:{side:'A'|'B';point:Point|null;watch?:WatchLap}[],compare=false,pulseFlag=false,note?:string,unverified?:'pace'|'pulse')}
   <div class="split">
     <table class="split-readings" class:single={columns.length===1} aria-label={title}>
       <thead><tr>
@@ -105,6 +111,18 @@
         {#each columns as {side}}<th scope="col"><b class="series-id" data-series={side}>{side}</b></th>{/each}
       </tr></thead>
       <tbody>
+        {#if columns.some(c=>c.watch)}
+          <tr><th scope="row">Duljina</th>
+            {#each columns as {side,watch}}
+              <td data-series={side}>{#if watch}{fmt(watch.meters,1)} m{:else}{@render noValue()}{/if}</td>
+            {/each}
+          </tr>
+          <tr><th scope="row">Vrijeme</th>
+            {#each columns as {side,watch}}
+              <td data-series={side}>{#if watch}{clock(watch.seconds)}{:else}{@render noValue()}{/if}</td>
+            {/each}
+          </tr>
+        {/if}
         <tr data-split-metric="pace"><th scope="row">Tempo</th>
           {#each columns as {side,point}}
             {@const value=splitMetricReadings(point).pace}
@@ -139,12 +157,24 @@
       </select>
     </label>
   {/if}
-  <div class="pair tabs">
-    <button class="btn" aria-pressed={mode==='laps'} onclick={()=>setMode('laps')}>Dionice</button>
+  <div class="pair tabs" class:with-watch={watchCount>0}>
+    {#if watchCount}<button type="button" class="btn" aria-pressed={mode==='watch'} onclick={()=>setMode('watch')}>Dionice sata</button>{/if}
+    <button class="btn" aria-pressed={mode==='laps'} onclick={()=>setMode('laps')}>{watchCount?'Radni intervali':'Dionice'}</button>
     <button class="btn" aria-pressed={mode==='km'} disabled={!outdoor} onclick={()=>setMode('km')}>Kilometri</button>
   </div>
   {#if mode!=='km'}{@render legend()}{/if}
-  {#if mode==='summary'}
+  {#if mode==='watch'}
+    <p class="quiet">Dionice su prikazane redom kojim ih je sat zabilježio. Isti redni broj ne jamči istu udaljenost ni vrstu intervala.</p>
+    {#each [a,b] as run,i}
+      {#if !run.watch}<p class="quiet">{i?'B':'A'} · Nema spremljenih dionica sata.</p>
+      {:else if !run.watch.aligned}<p class="quiet">{i?'B':'A'} · Zbroj dionica razlikuje se od sažetka. Prikazane su izvorne vrijednosti sata.</p>{/if}
+    {/each}
+    {#each Array(watchCount) as _,i}
+      {@const x=a.watch?.rows[i]}
+      {@const y=b.watch?.rows[i]}
+      {@render card((i+1)+'. dionica',[{side:'A',point:x??null,watch:x},{side:'B',point:y??null,watch:y}])}
+    {/each}
+  {:else if mode==='summary'}
     <p class="quiet">Za detalje odaberi dionice.</p>
   {:else if loading}<p role="status">{mode==='km'?'Učitavam spremljene kilometre…':'Učitavam dionice…'}</p>
   {:else if mode==='laps' && phaseOnly}
@@ -159,6 +189,7 @@
             <b>Radne dionice · {total.count}</b>
             <span>{fmt(total.meters/1000,2)} km · {clock(total.seconds)}</span>
             <strong>{total.pace==null?'—':pace(total.pace)+'/km'}</strong>
+          {:else if !rows && watchCount}Nema potvrđenih radnih intervala za {i?'B':'A'}.
           {:else if !rows}Nema potvrđenih dionica za {i?'B':'A'}.
           {:else}Nema izdvojenog rada.{/if}
         </div>
@@ -196,7 +227,9 @@
       <p class="km-archive">Za {missing.length===2?'oba trčanja':'trčanje '+missing[0].label} spremljen je sažetak, ali nema potvrđenih kilometarskih zapisa.</p>
     {/if}
     {#if phaseOnly}
-      <p class="quiet task-note">Kilometri mogu obuhvaćati različite faze. Za uparena ponavljanja odaberi Dionice.</p>
+      <p class="quiet task-note">Kilometri mogu obuhvaćati različite faze. Za uparena ponavljanja odaberi {watchCount?'Radni intervali':'Dionice'}.</p>
+    {:else if differentTasks&&watchCount}
+      <p class="quiet task-note">Sličnost zadatka nije potvrđena. Razlike prikazuju očitanja bez zaključka o naporu.</p>
     {:else if differentTasks}
       <p class="quiet task-note">Različiti treninzi: iz ovih očitanja ne zaključuj o pulsu pri sličnom tempu.</p>
     {/if}
@@ -206,7 +239,7 @@
         ?'Razlika tempa prelazi prag od 6 s/km za usporedbu pulsa pri sličnom tempu.'
         :row.reason&&!differentTasks&&!['pace','pulse'].includes(row.reason)?splitReasons[row.reason]
         :!row.comparable&&!row.reason?'Očitanja nisu dovoljna za zaključak o izvedbi.':undefined}
-      {@render card(row.km+'. km',[{side:'A',point:row.first},{side:'B',point:row.second}],!phaseOnly&&!!row.first&&!!row.second,row.reason==='sensor',note,row.reason==='pace'||row.reason==='pulse'?row.reason:undefined)}
+      {@render card(row.km+'. km',[{side:'A',point:row.first},{side:'B',point:row.second}],!phaseOnly&&!!row.first&&!!row.second,row.reason==='sensor',[sourceNote(row),note].filter(Boolean).join(' · '),row.reason==='pace'||row.reason==='pulse'?row.reason:undefined)}
     {:else}<p>Nema potvrđenih kilometarskih zapisa za ovaj par.</p>{/each}
   {/if}
   {#if !loading && (mode==='km'&&km.length>0 || mode==='laps'&&laps.some(rows=>!!rows?.length))}
@@ -243,6 +276,8 @@
   @media(max-width:370px){.pair{column-gap:.45rem}.names .legend-side{gap:.3rem}}
   .tabs,.totals{margin:.8rem 0}
   .tabs button{min-width:0;padding:8px 4px;min-height:var(--studio-ui-touch,44px)}
+  .tabs.with-watch{grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem}
+  .with-watch button{white-space:normal;line-height:1.2}
   button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:var(--ui-raised)}
   select{display:block;width:100%;margin-top:6px;min-height:var(--studio-ui-touch,44px)}
   .split-help{margin:.35rem 0 .5rem;font-size:.84rem;color:var(--muted)}

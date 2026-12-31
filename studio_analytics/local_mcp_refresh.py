@@ -25,7 +25,7 @@ from .mcp_refresh_evidence import Observation
 
 CHECK_INTERVAL = 600
 DISPATCH_GAP = 30
-SINGLE_READ_GAP = 10
+SINGLE_READ_GAP = 4
 MANUAL_GAP = 60
 MAX_JOBS = 32
 MAX_STATE = 65536
@@ -44,6 +44,9 @@ class Outcome:
     state: str
     retry_after: float = 0
     evidence: Observation | None = None
+    # A mixed job may positively identify a pinned single-read branch.
+    # Never inferred from one MCP call alone (some SDK tools fan out).
+    single_read: bool = False
 
 
 @dataclass(frozen=True)
@@ -357,6 +360,13 @@ class ServerRefresh:
 
     @staticmethod
     def _ordinary_window(job,item,now):
+        # A partial lap / FIT projection can leave a completed catalogue
+        # with a deferred detail. Queue the next catalogue in its usual
+        # cycle, still waiting for the actual persisted job deadline.
+        # Per-detail retryAt and provider holds remain independent.
+        if (job.key=='recent_activity' and job.interval==job.retry==CHECK_INTERVAL
+                and item and item['state']=='deferred'):
+            return item['dueAt']<=now+CHECK_INTERVAL
         # Carry *ordinary* 600-second deadlines from the paced previous cycle,
         # not explicitly lengthened adaptive successful-read windows. The v1
         # ledger's actual due/manual deadline difference proves which is which.
@@ -491,22 +501,30 @@ class ServerRefresh:
         if response_bytes is not None and not 0<=response_bytes<2**53:response_bytes=None
         return result,before,self._pacing_probe(),started,finished,calls,response_bytes
 
-    def _complete_pacing(self, job, before, after, result):
+    def _complete_pacing(self, job, before, after, outcome):
         # The default 30s start-to-start gap after a submitted/unknown job
         # remains. Only a stable, clear, same-generation owner, exactly one
         # logical admission and a proven ordinary single-read route qualifies
-        # for a conservative 10s *after completion*. No SDK physical HTTP
+        # for a 4s gap *after completion*. No SDK physical HTTP
         # count or Garmin quota is inferred from this logical counter.
+        result=outcome.state
         if before is None or result not in ('received','empty','deferred'):
             return
         if after is None or after[:2]!=before[:2]:
             return
         count=after[2]-before[2]
+        if job.key=='recent_activity' and count>1:
+            # A multi-stage activity can outlast the initial dispatch gap.
+            # Do not let the next job start on top of its final source read.
+            self._next_dispatch=max(self._next_dispatch,self.monotonic()+DISPATCH_GAP)
+            return
         if count==0 and not after[3]:
             # Guaranteed local-only check/no provider admission; the preceding
             # job's deadline has already elapsed, so no artificial new wait.
             self._next_dispatch=self.monotonic()
-        elif count==1 and after[3] and job.key in self.fast_keys and result in ('received','empty'):
+        elif (count==1 and after[3] and result in ('received','empty') and
+              (job.key in self.fast_keys or
+               outcome.single_read is True and job.key in ('recent_activity','endurance_score'))):
             self._next_dispatch=self.monotonic()+SINGLE_READ_GAP
 
     def _record_job(self,job,result,before,after,started,finished,calls,response_bytes,elapsed,wait):
@@ -554,14 +572,18 @@ class ServerRefresh:
         # publication behavior. A verified no-change result need not reload UI.
         if (observed['changed'] is True or coverage_transition or (observed['changed'] is None and
                 (result.state=='received' or (result.state=='empty' and job.key in {'running_hr_zones','recent_activity'})))):
-            if result.state in ('received','empty') or verified_partial:self._publish((job.key,))
+            if result.state in ('received','empty') or verified_partial:
+                self._publish((job.key,),activity_changed=job.key=='recent_activity' and observed['changed'] is True)
 
-    def _publish(self,keys):
+    def _publish(self,keys,*,activity_changed=False):
         with self._guard:
             keys=tuple(k for k in keys if k in self.jobs)
             if keys:
                 self._revision+=1
                 for key in keys:self._published[key]=self._revision
+                if activity_changed and self._active_progress is not None:
+                    # Existing passive progress GET, no ID and no new timer.
+                    self._active_progress['activityRevision']=str(self._revision)
 
     def _finish_cycle_evidence(self,started,monotonic_start,manual,eligible,count,tail,admitted):
         if not admitted:return
@@ -704,7 +726,7 @@ class ServerRefresh:
                 begin=self.monotonic()
                 wait_ms=max(0,int((self.clock()-max(started,self._deadlines.get(job.key,0)))*1000))
                 result,before,after,attempt,finished,calls,response_bytes = await finish_local_thread(self._invoke_paced, job, manual)
-                self._complete_pacing(job,before,after,result.state)
+                self._complete_pacing(job,before,after,result)
                 self.last_state = result.state
                 self._record_job(job,result,before,after,attempt,finished,calls,response_bytes,
                                  self.monotonic()-begin,wait_ms)

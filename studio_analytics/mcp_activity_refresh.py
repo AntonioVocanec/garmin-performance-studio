@@ -1,4 +1,4 @@
-"""One recent-activity stage in the existing bound local MCP refresh queue.
+"""One recent-activity job in the existing bound local MCP refresh queue.
 No alternate session, new worker, raw payload archive or historical bulk scan.
 Only immutable activity identity and verified projections are retained; existing
 manual ratings, raw-source observations and user archives are not replaced.
@@ -29,6 +29,7 @@ SPACING=337.5
 CATALOGUE_LIMIT=20
 CATALOGUE_DAYS=2
 CATALOGUE_WHEN_PENDING=1800
+RUN_TOOLS={gps_contract.CATALOGUE,gps_contract.TRACK,RICH_FIT_TOOL,'get_activity','get_activity_splits'}
 DETAIL_RETRY=6*3600
 ID=re.compile(r'[1-9][0-9]{0,19}\Z')
 SPORT=re.compile(r'[A-Za-z0-9_]{1,60}\Z')
@@ -63,7 +64,8 @@ class ActivityCadence:
     def __init__(self,store,clock=time.time,monotonic=time.monotonic):
         self.store,self.clock,self.monotonic=store,clock,monotonic
         self.path=_plain(store.folder/NAME)
-    def _read(self,now):
+        self._grant=None
+    def _read(self,now,*,follow=False,background=False):
         today=datetime.fromtimestamp(now,timezone.utc).date().isoformat()
         retired=read_state(self.store.folder,'activity-sync-v2.json')
         if not retired and (self.store.folder/'activity-sync-v2.json').is_file():raise ValueError('Empty retired ledger')
@@ -90,22 +92,34 @@ class ActivityCadence:
                 type(state['used']) is not int or not 0<=state['used']<=LIMIT or
                 any(number(state[k],0,2**53) is None for k in ('notBefore','elapsedUntil','lastCatalogue'))):
             raise ValueError('Activity cadence state')
+        # Only the current invocation can continue its exact last reservation.
+        # Another owner, restart, clock rollback or a newly raised hold must
+        # never inherit a short interval. Persist the full gap on every call.
+        discount=0
+        if follow:
+            if self._grant!=(state['day'],state['used'],state['notBefore'],state['elapsedUntil']):
+                return None,SPACING
+            discount=SPACING-_refresh.SINGLE_READ_GAP
         if state['day']!=today:state.update(day=today,used=0)
-        wait=max(wait,state['notBefore']-now,min(SPACING,max(0,state['elapsedUntil']-self.monotonic())))
-        if state['used']+retired_used>=LIMIT:
-            next_midnight=datetime.combine(date.fromisoformat(today)+timedelta(days=1),datetime.min.time(),timezone.utc).timestamp()
+        wait=max(wait,state['notBefore']-discount-now,min(SPACING,state['elapsedUntil']-discount-self.monotonic()))
+        next_midnight=datetime.combine(date.fromisoformat(today)+timedelta(days=1),datetime.min.time(),timezone.utc).timestamp()
+        # Optional gear, review and older details may use only the surplus
+        # beyond the remaining ten-minute discovery slots of this UTC day.
+        future=int((next_midnight-now)//_refresh.CHECK_INTERVAL) if background else 0
+        if state['used']+retired_used+future>=LIMIT:
             wait=max(wait,next_midnight-now)
         return state,max(0,wait)
     def inspect(self):
         self.path.parent.mkdir(exist_ok=True)
         with _state_lock(self.path):return self._read(self.clock())
-    def reserve(self):
+    def reserve(self,*,follow=False,background=False):
         self.path.parent.mkdir(exist_ok=True)
         with _state_lock(self.path):
-            now=self.clock(); state,wait=self._read(now)
+            now=self.clock(); state,wait=self._read(now,follow=follow,background=background)
             if wait:return False,wait
             state.update(used=state['used']+1,notBefore=now+SPACING,elapsedUntil=self.monotonic()+SPACING)
             _save(self.path,state)
+            self._grant=(state['day'],state['used'],state['notBefore'],state['elapsedUntil'])
             return True,0
     def catalogue_done(self):
         with _state_lock(self.path):
@@ -546,58 +560,69 @@ def _preferred_ids(interest):
     return tuple(dict.fromkeys(str(x) for x in values[:20] if activity_id(x)))
 
 
-def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.monotonic,interest=None):
-    store=LocalRuns(core.ARCHIVE_PATH);cadence=ActivityCadence(store,clock,monotonic)
+def _recent_work(core,store,owner,now_day,now,tools,interest,tracks,head=None):
+    """Prioritize one recent run over equipment and the other GPS backlog."""
+    hints=_preferred_ids(interest)
+    available=[]
+    first_day,last_day=str(now_day-timedelta(days=CATALOGUE_DAYS-1)),str(now_day)
+    with core.archive_connection() as db:
+        ids=db.execute('SELECT activity_id FROM activities WHERE activity_date BETWEEN ? AND ? ORDER BY activity_date DESC,activity_id DESC LIMIT 20',
+            (first_day,last_day)).fetchall()
+        # Prefer actual catalogue order over lexical (variable length) IDs.
+        ordered=dict.fromkeys([*(head or ()),*(aid for (aid,) in ids)])
+        for aid in ordered:
+            if not activity_id(aid):continue
+            row=_current(db,aid)
+            if not row or not first_day<=row['date']<=last_day:continue
+            wanted=[k for k in _missing(row,store.read(row),owner,now,tools) if tool_for(k,tools) in tools]
+            if head is not None and row['isRun']:
+                pending=tracks.pending.get(row['id'])
+                if (any(k in wanted for k in ('summary','splits','fit')) or
+                        pending and pending[0]==row['date'] and pending[2]<=now):
+                    return 'run',row
+            if wanted:available.append((wanted[0],row))
+    # A passive hint can prioritize existing due details, never postpone a
+    # missing base summary, or advance retry deadlines.
+    if not available:return 'catalogue',None
+    return min(available,key=lambda pair:(pair[0]!='summary',
+        hints.index(pair[1]['id']) if pair[1]['id'] in hints else len(hints)))
+
+
+def _activity_result(head,steps):
+    """Keep insert evidence and publish usable partial results after a deferral."""
+    if not steps:return head
+    last=steps[-1]
+    if last.state in ('failed','blocked'):return last
+    deferred=any(s.state=='deferred' for s in steps)
+    inserted=head.evidence.records
+    changed=bool(inserted) or any(s.state=='received' and s.evidence.changed is not False for s in steps)
+    latest=next((s.evidence for s in reversed(steps) if s.evidence and s.state in ('received','empty')),head.evidence)
+    return _observed('deferred' if deferred else 'received',changed=True if changed else None,
+                     coverage='partial',source_day=latest.source_day,fetched_at=latest.fetched_at,
+                     records=inserted,event=head.evidence.event)
+
+
+def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.monotonic,interest=None,sleep=time.sleep):
+    store=LocalRuns(core.ARCHIVE_PATH)
     def run():
         owner=scope()
         if owner is None or mcp.current_producer()!=owner:return Outcome('deferred')
         if history is not None and not history.busy.acquire(False):return Outcome('deferred')
-        try:
-            if core._cooldown('garmin:activity-service') or core._cooldown('garmin-auth'):return Outcome('blocked')
-            if scope()!=owner:return Outcome('blocked')
-            now=clock();state,wait=cadence.inspect()
-            if wait:return Outcome('deferred',wait)
-            now_day=core.iso_today();key='catalogue';row=None
-            with core.archive_connection() as db:
-                ids=db.execute('SELECT activity_id FROM activities WHERE activity_date BETWEEN ? AND ? ORDER BY activity_date DESC,activity_id DESC LIMIT 20',
-                    (str(now_day-timedelta(days=CATALOGUE_DAYS-1)),str(now_day))).fetchall()
-                # A passive UI hint may move an existing exact local ID to
-                # the front, but never beyond its dueAt/cadence/date checks.
-                # A hinted detail cannot starve the discovery of another
-                # recent activity's missing verified base summary.
-                hints=_preferred_ids(interest);available=[]
-                for (aid,) in ids:
-                    candidate=_current(db,aid)
-                    if not activity_id(aid) or not candidate:continue
-                    saved=store.read(candidate)
-                    needed=next((x for x in _missing(candidate,saved,owner,now,mcp.tools) if tool_for(x,mcp.tools) in (mcp.tools or ())),None)
-                    if needed:
-                        available.append((needed,candidate))
-                if available:
-                    # Base completeness first for all newly catalogued rows;
-                    # existing details then respect the bounded visible hint.
-                    available.sort(key=lambda pair:(0 if pair[0]=='summary' else 1,
-                        hints.index(pair[1]['id']) if pair[1]['id'] in hints else len(hints)))
-                    key,row=available[0]
-            tracks=None
-            start=0
-            limit=CATALOGUE_LIMIT
-            reviewing=False
-            if tool_for('catalogue',mcp.tools)==gps_contract.CATALOGUE:
-                tracks=gps.TrackQueue(core.ARCHIVE_PATH,owner)
-                start=tracks.offset
-                if key!='summary' and not start:
-                    track=tracks.next_due(now,mcp.current_producer)
-                    if track:key,row='gps',track
-                if (key=='catalogue' and not start and tracks.review and now>=tracks.review_at
-                        and now-state['lastCatalogue']<CATALOGUE_WHEN_PENDING):
-                    reviewing=True
-                    start,limit=tracks.review,tracks.REVIEW_LIMIT
-            if start or key=='catalogue' or now-state['lastCatalogue']>=CATALOGUE_WHEN_PENDING:
-                key,row='catalogue',None
+        def fetch(key,row=None,*,start=0,limit=CATALOGUE_LIMIT,reviewing=False,follow=False,background=False):
             tool=tool_for(key,mcp.tools)
             if tool not in (mcp.tools or ()):return Outcome('deferred')
-            allowed,delay=cadence.reserve()
+            if follow:
+                previous=mcp.marker()
+                sleep(gap)
+                if (not mcp.marker_current(previous) or scope()!=owner or mcp.current_producer()!=owner
+                        or core._cooldown('garmin:activity-service') or core._cooldown('garmin-auth')
+                        or getattr(mcp,'guard',None) is not None and mcp.guard.blocked() is not None):
+                    return Outcome('blocked')
+                if row is not None and key!='gps':
+                    with core.archive_connection() as db:current=_current(db,row['id'])
+                    if not current or identity(current)!=identity(row):return Outcome('deferred')
+            now=clock()
+            allowed,delay=cadence.reserve(follow=follow,background=background)
             if not allowed:return Outcome('deferred',delay)
             with mcp.refresh_permission():
                 args={'start':start,'limit':limit} if row is None else fit_args(row['id']) if key=='fit' and tool!=RICH_FIT_TOOL else {'activity_id':row['id']}
@@ -625,6 +650,7 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                     raw=mcp.read_bound(tool,args,owner)
                 if raw is None:return Outcome('deferred')
                 mark,stamps=mcp.marker(),mcp.stamps()
+                if follow and mark!=previous:return Outcome('blocked')
                 if not mcp.marker_current(mark) or not isinstance(stamps,tuple) or len(stamps)!=2:return Outcome('blocked')
                 from .health import instant
                 requested,fetched=(instant(x) for x in stamps)
@@ -658,7 +684,8 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                         rows=_gps_rows(raw)
                         with mcp.producer_lease(owner):
                             if not mcp.marker_current(mark):return Outcome('blocked')
-                            tracks.discover(rows,CATALOGUE_LIMIT,mcp.current_producer,now,reviewing)
+                            tracks.discover(rows,CATALOGUE_LIMIT,mcp.current_producer,now,reviewing,head=fast and not start)
+                    if fast and not start:head.extend(x['id'] for x in data)
                     inserted=_save_catalogue(core,data,stamps[1],mcp,mark,owner)
                     if not reviewing:cadence.catalogue_done()
                     # Count only a genuine catalogue INSERT as a new-activity
@@ -700,9 +727,71 @@ def activity_job(core,mcp,scope,history=None,clock=time.time,monotonic=time.mono
                         return _observed('empty',coverage='confirmed_empty',source_day=row['date'],fetched_at=stamps[1],records=0)
                     return _observed('received',changed=None,coverage='partial',source_day=row['date'],fetched_at=source_at)
             return Outcome('received')
+        try:
+            if core._cooldown('garmin:activity-service') or core._cooldown('garmin-auth'):return Outcome('blocked')
+            if scope()!=owner:return Outcome('blocked')
+            cadence=ActivityCadence(store,clock,monotonic)
+            now=clock();state,wait=cadence.inspect()
+            if wait:return Outcome('deferred',wait)
+            now_day=core.iso_today()
+            tools=mcp.tools or ()
+            tracks=gps.TrackQueue(core.ARCHIVE_PATH,owner) if tool_for('catalogue',tools)==gps_contract.CATALOGUE else None
+            fast=RUN_TOOLS.issubset(tools)
+            head=[] if fast else None
+            gap=_refresh.SINGLE_READ_GAP
+            if fast:
+                # The current installed companion can serve the entire run.
+                # Always discover new uploads before selecting older details.
+                first=fetch('catalogue')
+                if first.state!='received':return first
+                now=clock()
+            key,row=_recent_work(core,store,owner,now_day,now,tools,interest,tracks,head)
+            if key=='run':
+                steps=[]
+                # Never switch IDs inside this bounded sequence. Re-read the
+                # saved summary and laps before allowing dependent stages.
+                for part in ('summary','splits','fit','gps','typed'):
+                    if part=='gps':
+                        track=tracks.next_due(clock(),mcp.current_producer,only=row['id'])
+                        if not track or track['date']!=row['date']:continue
+                        result=fetch(part,track,follow=True)
+                    else:
+                        if tool_for(part,tools) not in tools or part not in _missing(row,store.read(row),owner,clock(),tools):continue
+                        result=fetch(part,row,follow=True)
+                    # A verified FIT/GPS cursor has only local continuation
+                    # pages. Retain the full gap after an uncertain projection.
+                    gap=_refresh.DISPATCH_GAP if result.state=='deferred' else _refresh.SINGLE_READ_GAP
+                    steps.append(result)
+                    if result.state in ('blocked','failed') or result.state=='deferred' and result.evidence is None:break
+                return _activity_result(first,steps)
+
+            # Older companions keep their original one-stage policy. The
+            # installed companion may use one spare admission after its head
+            # page, preserving GPS continuation, reviews and non-run work.
+            start=0
+            limit=CATALOGUE_LIMIT
+            reviewing=False
+            if tracks is not None:
+                start=tracks.offset
+                if key!='summary' and not start:
+                    track=tracks.next_due(now,mcp.current_producer)
+                    if track:key,row='gps',track
+                if (key=='catalogue' and not start and tracks.review and now>=tracks.review_at
+                        and (fast or now-state['lastCatalogue']<CATALOGUE_WHEN_PENDING)):
+                    reviewing=True
+                    start,limit=tracks.review,tracks.REVIEW_LIMIT
+            if start or not fast and now-state['lastCatalogue']>=CATALOGUE_WHEN_PENDING:
+                key,row='catalogue',None
+            if not fast:return fetch(key,row,start=start,limit=limit,reviewing=reviewing)
+            if key=='catalogue' and not start:
+                return Outcome(first.state,first.retry_after,first.evidence,single_read=True)
+            result=fetch(key,row,start=start,limit=limit,reviewing=reviewing,follow=True,background=True)
+            if result.state=='deferred' and result.retry_after:return first
+            if key=='catalogue' and result.state=='received':
+                return first if first.evidence.event else result
+            return _activity_result(first,[result])
         finally:
             if history is not None:history.busy.release()
-    # The same server-owned package drains one logical recent-activity stage.
     return RefreshJob('recent_activity',600,run,retry=600,manual_interval=SPACING)
 
 

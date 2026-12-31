@@ -294,6 +294,98 @@ def _side(db,run,measurements,check):
                 pulse=_metric({'pulse':run.get('avgHeartRate')},'pulse'),sensor=check,food=food,change=change)
 
 
+def _watch(run, data, scope):
+    """Same identity, ordering and total checks as the watch-lap detail."""
+    from .mcp_activity_refresh import bound_record
+    from .run_insights_api import _ordered, _unaligned_laps, laps_for
+    if not scope:
+        return None
+    mcp = bound_record(data, scope)
+    if 'mcpActivity' in data and not mcp:
+        return None
+    raw = mcp.get('splits')
+    separate = _unaligned_laps(mcp)
+    if not raw:
+        legacy = data.get('multisport')
+        raw = legacy.get('splits') if isinstance(legacy, dict) else None
+    elif not separate:
+        return None
+    aligned = []
+    if all((finite(run.get(k)) or 0) > 0 for k in ('distanceMeters', 'durationSeconds')):
+        aligned = laps_for(raw, run)
+    if aligned and (len(aligned)>1000 or not _ordered(raw)):
+        return None
+    rows = aligned or separate
+    if not rows:
+        return None
+    return dict(aligned=bool(aligned), rows=[
+        dict(meters=r['distanceMeters'], seconds=r['durationSeconds'],
+             pace=_metric({'pace':1000*r['durationSeconds']/r['distanceMeters']},'pace') if r['distanceMeters'] else None,
+             pulse=_metric({'pulse':r['avgHeartRate']},'pulse')) for r in rows])
+
+
+def watch_records(core, store, runs):
+    from .mcp_rich_passive import verified_scope
+    client = getattr(getattr(core, 'garmin_mcp_source', None), 'client', None)
+    scope = verified_scope(core, client) if client is not None else None
+    if not scope:
+        return []
+    records = [_watch(run, store.read(run), scope) for run in runs]
+    return records if verified_scope(core, client)==scope else []
+
+
+def watch_km(watch):
+    """A single lap must start and finish on the actual kilometre boundaries."""
+    result = {}
+    if not watch or not watch['aligned']:
+        return result
+    start = 0.
+    for lap in watch['rows']:
+        end = start + lap['meters']
+        i = round(end/1000)
+        if (1 <= i <= 500 and abs(lap['meters']-1000)<=1 and abs(start-(i-1)*1000)<=1
+                and abs(end-i*1000)<=1 and lap['pace'] is not None):
+            result[i] = dict(pace=lap['pace'], pulse=lap['pulse'])
+        start = end
+    return result
+
+
+def _display_km(report, side, run, data, measurements, scope):
+    # Never promote means to sensor evidence, use them for economy, or replace
+    # duplicate/rejected readings. The existing comparison is already complete.
+    missing = {r['km'] for r in report['km'] if r['km']<=measurements[0] and r['km'] not in measurements[1]}
+    # A GPS-only wind update creates {km, head, coverage} before the FIT
+    # arrives. It supplies no measurements of pace or pulse. Keep duplicates
+    # and incomplete sensor records ineligible for substitution.
+    missing.update(k['km'] for k in data.get('km', [])
+                   if k.keys()=={'km','head','coverage'} and type(k['km']) is int
+                   and measurements[1].get(k['km']) is not None)
+    if not scope or not missing or (finite(run.get('durationSeconds')) or 0)<=0:
+        return
+    from .mcp_activity_refresh import bound_record
+    from .run_insights_fit import projection
+    mcp = bound_record(data, scope)
+    fit = {}
+    if mcp.get('fitTrace'):
+        values = projection(run,mcp,need_bins=False,need_km=True,need_hill=False)[1]
+        fit = _measurements(run, {'km':values})[1]
+    laps = watch_km(_watch(run, data, scope)) if missing.difference(fit) else {}
+    for row in report['km']:
+        i = row['km']
+        if i not in missing:
+            continue
+        point = fit.get(i, laps.get(i))
+        if not point or point['pace'] is None:
+            continue
+        prior = row[side]
+        if prior and prior['head'] is not None:
+            point = dict(point, head=prior['head'])
+        row[side] = point
+        row[side+'Source'] = 'fit' if i in fit else 'watch'
+        if row['first'] and row['second'] and row['reason']=='missing':
+            row['reason'] = 'supplemental'
+
+
 def duel(db, first, second, store, *, mcp_scope=None):
     if str(first['id'])==str(second['id']):
         raise ValueError('Odaberi dva različita treninga.')
@@ -302,6 +394,8 @@ def duel(db, first, second, store, *, mcp_scope=None):
     checks = _quality(first,a),_quality(second,b)
     result = dict(ok=True,first=_side(db,first,a,checks[0]),second=_side(db,second,b,checks[1]),
                   **_compare(first,second,data,prior_data,a,b,checks))
+    _display_km(result, 'first', first, data, a, mcp_scope)
+    _display_km(result, 'second', second, prior_data, b, mcp_scope)
     if not any(check['status'] == 'check' for check in checks):
         from .run_flexible_comparison import phase_comparison
         phases = phase_comparison(first,second,data,prior_data,mcp_scope)

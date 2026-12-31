@@ -200,5 +200,6 @@ def make_job(core, mcp, scope, *, key="endurance_score"):
                 # Not yet a confirmed exact empty-contract path.
                 return Outcome("deferred")
             receipt = capture_bound(core, mcp, raw, start, end, owner, mcp.marker(),mcp.stamps(),extended=tool==DAILY_TOOL)
-            return Outcome("received" if receipt["observedDays"] else "deferred")
+            return Outcome("received" if receipt["observedDays"] else "deferred",
+                           single_read=tool==DAILY_TOOL)
     return RefreshJob(key, 600, run, retry=1800)

@@ -5,7 +5,7 @@
  import {sourcePublicationFinished} from './toolFreshness';
 
  type Cycle={startedAt?:string;finishedAt?:string;complete?:boolean;eligible?:number;received?:number;empty?:number;deferred?:number;failed?:number;blocked?:number};
- type Progress={eligible:number|null;processed:number;startedAt?:string};
+ type Progress={eligible:number|null;processed:number;startedAt?:string;activityRevision?:string};
  type Status=SourceRefreshStatus & {paused?:boolean;pauseRequested?:boolean;activeCycle?:Progress|null;nextScheduledAt?:number;lastCycle?:Cycle|null};
  let snapshot=$state<Status|null>(null);
  let online=$state(true), failed=$state(false),manual=$state(false);
@@ -44,6 +44,9 @@
  const spin=$derived(mode==='active'&&progress===null);
  function accept(value:Status){
    if(typeof value?.enabled!=='boolean'||typeof value.running!=='boolean'||typeof value.pending!=='boolean')return;
+   const revision=value.activeCycle?.activityRevision;
+   if(value.enabled && value.running && typeof revision==='string' && /^\d{1,20}$/.test(revision) &&
+      revision!==snapshot?.activeCycle?.activityRevision)sourcePublicationFinished('activity');
    snapshot=value;failed=false;now=Date.now();
    if(Object.hasOwn(value,'nextScheduledAt')){
      const n=value.nextScheduledAt;

@@ -77,6 +77,7 @@
     const zones=bands&&thresholds[k]?.length?[bottom,...thresholds[k].filter(t=>t>bottom&&t<ceiling).sort((a,b)=>a-b),ceiling]:[];
     return {k,sig,markers,sparse,stroke:lines.map(v=>v.stroke).join(''),fill:lines.map(v=>v.fill).join(''),project,label,zones};
   }));
+  const columns=$derived(series.filter(s=>s.markers.some(p=>p.lap!==undefined)));
   function read(e:PointerEvent){
     const f=clamp((e.clientX-node.getBoundingClientRect().left-left)/W);
     return byTime?convert(f,true):f;
@@ -147,6 +148,7 @@
       <text x={mark.px} y={Y+21} text-anchor={i===marks.length-1?'end':'middle'}>{mark.t}</text>
     {/each}
     {#each series as a}
+      {@const slot=columns.indexOf(a)}
       {#if a.k==='head'}
         <line x1={left} x2={left+W} y1={a.project(0)} y2={a.project(0)} stroke={a.sig.accent} stroke-opacity=".6"/>
       {/if}
@@ -160,13 +162,16 @@
         {/if}
         {#if p.lap!==undefined}
           {@const span=model.ranges[p.lap]}
-          {@const start=x(span[0])}
-          {@const end=x(span[1])}
-          {#if end-start>5}
-            <line x1={start+1.5} x2={end-1.5} y1={p.y} y2={p.y} stroke={a.sig.accent} stroke-width="2.5"/>
-          {/if}
+          {@const dx=x(span[1])-x(span[0])}
+          {@const gap=Math.min(8,dx*.14)}
+          {@const step=(dx-gap*2)/columns.length}
+          {@const w=Math.max(.65,step-Math.min(2,step*.08))}
+          {@const h=Math.max(2,Y-p.y)}
+          <rect class="lap-column" x={x(span[0])+gap+slot*step+(step-w)/2} y={Y-h}
+            width={w} height={h} rx={Math.min(3,w/4)} fill={a.sig.accent} fill-opacity=".84"/>
+        {:else}
+          <circle cx={p.x} cy={p.y} r={a.sparse?3.5:width>650?2.45:1.75} fill={a.sig.accent} opacity={a.sparse?1:.8}/>
         {/if}
-        <circle cx={p.x} cy={p.y} r={a.sparse?3.5:width>650?2.45:1.75} fill={a.sig.accent} opacity={a.sparse?1:.8}/>
       {/each}
     {/each}
     {#if anchor}

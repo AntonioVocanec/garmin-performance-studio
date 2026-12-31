@@ -29,6 +29,22 @@ class SimilarSessionTest(TestCase):
     def read(self, row):
         return self.data.get(row['id'], {})
 
+    def test_title_match_counts_both_watch_logs_without_claiming_equal_work(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        rows=[dict(lap=i+1,distanceMeters=d,durationSeconds=d*.3,avgHeartRate=130+i)
+              for i,d in enumerate([1000]*6+[50])]
+        for r in (self.run,self.old):
+            r.update(durationSeconds=1815,distanceMeters=6050,plan=dict(intent='easy',status='matched',title='Easy Run'))
+            self.data[r['id']]=dict(multisport=dict(splits=rows))
+        core=SimpleNamespace(garmin_mcp_source=SimpleNamespace(client=object()))
+        with patch('studio_analytics.mcp_rich_passive.verified_scope',return_value=('db','account')):
+            peer=similar_session(self.run,[self.old],self,core=core)
+            self.assertEqual(peer['watchPair'],dict(type='running',current=7,previous=7,commonKm=6,structured=False))
+            self.assertEqual((peer['basis'],peer['segments']),('title',None))
+            self.data[self.old['id']]={}
+            self.assertNotIn('watchPair',similar_session(self.run,[self.old],self,core=core))
+
     def test_title_match_with_unequal_totals_is_not_a_baseline(self):
         self.assertFalse(same_task(self.run, self.old, self.read(self.run)))
         self.assertEqual(similar_session(self.run, [self.old], self), dict(

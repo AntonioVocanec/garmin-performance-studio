@@ -3,6 +3,33 @@ import {mockDashboardApi} from './fixtures';
 
 test.use({serviceWorkers:'block',reducedMotion:'reduce'});
 
+test('Oznaka produkcijskog izdanja ostaje iza svih pogleda u obje teme',async({page})=>{
+  await mockDashboardApi(page);
+  // Oznaka izdanja je već u HTML-u kad Studio slaže panele.
+  await page.route(url=>url.pathname==='/',async route=>{
+    const response=await route.fetch();
+    const html=await response.text();
+    const footer='<footer id="gps-production-version" class="note" style="margin-top:12px;color:var(--ps-muted,#b0c6d0);font-size:.75rem;overflow-wrap:anywhere">Učitano izdanje: <code>GPS-20261231-studio-p2-01</code></footer>';
+    await route.fulfill({response,body:html.includes('id="gps-production-version"')?html:html.replace('</main>',footer+'</main>')});
+  });
+  await page.goto('/#overview-today');
+  await expect(page.locator('#dashboard-view-overview')).toBeVisible();
+  const marker=page.locator('main.shell > #gps-production-version');
+  const theme=page.locator('#studio-theme');
+  for (const [view,width] of [['overview',390],['performance',1440]] as const) {
+    await page.setViewportSize({width,height:900});
+    await page.locator('#dashboard-tab-'+view).click();
+    const panel=page.locator('#dashboard-view-'+view);
+    await expect(panel).toBeVisible();
+    await expect(marker).toBeVisible();
+    expect(await marker.locator('code').evaluate(el=>getComputedStyle(el).fontFamily)).toContain('DM Sans');
+    await expect(page.locator('main.shell > #gps-production-version ~ .dashboard-view')).toHaveCount(0);
+    const gap=await panel.evaluate(el=>document.querySelector('#gps-production-version')!.getBoundingClientRect().top-el.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(-1);
+    await theme.click();
+  }
+});
+
 for(const width of [360,1366]){
  test('Svijetla i tamna tema ostaju odabrane nakon prelaska i obnove na '+width,async({page})=>{
   await page.setViewportSize({width,height:900});

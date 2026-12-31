@@ -248,6 +248,20 @@ RUN_DYNAMICS=(
 RICH_FIELDS={key:(unit,lo,hi) for key,_,unit,lo,hi in RICH_FIELD_MAP+RUN_DYNAMICS}
 
 
+def _short_running_tail(row,summary,records,start,elapsed,timer,distance):
+    """A repeated session stamp can leave less than two seconds after the last whole-second record."""
+    # Require the entire unpaused, one-Hz sequence and independent totals.
+    # Use the session clock only for its end. Never create an extra sample.
+    def agrees(value,reference,tolerance):
+        return num(value) is not None and abs(value-reference)<=tolerance
+    return (num(distance,1) is not None and agrees(timer,elapsed,.001)
+            and all(agrees(v,elapsed,.001) for v in (row.get('durationSeconds'),
+                    summary.get('duration'),summary.get('elapsedDuration')))
+            and all(agrees(v,distance,.01) for v in (row.get('distanceMeters'),
+                    summary.get('distance'),records[-1][2]))
+            and all(utc(r[1])==start+i for i,r in enumerate(records)))
+
+
 def fit_trace_rich(row,summary,raw):
     if (not rich_fit_applicable(row) or not isinstance(summary,dict) or not isinstance(raw,dict) or
             raw.get('contract')!=rich_fit.CONTRACT or raw.get('source')!=rich_fit.SOURCE or
@@ -292,6 +306,9 @@ def fit_trace_rich(row,summary,raw):
                     and _near(distance,row.get('distanceMeters'),1) and _near(records[-1][2],distance,1)
                     and _near(timer,row.get('durationSeconds'),1)):
                 end=last
+            elif (start==first==expected and last is not None and 1<elapsed-(last-start)<2
+                  and _short_running_tail(row,summary,records,start,elapsed,timer,distance)):
+                end=start+elapsed
         if (type(sport) is not str or (sport not in MULTISPORT_SPORTS if multi else sport!=source_sport and not (source_sport=='hiking' and sport=='walking'))
                 or sub is not None and not (type(sub) is str and re.fullmatch('[a-z0-9_]{1,60}',sub) or type(sub) is int and 0<=sub<=254)
                 or start is None or end is None or end<start or num(elapsed,0,RICH_FIT_MAX_SECONDS) is None

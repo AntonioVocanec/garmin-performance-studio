@@ -125,6 +125,49 @@ for(const scenario of ['dopuna dnevnog sažetka','izmjena drugog trčanja','izmj
  });
 }
 
+test('Otvorena Analiza prikazuje dionice i FIT prije kraja istog MCP ciklusa',async({page})=>{
+  let version=1,details=0,progress=0,posts=0;
+  const stamp=()=>({'X-Studio-Revision':version+'/600/'+version});
+  const status=()=>({ok:true,enabled:true,pending:false,running:true,completedCycles:4,registered:29,
+    activeCycle:{eligible:20,processed:version,activityRevision:version===2?'2':undefined}});
+  const {panel,detail,errors,external}=await openAnalysis(page,390,true,async()=>{
+    await page.route('**/api/dashboard?**',r=>{
+      const data=dashboardPayload(date);
+      Object.assign(data.normalized,{activity:runs[0],activities:runs,activitiesOnDate:runs});
+      return r.fulfill({headers:stamp(),json:{...data,generatedAt:date+'T12:00:0'+version+'Z'}});
+    });
+    await page.route('**/api/source-refresh',r=>{
+      if(r.request().method()==='POST')posts++;
+      return r.fulfill({headers:stamp(),json:status()});
+    });
+    await page.route('**/api/source-refresh?progress=true',r=>{
+      progress++;
+      return r.fulfill({json:status()});
+    });
+    await page.route('**/api/analytics/run-insights/105?**',r=>{
+      details++;
+      return r.fulfill({json:{ok:true,profile,review:{watchRpe:3,watchFeel:50},run:{
+        ...runs[0],s:{distanceMeters:2000,durationSeconds:600,avgHeartRate:140},
+        km:[],bins:version===2?bins:[],period:15,hill:{},zones:[],weather:{},
+        laps:version===2?[295,305].map(durationSeconds=>({durationSeconds,distanceMeters:1000,avgHeartRate:140})):[],
+        unalignedLaps:[],path:[],gpsState:'no_gps'
+      }}});
+    });
+  });
+  await expect.poll(()=>progress).toBeGreaterThan(0);
+  expect(details).toBe(1);
+  version=2;
+  await expect.poll(()=>details,{timeout:12000}).toBe(2);
+  await runTab(panel,'Dionice');
+  await expect(detail.locator('.lap-card:visible tbody tr')).toHaveCount(2);
+  await expect(panel.locator('#activity-chooser')).toHaveValue('105');
+  const count=progress;
+  await expect.poll(()=>progress,{timeout:12000}).toBeGreaterThan(count);
+  expect(details).toBe(2);
+  expect(posts).toBe(0);
+  expect([...errors,...external]).toEqual([]);
+});
+
 test('Dopuna GPS zapisa osvježava uključeni filtar bez promjene sažetka ili odabira',async({page})=>{
   let revision=1,reads=0,lists=0;
   const stamp=()=>({'X-Studio-Revision':revision+'/0/'+revision});

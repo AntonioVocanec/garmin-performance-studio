@@ -521,7 +521,7 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 #app-content :is(#pulse-ox-acclimation,#training-readiness,#running-comparison):target {
   scroll-margin-block-start:var(--tool-anchor,224px)
 }
-#app-content #run-analysis:target {scroll-margin-block-start:var(--tool-anchor,112px)}
+#app-content :is(#run-analysis,#activity-details):target {scroll-margin-block-start:var(--tool-anchor,112px)}
 #my-performance-root, #run-comparison-root {padding:0 clamp(12px,1.4vw,18px) 16px}
 
 #ps-summary .ps-distance{display:grid;gap:.7rem;margin:1rem 0}

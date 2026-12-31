@@ -4,7 +4,7 @@ import {runMetrics, runTab} from './run-navigation';
 
 test.use({serviceWorkers:'block',reducedMotion:'reduce'});
 
-async function open(page:Page,width:number,indoor:boolean,withTrace=false){
+async function open(page:Page,width:number,indoor:boolean,withTrace=false,watchOnly=false){
   const day='2026-10-31';
   await page.setViewportSize({width,height:905});
   await page.clock.setFixedTime(new Date(day+'T14:00:00Z'));
@@ -24,17 +24,18 @@ async function open(page:Page,width:number,indoor:boolean,withTrace=false){
     coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}
   }}));
   const trace=withTrace?Array.from({length:80},(_,i)=>[i*15,(i+1)*50,120+i%30,3.3,275,null,176]):[];
-  const km=indoor?[]:[7.4,null,0,-6.5].map((head,i)=>({km:i+1,pace:300,power:295,pulse:140,coverage:1,head}));
+  const km=indoor||watchOnly?[]:[7.4,null,0,-6.5].map((head,i)=>({km:i+1,pace:300,power:295,pulse:140,coverage:1,head}));
+  const laps=watchOnly?[304,302,298,296].map((durationSeconds,i)=>({durationSeconds,distanceMeters:1000,avgHeartRate:135+i*3})):[];
   const unalignedLaps=indoor?Array.from({length:12},(_,i)=>({distanceMeters:i%2===0?250:300,durationSeconds:100,
     avgHeartRate:i===2?null:130+i,power:i===0?0:255+i,elevationGain:null})):[];
   await page.route('**/api/analytics/run-catalog',r=>r.fulfill({json:{ok:true,
-    items:[{...run,km:km.length,laps:unalignedLaps.length,bins:trace.length,hill:0}]}}));
+    items:[{...run,km:km.length,laps:unalignedLaps.length+laps.length,bins:trace.length,hill:0}]}}));
   await page.route('**/api/analytics/run-insights/108?**',r=>r.fulfill({json:{
     ok:true,profile:{max:195,rest:49,coefficients:'male',date:day,floors:[95,116,132,147,165]},
     review:{watchRpe:null,watchFeel:null,manualRpe:null,manualFeel:null},run:{
       ...run,s:{distanceMeters:4000,durationSeconds:1200,elapsedSeconds:1200,power:295,avgHeartRate:140,maxHeartRate:178},
-      bins:trace,period:withTrace?15:null,hill:{},km,zones:[0,120,600,300,120],zoneSource:withTrace?'fit':undefined,weather:{},
-      path:[],gpsState:'no_gps',laps:[],unalignedLaps
+      bins:trace,period:withTrace?15:null,hill:{},km,zones:watchOnly?[]:[0,120,600,300,120],zoneSource:withTrace?'fit':undefined,weather:{},
+      path:[],gpsState:'no_gps',laps,unalignedLaps
     }
   }}));
   const calls:string[]=[];
@@ -54,6 +55,20 @@ async function open(page:Page,width:number,indoor:boolean,withTrace=false){
 }
 
 for(const width of [390,1366]){
+  test('Prosjeci sata su stupci bez izmišljenih udjela zona prije FIT zapisa na '+width,async({page})=>{
+    const {panel,detail}=await open(page,width,false,false,true);
+    await expect(detail.locator('.lap-column').first()).toBeVisible();
+    await runMetrics(panel,'puls');
+    const pulse=detail.locator('#puls');
+    await expect(pulse.getByRole('heading',{name:'Raspodjela zona pulsa'})).toBeVisible();
+    await expect(pulse.getByRole('status')).toContainText('Z1–Z5');
+    await expect(pulse.locator('.zone-row')).toHaveCount(0);
+    await expect(pulse.locator('.lap-column')).toHaveCount(4);
+    await expect(pulse.locator('line[stroke-width="2.5"]')).toHaveCount(0);
+    await pulse.getByRole('slider').press('End');
+    await expect(pulse).toContainText('144 bpm');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  });
   test('Neusklađena traka čuva dionice izvan vremenske osi i prikazuje zone pod pulsom na '+width,async({page})=>{
     const withTrace=width===1366;
     const {panel,detail,calls}=await open(page,width,true,withTrace);
@@ -64,6 +79,7 @@ for(const width of [390,1366]){
     await expect(pulse.locator('.zone-row').nth(2)).toContainText('50,0 %');
     await expect(pulse.locator('.distribution')).toContainText(withTrace?'Izračun iz FIT pulsa · pragovi profila':'Garmin · cijelo trčanje');
     await expect(pulse.locator('.distribution')).toContainText('Izvan evidentiranih zona ostaje 1:00');
+    await expect(pulse.locator('.distribution')).toContainText('(5,0 %)');
     await expect(pulse.getByRole('slider')).toHaveCount(withTrace?1:0);
     if(withTrace){
       await detail.getByRole('button',{name:'Prikaži sve grafove'}).click();

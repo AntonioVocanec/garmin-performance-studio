@@ -1,6 +1,39 @@
 import {test,expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+for(const width of [320,1440])test('Dionice sata uključuju završetak bez pretvaranja u kilometar na '+width,async({page})=>{
+  await page.setViewportSize({width,height:844});
+  await mockDashboardApi(page);
+  const runs=[0,1].map(i=>({id:String(101+i),name:'Easy Run',date:i?'2026-09-21':'2026-12-31',type:'running',trace:[],distanceMeters:6050,
+    paceSecondsPerKm:300+i,differences:{},watch:{aligned:!i,rows:[1000,1000,1000,1000,1000,1000,50].map((meters,k)=>({
+      meters,seconds:meters*.3,pace:300+i,pulse:k===6&&i?null:130+k+i}))}}));
+  await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:runs,total:2,suggestions:[]}}));
+  await page.route('**/api/analytics/running-comparison',r=>r.fulfill({json:{ok:true,runs,routeStatus:'Ruta nije provjerena',warnings:[]}}));
+  await page.route('**/api/analytics/run-duel?**',r=>r.fulfill({json:{ok:true,first:{activityId:'101',day:runs[0].date},
+    second:{activityId:'102',day:runs[1].date},km:runs[0].watch.rows.slice(0,6).map((first,i)=>({
+      km:i+1,first,firstSource:'watch',second:runs[1].watch.rows[i],comparable:false,reason:'task'}))}}));
+  let review=0;
+  page.on('request',r=>{if(/run-review|run-archive/.test(r.url()))review++});
+  await page.goto('/#running-comparison');
+  for(const run of runs)await page.locator('#compare-run-'+run.id).check();
+  await page.getByRole('button',{name:'Usporedi trčanja',exact:true}).click();
+  const panel=page.getByRole('region',{name:'Splitovi i struktura'});
+  await expect(panel.locator('.split')).toHaveCount(6);
+  await expect(panel).not.toContainText('nema potvrđenih kilometarskih zapisa');
+  await expect(panel.locator('.split').first()).toContainText('A · dionica sata');
+  await expect(panel.locator('.split').first().locator('[data-split-metric=pulse] td').first()).toContainText('130');
+  await panel.getByRole('button',{name:'Dionice sata'}).press('Enter');
+  await expect(panel.locator('.split')).toHaveCount(7);
+  await expect(panel).toContainText('Zbroj dionica razlikuje se');
+  const last=panel.getByRole('table',{name:'7. dionica'});
+  await expect(last).toContainText('50 m');
+  await expect(last).toContainText('0:15');
+  await expect(last).toContainText('Nema zapisa');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await panel.getByRole('button',{name:'Kilometri'}).click();
+  await expect(panel.locator('.split')).toHaveCount(6);
+  expect(review).toBe(0);
+});
 for(const width of [320,390,1366])test('Compare recorded laps, kilometres and incomplete runs '+width,async({page})=>{
   await page.setViewportSize({width,height:844});
   await mockDashboardApi(page);

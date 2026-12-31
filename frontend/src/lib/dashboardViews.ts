@@ -559,9 +559,10 @@ export function initializeDashboardViews(): void {
   if (!v1) arrangeGroups("overview");
   arrangeGroups("lab");
   arrangeGroups("profile");
+  const releaseFooter = main.querySelector(":scope > #gps-production-version");
   for (const view of views) {
     const panel = panels.get(view.id);
-    if (panel) main.append(panel);
+    if (panel) main.insertBefore(panel, releaseFooter);
   }
 
   quickNavLinks.replaceChildren();
@@ -855,19 +856,34 @@ export function initializeDashboardViews(): void {
   document.getElementById('training-load')?.addEventListener('pointerdown', noteUserScroll, {passive:true});
   // WebKit can realign the fragment on hover or focus before a click arrives.
   // Keep the native anchor at the reader's position until navigation takes over.
-  const alignToolAnchor = (event: PointerEvent) => {
-    if (!(event.target instanceof Element) || !event.target.closest("button,summary,input,label")) return;
-    const target = event.target.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#running-comparison,#run-analysis):target");
-    if (!target) return;
-    if (event.type === "pointerdown") noteUserScroll();
+  const rememberToolAnchor = (target: HTMLElement) => {
     const inset = parseFloat(getComputedStyle(scrollRoot).scrollPaddingTop) || 0;
     const offset = target.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top - inset;
     target.style.setProperty("--tool-anchor", offset + "px");
   };
+  const alignToolAnchor = (event: PointerEvent | FocusEvent) => {
+    const control = event.target;
+    if (!(control instanceof Element) || !control.closest("button,summary,input,label,a.analysis-link")) return;
+    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#running-comparison,#run-analysis,#activity-details):target");
+    if (!target) return;
+    // Both the activity choice and the link below it can jump back to the fragment.
+    if (target.id === "activity-details" && !control.closest("#activity-list button.activity-select,#activity-conditions-root a.analysis-link")) return;
+    if (event.type === "pointerdown" || target.id === "activity-details") noteUserScroll();
+    if (event.type !== "focusin") return rememberToolAnchor(target);
+    // Let native Tab navigation finish. WebKit may leave the focused row below the scrollport.
+    requestAnimationFrame(() => {
+      if (document.activeElement !== control || !control.matches(":focus-visible") || !target.matches(":target")) return;
+      const box = control.getBoundingClientRect(), port = scrollRoot.getBoundingClientRect();
+      if (box.top < port.top || box.bottom > port.bottom)
+        control.scrollIntoView({block:"center", inline:"nearest", behavior:"instant"});
+      rememberToolAnchor(target);
+    });
+  };
+  document.getElementById("activity-details")?.addEventListener("focusin", alignToolAnchor);
   panels.get("performance")?.addEventListener("pointerover", alignToolAnchor, {passive:true});
   panels.get("performance")?.addEventListener("pointerdown", alignToolAnchor, {passive:true});
   // A late dashboard refresh must not pull the form away between press and release.
-  for (const id of ["my-performance-root", "run-analysis-root", "run-records-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams", "blood-labs"]) {
+  for (const id of ["activity-list", "activity-conditions-root", "my-performance-root", "run-analysis-root", "run-records-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams", "blood-labs"]) {
     const report = document.getElementById(id);
     report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
     report?.addEventListener("focusin", noteUserScroll);

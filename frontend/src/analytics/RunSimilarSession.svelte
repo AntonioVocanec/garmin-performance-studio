@@ -2,6 +2,7 @@
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {zagrebToday} from '../lib/api';
  import {pace,dateText,type SimilarSession} from '../lib/runPerformance';
+ import RunComparisonLink from './RunComparisonLink.svelte';
  let {session,day,km,detailed,activityId,treadmill=false,compact=false,reload}:{
    session:SimilarSession;day:string;km:number;detailed:boolean;activityId:string;treadmill?:boolean;compact?:boolean;reload:()=>void
  }=$props();
@@ -22,7 +23,7 @@
      if(ctrl.signal.aborted)return;
      if(result.status==='verified'||result.status==='different'){
        reload();
-     }else message=result.status==='missing'?'Garmin nema dovoljno odvojenih radnih dionica za ovaj par.':'Dionice nisu dostupne ili zapis nije potpun. Pokušaj kasnije.';
+     }else message=result.status==='missing'?'Garmin nema dovoljno odvojenih radnih dionica za ovaj par.':'Raspored radnih intervala još nije potvrđen.';
    }catch(e){if(!ctrl.signal.aborted)message=e instanceof Error?e.message:'Provjera nije uspjela.'}
    finally{if(!ctrl.signal.aborted)pending=false}
  }
@@ -45,9 +46,18 @@
     <span>Puls <strong>{pulseGap==null?'bez usporedbe':Math.abs(pulseGap)<.05?'jednak':fmt(Math.abs(pulseGap))+' bpm '+(pulseGap<0?'niži':'viši')}</strong></span>
    </div>
    {/if}
-   {#if session.basis==='title' && !session.differentStructure}
-    <small>Ne možemo potvrditi isti raspored dionica.</small>
-    <button type="button" class="btn" disabled={pending} onclick={verify}>{pending?'Provjeravam dionice…':'Provjeri dionice na Garminu'}</button>
+   {#if session.watchPair}
+    <div class="watch-pair">
+     <span>Dionice sata · A <strong>{session.watchPair.current}</strong> · B <strong>{session.watchPair.previous}</strong></span>
+     {#if session.watchPair.commonKm && !treadmill}
+      <span>Zajednički puni kilometri · <strong>{session.watchPair.commonKm}</strong></span>
+     {/if}
+    </div>
+    <RunComparisonLink run={{id:activityId,date:day,type:session.watchPair.type}} peer={session}/>
+   {/if}
+   {#if session.basis==='title' && !session.differentStructure && (!session.watchPair || session.watchPair.structured)}
+    <small>{session.watchPair?'Dionice sata ne potvrđuju da su radni intervali jednaki.':'Ne možemo potvrditi isti raspored dionica.'}</small>
+    <button type="button" class="btn" disabled={pending} onclick={verify}>{pending?'Provjeravam dionice…':session.watchPair?'Provjeri radne intervale na Garminu':'Provjeri dionice na Garminu'}</button>
     {#if message}<small role="status">{message}</small>{/if}
    {/if}
    {#if detailed && !compact}
@@ -67,6 +77,7 @@
  .similar-session{overflow-wrap:anywhere;min-width:0;margin-block:.5rem;padding:.7rem;border:1px solid var(--line);border-radius:.7rem;background:var(--panel);font-variant-numeric:tabular-nums}
  .session-gaps{display:flex;gap:.2rem 1rem;flex-wrap:wrap}
  .session-gaps strong{white-space:nowrap}
+ .watch-pair{display:flex;flex-wrap:wrap;gap:.24rem 1.1rem;border-top:1px solid var(--line);margin-top:.65rem;padding-top:.6rem;font-size:.94rem}
  .session-details{border-top:1px solid var(--line);margin-top:.5rem;padding-top:.5rem}
  .member{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.12rem .5rem}
  .member span:last-child{color:var(--muted)}

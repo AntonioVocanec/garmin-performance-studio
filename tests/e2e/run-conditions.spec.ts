@@ -1,9 +1,43 @@
 import {compareRuns,runTab} from './run-navigation';
 import {expect, test, type Page, type Route} from '@playwright/test';
-import {mockOutdoorPair,selectOutdoorRun} from './run-conditions-fixture';
+import {mockOutdoorPair,refreshDuringSelection,selectOutdoorRun} from './run-conditions-fixture';
 import {mockDashboardApi} from './fixtures';
 
 test.use({serviceWorkers:'block'});
+
+test('a late dashboard reply keeps the pressed activity in place until release',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.clock.setFixedTime(new Date('2026-11-02T09:00:00Z'));
+  await mockDashboardApi(page);
+  await mockOutdoorPair(page);
+  await page.goto('/#activity-details');
+  await expect(page.locator('#activity-name')).toHaveText('Sauna');
+  await expect(page.locator('#startup-status')).toBeHidden();
+  const target=page.locator('.activity-select[data-activity-id="1002"]');
+  await page.evaluate(()=>document.fonts.ready.then(()=>true));
+  async function pressDuringRefresh(control:typeof target){
+    // The initial fragment and lazy content can still settle before the press.
+    // Verify a real hover on the chosen button, then press and release only once.
+    await expect.poll(async()=>{
+      await control.hover();
+      return control.evaluate(el=>new Promise<boolean>(resolve=>{
+        requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(el.matches(':hover'))));
+      }));
+    }).toBe(true);
+    await page.mouse.down();
+    try{
+      await refreshDuringSelection(page);
+      await expect(control).toBeInViewport();
+    }finally{await page.mouse.up()}
+  }
+  await pressDuringRefresh(target);
+  await expect(page.locator('#activity-name')).toHaveText('Run');
+  await page.setViewportSize({width:320,height:820});
+  const link=page.locator('#activity-conditions-root a.analysis-link');
+  await pressDuringRefresh(link);
+  await expect(page).toHaveURL(/#run-analysis$/);
+  await expect(page.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1002');
+});
 
 test('activity link opens the correct run on its own date even with two runs',async({page})=>{
   // Keep the link still during the pointer click. training-scroll.spec.ts covers animated scrolling.
