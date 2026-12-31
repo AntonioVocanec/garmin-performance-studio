@@ -26,10 +26,10 @@
 </div>
 <style>
   :global(.ov-session)+.ov-session{border-top:1px solid var(--ov-line);padding-top:8px;margin-top:12px}
-  .ov-facts{display:flex;flex-wrap:wrap;gap:5px 16px;align-items:baseline;color:#aec4ce;font-size:14px;line-height:1.6}
+  .ov-facts{display:flex;flex-wrap:wrap;gap:5px 16px;align-items:baseline;color:var(--ui-soft);font-size:14px;line-height:1.6}
   .ov-facts strong{font-size:20px;letter-spacing:-.04em;color:var(--ov-accent)}
-  .ov-facts b{color:#e4edf2}
+  .ov-facts b{color:var(--ui-ink)}
   .ov-session .ov-analysis{display:grid;grid-template-columns:auto 1fr auto;gap:var(--studio-ui-space-3,12px);background:var(--ov-soft);padding:12px 14px;border-radius:var(--studio-ui-radius-card,14px);margin:12px 0 3px}
-  .ov-session .ov-analysis small{display:block;color:#cad9df;margin-top:3px;font-weight:450}
+  .ov-session .ov-analysis small{display:block;color:var(--ui-soft);margin-top:3px;font-weight:450}
   .ov-session a:not(.ov-analysis){flex-shrink:0}
 </style>

@@ -1,3 +1,5 @@
+@import "./studioPalette.css";
+
 /* Shared neutral surfaces. Chart scales and status colours keep their own palettes. */
 :root {
  --studio-ui-space-2:8px;
@@ -14,24 +16,49 @@
  --studio-ui-panel-padding:16px;
  --studio-ui-dialog-width:40rem;
  --studio-ui-text-detail:var(--text-detail);
- --bg:#0a0a0a;
- --surface:#141414;
- --surface-hi:#202020;
- --line:#343434;
- --text:#fafafa;
- --muted:#b8b8b8;
+ --bg:var(--ui-bg);
+ --surface:var(--ui-panel);
+ --surface-hi:var(--ui-raised);
+ --line:var(--ui-edge);
+ --text:var(--ui-ink);
+ --muted:var(--ui-soft);
+ --cyan:var(--ui-blue);
+ --mint:var(--ui-teal);
+ --lime:var(--ui-green);
+ --amber:var(--ui-yellow);
+ --rose:var(--ui-rose);
+ --violet:var(--ui-violet);
  --shadow:none;
- --studio-stroke:#484848;
- --studio-font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+ --studio-stroke:var(--ui-stroke);
+ scrollbar-color:var(--ui-stroke) var(--ui-bg);
+ scroll-padding-block:16px calc(88px + env(safe-area-inset-bottom));
+ background:var(--ui-bg);
 }
-body {font-family:var(--studio-font);background:var(--bg);accent-color:var(--text)}
+body {font:450 var(--studio-body)/1.5 var(--studio-font);background:var(--bg);color:var(--text);accent-color:var(--ui-action);caret-color:var(--ui-action)}
+::selection {background:var(--ui-action);color:var(--ui-on-action)}
+:where(input,textarea)::placeholder {color:var(--ui-soft);opacity:1}
+:where(a) {color:var(--ui-action);text-underline-offset:.18em}
+:where(button,input,textarea,select,dialog) {font-family:var(--studio-font)}
+:where(button,a,summary,input,select,textarea,[tabindex]) {scroll-margin-block:6px}
+:where(.app-frame,dialog) :is(button,input,select,textarea,summary,a,[tabindex]):focus-visible {
+ outline:2px solid var(--ui-focus);outline-offset:3px
+}
+:where(.app-frame,dialog) :where(button,summary,a,input,select) {
+ transition:color var(--studio-ease),background-color var(--studio-ease),border-color var(--studio-ease)
+}
+:where(dialog):modal {color:var(--ui-ink);background:var(--ui-panel);border-color:var(--ui-edge);box-shadow:var(--ui-popup)}
+:where(dialog)::backdrop{background:var(--ui-scrim)}
+:where(td,time,dd,.reading,input[type=number]) {font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce) {
+ .app-frame *,.app-frame *::before,.app-frame *::after,dialog * {transition-duration:0s!important;scroll-behavior:auto!important}
+}
 .app-frame {background:var(--bg);color:var(--text)}
 .app-frame :is(button,input,textarea,select){font-family:var(--studio-font)}
 .shell[data-active-view] :where(.btn,.ps-menu button,.quick-nav a,.blood-lab-file-row button,.blood-lab-file input::file-selector-button,.blood-lab-comparisons>summary){
  min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)
 }
 .shell[data-active-view] :where(.panel-title,.section-head){gap:var(--studio-ui-space-3)}
-#app-content :is(.panel,.hero-main,.hero-side,.metric,.snapshot-card,.person-card,.dashboard-view-heading),
+#app-content :is(.panel,.hero-main,.hero-side,.metric:not(.v1-metrics .metric),.snapshot-card,.person-card,.dashboard-view-heading),
 .shell .v1 .v1-card,.shell .ov .ov-card,.shell #ps-summary,
 #dashboard-view-performance :is(.ps-menu,.gear-card,.vo-layout,.vo-head,.load-focus-band,.ecg-latest,.ox-daily-archive),
 #dashboard-view-performance #running-economy :is(article,aside),.shell #pulse-ox-acclimation .card {
@@ -44,13 +71,21 @@ body {font-family:var(--studio-font);background:var(--bg);accent-color:var(--tex
  color:var(--muted);font-weight:550;letter-spacing:.105em
 }
 .shell .hero-main::after {display:none}
-.shell .topbar {padding-bottom:14px;border-bottom:1px solid var(--line)}
-.topbar .brand {min-width:0;overflow-wrap:anywhere;letter-spacing:-.025em;font-weight:600}
+.shell .topbar {padding-bottom:12px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.topbar .brand {min-width:0;overflow-wrap:anywhere;letter-spacing:-.035em;font-weight:650;font-size:var(--studio-lead)}
 .topbar .brand-lockup {position:relative}
-.topbar .brand-lockup::after {
- content:"";position:absolute;inset:-10px -100px -10px 100%;pointer-events:none;
- background:radial-gradient(circle,var(--muted) .7px,transparent 1px) center/7px 7px;
- mask-image:radial-gradient(ellipse,#0005,transparent 68%);
+.shell .refresh-indicator[data-state] {
+ max-width:none;min-height:36px;padding:0 2px;background:none;border:0;border-radius:0;
+ gap:10px;justify-content:flex-end;margin-bottom:10px
+}
+.shell .refresh-indicator .refresh-ring:before {background:var(--bg)}
+.shell .refresh-indicator .refresh-copy {flex:initial}
+.shell .refresh-indicator .refresh-copy strong {font-size:var(--studio-label);font-weight:600}
+.shell .refresh-indicator .refresh-copy small {font-size:var(--studio-label);color:var(--muted)}
+@media(min-width:850px) {
+ .shell .refresh-indicator .refresh-copy {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+ .shell .refresh-indicator .refresh-ring {width:38px;height:38px;flex-basis:38px}
+
 }
 .shell .btn:not(:disabled,:hover,[aria-pressed=true],[aria-selected=true]),
 .shell .toolbar input,.shell .nutrition :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea),
@@ -60,19 +95,19 @@ body {font-family:var(--studio-font);background:var(--bg);accent-color:var(--tex
 }
 #studio-theme {
  flex:none;width:var(--studio-ui-touch);height:var(--studio-ui-touch);padding:0;
- background:var(--surface);border-color:var(--line);color:var(--text);border-radius:var(--studio-ui-radius-control)
+ background:var(--text);border:1px solid var(--text);color:var(--bg);border-radius:50%
 }
-#studio-theme:hover,.shell .toolbar :is(.btn,input):hover {border-color:var(--muted);color:var(--text)}
+#studio-theme:hover {background:var(--muted);border-color:var(--muted);color:var(--surface)}
+.shell .toolbar :is(.btn,input):hover {border-color:var(--muted);color:var(--text)}
 #studio-theme[aria-pressed=false] .moon,#studio-theme[aria-pressed=true] .sun {display:none}
 .topbar .toolbar input:focus-visible,#studio-theme:focus-visible,.app-frame .btn:focus-visible {
- outline:2px solid var(--text);outline-offset:3px
+ outline:2px solid var(--ui-focus);outline-offset:3px
 }
 @media(min-width:1000px){
- main.shell {padding-top:30px}
- .shell .topbar {padding-bottom:20px;margin-bottom:24px}
+ main.shell {padding-top:18px}
+ .shell .topbar {padding-bottom:14px;margin-bottom:6px}
  .shell .section-head {margin-bottom:14px}
 }
-@media(max-width:850px){.topbar .brand-lockup::after{display:none}}
 @media(max-width:370px){
  main.shell[data-active-view=overview]:has(.v1) .topbar .brand-lockup {display:flex}
 }
@@ -98,7 +133,7 @@ body {font-family:var(--studio-font);background:var(--bg);accent-color:var(--tex
 }
 .app-frame :is(#ps-rail,#ps-tools) a:hover {color:var(--text);background:var(--surface-hi)}
 .app-frame :is(#ps-rail,#ps-tools) a[aria-current] {
- color:var(--text);background:var(--surface);border-color:transparent;box-shadow:inset 2px 0 currentColor;border-radius:0;font-weight:600
+ color:var(--text);background:var(--ui-selected);border-color:transparent;box-shadow:none;border-radius:var(--studio-ui-radius-control);font-weight:650
 }
 .app-frame #ps-mobile :is(a[aria-current],button.selected) {
  color:var(--text);background:transparent;border-color:transparent;box-shadow:inset 0 -2px currentColor;border-radius:0
@@ -129,44 +164,82 @@ body {font-family:var(--studio-font);background:var(--bg);accent-color:var(--tex
 .shell .v1 :is(.v1-icon,.v1-fold,.v1-expand,.v1-link){color:var(--muted);border-color:transparent;background:transparent}
 .shell .v1 .v1-section:not(.closed) .v1-fold {background:var(--surface-hi)}
 .shell .v1 :is(.v1-icon,.v1-fold,.v1-expand,.v1-link):hover {background:var(--surface-hi);color:var(--text)}
-.shell #run-analysis-panel {background:var(--bg);border-radius:0}
+#app-content #run-analysis-panel {background:var(--bg);border-radius:0}
 #run-analysis-panel .view-tabs {background:var(--bg);border-width:0 0 1px;border-radius:0;padding:0}
-#run-analysis-panel > summary strong {font-weight:600}
+#run-analysis-panel > summary strong {font-weight:630;letter-spacing:-.035em;font-size:var(--studio-title)}
 #run-analysis-panel .run-bar {--mint:var(--text)}
 #run-analysis-panel .new-insights .mobile-laps details[open] {background:var(--surface-hi)}
 #run-analysis-panel .new-insights {
- --text:inherit;--muted:inherit;--accent:var(--text);font-family:var(--studio-font)
+ --text:inherit;--muted:inherit;--accent:var(--ui-action);font-family:var(--studio-font)
 }
-#run-analysis-panel .new-insights :is(.card,.metric-item,.report,.ra-card,.comparison),
+#run-analysis-panel .new-insights :is(.card,.report,.ra-card,.comparison),
 #run-analysis-panel .analysis :is(.ra-card,aside[aria-label="Zajedničko tumačenje"]) {
  background:var(--surface);border-color:var(--line);border-radius:var(--studio-ui-radius-card);box-shadow:none
 }
-#run-analysis-panel .new-insights .metric-item.important {background:var(--surface-hi)}
-#run-analysis-panel .new-insights .metric-item:is(:hover,:focus-visible){border-color:var(--tone)}
-#run-analysis-panel .new-insights :is(.reading strong,h2,h3) {font-weight:600}
+#run-analysis-panel .new-insights :is(h2,h3) {font-weight:600}
 #run-analysis-panel .new-insights :is(.metric-item .caption,.reading small,.reading .recovery-source,.facts dt,.jump,.guide,.origin) {color:var(--muted)}
 #run-analysis-panel .new-insights :is(.metric-item .jump,.metric-item .caption svg){color:var(--muted)}
 #run-analysis-panel .new-insights :is(.detail-charts,.facts,.lap-chart,.zone-row,.archived-wind li,th,td,tr) {border-color:var(--line)}
 #run-analysis-panel .new-insights :is(.seg,.mode-group,.range-bar,.summary-actions button.quick-review,.meter) {background:var(--surface-hi);border-color:var(--line)}
 #run-analysis-panel .new-insights :is(.tabs button:not([aria-pressed=true]),.compare,.swap,select) {background:var(--surface);color:var(--text);border-color:var(--studio-stroke)}
-#run-analysis-panel .new-insights :is(.seg,.mode-group) button[aria-pressed=true] {background:var(--studio-stroke);color:var(--text)}
+#run-analysis-panel .new-insights :is(.seg,.mode-group) button[aria-pressed=true] {background:var(--ui-selected);color:var(--text)}
 #run-analysis-panel .new-insights .lap-modes {--tone:var(--text)}
 #run-analysis-panel .new-insights .laps tr:is(:hover,.selected) {background:var(--surface-hi)}
 #run-analysis-panel .new-insights dialog,#run-analysis-panel .new-insights dialog .top {background:var(--surface);border-color:var(--line);box-shadow:none}
 
-/* The existing light layer covers dynamically drawn charts and dialogs. Neutral
-   source values invert to #f9f9f9, white and #ededed without tinting the page. */
-@media (forced-colors:none) {
- :root[data-studio-theme=light] {color-scheme:light}
- :root[data-studio-theme=light] body {background:#f9f9f9;color:#151515}
- :root[data-studio-theme=light] :is(.app-frame,dialog:modal) {
-  color-scheme:dark;
-  --bg:#060606;--surface:#000;--surface-hi:#121212;--line:#232323;
-  --text:#eaeaea;--muted:#a1a1a1;--studio-stroke:#444;
-  --cyan:#80dff8;--mint:#79e3cc;--violet:#d2c2ff;
-  filter:invert(1) hue-rotate(180deg);
- }
- :root[data-studio-theme=light] :is(img,video,picture>img,.map-card .map-space) {
-  filter:hue-rotate(180deg) invert(1);
- }
+.shell .v1 .v1-primary,.shell .v1 .summary-buttons a.v1-primary,
+.shell #run-analysis-panel .review button.save {
+ border:1px solid transparent;border-radius:var(--studio-ui-radius-control);color:var(--ui-on-action);
+ background:var(--ui-action);font-weight:600;min-height:var(--studio-ui-touch)
+}
+.shell .v1 .v1-primary:hover,.shell .v1 .summary-buttons a.v1-primary:hover{
+ background:color-mix(in srgb,var(--ui-action) 84%,var(--ui-ink))
+}
+.shell .v1 .v1-metrics .metric{background:var(--ui-panel);border-radius:0}
+.shell .v1 .v1-metrics .metric:hover{background:var(--ui-raised)}
+.shell .v1 .v1-metrics .metric:focus-visible {outline-color:var(--ui-focus);outline-offset:-4px}
+.shell .v1 .v1-kicker,.shell .v1 .v1-heading,.shell .v1 .v1-metrics .metric{letter-spacing:normal;text-transform:none}
+.shell .v1 .v1-kicker {font-size:var(--studio-label)}
+.shell .v1 .v1-heading {letter-spacing:-.025em;font-size:var(--studio-section)}
+.shell .v1 .summary-buttons .v1-link {color:var(--ui-action);font-weight:550}
+#run-analysis-panel .new-insights dialog:modal {box-shadow:var(--ui-popup)}
+.shell .refresh-indicator .refresh-ring span{font-size:11px;font-weight:600}
+#run-analysis-panel .new-insights .osm-credit {color:var(--ui-ink);background:var(--ui-panel)}
+.shell :where(.panel,.person-profile,.nutrition) a:not([class]) {color:var(--ui-action)}
+.shell .nutrition .btn.nutrition-primary:not(:disabled) {background:var(--ui-action);color:var(--ui-on-action);border:1px solid transparent}
+.shell .nutrition .btn.nutrition-primary:not(:disabled):hover {background:color-mix(in srgb,var(--ui-action) 84%,var(--ui-ink))}
+.shell .nutrition :is(.nutrition-form,.nutrition-card) :is(input,textarea,select):focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+:root[data-studio-theme=light] #running-economy-root :is(.classification,li.active) {color:color-mix(in srgb,var(--tone,var(--ui-ink)) 42%,#161614)}
+:root[data-studio-theme=light] .v1 .goals-list span:first-child {color:color-mix(in srgb,var(--tone) 40%,var(--ui-ink))}
+:root[data-studio-theme=light] .v1 .rings text{fill:var(--ui-ink)}
+:root[data-studio-theme=light] .v1 .rings circle[pathLength]{stroke:color-mix(in srgb,var(--goal-tone) 56%,var(--ui-ink))}
+:root[data-studio-theme=light] #steps-goal-ring .goal-ring-progress{stroke:var(--ui-teal)}
+:root[data-studio-theme=light] #exercise-goal-ring .goal-ring-progress{stroke:var(--ui-violet)}
+.shell .night-report .hs-row[aria-pressed=true]{box-shadow:none;background:var(--ui-raised)}
+.shell .night-report .hs-row{background:var(--ui-panel)}
+.shell .night-report .hs-row:hover{background:var(--ui-raised)}
+.app-frame :is(.dashboard-tab,.ps-step,.btn,.v1-fold,.v1-icon,.v1-expand):focus-visible{outline:2px solid var(--ui-focus);outline-offset:-3px}
+#app-content #run-analysis-panel .ao .metric-item:focus-visible {outline-color:var(--ui-focus);outline-offset:-4px}
+#app-content #run-analysis-panel > summary {padding-top:2px;border:0}
+#run-analysis-panel .run-bar .view-tabs button:focus-visible {outline-offset:-3px}
+#app-content #run-analysis-panel .run-bar :is(.selection,.date-field):focus-within{outline:2px solid var(--ui-focus)}
+#app-content #run-analysis-panel .run-bar .selection .caption small{color:var(--ui-soft);font-weight:500}
+#app-content #run-analysis-panel .run-bar .selection .caption strong{font-weight:600}
+.app-frame .toolbar :is(.btn,input),.shell .btn:not(:disabled,:hover,[aria-pressed=true],[aria-selected=true]){border-color:var(--ui-edge)}
+.app-frame #refresh:not(:disabled) {background:var(--text);color:var(--bg);border-radius:var(--studio-ui-radius-control);font-weight:550}
+.app-frame #refresh:not(:disabled):hover {background:var(--muted);color:var(--surface)}
+.shell #ps-summary .load-summary-heading h2{font-size:var(--studio-title)}
+.shell #ps-summary .load-summary-heading p{display:none}
+.shell .v1 .v1-metrics .metric .metric-title{color:var(--ui-soft);font-weight:550}
+.shell .v1 .v1-metrics .metric .metric-value strong{font-weight:600}
+.shell .v1 .v1-metrics .metric .metric-state:not(.attention){color:var(--ui-action)}
+@media(max-width:540px){
+ body[data-ps=performance] .shell #ps-mobile a,.app-frame #ps-mobile a,.app-frame #ps-mobile button{min-width:44px;padding-inline:4px}
+ .shell .refresh-indicator[data-state] {gap:8px;justify-content:flex-start;padding:0;margin-bottom:6px}
+ .shell .refresh-indicator .refresh-copy small,.shell .refresh-indicator .refresh-copy strong{font-size:12px}
+ .shell .topbar {padding-bottom:8px}
+ .shell #app-content #run-analysis-panel > summary{min-height:36px;padding:0 0 4px}
+}
+@media (forced-colors:active) {
+ .app-frame [aria-current],.app-frame [aria-selected=true],.app-frame button[aria-pressed=true]{outline:1px solid Highlight;outline-offset:-2px}
 }

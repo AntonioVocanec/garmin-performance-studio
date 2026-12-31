@@ -66,11 +66,11 @@
 </div>
 <style>
   .distribution{margin-top:13px;font-size:13px}
-  .zone-row{display:grid;grid-template-columns:30px 1fr 67px 57px;align-items:center;text-align:right;gap:8px;min-height:39px;border-bottom:1px solid #293943}
+  .zone-row{display:grid;grid-template-columns:30px 1fr 67px 57px;align-items:center;text-align:right;gap:8px;min-height:39px;border-bottom:1px solid var(--ui-edge)}
   .zone-row.wide{grid-template-columns:99px 1fr 67px 57px}
-  b{text-align:left}.meter{height:9px;border-radius:4px;background:#293b46;overflow:hidden}
+  b{text-align:left}.meter{height:9px;border-radius:4px;background:var(--ui-edge);overflow:hidden}
   i{display:block;height:100%;border-radius:4px}
-  .zone-row span:last-child{color:#abc3ce}
+  .zone-row span:last-child{color:var(--ui-soft)}
   @media(max-width:500px){
     .zone-row,.zone-row.wide{font-size:12px;grid-template-columns:1fr 62px 52px;padding:8px 0}
     .meter{grid-row:2;grid-column:span 3}

@@ -40,6 +40,6 @@
   .original { opacity: 0; }
   .ready { opacity: 1; }
   .failure { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center;
-    flex-wrap: wrap; gap: .5rem; padding: .5rem; background: var(--panel, #101c21); }
+    flex-wrap: wrap; gap: .5rem; padding: .5rem; background: var(--panel, var(--ui-panel)); }
   button { min-height: var(--nutrition-touch,44px); }
 </style>

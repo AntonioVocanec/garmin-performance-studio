@@ -5,17 +5,16 @@
   display: block;
   min-width: 0;
   margin: 0;
-  color-scheme: dark;
-  background: #080f14;
-  color: #edf6fb;
+  color-scheme: var(--ui-scheme);
+  background: var(--ui-inset);
+  color: var(--ui-ink);
   font:
     15px/1.48 'Segoe UI',
-    system-ui,
-    sans-serif;
+    var(--studio-font);
   font-variant-numeric: tabular-nums;
-  --c: #6bdcef;
-  --m: #9cbbc8;
-  --l: #273e48;
+  --c: var(--ui-blue);
+  --m: var(--ui-soft);
+  --l: var(--ui-edge);
 }
 main {
   max-width: 1040px;
@@ -33,7 +32,7 @@ header span,
   color: var(--c);
 }
 article {
-  background: #101c23;
+  background: var(--ui-panel);
   border: 1px solid var(--l);
   border-radius: 19px;
   padding: 24px;
@@ -90,7 +89,7 @@ select {
   cursor: pointer;
   border: 1px solid var(--l);
   border-radius: 10px;
-  background: #0a141b;
+  background: var(--ui-inset);
   color: inherit;
   min-height: 44px;
   padding: 8px 12px;
@@ -101,8 +100,8 @@ select:hover {
 }
 button[aria-pressed='true'] {
   color: var(--c);
-  background: #17313d;
-  border-color: #427082;
+  background: var(--ui-raised);
+  border-color: var(--ui-soft);
   box-shadow: inset 0 -2px var(--c);
 }
 #metrics,
@@ -124,7 +123,7 @@ button[aria-pressed='true'] {
 }
 #metrics b {
   font-size: 21px;
-  color: #f5fbff;
+  color: var(--ui-ink);
 }
 #metrics button > span {
   font-size: 14px;
@@ -132,7 +131,7 @@ button[aria-pressed='true'] {
 .bar {
   height: 5px;
   width: 100%;
-  background: #293c46;
+  background: var(--ui-edge);
   border-radius: 4px;
   margin: 6px 0;
 }
@@ -143,18 +142,18 @@ button[aria-pressed='true'] {
   border-radius: 4px;
 }
 #metrics button:nth-child(2) i {
-  background: #bdaaff;
+  background: var(--ui-violet);
 }
 #metrics button:nth-child(4) i {
-  background: #ffcb77;
+  background: var(--ui-yellow);
 }
 #metrics button:nth-child(5) i {
-  background: #7ddcb4;
+  background: var(--ui-green);
 }
 nav,
 .segment {
   border-radius: 12px;
-  background: #080f14;
+  background: var(--ui-inset);
   padding: 4px;
 }
 nav {
@@ -179,7 +178,7 @@ nav button,
 label select {
   display: block;
   width: 100%;
-  color: #eaf9fa;
+  color: var(--ui-ink);
   margin-top: 5px;
   font-size: 15px;
 }
@@ -205,7 +204,7 @@ label select {
 }
 #grid button {
   font-size: 14px;
-  color: #bed1dc;
+  color: var(--ui-soft);
   padding: 15px;
   justify-content: flex-start;
   gap: 8px;
@@ -215,7 +214,7 @@ label select {
   height: 36px;
 }
 .dish {
-  color: white;
+  color: var(--ui-ink);
   line-height: 1.32;
 }
 .dish b {
@@ -223,7 +222,7 @@ label select {
 }
 #grid strong {
   margin-top: auto;
-  color: #91e7c1;
+  color: var(--ui-green);
   padding-top: 5px;
 }
 .inner,
@@ -240,7 +239,7 @@ article > details {
   margin-top: 13px;
 }
 .slider b {
-  color: #eaf9fa;
+  color: var(--ui-ink);
   font-size: 15px;
 }
 output {
@@ -258,23 +257,23 @@ input[type='range'] {
 .source,
 .warning,
 .empty {
-  background: #142c34;
+  background: var(--ui-raised);
   border-radius: 10px;
   margin: 12px 0;
   padding: 13px 15px;
 }
 .lead {
-  color: #8ae5c0;
-  border-left: 3px solid;
+  color: var(--ui-green);
+  border:1px solid var(--ui-edge);
   font-weight: 600;
 }
 .source {
-  background: #0b161d;
+  background: var(--ui-inset);
 }
 .warning,
 .warn {
-  background: #302923;
-  color: #ffda90;
+  background: var(--ui-raised);
+  color: var(--ui-yellow);
 }
 .warning summary {
   color: inherit;
@@ -314,10 +313,10 @@ details p,
 .keep,
 .remove {
   margin: 8px 0;
-  color: #bdd2da;
+  color: var(--ui-soft);
 }
 .keep {
-  color: #89dfbc;
+  color: var(--ui-green);
 }
 details .row {
   padding: 8px 0;
@@ -329,7 +328,7 @@ details .row {
 button:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 2px solid #e6fdff;
+  outline: 2px solid var(--ui-edge);
   outline-offset: 2px;
 }
 @media (max-width: 730px) {

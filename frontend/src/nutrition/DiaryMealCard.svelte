@@ -181,7 +181,7 @@
   .nutrition-meal header h4 {margin:0; flex:1;min-width:0}
   button {font:inherit; cursor:pointer; min-height:var(--nutrition-touch,44px); border:0; border-radius:var(--nutrition-radius-control,10px)}
   button:disabled {opacity:.55; cursor:default}
-  .toggle {display:flex; gap:var(--nutrition-space-3,12px); align-items:center; width:100%; padding:0; background:transparent; color:var(--text); font-size:1.12rem; font-weight:750}
+  .toggle {display:flex; gap:var(--nutrition-space-3,12px); align-items:center; width:100%; padding:0; background:transparent; color:var(--text); font-size:1.12rem; font-weight:650}
   .meal-label {min-width:0;overflow-wrap:anywhere;text-align:start}
   .chevron {flex:none;width:8px; height:8px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg)}
   .chevron.expanded {transform:rotate(225deg)}
@@ -198,6 +198,6 @@
   }
   ul {list-style:none; margin:0; padding:0}
   .actions {margin-top:6px}
-  .add {margin-inline-start:auto; border-radius:24px; padding:8px 18px; background:var(--cyan); color:var(--bg); font-weight:750}
+  .add {margin-inline-start:auto; border-radius:var(--studio-ui-radius-control,9px); padding:8px 18px; background:var(--ui-action); color:var(--ui-on-action); font-weight:650}
   .add:hover:enabled {filter:brightness(1.1)}
 </style>

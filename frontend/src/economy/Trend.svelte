@@ -67,7 +67,7 @@
 
 </script>
 
-<div class="field" style:--economy-tone={tone}>
+<div class="field" style:--source-tone={tone}>
   {#if daily && ongap}<span id={keyHelp} class="key-help">Strelice pregledavaju zapise. Shift i strelica pregledavaju svaki datum. Spojnica nije novo mjerenje.</span>{/if}
   <div class="plot" class:dense={daily && rows.length>40} role="slider" tabindex="0" aria-label="Odaberi zapis na grafu"
     aria-valuemin={1} aria-valuemax={daily&&ongap?span+1:rows.length} aria-valuenow={daily&&ongap?activeDateOffset+1:index+1}
@@ -109,21 +109,24 @@
 
 <style>
   .key-help{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .field{margin:24px 23px 12px 42px;font-size:12px;color:#b0c6d0;container-type:inline-size}
+  .field{--economy-tone:var(--source-tone);margin:24px 23px 12px 42px;font-size:12px;color:var(--ui-soft);container-type:inline-size}
+  :global([data-studio-theme=light]) .field{--economy-tone:color-mix(in srgb,var(--source-tone) 52%,var(--ui-ink))}
+  .field polyline{stroke:var(--economy-tone)}
+  .field stop{stop-color:var(--economy-tone)}
   .plot{position:relative;height:184px;cursor:crosshair;outline-offset:6px;touch-action:pan-y pinch-zoom;user-select:none}
-  .plot:focus-visible{outline:2px solid #85deff}
-  .rule{position:absolute;width:100%;border-top:1px dashed #304851}
+  .plot:focus-visible{outline:2px solid var(--ui-blue)}
+  .rule{position:absolute;width:100%;border-top:1px dashed var(--ui-edge)}
   .rule span{position:absolute;white-space:nowrap;transform:translateY(-55%);right:calc(100% + 13px)}
   svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-  i{position:absolute;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:#10242e;border:2px solid var(--economy-tone)}
+  i{position:absolute;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:var(--ui-panel);border:2px solid var(--economy-tone)}
   .dense i:not(.chosen,.reference){width:3px;height:3px;border:0;background:var(--economy-tone)}
-  .reference{width:12px;height:12px;border-radius:2px;transform:translate(-50%,-50%) rotate(45deg);background:#c7b5ff;border-color:#10242e;outline:1px solid #c7b5ff;z-index:1}
-  .chosen{background:var(--economy-tone);border:2px solid #10242e;box-shadow:0 0 0 2px var(--economy-tone),0 0 0 6px color-mix(in srgb,var(--economy-tone) 15%,transparent);width:13px;height:13px;z-index:2}
-  .chosen.reference{outline:2px solid #c7b5ff;outline-offset:2px;box-shadow:none}
-  i.inherited-point,.dense i.inherited-point:not(.chosen){border:1.5px dashed #b1d5cd;background:#10242e;width:8px;height:8px}
-  .inherited-point.chosen{box-shadow:0 0 0 2px #b1d5cd88,0 0 0 6px #b1d5cd18}
+  .reference{width:12px;height:12px;border-radius:2px;transform:translate(-50%,-50%) rotate(45deg);background:var(--ui-violet);border-color:var(--ui-edge);outline:1px solid var(--ui-violet);z-index:1}
+  .chosen{background:var(--economy-tone);border:2px solid var(--ui-edge);box-shadow:0 0 0 2px var(--economy-tone),0 0 0 6px color-mix(in srgb,var(--economy-tone) 15%,transparent);width:13px;height:13px;z-index:2}
+  .chosen.reference{outline:2px solid var(--ui-violet);outline-offset:2px;box-shadow:none}
+  i.inherited-point,.dense i.inherited-point:not(.chosen){border:1.5px dashed var(--ui-soft);background:var(--ui-panel);width:8px;height:8px}
+  .inherited-point.chosen{box-shadow:0 0 0 2px color-mix(in srgb,var(--ui-soft) 53.3%,transparent),0 0 0 6px var(--ui-wash)}
   .cursor{position:absolute;inset-block:0;border-left:1px dashed color-mix(in srgb,var(--economy-tone) 60%,transparent)}
-  .baseline{border-color:#c7b5ff99}
+  .baseline{border-color:color-mix(in srgb,var(--ui-violet) 60%,transparent)}
   .ticks{margin-top:12px;height:18px;position:relative}
   .ticks span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
   @container (max-width:530px){.field{margin-left:34px}.plot{height:150px}.minor{display:none}.rule span{right:calc(100% + 7px)}}

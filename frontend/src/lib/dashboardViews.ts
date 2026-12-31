@@ -2,6 +2,7 @@ import {mount} from 'svelte';
 import DashboardTabs from './DashboardTabs.svelte';
 import {isOverviewRunFragment,readOverviewRun} from './overviewRunRoute';
 import {zagrebToday} from './api';
+import {onRemoteNutritionChange} from './dailyNutritionCache';
 import {get} from 'svelte/store';
 import {analyseRun,selectedRun} from './selectedRun';
 import {captureOnBackground, takeCheckpoint} from './tabResume';
@@ -17,7 +18,7 @@ export function viewIsActive(view: ViewId): boolean {
 }
 
 // A report opened by the user follows the selected day when its tab becomes visible.
-export function onVisibleDate(view: ViewId, changed: () => void) {
+export function onVisibleDate(view: ViewId, changed: () => void, published?: () => void) {
   const input = document.querySelector<HTMLInputElement>("#date")!;
   let previous = input.value;
   const sync = () => {
@@ -28,7 +29,12 @@ export function onVisibleDate(view: ViewId, changed: () => void) {
   };
   input.addEventListener("change", sync);
   window.addEventListener("dashboard:navigation", sync);
+  // A corrected archive on the same day should preserve filters and selection.
+  const stop = published && onRemoteNutritionChange(key => {
+    if (key === 'source:' + input.value && viewIsActive(view)) published();
+  });
   return () => {
+    stop?.();
     input.removeEventListener("change", sync);
     window.removeEventListener("dashboard:navigation", sync);
   };
@@ -697,6 +703,7 @@ export function initializeDashboardViews(): void {
   const scrollToDashboardTarget = (target: HTMLElement | null, followSection = false) => {
     stopFollowingAnchor();
     if (!target) return;
+    target.style.removeProperty("--tool-anchor");
     const destination = () => {
       const isNestedLoadSummary = target.id !== "ps-summary" && Boolean(target.closest("#ps-summary"));
       if (activeView === "performance" && target.closest("[data-nav-group]") && !isNestedLoadSummary && target.id !== "daily-training-data") return 0;
@@ -706,8 +713,10 @@ export function initializeDashboardViews(): void {
       return Math.max(0, visibleTarget.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top + scrollRoot.scrollTop - offset);
     };
     let top = destination();
-    // On entry the comparison checkboxes can already be under the pointer.
-    scrollRoot.scrollTo({top, behavior:target.id === "running-comparison" ? "instant" : scrollBehavior()});
+    // At a tool's entry point WebKit can already have followed its fragment.
+    // Settle the toolbar immediately so a press and release hit the same control.
+    const toolEntry = activeView === 'performance' && top === 0;
+    scrollRoot.scrollTo({top, behavior:toolEntry || target.id === "running-comparison" ? "instant" : scrollBehavior()});
     const panel = panels.get(activeView);
     const hash = location.hash;
     if (!panel || !panel.contains(target) || !target.id || (!followSection && hash !== '#' + target.id)) return;
@@ -844,6 +853,19 @@ export function initializeDashboardViews(): void {
   });
   // The graph and date tabs can be in use before deferred dashboard charts finish.
   document.getElementById('training-load')?.addEventListener('pointerdown', noteUserScroll, {passive:true});
+  // WebKit can realign the fragment on hover or focus before a click arrives.
+  // Keep the native anchor at the reader's position until navigation takes over.
+  const alignToolAnchor = (event: PointerEvent) => {
+    if (!(event.target instanceof Element) || !event.target.closest("button,summary,input,label")) return;
+    const target = event.target.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#running-comparison,#run-analysis):target");
+    if (!target) return;
+    if (event.type === "pointerdown") noteUserScroll();
+    const inset = parseFloat(getComputedStyle(scrollRoot).scrollPaddingTop) || 0;
+    const offset = target.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top - inset;
+    target.style.setProperty("--tool-anchor", offset + "px");
+  };
+  panels.get("performance")?.addEventListener("pointerover", alignToolAnchor, {passive:true});
+  panels.get("performance")?.addEventListener("pointerdown", alignToolAnchor, {passive:true});
   // A late dashboard refresh must not pull the form away between press and release.
   for (const id of ["my-performance-root", "run-analysis-root", "run-records-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams", "blood-labs"]) {
     const report = document.getElementById(id);

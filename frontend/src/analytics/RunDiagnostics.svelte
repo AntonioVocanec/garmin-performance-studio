@@ -349,14 +349,14 @@
  .diagnostics .carbs b{color:var(--text);font-weight:600}
  .diagnostics .carbs a{display:flex;align-items:center;min-height:var(--studio-ui-touch,44px)}
  .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:.3rem;margin:.5rem 0 .25rem}
- .strip button{display:grid;gap:.12rem;justify-items:center;align-content:center;min-height:48px;min-width:0;font:inherit;font-size:.81rem;line-height:1.12;margin:0;padding:0;border:1px solid #53deb344;color:var(--mint);border-radius:.5rem;background:#49dca912}
+ .strip button{display:grid;gap:.12rem;justify-items:center;align-content:center;min-height:48px;min-width:0;font:inherit;font-size:.81rem;line-height:1.12;margin:0;padding:0;border:1px solid color-mix(in srgb,var(--ui-teal) 26.7%,transparent);color:var(--mint);border-radius:.5rem;background:color-mix(in srgb,var(--ui-teal) 7.1%,transparent)}
  .strip button b{color:inherit;font-size:1rem}
- .strip button.slow{background:#ffbf5512;border-color:#ffc66a59;color:#ffce85}
- .strip button.fast{background:#56ddfe12;border-color:#56ddfe55;color:var(--cyan)}
+ .strip button.slow{background:color-mix(in srgb,var(--ui-yellow) 7.1%,transparent);border-color:color-mix(in srgb,var(--ui-yellow) 34.9%,transparent);color:var(--ui-yellow)}
+ .strip button.fast{background:color-mix(in srgb,var(--ui-blue) 7.1%,transparent);border-color:color-mix(in srgb,var(--ui-blue) 33.3%,transparent);color:var(--cyan)}
  .strip button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:1px}
  .picked{font-weight:600;padding-block:.3rem}
  .legend{display:flex;align-items:center;gap:.25rem .75rem;flex-wrap:wrap;font-size:.81rem;color:var(--muted)}
- .legend .slower{color:#ffce85}
+ .legend .slower{color:var(--ui-yellow)}
  @media(max-width:560px){.strip{grid-template-columns:repeat(5,minmax(0,1fr))}}
  p{margin:.4rem 0}a{color:var(--cyan)}b{color:var(--mint)}summary{cursor:pointer;color:var(--cyan);font-weight:650;padding:.65rem 0;min-height:var(--studio-ui-touch,44px)}
  details{border-top:1px solid var(--line);margin-top:.4rem}

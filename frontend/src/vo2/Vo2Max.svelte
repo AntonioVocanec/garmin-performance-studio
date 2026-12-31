@@ -283,7 +283,7 @@
           </div>
           <div class="vo-selector">
             <button aria-label="Prethodni dan na grafu" disabled={!prev} onclick={()=>choose(prev!.date)}>‹</button>
-            <div aria-live="polite">{label(current.date)} <strong style:color={selectedRating?.tone??undefined}>{current.value===null?'Bez zapisa':number(current.value)}</strong>{#if selectedRating}<small class="vo-point-rating">{selectedRating.label}</small>{/if}</div>
+            <div aria-live="polite">{label(current.date)} <strong class="score-ink" style:--class-ink={selectedRating?.tone??undefined}>{current.value===null?'Bez zapisa':number(current.value)}</strong>{#if selectedRating}<small class="vo-point-rating">{selectedRating.label}</small>{/if}</div>
             <button aria-label="Sljedeći dan na grafu" disabled={!next} onclick={()=>choose(next!.date)}>›</button>
           </div>
           <div class="vo-day-activities" bind:this={host}></div>
@@ -313,52 +313,52 @@
   </details>
 </section>
 <style>
-  .vo{min-width:0;container-type:inline-size;color:var(--text,#edf5f4);font:15px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark;overflow-wrap:anywhere}
+  .vo{min-width:0;container-type:inline-size;color:var(--text,var(--ui-ink));font:15px/1.5 var(--studio-font);font-variant-numeric:tabular-nums;color-scheme:var(--ui-scheme);overflow-wrap:anywhere}
   .vo *{box-sizing:border-box}
   .vo-tools,.vo-top,.vo-legend,.vo-selector,.vo-hint{display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-tight,10px)}
-  small,.vo-legend span{font-size:13px;color:var(--ps-muted,#b0c6d0);font-weight:450;letter-spacing:0}
-  .vo-head,.vo-layout,details{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:var(--studio-ui-radius-card,14px);padding:18px;min-width:0}
-  .vo-head{position:relative;overflow:hidden;background:#102631;display:flex;gap:5%;align-items:center}
+  small,.vo-legend span{font-size:13px;color:var(--ps-muted,var(--ui-soft));font-weight:450;letter-spacing:0}
+  .vo-head,.vo-layout,details{background:var(--ps-card,var(--ui-panel));border:1px solid var(--ps-line,var(--ui-edge));border-radius:var(--studio-ui-radius-card,14px);padding:18px;min-width:0}
+  .vo-head{position:relative;overflow:hidden;background:var(--ui-panel);display:flex;gap:5%;align-items:center}
   .vo-art{position:absolute;inset:0 0 0 auto;width:46%;mask-image:linear-gradient(to right,transparent,#000 66%)}
-  .vo-reading,.vo-change{position:relative;font-size:14px;color:#d9e8e9}
-  .vo-change div{font-weight:660;font-size:24px;color:var(--ps-mint,#87e8cb)}
-  h2{margin:0;font:inherit;font-size:17px;font-weight:680;letter-spacing:-.3px}
-  .vo-value{font-size:42px;font-weight:700;letter-spacing:-1px;line-height:1.28;color:white}
-  .vo-value small{font-size:15px;color:#dbedef}
+  .vo-reading,.vo-change{position:relative;font-size:14px;color:var(--ui-ink)}
+  .vo-change div{font-weight:660;font-size:24px;color:var(--ps-mint,var(--ui-teal))}
+  h2{margin:0;font:inherit;font-size:17px;font-weight:650;letter-spacing:-.3px}
+  .vo-value{font-size:42px;font-weight:650;letter-spacing:-1px;line-height:1.28;color:var(--ui-ink)}
+  .vo-value small{font-size:15px;color:var(--ui-teal)}
   .vo-tools{margin:18px 0 12px}
   button,summary{cursor:pointer;font:inherit;font-weight:620}
-  button{border:1px solid #35515a;color:#daedef;background:transparent;border-radius:var(--studio-ui-radius-card,14px);min-height:var(--studio-ui-touch,44px);padding:0 12px;font-size:14px}
-  button:hover:enabled{background:#294951}button:disabled{opacity:.42;cursor:default}
-  .vo-switch{display:flex;background:#122831;border-radius:14px;padding:4px}
+  button{border:1px solid var(--ui-edge);color:var(--ui-teal);background:transparent;border-radius:var(--studio-ui-radius-card,14px);min-height:var(--studio-ui-touch,44px);padding:0 12px;font-size:14px}
+  button:hover:enabled{background:var(--ui-edge)}button:disabled{opacity:.42;cursor:default}
+  .vo-switch{display:flex;background:var(--ui-panel);border-radius:14px;padding:4px}
   .vo-switch button{border:0;flex:1;white-space:nowrap}
-  .vo-switch button[aria-pressed=true]{background:var(--ps-mint,#87e8cb);color:#082322}
+  .vo-switch button[aria-pressed=true]{background:var(--ps-mint,var(--ui-teal));color:var(--ui-bg)}
   .vo-layout>article{min-width:0}
   @container(min-width:880px){
     .vo-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,35cqw,344px);align-items:start;gap:var(--studio-ui-space-5,20px)}
-    .vo-layout > :global(.vo-ratings){border-top:0;border-inline-start:1px solid var(--ps-line,#304851);
+    .vo-layout > :global(.vo-ratings){border-top:0;border-inline-start:1px solid var(--ps-line,var(--ui-edge));
       margin-top:0;padding:0 0 0 16px}
     .vo-layout .vo-legend{align-self:flex-start}
     .vo-layout .vo-plot{height:clamp(210px,22cqw,250px)}
   }
   .vo-legend{font-weight:600;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap;justify-content:flex-start}
   .vo-plot span{white-space:nowrap}
-  i{background:#7decd6;width:10px;height:10px;border-radius:50%}
-  .vo-plot{position:relative;height:184px;margin:26px 20px 46px 52px;font-size:12px;color:#b1c6cb}
-  .vo-line{position:absolute;width:100%;border-top:1px solid #294048}
+  i{background:var(--ui-teal);width:10px;height:10px;border-radius:50%}
+  .vo-plot{position:relative;height:184px;margin:26px 20px 46px 52px;font-size:12px;color:var(--ui-soft)}
+  .vo-line{position:absolute;width:100%;border-top:1px solid var(--ui-edge)}
   .vo-line span{position:absolute;right:calc(100% + 10px);transform:translateY(-50%)}
   .vo-tick{position:absolute;top:calc(100% + 9px);transform:translateX(-50%)}
-  .vo-chart-grade{font-size:.84rem;color:var(--vo-tone);border:1px solid color-mix(in srgb,var(--vo-tone) 50%,transparent);border-radius:999px;padding:2px 8px}
+  .vo-chart-grade{font-size:.84rem;color:light-dark(color-mix(in srgb,var(--vo-tone) 43%,#060805),var(--vo-tone));border:1px solid color-mix(in srgb,var(--vo-tone) 50%,transparent);border-radius:999px;padding:2px 8px}
   .vo-data{position:absolute;overflow:visible}
   .vo-data line[data-join]{stroke:var(--vo-tone)}
   .vo-data polygon[data-vo-area]{fill:var(--vo-tone)}
   input{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);margin:0;opacity:0;cursor:crosshair}
-  .vo :focus-visible,.vo-plot:focus-within{outline:3px solid #ffd09c;outline-offset:4px}
-  .vo-selector{background:#192f37;border-radius:var(--studio-ui-radius-card,14px);text-align:center;margin-bottom:10px}
+  .vo :focus-visible,.vo-plot:focus-within{outline:3px solid var(--ui-yellow);outline-offset:4px}
+  .vo-selector{background:var(--ui-raised);border-radius:var(--studio-ui-radius-card,14px);text-align:center;margin-bottom:10px}
   .vo-selector button{font-size:24px;min-width:46px}
   .vo-point-rating{margin-inline-start:6px}
-  strong{color:#ffd09c;margin-left:10px}
+  strong{color:var(--ui-yellow);margin-left:10px}
   .vo-hint button{white-space:nowrap}
-  .vo-scroll button{color:#85deff;padding:0 4px;border:0;text-decoration:underline}
+  .vo-scroll button{color:var(--ui-blue);padding:0 4px;border:0;text-decoration:underline}
   .vo-scroll table{min-width:0;display:table;white-space:normal}
   .vo-scroll td,.vo-scroll th{white-space:normal;padding:5px}
   .vo input{padding:0;border:0;max-width:none;min-width:0;touch-action:pan-y}
@@ -366,11 +366,11 @@
 
   .vo-scroll{overflow:auto;height:330px;margin-top:12px}
   table{width:100%;text-align:left;border-collapse:collapse}
-  td,th{padding:9px;border-bottom:1px solid #2b4149}
-  th{position:sticky;top:0;background:#18333c}
+  td,th{padding:9px;border-bottom:1px solid var(--ui-edge)}
+  th{position:sticky;top:0;background:var(--ui-raised)}
   td:last-child,th:last-child{text-align:right}
   details{margin-top:16px;padding:0 24px}summary{padding:19px 0}
-  details[open]{padding-bottom:20px}p{margin:0 0 14px;color:#cbdbde;max-width:80ch}
+  details[open]{padding-bottom:20px}p{margin:0 0 14px;color:var(--ui-soft);max-width:80ch}
   @container(max-width:790px){
     .vo-art{width:33%}
   }

@@ -267,7 +267,7 @@
  .line{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
  h3,h4{margin:0;color:var(--text);font-size:18px;letter-spacing:-.02em}
  h4{margin-top:18px;font-size:16px}
- .value{font-weight:680;letter-spacing:-.03em;font-size:24px;color:var(--signal);margin:7px 0 0}
+ .value{font-weight:650;letter-spacing:-.03em;font-size:24px;color:var(--signal);margin:7px 0 0}
  small{color:var(--muted);font-size:13px;font-weight:450;letter-spacing:normal}
  p{margin:6px 0;color:var(--muted)}
  b,strong{color:var(--text)}
@@ -279,7 +279,7 @@
  .peers p,.peers .line{font-size:13px}
  ol{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;padding:0;list-style:none;margin:17px 0 3px}
  li{border-radius:7px;background:var(--surface-hi);color:var(--muted);text-align:center;padding:5px 0}
- li.filled{background:color-mix(in srgb,var(--signal) 15%,var(--surface));color:var(--signal);font-weight:700}
+ li.filled{background:color-mix(in srgb,var(--signal) 15%,var(--surface));color:var(--signal);font-weight:650}
  .track{position:relative;height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin:8px 0 3px}
  .track::after{content:'';position:absolute;inset:0 auto 0 50%;background:var(--text);width:2px}
  .track div{height:100%;background:var(--mint)}
@@ -300,6 +300,6 @@
  td,th{padding:5px 3px;text-align:right;font-size:13px;color:var(--text);letter-spacing:normal;text-transform:none}
  th:first-child,td:first-child{text-align:left}
  dialog{width:min(590px,94vw);max-height:85dvh;margin:auto;overflow:auto;overscroll-behavior:contain;box-shadow:var(--shadow);font-size:15px}
- dialog::backdrop{background:rgb(5 16 25/.68)}
+ dialog::backdrop{background:var(--ui-scrim)}
  dialog > .line{position:sticky;top:0;z-index:1;background:var(--surface);box-shadow:0 -23px var(--surface);padding-bottom:8px;border-bottom:1px solid var(--line)}
 </style>

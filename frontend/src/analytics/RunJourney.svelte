@@ -257,7 +257,7 @@
  {/if}
 </details>
 <style>
- .baseline{padding:.75rem;border-left:3px solid var(--mint);background:rgba(70,210,165,.055);overflow-wrap:anywhere}
+ .baseline{padding:.75rem;border-left:3px solid var(--mint);background:color-mix(in srgb,var(--ui-teal) 5.5%,transparent);overflow-wrap:anywhere}
  .baseline summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);color:var(--cyan);align-content:center}
  .journey{container-type:inline-size;border:1px solid var(--line);border-radius:.95rem;background:var(--surface);padding:.35rem .85rem;margin:.75rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  section{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;padding:.5rem 0}
@@ -282,7 +282,7 @@
  .data{display:grid;grid-template-columns:.75fr 1fr 1fr 1fr;align-items:start;gap:.25rem .45rem;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .data :not(:nth-child(4n+1)){text-align:right}
  .notice,.note{border-left:2px solid var(--cyan);padding:.35rem .7rem;font-size:var(--studio-ui-text-detail,var(--text-detail));line-height:1.5}
- .notice{border-color:#e4b570;color:var(--text)}.note small{display:block}
+ .notice{border-color:var(--ui-yellow);color:var(--text)}.note small{display:block}
  :is(button,input,summary,select):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  @container(max-width:30rem){
   .top{display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem}

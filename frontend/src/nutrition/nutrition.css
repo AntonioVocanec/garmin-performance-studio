@@ -1,4 +1,4 @@
-.nutrition{display:grid;gap:var(--nutrition-space-4,16px);min-width:0}.nutrition .panel{padding:var(--nutrition-panel-padding);min-width:0;border-radius:var(--nutrition-radius-card)}.nutrition h2,.nutrition h3,.nutrition h4{margin:0 0 12px}.nutrition p{margin:8px 0;overflow-wrap:anywhere}.nutrition-toolbar,.nutrition-actions{display:flex;align-items:center;gap:var(--nutrition-space-3,12px);flex-wrap:wrap}.nutrition-toolbar h2{margin:0 auto 0 0}.nutrition-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--nutrition-space-4,16px)}.nutrition-wide{grid-column:1/-1}.nutrition-value{display:block;font-size:32px;letter-spacing:-.04em;color:var(--cyan)}.nutrition-value small{font-size:14px;letter-spacing:0;color:var(--muted)}.nutrition-form{display:grid;gap:var(--nutrition-space-4,16px);margin-top:14px}.nutrition-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--nutrition-space-3,12px)}.nutrition label{display:grid;gap:6px;font-size:var(--nutrition-text-detail,var(--text-detail));color:var(--muted);min-width:0}.nutrition input,.nutrition select,.nutrition textarea{width:100%;min-width:0;min-height:var(--nutrition-touch,44px);padding:10px 12px;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);background:var(--bg);color:var(--text);font:inherit}.nutrition textarea{resize:vertical}.nutrition .btn{min-height:var(--nutrition-touch);border-radius:var(--nutrition-radius-control);font-size:var(--nutrition-text-detail);white-space:normal;overflow-wrap:anywhere}.nutrition .nutrition-check{display:flex;align-items:center;gap:var(--nutrition-space-3,12px);min-height:var(--nutrition-touch,44px)}.nutrition-check input{width:20px;min-height:20px;height:20px;flex:none}.nutrition-notice{padding:14px 16px;border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px);background:var(--surface)}.nutrition [role=alert]{border-color:var(--rose)}.nutrition-details>summary{display:flex;justify-content:space-between;gap:var(--nutrition-space-3,12px);cursor:pointer;font-weight:700;min-height:var(--nutrition-touch,44px)}.nutrition details:not(.nutrition-details)>summary{cursor:pointer;min-height:var(--nutrition-touch,44px);padding:9px 0;overflow-wrap:anywhere}.nutrition-row,.nutrition-kv{display:flex;justify-content:space-between;gap:var(--nutrition-space-3,12px);align-items:center;padding:12px 0;border-bottom:1px solid var(--line);min-width:0}.nutrition-row>div,.nutrition-row>span{min-width:0;overflow-wrap:anywhere}.nutrition-kv b{text-align:right}.nutrition .quiet{font-size:var(--nutrition-text-detail,var(--text-detail));line-height:1.6}.nutrition progress{accent-color:var(--cyan);width:100%;height:9px}.nutrition-ingredient{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end;gap:var(--nutrition-space-3,12px)}.nutrition-week{display:grid;gap:var(--nutrition-space-3,12px)}.nutrition-plan-item{padding:12px 0;border-top:1px solid var(--line)}.nutrition :focus-visible{outline:2px solid var(--cyan);outline-offset:3px}.nutrition input[type=checkbox]{accent-color:var(--cyan)}
+.nutrition{display:grid;gap:var(--nutrition-space-4,16px);min-width:0}.nutrition .panel{padding:var(--nutrition-panel-padding);min-width:0;border-radius:var(--nutrition-radius-card)}.nutrition h2,.nutrition h3,.nutrition h4{margin:0 0 12px}.nutrition p{margin:8px 0;overflow-wrap:anywhere}.nutrition-toolbar,.nutrition-actions{display:flex;align-items:center;gap:var(--nutrition-space-3,12px);flex-wrap:wrap}.nutrition-toolbar h2{margin:0 auto 0 0}.nutrition-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--nutrition-space-4,16px)}.nutrition-wide{grid-column:1/-1}.nutrition-value{display:block;font-size:32px;letter-spacing:-.04em;color:var(--cyan)}.nutrition-value small{font-size:14px;letter-spacing:0;color:var(--muted)}.nutrition-form{display:grid;gap:var(--nutrition-space-4,16px);margin-top:14px}.nutrition-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--nutrition-space-3,12px)}.nutrition label{display:grid;gap:6px;font-size:var(--nutrition-text-detail,var(--text-detail));color:var(--muted);min-width:0}.nutrition input,.nutrition select,.nutrition textarea{width:100%;min-width:0;min-height:var(--nutrition-touch,44px);padding:10px 12px;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);background:var(--bg);color:var(--text);font:inherit}.nutrition textarea{resize:vertical}.nutrition .btn{min-height:var(--nutrition-touch);border-radius:var(--nutrition-radius-control);font-size:var(--nutrition-text-detail);white-space:normal;overflow-wrap:anywhere}.nutrition .nutrition-check{display:flex;align-items:center;gap:var(--nutrition-space-3,12px);min-height:var(--nutrition-touch,44px)}.nutrition-check input{width:20px;min-height:20px;height:20px;flex:none}.nutrition-notice{padding:14px 16px;border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px);background:var(--surface)}.nutrition [role=alert]{border-color:var(--rose)}.nutrition-details>summary{display:flex;justify-content:space-between;gap:var(--nutrition-space-3,12px);cursor:pointer;font-weight:650;min-height:var(--nutrition-touch,44px)}.nutrition details:not(.nutrition-details)>summary{cursor:pointer;min-height:var(--nutrition-touch,44px);padding:9px 0;overflow-wrap:anywhere}.nutrition-row,.nutrition-kv{display:flex;justify-content:space-between;gap:var(--nutrition-space-3,12px);align-items:center;padding:12px 0;border-bottom:1px solid var(--line);min-width:0}.nutrition-row>div,.nutrition-row>span{min-width:0;overflow-wrap:anywhere}.nutrition-kv b{text-align:right}.nutrition .quiet{font-size:var(--nutrition-text-detail,var(--text-detail));line-height:1.6}.nutrition progress{accent-color:var(--cyan);width:100%;height:9px}.nutrition-ingredient{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end;gap:var(--nutrition-space-3,12px)}.nutrition-week{display:grid;gap:var(--nutrition-space-3,12px)}.nutrition-plan-item{padding:12px 0;border-top:1px solid var(--line)}.nutrition :focus-visible{outline:2px solid var(--cyan);outline-offset:3px}.nutrition input[type=checkbox]{accent-color:var(--cyan)}
 @media(max-width:760px){.nutrition-grid{grid-template-columns:1fr}.nutrition .panel{padding:var(--nutrition-panel-padding)}.nutrition-toolbar h2{font-size:19px}.nutrition-row{align-items:flex-start;flex-wrap:wrap}.nutrition-ingredient{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.nutrition-ingredient>label:first-child{grid-column:1/-1}.nutrition-fields{grid-template-columns:1fr}.nutrition .nutrition-details>summary{padding:0}.nutrition-kv{align-items:flex-start}.nutrition .btn{font-size:var(--nutrition-text-detail,var(--text-detail))}.nutrition{gap:var(--nutrition-space-3,12px)}}
 .nutrition .chart-data-inspector summary {
   font-size: var(--nutrition-text-detail,var(--text-detail));
@@ -72,6 +72,7 @@
 }
 .nutrition-link {
   display: inline-flex;
+  gap: 6px;
   align-items: center;
   text-decoration: none;
 }
@@ -93,10 +94,10 @@
   margin-top: 4px;
 }
 .nutrition .nutrition-primary {
-  border-color: rgba(105, 215, 239, .36);
-  background: #183b47;
-  color: #e8faff;
-  font-weight: 700;
+  border-color: color-mix(in srgb,var(--ui-blue) 36%,transparent);
+  background: var(--ui-raised);
+  color: var(--ui-ink);
+  font-weight: 650;
 }
 .nutrition.daily-layout {
   width: min(100%, 56rem);
@@ -135,7 +136,7 @@
   background: var(--surface-hi);
   border-color: var(--line);
   color: var(--text);
-  font-weight: 700;
+  font-weight: 650;
 }
 .nutrition-nutrient-panels { touch-action: pan-y pinch-zoom; }
 .nutrition-day-summary {
@@ -223,7 +224,7 @@
 .meal-choice small {display:block}
 .meal-choice-plus {font-size:1.28rem;color:var(--cyan)}
 .nutrition-dialog::backdrop {
-  background: rgb(3 9 13 / .8);
+  background: var(--ui-scrim);
 }
 @media (min-width: 900px) {
   .nutrition-day-summary {grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap:32px}
@@ -250,7 +251,7 @@
 .nutrition-week-picker{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .nutrition-week-picker .btn{display:grid;place-items:center;padding:5px 3px;text-align:center;min-width:0}
 .nutrition-week-picker .btn[aria-pressed=true],.nutrition .nutrition-plan-day.nutrition-selected-day{border-color:var(--cyan)}
-.nutrition-week-picker .btn[aria-pressed=true]{color:var(--cyan);font-weight:750}
+.nutrition-week-picker .btn[aria-pressed=true]{color:var(--cyan);font-weight:650}
 .nutrition .nutrition-week{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
 .nutrition-plan-day h3{text-transform:capitalize;overflow-wrap:anywhere}
 .nutrition-plan-item .nutrition-actions{margin-top:10px;gap:6px}
@@ -293,13 +294,13 @@
   background:var(--surface);
   color:var(--cyan);
   font:inherit;
-  font-weight:700;
+  font-weight:650;
   line-height:1.35;
   overflow-wrap:anywhere;
   cursor:pointer;
 }
 .nutrition-create svg {flex:none}
-.nutrition button.nutrition-create:hover:not(:disabled) {background:var(--surface-hi);border-color:#3e7787}
+.nutrition button.nutrition-create:hover:not(:disabled) {background:var(--surface-hi);border-color:var(--ui-blue)}
 .nutrition .nutrition-create:disabled {opacity:.55;cursor:default}
 
 /* Nutrition UI design contract: one rhythm, readable controls and a stable visual hierarchy. */
@@ -319,7 +320,7 @@
 }
 .nutrition .catalog-add-actions{display:flex;flex-wrap:wrap;gap:var(--nutrition-space-2);margin-block:var(--nutrition-space-2)}
 .nutrition .catalog-add-actions button{min-height:var(--nutrition-touch);white-space:normal}
-.nutrition .nutrition-subnav a[aria-current="page"]{background:var(--surface-hi);border-color:var(--line);color:var(--cyan);font-weight:700}
+.nutrition .nutrition-subnav a[aria-current="page"]{background:var(--surface-hi);border-color:var(--line);color:var(--cyan);font-weight:650}
 .nutrition .nutrition-dialog header h3,.nutrition .meal-dialog-header h3{margin:0}
 .nutrition .nutrition-dialog .btn:focus-visible,.nutrition .nutrition-subnav a:focus-visible{outline-offset:2px}
 

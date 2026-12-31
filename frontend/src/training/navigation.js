@@ -13,6 +13,7 @@ import {renderSummaryGoals,setSummaryGoalsActive} from './summaryGoals.js'
 import {icon,fmt,weekday,num,time,esc,download} from './ui.js'
 import {selectedRun} from '../lib/selectedRun'
 import {analytics, dashboardSnapshot, shift} from '../lib/analyticsApi'
+import {onRemoteNutritionChange} from '../lib/dailyNutritionCache'
 import {zagrebToday} from '../lib/api'
 import {getOverviewWeek,weekContext} from '../overview/weekApi'
 
@@ -187,6 +188,11 @@ function createLayout(){
   // Some browsers deliver resize before updating the media query. Keep
   // the change event for the new host and resize for height-only changes.
   compact.addEventListener('change',placeNavigation)
+  // The dock and the two header rows can resize independently of the window.
+  const layout = new ResizeObserver(()=>{
+    if(activeView==='performance' && !compact.matches)placeNavigation()
+  })
+  for(const node of document.querySelectorAll('#app-content,.topbar,.refresh-indicator'))layout.observe(node)
   window.addEventListener('resize',event=>{
     // Chart repaints emit synthetic resize events, including during pointer input.
     if(event.isTrusted)placeNavigation()
@@ -253,9 +259,13 @@ function placeNavigation(){
     const rail=$('ps-rail')
     const link=rail.querySelector(`[data-ps-dest="${current}"]`)
     if(!link||pressedPointer!==undefined)return
+    const content=$('app-content')
+    const top=$('dashboard-view-performance').getBoundingClientRect().top + content.scrollTop
+    const available=Math.floor(content.getBoundingClientRect().bottom-top-6)
+    if(available>0)rail.style.maxHeight=available+'px'
     const box=link.getBoundingClientRect(),frame=rail.getBoundingClientRect()
-    if(box.bottom>frame.bottom-2)rail.scrollTop+=Math.ceil(box.bottom-frame.bottom)+2
-    else if(box.top<frame.top+2)rail.scrollTop-=Math.ceil(frame.top-box.top)+2
+    if(box.bottom>frame.bottom-5)rail.scrollTop+=Math.ceil(box.bottom-frame.bottom)+5
+    else if(box.top<frame.top+5)rail.scrollTop-=Math.ceil(frame.top-box.top)+5
   }
 }
 
@@ -675,6 +685,13 @@ export function syncTrainingNavigation(){
   if(activeView===undefined)navigate({detail:{view:document.querySelector('main.shell').dataset.activeView,hash:location.hash}})
 }
 window.addEventListener('dashboard:navigation',navigate,true)
+// A local correction may affect only an older observation. The header value
+// and the selected date can stay identical while the open chart changes.
+onRemoteNutritionChange(key=>{
+  if(activeView!=='performance'||document.hidden||key!=='source:'+$('date').value)return
+  if(current==='training-status')statusPanel.refresh()
+  if(current==='endurance-score'||current==='running-tolerance')nativePerformanceRanges.refresh()
+})
 window.addEventListener('analytics:dashboard',e=>{failedDay=null;statusPanel.publish(e.detail);updateVo2(e.detail);update(e.detail)})
 window.addEventListener('dashboard:scroll-activity',()=>{
   if(current!=='activity-details'&&activeView==='performance')nav.querySelector('[href="#activity-details"]')?.click()

@@ -98,5 +98,5 @@
  table{width:100%;font-size:.84rem;font-variant-numeric:tabular-nums;white-space:nowrap}
  td,th{text-align:right;padding:.45rem}
  th:first-child{text-align:left}
- .mark{background:#45d5eb1c;color:var(--cyan)}
+ .mark{background:color-mix(in srgb,var(--ui-teal) 11%,transparent);color:var(--cyan)}
 </style>

@@ -141,16 +141,16 @@
  </details>
 {/if}
 <style>
- .watch{margin-top:.7rem;border-top:1px solid var(--line,#304650)}
- .update{color:var(--accent,#66dff4);font-weight:600}
+ .watch{margin-top:.7rem;border-top:1px solid var(--line,var(--ui-edge))}
+ .update{color:var(--accent,var(--ui-blue));font-weight:600}
  .opt-result{overflow-wrap:anywhere;min-width:0}
  .opt-result>strong{display:block;margin:.5rem 0 .25rem}
  .opt-result>.btn{margin-top:.5rem}
- .opt,.monitor{padding:.75rem;border:1px solid var(--line,#304650);border-radius:var(--studio-ui-radius-card,14px);overflow-wrap:anywhere}
+ .opt,.monitor{padding:.75rem;border:1px solid var(--line,var(--ui-edge));border-radius:var(--studio-ui-radius-card,14px);overflow-wrap:anywhere}
  .opt,.actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
  .actions{margin-top:.6rem}
  .btn{min-height:var(--studio-ui-touch,44px);max-width:100%;white-space:normal}
- summary{font-weight:700;cursor:pointer;padding-block:.6rem;min-height:var(--studio-ui-touch,44px)}
- small{display:block;color:var(--muted,#aec4cc);font-weight:400}
+ summary{font-weight:650;cursor:pointer;padding-block:.6rem;min-height:var(--studio-ui-touch,44px)}
+ small{display:block;color:var(--muted,var(--ui-soft));font-weight:400}
  p{margin:.65rem 0}
 </style>

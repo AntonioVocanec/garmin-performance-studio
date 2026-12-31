@@ -58,7 +58,7 @@ for (const width of [320,390,1366]) test('split legend sits between caveat and k
     await expect(readings.locator('thead .series-id')).toHaveText(['A','B'])
     const colors=await readings.locator('tbody tr:first-child strong').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color))
     expect(colors[0]).toBe(colors[1])
-    expect(await readings.locator('thead .series-id').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color))).toEqual(['rgb(105, 215, 239)','rgb(195, 171, 255)'])
+    expect(await readings.locator('thead .series-id').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color))).toEqual(['rgb(149, 199, 245)','rgb(196, 181, 252)'])
     const cells=await readings.locator('tbody td').evaluateAll(nodes=>nodes.map(node=>({x:node.getBoundingClientRect().x,text:node.textContent})))
     expect(cells[0].x).toBe(cells[2].x);expect(cells[1].x).toBe(cells[3].x);expect(cells[0].x).toBeLessThan(cells[1].x)
   }
@@ -87,7 +87,7 @@ for (const width of [390,1366]) test('timeline paints independent load fills and
       if(this.canvas.closest('#performance-timeline-chart')) {
         const color=String(this.fillStyle)+' '+this.globalAlpha.toFixed(3)
         paints.add(color)
-        if(color==='#79bbf6 0.100'||color==='#b9a2fa 0.090')subpaths.add(counts.get(this)??0)
+        if(color==='#95c7f5 0.100'||color==='#c4b5fc 0.090')subpaths.add(counts.get(this)??0)
       }
       return (fill as any).apply(this,args)
     }
@@ -107,7 +107,7 @@ for (const width of [390,1366]) test('timeline paints independent load fills and
   await page.goto('/#performance-timeline')
   const timeline=page.locator('#performance-timeline')
   await expect(timeline.locator('#performance-timeline-context')).toContainText('6/7')
-  await expect.poll(()=>page.evaluate(()=>Array.from((window as any).__timelinePaints))).toEqual(expect.arrayContaining(['#79bbf6 0.100','#b9a2fa 0.090']))
+  await expect.poll(()=>page.evaluate(()=>Array.from((window as any).__timelinePaints))).toEqual(expect.arrayContaining(['#95c7f5 0.100','#c4b5fc 0.090']))
   // Each fill uses one path between measured endpoints, even with a null day in the middle.
   await expect.poll(()=>page.evaluate(()=>Array.from((window as any).__timelineSubpaths))).toEqual([1])
   await expect(timeline.locator('#load-history-note')).toContainText('Za prazne dane nema vrijednosti')
@@ -136,7 +136,7 @@ for (const width of [390,1366]) test('timeline paints independent load fills and
   await expect(status.locator('.ps-status-track')).toHaveCSS('outline-style','solid')
   await range.press('ArrowLeft')
   await expect(range).toHaveAttribute('aria-valuetext',/Vrhunska forma/)
-  await expect(status.locator('.ps-status-now i')).toHaveCSS('background-color','rgb(97, 199, 120)')
-  await expect(status.locator('.ps-status-legend i[data-code="PEAKING"]')).toHaveCSS('background-color','rgb(180, 135, 240)')
+  await expect(status.locator('.ps-status-now i')).toHaveCSS('background-color','rgb(148, 212, 173)')
+  await expect(status.locator('.ps-status-legend i[data-code="PEAKING"]')).toHaveCSS('background-color','rgb(196, 181, 252)')
   await shot(status,info,'status-'+width)
 })

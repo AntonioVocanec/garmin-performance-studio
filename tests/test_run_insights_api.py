@@ -55,6 +55,7 @@ class RunInsightsAPI(unittest.TestCase):
             db.commit()
         self.client = TestClient(app.app)
         self.addCleanup(self.client.close)
+        self.enterContext(patch.object(app.app.state, "run_catalog_counts", {}, create=True))
 
     @contextmanager
     def readonly(self):
@@ -67,6 +68,101 @@ class RunInsightsAPI(unittest.TestCase):
                                    params={"day": DAY, "type": "running", **query})
         self.assertIn("no-store", response.headers["cache-control"])
         return response
+
+    def catalog(self, *, picker=False):
+        headers = {"Prefer": "return=minimal"} if picker else {}
+        response = self.client.get("/api/analytics/run-catalog", headers=headers)
+        self.assertIn("no-store", response.headers["cache-control"])
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("do-not-export", response.text)
+        self.assertNotIn(self.scope[1], response.text)
+        return response.json()
+
+    def test_quick_picker_never_projects_fit_or_accesses_gps(self):
+        with patch.object(api.LocalRuns, "read", side_effect=AssertionError), patch.object(
+                gps_private, "read", side_effect=AssertionError):
+            preview = self.catalog(picker=True)
+        self.assertTrue(preview["pending"])
+        self.assertEqual([x["id"] for x in preview["items"]], [KEY, "43"])
+        self.assertTrue(all("bins" not in x and "km" not in x for x in preview["items"]))
+        full = self.catalog()
+        self.assertNotIn("pending", full)
+        self.assertEqual([{k: row[k] for k in first} for first, row in zip(
+            preview["items"], full["items"], strict=True)], preview["items"])
+        with patch.object(api, "one", side_effect=AssertionError):
+            self.assertEqual(self.catalog(picker=True)["items"], full["items"])
+            self.assertEqual(self.catalog()["items"], full["items"])
+        for counts in app.app.state.run_catalog_counts.values():
+            self.assertEqual(set(counts), {"bins", "laps", "km", "hill", "weather"})
+
+    def test_changed_files_hill_and_row_recompute_the_affected_activity_only(self):
+        self.catalog()
+        def recheck(field, expected):
+            quick = self.catalog(picker=True)
+            self.assertTrue(quick["pending"])
+            self.assertNotIn("km", quick["items"][0])
+            self.assertIn("km", quick["items"][1])
+            with patch.object(api, "one", wraps=api.one) as read:
+                self.assertEqual(self.catalog()["items"][0][field], expected)
+                self.assertEqual(read.call_count, 1)
+                self.assertEqual(read.call_args.args[0]["activity_id"], KEY)
+        self.store.update(RUN, km=[dict(km=1, pace=300, coverage=1)])
+        recheck("km", 1)
+        self.store.write(RUN, "wind", dict(version=1, summary={
+            "weather": {"status": "available", "wind": 0}}))
+        recheck("weather", True)
+        self.store.path(RUN, "wind").unlink()
+        recheck("weather", False)
+        file = sha256(KEY.encode()).hexdigest()[:20] + ".json"
+        source = dict(date=DAY, kind="run", distance=1000)
+        self.hill["profiles"][file] = dict(metadata=dict(source, file=file),
+                                           summary=dict(source, profile=[0, 7, 5]))
+        recheck("hill", 3)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("UPDATE activities SET name='Dugi trening' WHERE activity_id=?", (KEY,))
+            db.commit()
+        recheck("name", "Dugi trening")
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("UPDATE activities SET duration_seconds=0 WHERE activity_id=?", (KEY,))
+            db.commit()
+        for picker in [True, False]:
+            result = self.catalog(picker=picker)
+            self.assertEqual((len(result["items"]), result["skipped"]), (1, 1))
+
+    def test_picker_does_not_wait_for_full_catalog_or_cache_an_interleaved_update(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        entered, resume = Event(), Event()
+        one = api.one
+        def delayed(*args):
+            run = one(*args)
+            if run["id"] == KEY:
+                entered.set()
+                if not resume.wait(8):
+                    raise AssertionError("picker blocked by full projection")
+            return run
+        with patch.object(api, "one", side_effect=delayed), ThreadPoolExecutor(1) as pool:
+            result = pool.submit(self.catalog)
+            try:
+                self.assertTrue(entered.wait(5))
+                self.assertTrue(self.catalog(picker=True)["pending"])
+                self.store.update(RUN, humidity=0)
+            finally:
+                resume.set()
+            result.result(timeout=5)
+        self.assertTrue(self.catalog(picker=True)["pending"])
+        self.assertTrue(self.catalog()["items"][0]["weather"])
+
+    def test_cached_picker_rechecks_scope_before_responding(self):
+        self.catalog()
+        path = "/api/analytics/run-catalog"
+        headers = {"Prefer": "return=minimal"}
+        with patch.object(api.retention, "checked_bound_scope",
+                          side_effect=[self.scope, ("other", self.scope[1])]):
+            self.assertEqual(self.client.get(path, headers=headers).status_code, 503)
+        self.hill["account"] = "b" * 64
+        self.assertEqual(self.client.get(path, headers=headers).status_code, 503)
+        self.assertEqual(self.client.get(path).status_code, 503)
 
     def test_only_selected_run_and_no_implicit_gps_or_external_review(self):
         checked = []

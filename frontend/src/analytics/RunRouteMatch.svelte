@@ -135,5 +135,5 @@
  .parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9.5rem,100%),1fr));gap:.5rem;margin:.5rem 0}
  .parts>div{display:grid;gap:.15rem;padding:.5rem;background:var(--surface-hi);border-radius:.5rem}
  .parts b{color:var(--cyan)}
- .parts>div+div b{color:#c3abff}
+ .parts>div+div b{color:var(--ui-violet)}
 </style>

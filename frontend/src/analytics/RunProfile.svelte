@@ -64,7 +64,7 @@
 <style>
  section{display:grid;min-width:0;gap:.7rem;border-top:1px solid var(--line);padding-top:1rem}
  .controls{display:flex;flex-wrap:wrap;gap:.6rem}label{display:grid;gap:.25rem;min-width:0}
- h3,p{margin:0}p{padding:.35rem 0}article{display:grid;gap:.3rem;border-left:3px solid var(--cyan);padding:.5rem .85rem;background:#49cfec09}
- article+article{border-color:#b49cfb}
+ h3,p{margin:0}p{padding:.35rem 0}article{display:grid;gap:.3rem;border-left:3px solid var(--cyan);padding:.5rem .85rem;background:color-mix(in srgb,var(--ui-blue) 3.5%,transparent)}
+ article+article{border-color:var(--ui-violet)}
  small,span{color:var(--muted)}summary{color:var(--cyan);cursor:pointer;padding:.55rem 0}
 </style>

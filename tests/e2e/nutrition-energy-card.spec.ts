@@ -1,6 +1,10 @@
 import {expect,test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+// These routes own the day mock, including its PUT. A controlling worker
+// would bypass interception and save into the integration server instead.
+test.use({serviceWorkers:'block'});
+
 for (const [width,kcal,target,remaining,caption] of [
   [390,'558','2062','−1.504','Ispod prehrambenog cilja'],
   [836,'3877','2062','+1.815','Iznad prehrambenog cilja'],
@@ -84,13 +88,15 @@ for (const [width,kcal,target,remaining,caption] of [
     const toggle=card.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
     await toggle.press('Space');
     await expect(toggle).toBeChecked();
+    await expect.poll(()=>complete).toBe(true);
     const actions=card.getByRole('group',{name:'Postavke i osvježavanje prehrane'});
     const settings=actions.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true});
     const refresh=actions.getByRole('button',{name:'Osvježi prehranu',exact:true});
     await expect(page.getByRole('button',{name:/Uredi ciljeve prehrane|Profil i ciljevi prehrane/})).toHaveCount(1);
     await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(1);
     await expect(refresh).toBeVisible();
-    await expect(refresh).toHaveText('↻');
+    await expect(refresh.locator('svg[aria-hidden=true]')).toBeVisible();
+    await expect(refresh).toHaveAccessibleName('Osvježi prehranu');
     if(width===390){
       await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
       await expect(settings).toBeHidden();

@@ -26,6 +26,12 @@ Pretraži arhivu po datumu, nazivu ili udaljenosti. **Vrsta zapisa** filtrira tr
 
 ### Podaci i privatnost
 
+Od izdanja P2 birač najprije šalje `GET /api/analytics/run-catalog` sa zaglavljem `Prefer: return=minimal`. Odmah su dostupni provjereni identiteti, nazivi, datumi, udaljenosti i vrste trčanja. Ako poslužitelj vrati `pending: true`, birač u pozadini traži potpuni odgovor bez tog zaglavlja. Dok traje provjera, izostanak broja uzoraka ne znači da je dostupan samo sažetak. Nakon pogreške osnovni popis ostaje dostupan uz ponovni pokušaj.
+
+Poslužitelj privremeno pamti samo brojače i oznake dostupnosti. Kod promjene računa, baze, retka aktivnosti, pripadajućih datoteka ili visinskog profila ponavlja provjeru pogođenih zapisa. Filtar GPS zasebno provjerava lokalni indeks jer putanja može stići tek nakon sažetka.
+
+Naknadna dopuna dnevnog prikaza osvježava samo dijelove na koje utječe. Izmjena druge aktivnosti ili prehrane sama po sebi ne traži ponovno vrijeme za odabrano trčanje. Dovršena sinkronizacija može donijeti novi FIT, vjetar ili očitanje oporavka i kada se osnovni sažetak aktivnosti nije promijenio.
+
 Pet GET ruta pod `/api/analytics` čita lokalnu arhivu za potvrđeni profil. Popis `run-catalog` ne sadrži putanje. `run-gps-index` vraća samo dostupnost na zahtjev filtra. `run-insights/{key}`, `run-map/{key}` i `run-kilometers/{key}` provjeravaju ID, datum i vrstu aktivnosti. Bez GPS zapisa prikazuje se razlog nedostupnosti. Relativna putanja i nazivi na karti i dalje su privatni podaci.
 
 Karta koristi [izvadak Hrvatske iz Geofabrika](https://download.geofabrik.de/europe/croatia/index.html), [© OpenStreetMap contributors, ODbL 1.0](https://www.openstreetmap.org/copyright). Studio otvara `karte/croatia.offline.gpkg` u privatnoj mapi samo za čitanje. Javni paket sadrži devet lokalnih prostornih indeksa. Ne šalju se zahtjevi vanjskim kartografskim servisima. Kad podloga nedostaje, putanja ostaje vidljiva na pomoćnoj mreži.

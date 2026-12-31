@@ -121,8 +121,8 @@
 </details>
 <style>
  .delta{margin:.65rem 0}.delta div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem;margin:.5rem 0}
- .delta span{background:rgba(58,207,230,.055);padding:.45rem .25rem;border-radius:.5rem;text-align:center}.delta b{display:block;color:var(--mint)}
- .caution{padding:.55rem .7rem;border-left:3px solid var(--cyan);background:rgba(58,207,230,.06)}
+ .delta span{background:color-mix(in srgb,var(--ui-blue) 5.5%,transparent);padding:.45rem .25rem;border-radius:.5rem;text-align:center}.delta b{display:block;color:var(--mint)}
+ .caution{padding:.55rem .7rem;border-left:3px solid var(--cyan);background:color-mix(in srgb,var(--ui-blue) 6%,transparent)}
  .matrix{display:grid;grid-template-columns:1.35fr repeat(4,1fr);gap:.6rem .24rem;align-items:center;margin:.55rem 0;overflow-wrap:anywhere}
  .matrix strong{color:var(--mint)}.compare{font-size:inherit}
  @media(max-width:480px){.group-label{display:none}.matrix{grid-template-columns:repeat(4,1fr)}.matrix>*:nth-child(5n+1){grid-column:1/-1;color:var(--muted)}}

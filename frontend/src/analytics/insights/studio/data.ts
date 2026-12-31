@@ -16,10 +16,10 @@ export type Run={id:string;type:string;day:string;name:string;date:string;indoor
   unalignedLaps?:Lap[];watchWork?:WorkBlock[];zoneSource?:'fit';
   hill:{points?:Array<number|null>;gaps?:number[]};weather:Record<string,number|undefined>};
 export type Archive={runs:Run[];profile:Profile;created:string;skipped:number};
-export const zoneColors=['#7792b0','#66bafb','#9ede84','#ffb667','#f77682'];
+export const zoneColors=['var(--ui-bluegrey)','var(--ui-blue)','var(--ui-green)','var(--ui-yellow)','var(--ui-rose)'];
 export const clamp=(n:number,min=0,max=1)=>Math.min(max,Math.max(min,n));
 export const iso=(s:string)=>s.slice(0,10).split('-').reverse().join('.')+'.';
-export const stamp=(r:Run)=>iso(r.date)+(r.date.length>=16?' · '+r.date.slice(11,16):'');
+export const stamp=(r:Pick<Run,'date'>)=>r.date?iso(r.date)+(r.date.length>=16?' · '+r.date.slice(11,16):''):'—';
 export function clock(n:number){
   if(!Number.isFinite(n)||n<0)return '—';
   const sec=Math.round(n),pad=(v:number)=>String(v).padStart(2,'0');
@@ -96,7 +96,7 @@ export function makeModel(run:Run,profile:Profile,wind?:{km:number;head:number|n
   const signals:Record<string,Signal>={},thresholds:Record<string,number[]>={};
   if(profile.floors.every(ok)&&profile.floors.length===5)thresholds.hr=profile.floors.slice(1);
   const zone=(k:string,v:number)=>thresholds[k].filter(n=>n<=v).length;
-  const mint='#78e5cb',lime='#b8ef85',pink='#ff7e8d',blue='#78c9ff',orange='#ffc171',purple='#c1a0ff';
+  const mint='var(--ui-teal)',lime='var(--ui-green)',pink='var(--ui-rose)',blue='var(--ui-blue)',orange='var(--ui-yellow)',purple='var(--ui-violet)';
   const label=good(period)?period+' s':'Intervali',kilometer='Po punom kilometru',lapLabel='Prosjek po dionici sata';
   const direct=lapRanges(run);
   const perLap=(extract:(l:Lap)=>number|null)=>direct.map(([a,b],lap)=>({

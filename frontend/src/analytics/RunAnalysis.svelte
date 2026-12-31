@@ -52,6 +52,7 @@
 
  let snapshotData=$state.raw(dashboardSnapshot);
  let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0),weatherRefresh=$state(0);
+ let archiveRefresh=$state(0),conditionsRefresh=$state(0);
  let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
  let inquiry=$state<RunInquiry>();
  let journey=$state<RunJourney>();
@@ -111,13 +112,19 @@
    const events=new AbortController();
    const {signal}=events;
    let snapshot=dashboardSnapshot;
-   // A continuation may publish a second snapshot with only unrelated sections changed.
+   // Completing a dashboard read is not a new sync. Nutrition, the selector
+   // and the selected activity have different inputs, regardless of latency.
    function runInputs(payload:typeof dashboardSnapshot){
     const data=payload?.normalized as Record<string,unknown>|undefined;
-    return JSON.stringify([data?.activities,data?.runnaSchedule,data?.sleep,data?.hrv,
-      data?.dailySummary,data?.energyHistory,data?.dailyTrends]);
+    const activities=[data?.activities,data?.activitiesOnDate,data?.activity];
+    const current=activities.flat().find(row=>row && typeof row==='object' && 'id' in row && String(row.id)===runId);
+    return {
+     archive:JSON.stringify(activities),
+     conditions:JSON.stringify(current),
+     context:JSON.stringify([data?.runnaSchedule,data?.sleep,data?.hrv,
+       data?.dailySummary,data?.energyHistory,data?.dailyTrends])
+    };
    }
-   let lastSource=performance.now();
    function sync(){
      // Studio also closes a panel when it hides the entire tool. That is navigation,
      // not a request to discard this run's zoom, selected range or local conditions.
@@ -127,9 +134,14 @@
      const day=selectedDate();
      if(snapshot!==dashboardSnapshot && snapshot?.date===day && dashboardSnapshot?.date===day &&
         (!snapshot.generatedAt || snapshot.generatedAt!==dashboardSnapshot.generatedAt)){
-       if(!(snapshot.continuation||snapshot.continuationDeferred)||performance.now()-lastSource>5000||runInputs(snapshot)!==runInputs(dashboardSnapshot)){
-        sourceRefresh++;
-        lastSource=performance.now();
+       if(snapshot.continuation||snapshot.continuationDeferred){
+        const before=runInputs(snapshot),after=runInputs(dashboardSnapshot);
+        if(before.archive!==after.archive)archiveRefresh++;
+        if(before.conditions!==after.conditions)conditionsRefresh++;
+        if(before.archive!==after.archive||before.context!==after.context)sourceRefresh++;
+       }else{
+        // A new sync can bring FIT, GPS or weather even without a new summary.
+        archiveRefresh++;conditionsRefresh++;sourceRefresh++;
        }
      }
      snapshot=snapshotData=dashboardSnapshot;
@@ -376,7 +388,7 @@
 <div class="analysis" aria-busy={updating} bind:this={frame}>
  {#if open}
   <div class="run-bar" bind:this={toolbar}>
-   <RunCatalog active={runId} revision={sourceRefresh} day={date} {changeRunDate} {fallback} {compact}/>
+   <RunCatalog active={runId} revision={archiveRefresh} day={date} {changeRunDate} {fallback} {compact}/>
    {#if selected}
     <div role="tablist" aria-label="Analiza trčanja" class="view-tabs">
      {#each tabs as [key,label]}
@@ -412,7 +424,7 @@
      {#if !loaded && view==='overview'}
       <RunHeader {run} tempo={pace(run.paceSecondsPerKm)} pulse={metricValue(run.avgHeartRate,'bpm')}/>
      {/if}
-     <RunInsights {run} revision={sourceRefresh+retry} {weather} {inspect} saved={()=>retry++}
+     <RunInsights {run} revision={archiveRefresh+retry} {weather} {inspect} saved={()=>retry++}
       {view} {navigate} {hasRecovery} {work} {observations} bind:range bind:group bind:loaded bind:lapMode/>
      {#if view==='overview'}
       <div class="meta-line">
@@ -432,7 +444,7 @@
      </div>
      {#if outdoor}
       <div class="ra-weather" hidden={!windSection && !(view==='metrics'&&(group==='uvjeti'||!loaded||runSources?.weather==='Nedostupno'&&!currentWeather?.readings)) && !(view==='laps'&&!loaded)}>
-       <RunConditions analysis day={reportDay} activityId={runId} activityType={runType??''} revision={sourceRefresh}
+       <RunConditions analysis day={reportDay} activityId={runId} activityType={runType??''} revision={conditionsRefresh}
         onReport={acceptConditions} onSources={showSources} segmentsOnly={windSection} embedded={loaded}/>
       </div>
      {/if}

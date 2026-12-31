@@ -15,7 +15,7 @@
     {/each}
   {/if}
 <style>
-  p{color:#aeC3cd;font-size:14px;line-height:1.55}
-  div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #293d47;font-size:14px}
-  b{text-align:right;color:#a8e7d8}
+  p{color:var(--ui-soft);font-size:14px;line-height:1.55}
+  div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--ui-edge);font-size:14px}
+  b{text-align:right;color:var(--ui-teal)}
 </style>

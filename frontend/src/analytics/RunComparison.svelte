@@ -1,8 +1,9 @@
 <script lang="ts">
  import {analyseRun} from '../lib/selectedRun';
  import {dateText} from '../lib/runPerformance';
+ import {stamp} from './insights/studio/data';
  import {onVisibleDate} from '../lib/dashboardViews';
- import {onMount,onDestroy,tick} from 'svelte';
+ import {onMount,onDestroy,tick,untrack} from 'svelte';
  import {analytics,selectedDate,shift,strideMeters,numberText as fmt} from '../lib/analyticsApi';
  import RunReferencePanel,{type RunReference} from './RunReference.svelte';
  import RunHistory from './RunHistory.svelte';
@@ -46,17 +47,32 @@
      if(r.total>0 && !r.items.length && requested.offset>lastOffset){offset=lastOffset;void search();return}
      shownOffset=r.total>0?requested.offset:0;offset=shownOffset;shownQuery=requested.query;shownEnd=requested.end;runs=r.items;total=r.total;suggested=r.suggestions;report=r.comparison && r.comparison.activityId===selected[0] && r.comparison.criteria.days===windowDays?r.comparison:null}}catch(e){if(!c.signal.aborted){offset=shownOffset;error=e instanceof Error?e.message:'Pretraga nije dostupna.'}}finally{if(controller===c)busy=false}}
  let output=$state<HTMLElement>();
- async function compare(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';result=null;try{const r=await analytics<{runs:Run[];routeStatus:string;warnings:string[]}>('/running-comparison',c.signal,{activityIds:selected,sameRouteConfirmed:same});if(!c.signal.aborted){
+ async function compare(passive=false){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';if(!passive)result=null;try{const r=await analytics<{runs:Run[];routeStatus:string;warnings:string[]}>('/running-comparison',c.signal,{activityIds:selected,sameRouteConfirmed:same});if(!c.signal.aborted){
      if(r.runs.length!==selected.length || r.runs.some((row,i)=>String(row.id)!==selected[i]))throw Error('Odabir se promijenio. Ponovi usporedbu.');
      if(r.runs.some(row=>[back,peer].some(source=>source?.id===row.id && source.date!==row.date)))throw Error('Datumi trčanja ne odgovaraju odabranom paru.');
      result=r;
      await tick();
-     if(!c.signal.aborted && output){
+     if(!passive && !c.signal.aborted && output){
        output.focus({preventScroll:true});
        output.scrollIntoView({block:'start'});
      }
    }}catch(e){if(!c.signal.aborted)error=e instanceof Error?e.message:'Usporedba nije dostupna.'}finally{if(controller===c)busy=false}}
  function choose(id:string,checked:boolean){report=null;selected=checked?[...selected,id]:selected.filter(v=>v!==id);result=null;same=false;void search()}
+ let published=$state(false),revision=$state(0);
+ async function refreshArchive(){
+   revision++;
+   // The existing comparison endpoint only reads the local archive. Retain the
+   // current pair, unpublished search text, measurement window and keyboard focus.
+   const previous=result;
+   if(runs.length||!previous)await search();
+   if(previous&&result===previous&&open&&!busy&&!error)await compare(true);
+ }
+ $effect(()=>{
+   if(published&&open&&!busy){
+     published=false;
+     untrack(()=>void refreshArchive());
+   }
+ });
  onMount(()=>{
    const disclosure=document.querySelector<HTMLDetailsElement>('#running-comparison')!;
    // The details link can arrive before this lazy component is mounted.
@@ -103,7 +119,9 @@
      }else controller?.abort()
    };
    const change=()=>{controller?.abort();phasePair=null;report=null;back=null;peer=null;end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open)enter()};
-   const stop=onVisibleDate('performance',change);
+   const stop=onVisibleDate('performance',change,()=>{
+     if(disclosure.open&&!disclosure.closest('[hidden]'))published=true;
+   });
    disclosure.addEventListener('toggle',toggle);
    if(open)enter()
    return ()=>{stop();disclosure.removeEventListener('toggle',toggle)};
@@ -121,11 +139,11 @@
    {#if source.fromRecords}
      <p><a class="btn back-analysis" href="#garmin-performance-profile" onclick={returnToRecords}>← Povratak na osobne rekorde</a></p>
    {:else}
-     <p><a class="btn back-analysis" href="#run-analysis" onclick={()=>analyseRun({activityId:source.id,activityType:source.type,date:source.date})}>← Povratak u Analizu trčanja · {source.date}</a></p>
+     <p><a class="btn back-analysis" href="#run-analysis" onclick={()=>analyseRun({activityId:source.id,activityType:source.type,date:source.date})}>← Povratak u Analizu trčanja · {dateText(source.date)}</a></p>
    {/if}
    {#if !runs.length && !busy}<button class="btn" onclick={()=>void search()}>Prikaži popis trčanja</button>{/if}
    {#if selected.length===1 && selected[0]===source.id}
-     <p>Trčanje A · {source.fromRecords?dateText(source.date)+' iz osobnih rekorda':source.date+' iz Analize'}. Odaberi drugo trčanje.</p>
+     <p>Trčanje A · {dateText(source.date)} {source.fromRecords?'iz osobnih rekorda':'iz Analize'}. Odaberi drugo trčanje.</p>
    {/if}
  {/if}
  {#if back?.fromRecords}
@@ -134,8 +152,8 @@
    <p class="quiet">Odaberi 2–5 trčanja iz zadnjih 365 dana. Prvo je A. Usporedi dionice, kilometre, tempo i puls s drugim trčanjem B.</p>
  {/if}
  <form class="analytics-controls" onsubmit={e=>{e.preventDefault();submittedQuery=query;offset=0;void search()}}><label>Naziv trčanja<input bind:value={query} maxlength="100"/></label><button class="btn">Pretraži</button></form>
- {#if suggested.length}<details><summary>Prijedlozi sličnih aktivnosti</summary>{#each suggested as run}<p>{run.date} · {run.name} · {run.reason} <button class="btn" disabled={selected.includes(run.id)||selected.length>=5} onclick={()=>choose(run.id,true)}>Dodaj u usporedbu</button></p>{/each}</details>{/if}
- {#each runs as run}<div class="analytics-row"><input type="checkbox" id={`compare-run-${run.id}`} checked={selected.includes(run.id)} disabled={!/^\d{1,20}$/.test(run.id)||(!selected.includes(run.id)&&selected.length>=5)} onchange={e=>choose(run.id,e.currentTarget.checked)}/><label for={`compare-run-${run.id}`}>{run.date} · {run.name}<br/><span class="quiet">{fmt(run.distanceMeters==null?null:run.distanceMeters/1000)} km · {pace(run.paceSecondsPerKm)} · {fmt(run.avgHeartRate,0)} bpm</span></label><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}))}>Detalji</a></div>
+ {#if suggested.length}<details><summary>Prijedlozi sličnih aktivnosti</summary>{#each suggested as run}<p>{stamp(run)} · {run.name} · {run.reason} <button class="btn" disabled={selected.includes(run.id)||selected.length>=5} onclick={()=>choose(run.id,true)}>Dodaj u usporedbu</button></p>{/each}</details>{/if}
+ {#each runs as run}<div class="analytics-row"><input type="checkbox" id={`compare-run-${run.id}`} checked={selected.includes(run.id)} disabled={!/^\d{1,20}$/.test(run.id)||(!selected.includes(run.id)&&selected.length>=5)} onchange={e=>choose(run.id,e.currentTarget.checked)}/><label for={`compare-run-${run.id}`}>{stamp(run)} · {run.name}<br/><span class="quiet">{fmt(run.distanceMeters==null?null:run.distanceMeters/1000)} km · {pace(run.paceSecondsPerKm)} · {fmt(run.avgHeartRate,0)} bpm</span></label><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}))}>Detalji</a></div>
  {#if selected.length>=2 && run.id===selected.at(-1)}{@render actions()}{/if}
  {:else}{#if !error&&(!back||busy||query)}<p>{busy?'Učitavam aktivnosti…':'Nema dostupnih trčanja u odabranom rasponu ili pretrazi.'}</p>{/if}{/each}
  {#if total>0}<div class="analytics-controls"><button class="btn" disabled={busy||shownOffset===0} onclick={()=>{offset=Math.max(0,shownOffset-50);void search()}}>Prethodno</button><span>{shownOffset+Math.min(1,total)}–{Math.min(shownOffset+50,total)} od {total}</span><button class="btn" disabled={busy||shownOffset+50>=total} onclick={()=>{offset=shownOffset+50;void search()}}>Sljedeće</button></div>{/if}
@@ -145,7 +163,7 @@
  <div class="comparison-output" bind:this={output} tabindex="-1">
    <ComparisonSplits runs={result.runs} {phasePeer}/>
  </div>
- <h3>Cijela trčanja</h3><p class="quiet">Razlika = A − trčanje u stupcu. Negativna razlika tempa znači da je A brži.</p><p><b>{result.routeStatus}</b></p>{#each result.warnings as note}<p class="quiet">{note}</p>{/each}<div class="analytics-table summary-table"><table><thead><tr><th>Pokazatelj</th>{#each result.runs as r,i}<th>{'ABCDE'[i]} · {r.date}<br/>{r.name}</th>{/each}</tr></thead><tbody><tr><th>Tempo</th>{#each result.runs as r}<td>{pace(r.paceSecondsPerKm)}<br/>Razlika {fromA(r.differences?.paceSecondsPerKm)} s/km</td>{/each}</tr>{#each metrics as [key,label,unit]}<tr><th>{label}</th>{#each result.runs as r}<td>{key==='strideLength'?strideMeters(r.strideLength):fmt((r as unknown as Record<string,unknown>)[key])} {unit}{#if key==='elevationGain'||key==='avgHeartRate'}<br/>Razlika {fromA(r.differences?.[key])} {unit}{/if}</td>{/each}</tr>{/each}</tbody></table></div>
+ <h3>Cijela trčanja</h3><p class="quiet">Razlika = A − trčanje u stupcu. Negativna razlika tempa znači da je A brži.</p><p><b>{result.routeStatus}</b></p>{#each result.warnings as note}<p class="quiet">{note}</p>{/each}<div class="analytics-table summary-table"><table><thead><tr><th>Pokazatelj</th>{#each result.runs as r,i}<th>{'ABCDE'[i]} · {stamp(r)}<br/>{r.name}</th>{/each}</tr></thead><tbody><tr><th>Tempo</th>{#each result.runs as r}<td>{pace(r.paceSecondsPerKm)}<br/>Razlika {fromA(r.differences?.paceSecondsPerKm)} s/km</td>{/each}</tr>{#each metrics as [key,label,unit]}<tr><th>{label}</th>{#each result.runs as r}<td>{key==='strideLength'?strideMeters(r.strideLength):fmt((r as unknown as Record<string,unknown>)[key])} {unit}{#if key==='elevationGain'||key==='avgHeartRate'}<br/>Razlika {fromA(r.differences?.[key])} {unit}{/if}</td>{/each}</tr>{/each}</tbody></table></div>
  {#key result}<CompareExtras runs={result.runs}/>{/key}{/if}
  {#if selected.length}<label>Referentno razdoblje <select value={String(windowDays)} onchange={e=>{windowDays=Number(e.currentTarget.value);report=null;void search()}}><option value="7">7 dana</option><option value="28">28 dana</option></select></label>{/if}
  {#if report?.subtype==='treadmill_running' && !treadmill}
@@ -153,7 +171,7 @@
  <button class="btn" onclick={enableTreadmill}>Usporedi zabilježene treninge na traci</button>
  {/if}
  {#if report && report.activityId===selected[0]}<RunReferencePanel {report}/>{/if}
- {#if selected[0]}<RunHistory id={selected[0]} {treadmill}/>{/if}
+ {#if selected[0]}<RunHistory id={selected[0]} {treadmill} {revision}/>{/if}
 
 
 {#if selected.length<2}{@render actions()}{/if}
@@ -166,7 +184,7 @@
  .compare-actions p:last-child button{width:100%;min-height:var(--studio-ui-touch,44px)}
 
  .summary-table table{min-width:0;border-collapse:separate;border-spacing:0}
- .summary-table th:first-child{position:sticky;left:0;z-index:1;background:var(--panel,#101b22);min-width:6rem;width:6rem;overflow-wrap:anywhere;box-shadow:1px 0 var(--line)}
+ .summary-table th:first-child{position:sticky;left:0;z-index:1;background:var(--panel,var(--ui-panel));min-width:6rem;width:6rem;overflow-wrap:anywhere;box-shadow:1px 0 var(--line)}
  .summary-table th:not(:first-child),.summary-table td{min-width:8rem;white-space:normal;overflow-wrap:anywhere}
  .summary-table th,.summary-table td{padding:.6rem .4rem}
  .analytics-row label{overflow-wrap:anywhere}

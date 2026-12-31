@@ -257,7 +257,7 @@
  dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
  dl div{display:flex;flex-direction:column-reverse;justify-content:flex-end;border-left:2px solid var(--line);padding-left:.6rem}
  dl div:last-child{border-color:var(--cyan)}
- dd{font-weight:700;font-size:1.15rem}
+ dd{font-weight:650;font-size:1.15rem}
  ul{list-style:none;padding:0}
  li{display:flex;justify-content:space-between;align-items:baseline;gap:.2rem .8rem;flex-wrap:wrap;border-top:1px solid var(--line);padding:.55rem 0}
  @container(max-width:31rem){dl{grid-template-columns:repeat(2,minmax(0,1fr))}li small{width:100%}}

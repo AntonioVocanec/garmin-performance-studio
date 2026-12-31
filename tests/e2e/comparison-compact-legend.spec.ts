@@ -57,7 +57,7 @@ for (const width of [320,390,1366]) test('split legend sits between caveat and k
     await expect(readings.locator('thead .series-id')).toHaveText(['A','B'])
     const colors=await readings.locator('tbody tr:first-child strong').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color))
     expect(colors[0]).toBe(colors[1])
-    expect(await readings.locator('thead .series-id').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color))).toEqual(['rgb(105, 215, 239)','rgb(195, 171, 255)'])
+    expect(await readings.locator('thead .series-id').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color))).toEqual(['rgb(149, 199, 245)','rgb(196, 181, 252)'])
     const cells=await readings.locator('tbody td').evaluateAll(nodes=>nodes.map(node=>({x:node.getBoundingClientRect().x,text:node.textContent})))
     expect(cells[0].x).toBe(cells[2].x);expect(cells[1].x).toBe(cells[3].x);expect(cells[0].x).toBeLessThan(cells[1].x)
   }

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { requestJson } from '../lib/api';
   import { viewIsActive } from '../lib/dashboardViews';
+  import { onRemoteNutritionChange } from '../lib/dailyNutritionCache';
   import TrainingReadiness from './TrainingReadiness.svelte';
   import type { Archive } from './readiness';
 
@@ -62,13 +63,18 @@
       busy=false;
     }
     const resume = () => visible() ? void load() : stop();
+    const unsubscribe=onRemoteNutritionChange(key=>{
+      if(!visible()||key!=='source:'+document.querySelector<HTMLInputElement>('#date')?.value)return;
+      // Only a confirmed MCP-local reader may replace its next timed check.
+      if(report?._noSourceRead){stop();void load();}
+    });
     document.addEventListener('visibilitychange',resume,{signal:events.signal});
     panel.addEventListener('toggle',resume,{signal:events.signal});
     for (const event of ['dashboard:navigation','online','pageshow'])
       window.addEventListener(event,resume,{signal:events.signal});
     const countdown = window.setInterval(()=>{ if (wait>0) wait--; },1000);
     resume();
-    return ()=>{ events.abort(); stop(); clearInterval(countdown); };
+    return ()=>{ unsubscribe(); events.abort(); stop(); clearInterval(countdown); };
   });
 </script>
 
@@ -113,7 +119,7 @@
 
 <style>
   .readiness-sync {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:0 var(--studio-ui-space-2,8px);
-    padding:6px 0 4px;font-size:14px;color:#b0c6d0}
+    padding:6px 0 4px;font-size:14px;color:var(--ui-soft)}
   .readiness-sync [role="status"] {grid-column:1/-1}
   .readiness-sync [role="status"]:empty {display:none}
   p {margin:0 0 8px}
@@ -125,5 +131,5 @@
   .readiness-day {display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}
   .readiness-day span {font-size:14px;color:var(--muted)}
   button {min-height:var(--studio-ui-touch,44px)}
-  button:focus-visible {outline:2px solid #85deff;outline-offset:2px}
+  button:focus-visible {outline:2px solid var(--ui-blue);outline-offset:2px}
 </style>

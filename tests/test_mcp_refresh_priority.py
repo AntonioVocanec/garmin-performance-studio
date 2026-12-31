@@ -36,6 +36,45 @@ class Orders(unittest.IsolatedAsyncioTestCase):
                 clock=lambda:self.now, monotonic=lambda:self.now-1800000000, sleep=wait)
         return worker,calls
 
+    async def test_passive_dependencies_publish_without_adding_hints_or_admitting_work(self):
+        # A late readiness reading can supply Recovery Time without changing a FIT row.
+        dependencies = {
+            'activity': ('readiness_scores', 'profile_body', 'hill_score', 'sleep', 'hrv_raw', 'daily_summary'),
+            'overview': ('training_status_load', 'vo2max'),
+            'training': ('sleep', 'hrv_raw', 'daily_summary', 'endurance_score', 'running_tolerance'),
+            'hill': ('vo2max',),
+        }
+        keys = sorted({key for group in TOOLS.values() for key in group})
+        worker, calls = self.registry('observations', keys)
+        app = FastAPI()
+        app.state.mcp_refresh = worker
+        app.add_middleware(ToolFreshness)
+
+        @app.get('/api/source-refresh')
+        def status():
+            return worker.status()
+
+        with TestClient(app) as client:
+            for tool, extra in dependencies.items():
+                worker._interest.clear()
+                def status_for_tool(mode='revision'):
+                    response = client.get('/api/source-refresh', headers={
+                        'X-Studio-Tool': tool, 'X-Studio-Tool-Mode': mode, 'Sec-Fetch-Site': 'same-origin'})
+                    return int(response.headers['X-Studio-Revision'].split('/')[0])
+                previous = status_for_tool()
+                self.assertFalse(worker._interest)
+                for key in extra:
+                    worker._publish((key,))
+                    latest = status_for_tool()
+                    self.assertGreater(latest, previous, (tool, key))
+                    previous = latest
+                worker._publish(('ecg_listing',))
+                self.assertEqual(status_for_tool('hint'), previous)
+                self.assertEqual(set(worker._interest), set(TOOLS[tool]))
+        self.assertFalse(worker.status()['pending'])
+        self.assertEqual(calls, [])
+        self.assertFalse(worker.path.exists())
+
     async def test_same_jobs_same_spacing_quicker_requested_result(self):
         keys = sorted({key for group in TOOLS.values() for key in group})
         self.assertEqual(len(keys),29)

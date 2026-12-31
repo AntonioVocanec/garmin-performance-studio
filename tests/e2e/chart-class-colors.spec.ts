@@ -17,6 +17,17 @@ for(const width of [390,1366]) {
     await expect(plot.locator('polyline').first()).toHaveAttribute('stroke','#ffa770');
     await expect(plot.locator('stop').first()).toHaveAttribute('stop-color','#ffa770');
     await expect(plot.locator('polygon').first()).toHaveAttribute('fill',/^url/);
+    const theme=page.getByRole('button',{name:'Svijetla tema',exact:true});
+    const line=plot.locator('polyline').first();
+    await expect(line).toHaveCSS('stroke','rgb(255, 167, 112)');
+    await theme.click();
+    await expect(line).not.toHaveCSS('stroke','rgb(255, 167, 112)');
+    await expect(line).toHaveAttribute('stroke','#ffa770');
+    const ink=await line.evaluate(node=>getComputedStyle(node).stroke);
+    expect(ink).not.toBe('none');
+    await expect(plot.locator('stop').first()).toHaveCSS('stop-color',ink);
+    await theme.click();
+    await expect(line).toHaveCSS('stroke','rgb(255, 167, 112)');
     const previous=await plot.locator('svg').innerHTML();
     await root.locator('aside input[type=range]').press('Home');
     await expect(root.locator('aside input[type=range]')).toHaveAttribute('aria-valuetext',/Elitno/);
@@ -41,11 +52,12 @@ for(const width of [390,1366]) {
     await root.locator('.hill-return').click();
     await expect(line.first()).toHaveCSS('stroke','rgb(255, 175, 100)');
   });
-  for(const verified of [true,false])test('VO2 latest recorded value uses only verified current class: '+verified,async({page},info)=>{
+  for(const scope of ['measured','uncovered','absent'])test('VO2 class for the actual measurement date: '+scope,async({page},info)=>{
+    const verified=scope==='measured';
     await page.clock.setFixedTime(new Date(anchor+'T11:00:00Z'));await mockDashboardApi(page);
     await page.route('**/api/dashboard?**',r=>{
       const p=dashboardPayload(anchor);
-      if(verified)Object.assign(p.normalized,{vo2RatingProfile:{sex:'male',bands:[{from:anchor,to:anchor,band:30}]}});
+      if(scope!=='absent')Object.assign(p.normalized,{vo2RatingProfile:{sex:'male',bands:[{from:verified?shift(-3):anchor,to:anchor,band:30}]}});
       Object.assign(p.normalized.garminTraining.vo2Max,{history:[{date:shift(-3),value:61},{date:shift(-1),value:61}],date:shift(-1),watchValue:61});
       return r.fulfill({json:p});
     });

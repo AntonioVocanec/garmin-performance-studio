@@ -14,6 +14,7 @@
  import {finishSourceRefresh} from '../lib/sourceRefresh';
  import {DashboardApiError, refreshSources, zagrebToday as receiptToday} from '../lib/api';
  import SupplementDialog from './SupplementDialog.svelte';
+ import {icon as toolIcon} from '../training/ui.js';
  import {recipeIcon} from './recipeIcons';
  import {massPortions} from '../lib/recipePortions';
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type FoodSearchDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -98,6 +99,7 @@
    return Array.from(groups.values());
  });
  const changeDate=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Zagreb'});
+ const diaryDate=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'UTC'});
  const changeLabels:Record<string,string>={receipt:'Prijem',transfer:'Premještanje',reversal:'Poništenje',
    consumption:'Potrošnja',cooking:'Priprema',prepared:'Gotove porcije'};
  function changeLabel(change:StockChange){
@@ -1534,7 +1536,7 @@
      {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
    <button class="btn" class:refresh-icon={compact} type="button" onclick={refreshDashboard} disabled={loading}
      aria-label="Osvježi prehranu" title={compact?'Osvježi prehranu':undefined}>
-     {#if compact}<span aria-hidden="true">↻</span>{:else}
+     {#if compact}{@html toolIcon('refresh')}{:else}
        <span class="refresh-caption">
          <span class:concealed={loading}>Osvježi prehranu</span>
          <span class:concealed={!loading}>Učitavam…</span>
@@ -1565,7 +1567,7 @@
      {#if isDailyView && date}
        <div class="daily-calendar"><NutritionCalendar {date} today={calendarDay} onselect={selectDiaryDate} preference={calendarPreference}/></div>
      {:else if !['consumption','catalog','catalog-supplements'].includes(view)}
-       <span class="badge"><time datetime={date}>{date}</time></span>
+       <span class="badge"><time datetime={date}>{date?diaryDate.format(new Date(date)):'—'}</time></span>
      {/if}
    </div>
    {#if ['prep','portions','inventory-history'].includes(view)}
@@ -1626,7 +1628,7 @@
        <h3 id="nutrition-diary-heading" tabindex="-1">Dnevnik prehrane</h3>
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
      </div>
-     {#if date<=calendarDay}<a class="nutrition-link meal-finder" style="display:inline-flex;align-items:center;min-height:44px" href="#nutrition-intelligence">Pronađi obrok prema ciljevima →</a>{/if}
+     {#if date<=calendarDay}<a class="nutrition-link meal-finder" style="display:inline-flex;align-items:center;min-height:44px" href="#nutrition-intelligence">Pronađi obrok prema ciljevima {@html toolIcon('arrow',16)}</a>{/if}
      {#if date>calendarDay}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
        <DiaryMealCard {meal} {busy} {loading} hasSupplements={diary.supplements?.some(item=>item.meal===meal.key)} showStockShortages={!profile.ignoreDiaryStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
@@ -1714,6 +1716,7 @@
    {#each aiDrafts as draft (draft.id)}
      <article class="nutrition-notice">
        <h4>{draft.recipe.name}</h4>
+       <p class="quiet">AI prijedlog prema potvrđenim podacima za recept. Provjeri sastojke i deklaracije prije spremanja.</p>
        <p>{draft.recipe.portionMode==='ai'?'AI prijedlog: ':''}{fmt(draft.recipe.portions,3)} porcija</p>
        {#if draft.recipe.reviewWarning}<p class="error" role="status">AI provjera: {draft.recipe.reviewWarning}. Prvi valjani prijedlog je sačuvan.</p>{/if}
        {#if draft.recipe.constraintIssues?.length}<p class="error" role="status">Prijedlog ima odstupanja od naputaka. Otvori ga za ispravak bez novog AI poziva.</p>{/if}
@@ -2494,5 +2497,5 @@
  .recipe-edit-header {position:sticky;top:0;z-index:1;background:var(--surface);padding-block:.25rem .65rem;margin-bottom:.55rem;border-bottom:1px solid var(--line)}
  .nutrition-fields.entry-fields {grid-template-columns:minmax(0,1fr);align-items:start;gap:.75rem}
  .entry-fields > h4 {margin:0}
- .nutrition-delete-entry {border-color:#b56b6b;color:#ffb1b1}
+ .nutrition-delete-entry {border-color:var(--ui-soft);color:var(--ui-rose)}
 </style>

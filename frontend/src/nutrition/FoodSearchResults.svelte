@@ -24,5 +24,5 @@
 
 <style>
  .nutrition-row > span { min-width:0; overflow-wrap:anywhere; }
- .search-energy{font-weight:700;display:inline-block;margin-top:.2rem}
+ .search-energy{font-weight:650;display:inline-block;margin-top:.2rem}
 </style>

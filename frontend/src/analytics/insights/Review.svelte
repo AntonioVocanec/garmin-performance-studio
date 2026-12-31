@@ -119,25 +119,25 @@
 
 <style>
   dialog {
-    --border:#30444e; --dim:#adc2cb; --ink:#edf5f4; --aqua:#79e3cc;
+    --border:var(--ui-edge); --dim:var(--ui-soft); --ink:var(--ui-ink); --aqua:var(--ui-teal);
     padding:0; width:min(725px,calc(100% - 24px)); max-width:none;
-    max-height:calc(100dvh - 28px); border:1px solid #3b545e; border-radius:18px;
-    background:#101c24; color:var(--ink); font:inherit; line-height:1.45; color-scheme:dark;
+    max-height:calc(100dvh - 28px); border:1px solid var(--ui-edge); border-radius:18px;
+    background:var(--ui-panel); color:var(--ink); font:inherit; line-height:1.45; color-scheme:var(--ui-scheme);
     box-shadow:0 24px 90px #0008; overscroll-behavior:contain;
   }
   dialog[open]{display:flex;flex-direction:column}
-  dialog::backdrop{background:#03090dc9;backdrop-filter:blur(4px)}
+  dialog::backdrop{background:var(--ui-scrim);backdrop-filter:blur(4px)}
   dialog,dialog *{box-sizing:border-box}
   .top,.actions,.ends,.source{display:flex;align-items:center;justify-content:space-between;gap:8px 14px}
   .top,.actions{padding:18px 24px;flex-shrink:0}
   .top{border-bottom:1px solid var(--border)}
   .overline{font-size:13px;font-weight:600;color:var(--aqua)}
   h2{margin:4px 0 0;font-size:clamp(18px,3vw,23px);line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere}
-  button{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--border);border-radius:10px;background:#172a34;color:var(--ink);min-height:44px;padding:8px 14px;cursor:pointer}
+  button{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--border);border-radius:10px;background:var(--ui-raised);color:var(--ink);min-height:44px;padding:8px 14px;cursor:pointer}
   button.dismiss{display:grid;place-items:center;flex:none;width:44px;padding:0}
   button:enabled:hover{border-color:var(--aqua)}
   button:disabled{opacity:.55;cursor:default}
-  .content{padding:0 24px 20px;overflow:auto;overscroll-behavior:contain;scrollbar-color:#46666f transparent}
+  .content{padding:0 24px 20px;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--ui-soft) transparent}
   .source,.ends,.actions div{color:var(--dim);font-size:13px}
   fieldset{margin:18px 0 0;padding:0;min-width:0;border:0}
   legend{margin:0 0 9px;padding:0;font-size:16px;font-weight:650}
@@ -147,16 +147,16 @@
   label{position:relative;cursor:pointer;min-width:0}
   input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
   label span{height:100%;min-height:44px;border-radius:9px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;
-    text-align:center;background:#142731;color:#bed3dc;border:1px solid #314954;font-size:14px;font-weight:600}
+    text-align:center;background:var(--ui-raised);color:var(--ui-soft);border:1px solid var(--ui-edge);font-size:14px;font-weight:600}
   .feel span{padding:10px 3px;font-size:13px}
-  label:hover span{border-color:#5a9a91}
-  input:checked+span{color:var(--aqua);border-color:var(--aqua);background:#173c3d;box-shadow:inset 0 0 0 1px var(--aqua)}
-  button:focus-visible,input:focus-visible+span{outline:2px solid #9adbff;outline-offset:2px}
+  label:hover span{border-color:var(--ui-soft)}
+  input:checked+span{color:var(--aqua);border-color:var(--aqua);background:var(--ui-raised);box-shadow:inset 0 0 0 1px var(--aqua)}
+  button:focus-visible,input:focus-visible+span{outline:2px solid var(--ui-blue);outline-offset:2px}
   .ends,.source{margin-top:7px;flex-wrap:wrap}
   .source{justify-content:flex-start}
   .actions{border-top:1px solid var(--border)}
-  .actions .problem{color:#ffcb98}
-  .save{background:var(--aqua);color:#08241f;white-space:nowrap;border:0}
+  .actions .problem{color:var(--ui-yellow)}
+  .save{background:var(--aqua);color:var(--ui-bg);white-space:nowrap;border:0}
   @media(max-width:600px){
     .top,.actions{padding:13px 15px}
     .content{padding:0 15px 20px}

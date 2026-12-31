@@ -59,9 +59,9 @@
 </Offline>
 
 <style>
-  label,form{display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap;color:#b0c6d0;font-size:14px}
-  button,input{font:inherit;background:#13232c;border:1px solid #304851;color:#f4fafc;min-height:var(--studio-ui-touch,44px);padding:8px 12px;border-radius:var(--studio-ui-radius-control,10px);cursor:pointer;max-width:100%}
-  button:hover{border-color:#87e8cb}
-  form{padding:16px;border:1px solid #304851;border-radius:21px;margin-bottom:18px}
+  label,form{display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap;color:var(--ui-soft);font-size:14px}
+  button,input{font:inherit;background:var(--ui-panel);border:1px solid var(--ui-edge);color:var(--ui-ink);min-height:var(--studio-ui-touch,44px);padding:8px 12px;border-radius:var(--studio-ui-radius-control,10px);cursor:pointer;max-width:100%}
+  button:hover{border-color:var(--ui-teal)}
+  form{padding:16px;border:1px solid var(--ui-edge);border-radius:21px;margin-bottom:18px}
   p{margin:0;flex-basis:100%}
 </style>

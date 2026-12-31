@@ -206,9 +206,9 @@
   #personal-records-grid>:is(p,div) {grid-column:1/-1}
   button {color:var(--text);background:none;border:0}
   .record-card {display:grid;gap:4px;min-width:0;text-align:left;align-content:start;
-    background:linear-gradient(120deg,rgba(105,215,239,.055),rgba(255,255,255,.015));
+    background:var(--ui-panel);
     padding:14px;border:1px solid var(--line);border-radius:var(--studio-ui-radius-card,14px)}
-  .record-card:hover,button[aria-expanded=true] {border-color:var(--cyan);background:rgba(105,215,239,.09)}
+  .record-card:hover,button[aria-expanded=true] {border-color:var(--cyan);background:color-mix(in srgb,var(--ui-blue) 9%,transparent)}
   .card-title,.figures,header,.order,.other {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .card-title,header,.order {justify-content:space-between}
   .card-title {flex-wrap:nowrap;font-size:var(--text-detail);line-height:1.28;font-weight:650;letter-spacing:-.01em}
@@ -227,16 +227,16 @@
   .close {font-size:24px;color:var(--muted);width:44px;height:44px}
   .trend {min-width:0;margin:6px 0 16px}
   .order {margin:10px 0;font-size:var(--text-detail)}
-  [role=group] {display:flex;border-radius:12px;background:rgba(0,0,0,.2);padding:3px}
+  [role=group] {display:flex;border-radius:12px;background:color-mix(in srgb,var(--ui-inset) 20%,transparent);padding:3px}
   [aria-pressed] {min-height:42px;padding:0 12px;color:var(--muted);border-radius:9px}
-  [aria-pressed=true] {background:rgba(105,215,239,.14);color:var(--cyan);font-weight:650}
+  [aria-pressed=true] {background:color-mix(in srgb,var(--ui-blue) 14%,transparent);color:var(--cyan);font-weight:650}
   ol {list-style:none;padding:0;margin:0}
   li {display:grid;grid-template-columns:34px minmax(100px,.6fr) minmax(0,2fr) minmax(105px,.7fr) 120px;
     grid-template-areas:'place result activity delta action';align-items:center;gap:12px;
     padding:12px 0;border-top:1px solid var(--line);font-size:var(--text-detail);scroll-margin-top:48px}
   li:focus,button:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
-  .place {grid-area:place;text-align:center;color:var(--muted);font-weight:700}
-  .podium {background:rgba(242,202,113,.09);color:var(--amber);line-height:30px;border-radius:9px}
+  .place {grid-area:place;text-align:center;color:var(--muted);font-weight:650}
+  .podium {background:color-mix(in srgb,var(--ui-yellow) 9%,transparent);color:var(--amber);line-height:30px;border-radius:9px}
   .result {grid-area:result;display:grid;line-height:1.35}
   .figures,.result,.delta,.place {font-variant-numeric:tabular-nums}
   .result strong {font-size:1.12rem}

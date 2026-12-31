@@ -121,5 +121,5 @@
  .compact button {color:var(--cyan)}
  .weight-goals form {max-width:28rem}
  .weight-goals ul {padding-inline-start:1.2rem}
- .completed {color:#81dfac}
+ .completed {color:var(--ui-green)}
 </style>

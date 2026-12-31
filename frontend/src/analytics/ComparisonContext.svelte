@@ -209,7 +209,7 @@
  select,input{font:inherit;width:100%;min-width:0;min-height:var(--studio-ui-touch,44px)}
  .picked > span,.legend span{color:var(--cyan)}
  small{color:var(--muted);font-size:.86rem}
- .duel .second{color:#c3abff}
+ .duel .second{color:var(--ui-violet)}
  p,small{display:block;margin:.45rem 0}
  .legend,.nav,.picked,.food{display:flex;align-items:center;justify-content:space-between;gap:.35rem .7rem;flex-wrap:wrap}
  .legend{font-size:.82rem;margin-top:.85rem}

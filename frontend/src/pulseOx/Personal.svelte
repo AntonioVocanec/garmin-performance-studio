@@ -207,12 +207,11 @@
 </section>
 <style>
   .analysis {
-    --ink:#f4fafc;--mute:#b0c6d0;--line:#304851;--mint:#87e8cb;--purple:#c7b5ff;
+    --ink:var(--ui-ink);--mute:var(--ui-soft);--line:var(--ui-edge);--mint:var(--ui-teal);--purple:var(--ui-violet);
     --gap:clamp(12px,1.4vw,22px);--pad:clamp(16px,1.55vw,24px);
     display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);min-width:0;container-type:inline-size;
-    font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere;color-scheme:dark
-  }
-  article,details {margin:0;padding:var(--pad);background:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26);border:1px solid var(--line);border-radius:21px;min-width:0}
+    font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere;color-scheme:var(--ui-scheme)}
+  article,details {margin:0;padding:var(--pad);background:var(--ui-panel);border:1px solid var(--line);border-radius:21px;min-width:0}
   .coverage,.legend {display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;color:var(--mute);font-size:13px}
   .coverage {justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
   .ox-summary {padding-bottom:13px}
@@ -225,21 +224,21 @@
   * {box-sizing:border-box}
   .top,.between,.range,.chosen,.group,.date,.quick,.switch,label {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap}
   .switch,.quick {gap:4px}
-  .switch {border:1px solid var(--line);padding:3px;background:#0b141a;border-radius:13px}
+  .switch {border:1px solid var(--line);padding:3px;background:var(--ui-inset);border-radius:13px}
   button,select {cursor:pointer;font:inherit;font-weight:600;color:var(--mute);min-height:var(--studio-ui-touch,44px);background:transparent;border:0;border-radius:var(--studio-ui-radius-control,10px);padding:0 12px;font-size:14px}
-  button:hover,select,.date button {background:#1b343f;color:white}
-  button[aria-pressed=true] {background:var(--mint);color:#0b141a}
+  button:hover,select,.date button {background:var(--ui-raised);color:var(--ui-ink)}
+  button[aria-pressed=true] {background:var(--mint);color:var(--ui-bg)}
   button[aria-pressed=true] b {color:inherit}
   button:disabled {opacity:.4;cursor:default}
-  :is(button,input,select,summary):focus-visible {outline:2px solid #85deff;outline-offset:2px}
+  :is(button,input,select,summary):focus-visible {outline:2px solid var(--ui-blue);outline-offset:2px}
   h2,h3,p {margin:0}
   h2 {font-size:23px;letter-spacing:-.03em}
   h3 {font-size:20px;letter-spacing:-.015em}
   p {color:var(--mute);font-size:15px;line-height:1.55;margin-top:4px}
   b {color:var(--ink)}
   .verdict {display:flex;align-items:flex-start;gap:var(--gap)}
-  .verdict svg {flex:none;color:#94dce6}
-  .verdict h3 {color:#bceaf4;font-size:18px}
+  .verdict svg {flex:none;color:var(--ui-teal)}
+  .verdict h3 {color:var(--ui-blue);font-size:18px}
   .metrics {display:grid;grid-template-columns:repeat(4,1fr);margin:var(--gap) 0}
   .metrics div {min-width:0;border-left:1px solid var(--line);padding-left:clamp(10px,2.4cqw,26px)}
   .metrics div:first-child {padding:0;border:0}
@@ -254,12 +253,12 @@
   .sensitivity button {flex:1;border:1px solid var(--line);padding:6px 3px;font-size:13px}
   .sensitivity button b {display:block;font-size:15px;margin-top:4px}
   .graph p {margin-bottom:8px}
-  .chosen {background:#0b191f;justify-content:center;gap:6px 20px;min-height:var(--studio-ui-touch,44px);border-radius:var(--studio-ui-radius-control,10px);padding:8px}
+  .chosen {background:var(--ui-panel);justify-content:center;gap:6px 20px;min-height:var(--studio-ui-touch,44px);border-radius:var(--studio-ui-radius-control,10px);padding:8px}
   .chosen b,.hours b {color:var(--mint)}
   .reset,.quick button {font-size:13px;padding:0 7px}
   label {font-size:14px;color:var(--mute);margin-top:5px}
   label b {font-size:18px}
-  input {display:block;width:100%;margin:0;accent-color:#87e8cb;height:44px;cursor:pointer}
+  input {display:block;width:100%;margin:0;accent-color:var(--ui-teal);height:44px;cursor:pointer}
   .complete {min-height:var(--studio-ui-touch,44px);justify-content:start;flex-wrap:nowrap;cursor:pointer;width:fit-content}
   .complete input {width:17px;height:17px;flex:none}
   .range {font-size:12px;color:var(--mute);margin-top:-3px}
@@ -276,12 +275,12 @@
   .date {justify-content:start;min-width:0}
   .night-time {margin:4px 0 14px}
   .date button {font-size:24px;width:44px}
-  select {min-width:0;max-width:100%;background:#19333e}
+  select {min-width:0;max-width:100%;background:var(--ui-raised)}
   .hours {display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:7px}
-  .hours div {padding:10px 4px;display:grid;align-content:start;text-align:center;gap:3px;background:#152e38;color:var(--mute);font-size:13px;border-radius:var(--studio-ui-radius-control,10px)}
+  .hours div {padding:10px 4px;display:grid;align-content:start;text-align:center;gap:3px;background:var(--ui-raised);color:var(--mute);font-size:13px;border-radius:var(--studio-ui-radius-control,10px)}
   .hours b {font-size:17px}
   .hours span:last-of-type {color:var(--purple)}
-  .hours .unused {background:#101f2a;border:1px dashed #476074}
+  .hours .unused {background:var(--ui-panel);border:1px dashed var(--ui-soft)}
   .unused b,.unused span:last-of-type {color:var(--mute)}
   .prior {margin-top:14px}
   details {padding-block:3px}

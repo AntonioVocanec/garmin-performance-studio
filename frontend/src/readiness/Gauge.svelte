@@ -49,6 +49,6 @@
 
 <style>
   svg { display: block; width: min(100%, 235px); height: auto; margin: auto; }
-  text { text-anchor: middle; fill: #a9bdc6; font-size: 14px; font-weight: 550; }
-  .value { fill: #f3fbff; font-size: 68px; font-weight: 750; letter-spacing: -0.045em; }
+  text { text-anchor: middle; fill: var(--ui-soft); font-size: 14px; font-weight: 550; }
+  .value { fill: var(--ui-ink); font-size: 68px; font-weight: 650; letter-spacing: -.035em; }
 </style>

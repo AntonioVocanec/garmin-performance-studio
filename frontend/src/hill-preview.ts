@@ -1,3 +1,4 @@
+import './studioPalette.css';
 import { mount } from 'svelte';
 import HillScore from './analytics/HillScore.svelte';
 

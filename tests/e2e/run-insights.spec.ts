@@ -86,6 +86,175 @@ function conditions(){
   };
 }
 
+for(const scenario of ['dopuna dnevnog sažetka','izmjena drugog trčanja','izmjena odabranog trčanja']) {
+ test('Naknadno učitavanje • '+scenario,async({page})=>{
+  let finish!:()=>void;
+  const continuation=new Promise<void>(resolve=>{finish=resolve});
+  const reads={catalog:0,conditions:0,reports:0};
+  const {panel,detail,errors}=await openAnalysis(page,390,false,async()=>{
+    page.on('request',req=>{
+      const path=new URL(req.url()).pathname;
+      if(path.endsWith('/run-catalog'))reads.catalog++;
+      if(path.endsWith('/training-nutrition'))reads.reports++;
+    });
+    await page.route('**/api/dashboard?**',async r=>{
+      const next=new URL(r.request().url()).searchParams.has('continuation');
+      if(next)await continuation;
+      const model=dashboardPayload(date);
+      const changed=scenario==='izmjena drugog trčanja'?'104':scenario==='izmjena odabranog trčanja'?'105':null;
+      const activities=runs.map(run=>next&&run.id===changed?{...run,distanceMeters:2100}:run);
+      Object.assign(model.normalized,{activity:activities[0],activities,activitiesOnDate:activities});
+      if(next)Object.assign(model.normalized,{energyHistory:[{date,activeCalories:512}]});
+      await r.fulfill({json:{...model,generatedAt:date+(next?'T07:01:00':'T07:00:00'),continuation:next?null:'part2'}});
+    });
+    await page.route('**/api/activities/105/conditions',r=>{
+      reads.conditions++;
+      return r.fulfill({json:conditions()});
+    });
+  });
+  await expect(detail.getByRole('button',{name:'Vjetar po kilometrima'})).toBeVisible();
+  expect(reads.conditions).toBe(1);
+  const old=reads.reports;
+  finish();
+  await expect.poll(()=>reads.reports).toBeGreaterThan(old);
+  await runMetrics(panel,'uvjeti');
+  await expect(detail.locator('#uvjeti dl')).toContainText('12,0 km/h');
+  expect(reads.catalog).toBe(scenario==='dopuna dnevnog sažetka'?1:2);
+  expect(reads.conditions).toBe(scenario==='izmjena odabranog trčanja'?2:1);
+  expect(errors).toEqual([]);
+ });
+}
+
+test('Dopuna GPS zapisa osvježava uključeni filtar bez promjene sažetka ili odabira',async({page})=>{
+  let revision=1,reads=0,lists=0;
+  const stamp=()=>({'X-Studio-Revision':revision+'/0/'+revision});
+  const {panel,detail,errors}=await openAnalysis(page,1366,true,async()=>{
+    await page.route('**/api/dashboard?**', r=>{
+      const data=dashboardPayload(date);
+      Object.assign(data.normalized,{activity:runs[0],activities:runs,activitiesOnDate:runs});
+      return r.fulfill({headers:stamp(),json:{...data,generatedAt:date+'T12:00:0'+revision+'Z'}});
+    });
+    await page.route('**/api/source-refresh',r=>r.fulfill({headers:stamp(),json:{ok:true,enabled:true,pending:false,running:false}}));
+    await page.route('**/api/analytics/run-catalog',r=>{
+      lists++;
+      return r.fulfill({json:{ok:true,items:runs}});
+    });
+    await page.route('**/api/analytics/run-gps-index',r=>{
+      reads++;
+      return r.fulfill({json:{ok:true,states:{105:'recorded',104:revision===1?'unavailable':'recorded'}}});
+    });
+  });
+  const list=panel.locator('#activity-chooser'),filter=panel.locator('#activity-filter');
+  await expect(list.locator('option')).toHaveCount(2);
+  if(!await filter.isVisible())await panel.getByRole('button',{name:'Pretraži i filtriraj'}).click();
+  await filter.selectOption('gps');
+  await expect(list.locator('option')).toHaveCount(1);
+  expect(reads).toBe(1);
+  revision++;
+  await page.evaluate(()=>window.dispatchEvent(new Event('dashboard:clock-minute')));
+  await expect.poll(()=>lists).toBe(2);
+  await expect(list.locator('option')).toHaveCount(2);
+  expect(reads).toBe(2);
+  await expect(filter).toHaveValue('gps');
+  await expect(list).toHaveValue('105');
+  await expect(detail).toHaveAttribute('data-activity','105');
+  expect(errors).toEqual([]);
+});
+
+test('Brzi odabir radi prije provjere vrsta zapisa i ne tumači nepoznato kao sažetak',async({page})=>{
+  let finish!:()=>void;
+  const ready=new Promise<void>(resolve=>{finish=resolve});
+  const requests:string[]=[];
+  const {panel,detail,errors}=await openAnalysis(page,1366,true,async()=>{
+    await page.route('**/api/analytics/run-catalog',async r=>{
+      const quick=r.request().headers().prefer==='return=minimal';
+      requests.push(quick?'picker':'full');
+      if(!quick)await ready;
+      const items=quick?runs.map(({id,date,day,type,name,indoor,meters})=>({id,date,day,type,name,indoor,meters})):runs;
+      await r.fulfill({json:{ok:true,items,pending:quick}});
+    });
+  });
+  const list=panel.locator('#activity-chooser'),filter=panel.locator('#activity-filter');
+  await expect(list.locator('option')).toHaveCount(2);
+  await expect(list).not.toContainText('Sažetak');
+  await list.selectOption('104');
+  await expect(detail).toHaveAttribute('data-activity','104');
+  await panel.getByRole('button',{name:'Pretraži i filtriraj'}).click();
+  await filter.selectOption('summary');
+  await expect(panel.getByText('Provjeravam zapise…')).toBeVisible();
+  await expect(list.locator('option[value="104"]')).toHaveCount(0);
+  await filter.selectOption('split');
+  finish();
+  await expect(list.locator('option')).toHaveCount(1);
+  await expect(list).toHaveValue('104');
+  expect(requests).toEqual(['picker','full']);
+  expect(errors).toEqual([]);
+});
+
+test('Neuspjela provjera zapisa čuva odabir, omogućuje ponavljanje i povratak tipkovnicom',async({page})=>{
+  let count=0;
+  const {panel,detail,errors}=await openAnalysis(page,390,true,async()=>{
+    await page.route('**/api/analytics/run-catalog',async route=>{
+      const quick=route.request().headers().prefer==='return=minimal';
+      if(!quick && ++count===1)return route.fulfill({status:503,json:{detail:'Privremeno nedostupno'}});
+      const items=quick?runs.map(({id,date,day,type,name,indoor,meters})=>({id,date,day,type,name,indoor,meters})):runs;
+      await route.fulfill({json:{ok:true,items,pending:quick}});
+    });
+  });
+  const picker=panel.locator('#izbor'),list=picker.locator('#activity-chooser');
+  await expect(picker.getByRole('status')).toContainText('Vrste zapisa nisu provjerene');
+  await list.selectOption('104');
+  await expect(detail).toHaveAttribute('data-activity','104');
+  const retry=picker.getByRole('button',{name:'Ponovi dohvat'});
+  await retry.focus();
+  await retry.press('Enter');
+  await expect.poll(()=>count).toBe(2);
+  await expect(retry).toHaveCount(0);
+  await expect(list).toHaveValue('104');
+  const toggle=picker.getByRole('button',{name:'Pretraži i filtriraj'});
+  await toggle.focus();
+  await expect(toggle).toHaveCSS('outline-style','solid');
+  await toggle.press('Space');
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  const find=picker.getByLabel('Pretraži',{exact:true});
+  await find.fill('Kružni trening bez podudaranja');
+  await expect(picker.getByRole('status')).toHaveText('Nema rezultata');
+  await expect(picker.getByRole('heading',{name:'Nema trčanja za ovaj odabir'})).toBeVisible();
+  await expect(detail).toHaveAttribute('data-activity','104');
+  await picker.getByRole('button',{name:'Prikaži sva trčanja'}).press('Enter');
+  await expect(list).toHaveValue('104');
+  await expect(find).toHaveValue('');
+  await find.focus();
+  await page.keyboard.press('Tab');
+  await expect(picker.locator('#activity-filter')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('Dulji naziv, podaci i odabir ostaju čitljivi u obje teme na 320 px',async({page})=>{
+  const long='Dužina uz ubrzanje · 3 × 15 min u ritmu polumaratona, oporavak 5 min + rastrčavanje po ravnom';
+  const {panel,detail,errors}=await openAnalysis(page,320,true,async()=>{
+    await page.route('**/api/analytics/run-catalog',route=>route.fulfill({json:{ok:true,items:runs.map((r,i)=>i?r:{...r,name:long})}}));
+  });
+  const name=panel.locator('#izbor .selection .caption strong');
+  const button=detail.locator('.ao .metric-item').first();
+  for(const light of [false,true]){
+    if(light)await page.locator('#studio-theme').press('Enter');
+    await expect(name).toHaveText(long);
+    expect(await name.evaluate(el=>el.scrollWidth<=(el.parentElement?.clientWidth??0)+1)).toBe(true);
+    expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await button.focus();
+    await expect(button).toHaveCSS('outline-style','solid');
+    await button.press('Enter');
+    const dialog=page.locator('dialog[open]');
+    await expect(dialog).toHaveAccessibleName('Udaljenost');
+    await expect(dialog).toHaveCSS('filter','none');
+    await expect(dialog).toHaveCSS('color-scheme',light?'light':'dark');
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+  }
+  expect(errors).toEqual([]);
+});
+
 test('Kasni odgovor za vrijeme dopunjuje graf uz očuvanu rutu i odabir',async({page})=>{
   let release!:()=>void;
   const pending=new Promise<void>(resolve=>{release=resolve});
@@ -512,4 +681,53 @@ test('Radni intervali prate izmjerene granice i izostavljaju oporavak',async({pa
   await expect(rows.last()).toContainText('4:27');
   await expect(rows.last()).toContainText('164');
   expect(errors).toEqual([]);
+});
+
+test('Ruta i legenda prate podlogu bez obzira na temu Studija',async({page})=>{
+  const {detail,errors,external}=await openAnalysis(page,390);
+  const card=detail.locator('.map-card');
+  await expect(detail.locator('.metric-item .jump:visible')).toHaveCount(11);
+  for(const width of [320,390,1366]){
+    await page.setViewportSize({width,height:900});
+    await expect.poll(()=>detail.locator('.metric-item').evaluateAll(items=>items.every(el=>{
+      const arrow=el.querySelector('.jump')!.getBoundingClientRect();
+      const bounds=el.getBoundingClientRect();
+      return arrow.width>0 && arrow.right<=bounds.right && el.scrollWidth<=el.clientWidth+1;
+    }))).toBe(true);
+  }
+  const palettes=new Map<string,string[]>();
+  for(const studio of ['dark','light']){
+    if(studio==='light')await page.locator('#studio-theme').click();
+    await expect(page.locator('html')).toHaveCSS('color-scheme',studio);
+    for(const theme of ['dark','light']){
+      await card.locator('[data-theme='+theme+']').click();
+      await card.locator('[data-metric=hr]').click();
+      const layer=card.locator('g[data-route-theme]');
+      await expect(layer).toHaveAttribute('data-route-theme',theme);
+      await expect(layer.locator('.intensity-segment').first()).toBeVisible();
+      const colors=await card.evaluate(el=>{
+        const stripe=el.querySelector('.route-casing')!;
+        const casing=getComputedStyle(stripe).stroke;
+        const swatches=[...el.querySelectorAll('.swatches i')].map(e=>getComputedStyle(e).backgroundColor);
+        const track=[...el.querySelectorAll('.intensity-segment')].map(e=>getComputedStyle(e).stroke);
+        const light=(rgb:string)=>rgb.match(/\d+/g)!.slice(0,3).reduce((sum,v,i)=>{
+          const c=Number(v)/255;
+          return sum+(.04045>=c?c/12.92:((c+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];
+        },0);
+        const contrasts=swatches.map(color=>{
+          const [a,b]=[light(color),light(casing)].sort((x,y)=>y-x);
+          return (a+.05)/(b+.05);
+        });
+        return {casing,swatches,track:[...new Set(track)],contrasts};
+      });
+      expect(colors.casing).toBe(theme==='dark'?'rgb(9, 24, 32)':'rgb(255, 254, 250)');
+      expect(colors.swatches).toHaveLength(5);
+      expect(Math.min(...colors.contrasts)).toBeGreaterThanOrEqual(3);
+      expect(colors.track.every(color=>colors.swatches.includes(color))).toBe(true);
+      if(studio==='dark')palettes.set(theme,colors.swatches);
+      else expect(colors.swatches).toEqual(palettes.get(theme));
+    }
+  }
+  expect(palettes.get('dark')).not.toEqual(palettes.get('light'));
+  expect(errors).toEqual([]);expect(external).toEqual([]);
 });

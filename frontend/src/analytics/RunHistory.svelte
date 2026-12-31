@@ -8,10 +8,10 @@
  interface Run {conditions?:{status:string};id:string;name:string;date:string;type:string;distanceMeters:number|null;elevationGain:number|null;avgHeartRate:number|null;paceSecondsPerKm:number|null}
  interface Group {metric:Metric;accepted:Run[];count:number;distinctDates:number;reasons:Record<string,number>}
  interface Report {dynamicsChange?:DynamicsReport|null;performanceChange?:Changes|null;criteria:{distancePercent:number;ascentMeters:number;pulseBpm:number;paceSecondsPerKm:number};anchor:Run;start:string;end:string;groups:Group[];coverage:{completeDays:number;expectedDays:number};missingAnchorFields:string[]}
- let {id,treadmill=false}:{id:string;treadmill?:boolean}=$props();
+ let {id,treadmill=false,revision=0}:{id:string;treadmill?:boolean;revision?:number}=$props();
  let open=$state(false),metric=$state<Metric>('paceSecondsPerKm'),report=$state<Report|null>(null),error=$state(''),retry=$state(0);
  $effect(()=>{
-   const anchor=id,mode=treadmill;void retry;
+   const anchor=id,mode=treadmill;void retry;void revision;
    if(!open)return;
    const ctrl=new AbortController();report=null;error='';
    analytics<Report>('/running-history/'+encodeURIComponent(anchor)+(mode?'?treadmill=true':''),ctrl.signal).then(r=>{if(!ctrl.signal.aborted&&String(r.anchor.id)===anchor)report=r}).catch(e=>{if(!ctrl.signal.aborted)error=e.message});

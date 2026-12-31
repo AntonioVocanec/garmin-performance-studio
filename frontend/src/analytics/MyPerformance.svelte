@@ -1,6 +1,6 @@
 <script lang="ts">
  import {zagrebToday} from '../lib/api';
- import {onMount} from 'svelte';
+ import {onMount,untrack} from 'svelte';
  import {analytics,selectedDate,numberText as fmt,shift} from '../lib/analyticsApi';
  import {onVisibleDate} from '../lib/dashboardViews';
  import {analyseRun} from '../lib/selectedRun';
@@ -44,6 +44,7 @@
   finally{saving=false}
  }
  let day=$state(''),span=$state(28),reload=$state(0),limit=$state(10);
+ let publication=$state(0),deferred=$state(false);
  let data=$state<PerformanceData|null>(null),error=$state(''),id=$state(''),local=$state<Local|null>(null),issue=$state('');
  let trend=$state(1);
  const metric=$derived(data?.comparisons[trend]);
@@ -76,16 +77,32 @@
    const refreshPurposes=()=>{if(panel.open)reload++};
    panel.addEventListener('toggle',update);
    window.addEventListener('run:purpose-changed',refreshPurposes);
-   const clear=onVisibleDate('performance',update);
+   const clear=onVisibleDate('performance',update,()=>{
+     if(panel.open&&!panel.closest('[hidden]'))deferred=true;
+   });
    return ()=>{clear();panel.removeEventListener('toggle',update);window.removeEventListener('run:purpose-changed',refreshPurposes)};
  });
  $effect(()=>{
-   reload;span;day;
-   data=null;id='';limit=10;error='';
+   if(deferred&&!saving){
+     deferred=false;
+     if(day)untrack(()=>publication++);
+   }
+ });
+ $effect(()=>{
+   reload;publication;span;day;
+   if(!untrack(()=>data?.day===day&&data?.days===span)){data=null;id='';limit=10;}
+   error='';
    if(!day)return;
    const c=new AbortController();
    void analytics<PerformanceData>('/run-performance?day='+day+'&days='+span,c.signal)
-    .then(d=>{if(!c.signal.aborted&&d.day===day&&d.days===span)data=d})
+    .then(d=>{
+      if(c.signal.aborted||d.day!==day||d.days!==span)return;
+      data=d;
+      if(id){
+        const index=d.runs.findIndex(r=>r.id===id);
+        if(index<0)id='';else limit=Math.max(limit,index+1);
+      }
+    })
     .catch(()=>{if(!c.signal.aborted)error='Lokalna povijest nije dostupna. Pokušaj osvježiti prikaz.'});
    return ()=>c.abort();
  });
@@ -110,7 +127,7 @@
   {#key day}
    <RunPurposeHistory bind:this={purposes} {day} refresh={reload} changed={purposeChanged}/>
   {/key}
-  <RunMonitor bind:this={monitor}/>
+  <RunMonitor bind:this={monitor} refresh={publication}/>
  {/if}
  {#if error}<p role="alert">{error}</p>
   {#if day!==zagrebToday()}<button class="btn" onclick={today}>Vrati se na danas</button>{/if}
@@ -254,7 +271,7 @@
  .reminder a{color:var(--cyan);min-height:var(--studio-ui-touch,44px);align-content:center}
  .history,section,article,.record span{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;overflow-wrap:anywhere;min-width:0}
  .history{gap:.9rem;padding-top:.7rem}
- .task{padding:.75rem .85rem;background:#49dca910;border-radius:.65rem;display:grid;gap:.22rem}
+ .task{padding:.75rem .85rem;background:color-mix(in srgb,var(--ui-teal) 6.3%,transparent);border-radius:.65rem;display:grid;gap:.22rem}
  .task strong{color:var(--mint);font-size:.87rem}
  .task h3{line-height:1.35;text-wrap:pretty}
  @media(max-width:520px){
@@ -267,13 +284,13 @@
  h3,h4,p{margin:0}h4{margin-top:.7rem}
  header,label,.record{display:flex;justify-content:space-between;align-items:center;gap:.55rem;flex-wrap:wrap}
  header>span,summary,.row b,.record span:last-child{color:var(--cyan)}
- .prep{background:linear-gradient(115deg,#49cfec0e,#77edc008);border:1px solid var(--line);border-radius:1rem;padding:clamp(.65rem,2vw,1.15rem)}
+ .prep{background:var(--ui-raised);border:1px solid var(--line);border-radius:1rem;padding:clamp(.65rem,2vw,1.15rem)}
  .trend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
  .trend article{padding:.45rem;gap:.2rem;font-size:.88rem}
  select{min-width:0;max-width:100%;min-height:var(--studio-ui-touch,44px);background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:.55rem;padding:.45rem;font:inherit}
  @media(max-width:470px){.trend{grid-template-columns:repeat(2,minmax(0,1fr))}}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:.6rem}
- article,.record{border-radius:.7rem;padding:.75rem;background:#879eaa0d;border:1px solid var(--line)}
+ article,.record{border-radius:.7rem;padding:.75rem;background:var(--ui-wash);border:1px solid var(--line)}
  article strong{color:var(--mint)}
  small,article span,.heading{color:var(--muted)}
  small{line-height:1.55}

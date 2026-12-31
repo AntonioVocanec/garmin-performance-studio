@@ -86,7 +86,7 @@ export function renderNutritionSeries(
   }
   if (!target) return;
   const chart = echarts.getInstanceByDom(target);
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     backgroundColor: "transparent",
     aria: { enabled: true, label: { description } },
@@ -169,7 +169,7 @@ export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],
 export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string,byKm=false):void {
  const points=runs.flatMap(r=>r.trace??[]);const target=prepareTarget(id,points,byKm?'Usporedba po kilometrima':'Usporedba trčanja po proteklom vremenu',260,points.filter(p=>p[metric]!=null).length);if(!target)return;
  const colors=['#69d7ef','#b9a2fa','#d9a6c8','#78bce8','#c6b4e8'];const chart=echarts.getInstanceByDom(target);
- chart?.setOption({animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:textColor}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:byKm?'km':'min:s',minInterval:1,axisLabel:{color:textColor,hideOverlap:true,formatter:(s:number)=>{if(byKm)return String(s);const whole=Math.round(s);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0')}}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':metric==='power'?'W':'s/km',scale:true,axisLabel:{color:textColor},splitLine:{lineStyle:{color:gridColor}}},series:runs.map((r,i)=>{
+ draw(chart, {animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:textColor}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:byKm?'km':'min:s',minInterval:1,axisLabel:{color:textColor,hideOverlap:true,formatter:(s:number)=>{if(byKm)return String(s);const whole=Math.round(s);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0')}}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':metric==='power'?'W':'s/km',scale:true,axisLabel:{color:textColor},splitLine:{lineStyle:{color:gridColor}}},series:runs.map((r,i)=>{
   const trace=r.trace??[];let isolated=false;
   const data=trace.map((p,j)=>{
    const value=[byKm?p.km:p.elapsedSeconds,p[metric]??null];
@@ -306,10 +306,60 @@ export interface ChartAnnotation {
 
 interface ResizeBinding {
   chart: EChartsType;
+  retheme?: () => void;
   observer?: ResizeObserver;
 }
 
 const bindings = new WeakMap<HTMLElement, ResizeBinding>();
+// A canvas cannot inherit CSS custom properties. Resolve the same palette as
+// the SVG charts without changing source values, point labels or series names.
+const chartInks: Record<string,string> = {
+  "#b0c6d0":"soft", "#a0b6c1":"soft", "#334b58":"edge", "#48616f":"stroke",
+  "#14242e":"panel", "#10191f":"inset", "#f4fafc":"ink", "#d5e5e8":"ink",
+  "#1b2a30":"raised", "#24363d":"edge", "#45606a":"stroke", "#60777d":"soft",
+  "#69d7ef":"blue", "#81dfac":"green", "#b9a2fa":"violet", "#78bce8":"bluegrey",
+  "#d9a6c8":"rose", "#c6b4e8":"yellow", "#5bb6d0":"teal", "#8eb0ee":"teal",
+  "#c79be8":"orange", "#85deff":"blue", "#87e8cb":"green", "#ff9c99":"rose",
+  "#c7b5ff":"violet", "#f8cf82":"yellow", "#f4c66b":"yellow", "#ff9c9c":"rose",
+  "#79bbf6":"blue", "#347883":"teal", "#6097dc":"bluegrey", "#91aebb":"soft",
+  "#f2a98b":"orange",
+};
+function chartPalette(){
+  const css = getComputedStyle(document.documentElement);
+  return Object.fromEntries(Object.entries(chartInks).map(([hex, token])=>
+    [hex,css.getPropertyValue("--ui-"+token).trim() || hex]));
+}
+let palette = chartPalette();
+function paintOption(value: unknown, key = ""): unknown {
+  if(typeof value==="string" && /color$/i.test(key))return palette[value.toLowerCase()] ?? value;
+  if(!value || typeof value!=="object")return value;
+  if(Array.isArray(value)){
+    if(key==="data" && !value.some(item=>item && typeof item==="object"&&!Array.isArray(item)))return value;
+    return value.map(item=>paintOption(item,key));
+  }
+  if(Object.getPrototypeOf(value)!==Object.prototype)return value;
+  return Object.fromEntries(Object.entries(value).map(([prop,child])=>[prop,paintOption(child,prop)]));
+}
+
+function draw(chart: EChartsType | undefined, option:EChartsOption, settings:{notMerge:true;lazyUpdate?:boolean}){
+  if(!chart)return;
+  const binding=bindings.get(chart.getDom());
+  const themed=()=>paintOption({textStyle:{fontFamily:'"DM Sans Variable",system-ui,sans-serif',color:palette["#b0c6d0"]},...option}) as EChartsOption;
+  if(binding)binding.retheme=()=>{
+    // Merge visual properties only. Keep the current zoom and legend choices.
+    const next=themed();
+    delete next.dataZoom;
+    chart.setOption(next,{silent:true});
+  };
+  chart.setOption(themed(),settings);
+}
+window.addEventListener("studio:theme",()=>{
+  palette=chartPalette();
+  for(const host of document.querySelectorAll<HTMLElement>(".echarts-host")){
+    bindings.get(host)?.retheme?.();
+  }
+});
+
 interface TimeSeriesBinding {
   click: (event: MouseEvent) => void;
   keydown: (event: KeyboardEvent) => void;
@@ -1110,7 +1160,7 @@ export function renderLineChart(
   const chartTarget = prepareTarget(id, displayPoints, options.ariaLabel, options.height ?? 150, valueCount, options.localRange ? 1 : 2);
   if (!chartTarget) return;
   const chart = echarts.getInstanceByDom(chartTarget);
-  chart?.setOption(makeLineOption(displayPoints, key, options, name), { notMerge: true, lazyUpdate: true });
+  draw(chart, makeLineOption(displayPoints, key, options, name), { notMerge: true, lazyUpdate: true });
   if (chart) {
     bindTimeSeriesInteractions(
       chart,
@@ -1155,7 +1205,7 @@ export function renderEcgWaveform(
   const chartTarget = prepareTarget(id, points, ariaLabel, 175, measured);
   if (!chartTarget) return;
   const chart = echarts.getInstanceByDom(chartTarget);
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     aria: { enabled: true, label: { description: ariaLabel } },
     grid: { top: 10, right: 9, bottom: 25, left: 36, containLabel: false },
@@ -1233,7 +1283,7 @@ export function renderIntradayLineChart(
   const formatValue = options.formatValue ?? ((value: number) => value.toLocaleString("hr-HR", { maximumFractionDigits: 0 }));
   const labels = points.map((point) => String(point.time ?? ""));
   const interval = Math.max(0, Math.ceil(points.length / 6) - 1);
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     aria: { enabled: true, label: { description: options.ariaLabel } },
     grid: { top: 12, right: 10, bottom: 24, left: 34, containLabel: false },
@@ -1311,7 +1361,7 @@ export function renderActivityMetric(
   chartTarget.removeAttribute("aria-keyshortcuts");
   const chart = echarts.getInstanceByDom(chartTarget);
 
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     aria: { enabled: true, label: { description: ariaLabel } },
     grid: { top: 12, right: 10, bottom: 30, left: 46 },
@@ -1399,7 +1449,7 @@ export function renderPairLineChart(
   const chart = echarts.getInstanceByDom(chartTarget);
   const base = makeLineOption(displayPoints, keyA, { color: colorA, ariaLabel, height: 150, dateKey: context.dateKey, endDateKey: context.endDateKey, localRange: context.localRange, annotations: context.annotations, visualBridge:context.visualBridge, localCursor:context.localCursor }, labelA);
   const baseSeries = Array.isArray(base.series) ? base.series[0] : undefined;
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     ...base,
     legend: {
@@ -1501,7 +1551,7 @@ export function renderTimelineSeriesChart(
   // On the load chart a four-item legend wraps on phones; keep it above the plot, away from dates and zoom.
   let selectedSeries=new Set(series.filter(item=>item.initiallySelected!==false).map(item=>item.label));
   const areaLegend=series.length>1 && series.some(item=>item.areaOpacity);
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     ...base,
     legend: series.length > 1 ? {
@@ -1681,7 +1731,7 @@ export function renderCorrelationScatter(
   const regressionData = options.regression && minX !== maxX
     ? [[minX, options.regression.slope * minX + options.regression.intercept], [maxX, options.regression.slope * maxX + options.regression.intercept]]
     : [];
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     aria: { enabled: true, label: { description: `${options.yLabel} u odnosu na ${options.xLabel}, ${options.observationUnit === "activity" ? "po aktivnostima" : "po zajedničkim datumima"}` } },
     grid: { top: 18, right: 12, bottom: 48, left: 52, containLabel: true },
@@ -1770,7 +1820,7 @@ export function renderWeeklyVolume(id: string, points: Point[], sportLabel = "Tr
   const chart = echarts.getInstanceByDom(chartTarget);
   const labels = displayPoints.map((point) => String(point.start ?? ""));
   const chartValues = values;
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     aria: { enabled: true, label: { description: ariaLabel } },
     grid: { top: 12, right: 8, bottom: 25, left: 42 },
@@ -1837,7 +1887,7 @@ export function renderHeartRateZoneComparison(
   if (!target) return;
   const chart = echarts.getInstanceByDom(target);
   const secondsText = (value: number | null) => value == null ? "—" : `${(value / 60).toLocaleString("hr-HR", { maximumFractionDigits: 0 })} min`;
-  chart?.setOption({
+  draw(chart, {
     animation: false,
     aria: { enabled: true, label: { description: "Usporedba raspodjele vremena trčanja u Garminovim zonama pulsa, posljednja četiri tjedna prema prethodna četiri" } },
     color: colors,

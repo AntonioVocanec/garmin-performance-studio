@@ -62,7 +62,7 @@ const css = output.find(asset => asset.fileName.endsWith('.css')).source;
 if (output.length !== 2) throw Error('Expected only inlined script and stylesheet.');
 const html = `<!doctype html>
 <html lang="hr"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pulse Ox Acclimation · Trening &amp; Load</title>
 <style>${css.replace(/<\/style/gi, '<\\/style')}</style></head>

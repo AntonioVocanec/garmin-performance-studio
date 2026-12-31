@@ -95,6 +95,9 @@ test('12-hour FIT chart retains every measured sample and exact last elapsed val
  const trace=Array.from({length:43231},(_,elapsedSeconds)=>({elapsedSeconds,heartRate:elapsedSeconds<43200?130+(elapsedSeconds%13):null}));
  await page.route(/\/api\/activities\/321(?:\?|$)/,r=>r.fulfill({json:{ok:true,representationScope:scope,activity,detail:{traceAvailable:true,trace,splits:[],workouts:[],gear:{available:false,items:[]}}}}));
  await page.goto('/#activity-details');
+ // Page load can precede both the activity listener and its initial selection.
+ // Select the long recording from a mounted, populated chart like the UI does.
+ await expect(page.locator('#activity-chart-note')).toContainText('uzoraka');
  await page.evaluate(a=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:a})),activity);
  await expect(page.locator('#activity-chart-note')).toContainText(/43[.\s]200 uzoraka/);
  await expect(page.locator('#activity-hr-chart canvas').first()).toBeVisible();

@@ -13,7 +13,7 @@
      controller?.abort();
      date=selectedDate();
      data=null;
-   });
+   },()=>{if(open&&!response.closest('[hidden],details:not([open])'))void load()});
    // A nested disclosure stays open when the parent tool is hidden. Re-read
    // the journal on return so edits to RPE or fatigue cannot leave stale rows.
    const response=document.getElementById('training-response')!;

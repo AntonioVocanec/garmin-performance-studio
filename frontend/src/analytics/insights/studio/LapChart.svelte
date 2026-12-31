@@ -4,9 +4,9 @@
 
   // An ordinal chart must not participate in the route cursor or the activity's timeline.
   const metrics=$derived([
-    {title:'Tempo',unit:'/km',color:'#b8ef85',values:laps.map(l=>l.durationSeconds>0&&l.distanceMeters>0?l.durationSeconds*1000/l.distanceMeters:null)},
-    {title:'Puls',unit:'bpm',color:'#ff7e8d',values:laps.map(l=>l.avgHeartRate)},
-    {title:'Snaga',unit:'W',color:'#c1a0ff',values:laps.map(l=>l.power)}
+    {title:'Tempo',unit:'/km',color:'var(--ui-green)',values:laps.map(l=>l.durationSeconds>0&&l.distanceMeters>0?l.durationSeconds*1000/l.distanceMeters:null)},
+    {title:'Puls',unit:'bpm',color:'var(--ui-rose)',values:laps.map(l=>l.avgHeartRate)},
+    {title:'Snaga',unit:'W',color:'var(--ui-violet)',values:laps.map(l=>l.power)}
   ].filter(m=>m.values.some(Number.isFinite)));
   let selected=$state(''),index=$state(0),chart=$state<HTMLOListElement>();
   const metric=$derived(metrics.find(m=>m.title===selected)??metrics[0]);
@@ -54,14 +54,14 @@
 {/if}
 
 <style>
-  .lap-chart{margin:14px 0;padding:12px;border:1px solid #30444f;border-radius:12px}
+  .lap-chart{margin:14px 0;padding:12px;border:1px solid var(--ui-edge);border-radius:12px}
   .line{flex-wrap:wrap;gap:6px;margin-bottom:8px}
   .lap-chart .tabs{margin:0}
   .lap-chart strong,.lap-chart button[aria-pressed=true]{color:var(--tone)}
   ol{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(34px,1fr);overflow-x:auto;list-style:none;padding:6px;margin:6px 0}
   li{min-width:0}
   .lap-chart li button{display:flex;flex-direction:column;gap:3px;width:100%;font-size:12px;color:var(--muted)}
-  .bar{display:flex;align-items:flex-end;justify-content:center;height:98px;width:min(80%,54px);border-bottom:1px solid #40565f}
+  .bar{display:flex;align-items:flex-end;justify-content:center;height:98px;width:min(80%,54px);border-bottom:1px solid var(--ui-edge)}
   i{display:block;width:100%;background:var(--tone);border-radius:4px 4px 0 0;opacity:.55}
   [aria-pressed=true] i,button:hover i{opacity:1}
   .lap-chart li button[aria-pressed=true] b{text-decoration:underline;text-underline-offset:2px}

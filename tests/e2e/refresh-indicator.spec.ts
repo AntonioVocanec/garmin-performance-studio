@@ -1,6 +1,8 @@
 import {expect, test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+test.use({serviceWorkers:'block'});
+
 for(const width of [320,1366]){
  test('refresh status distinguishes schedule, actual progress and blocked state at '+width, async({page})=>{
   await page.setViewportSize({width,height:900});

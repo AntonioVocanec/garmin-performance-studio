@@ -19,10 +19,10 @@
 
 <style>
   [hidden] {display:none!important}
-  nav {display:flex;gap:3px;padding:4px;margin:0 0 clamp(12px,1.4vw,22px);border-radius:var(--studio-ui-radius-card,14px);border:1px solid #304851;background:#0d1c24;width:fit-content;max-width:100%;box-sizing:border-box}
-  nav button {cursor:pointer;font:630 15px/1.28 "Segoe UI",system-ui,sans-serif;min-height:var(--studio-ui-touch,44px);background:transparent;color:#b0c6d0;border:none;border-radius:var(--studio-ui-radius-card,14px);padding:8px 16px}
-  nav button:hover {background:#1b343f;color:white}
-  nav button[aria-pressed=true] {background:#1c3e3d;color:#87e8cb}
-  nav button:focus-visible {outline:2px solid #85deff;outline-offset:1px}
+  nav {display:flex;gap:3px;padding:4px;margin:0 0 clamp(12px,1.4vw,22px);border-radius:var(--studio-ui-radius-card,14px);border:1px solid var(--ui-edge);background:var(--ui-panel);width:fit-content;max-width:100%;box-sizing:border-box}
+  nav button {cursor:pointer;font:630 15px/1.28 var(--studio-font);min-height:var(--studio-ui-touch,44px);background:transparent;color:var(--ui-soft);border:none;border-radius:var(--studio-ui-radius-card,14px);padding:8px 16px}
+  nav button:hover {background:var(--ui-raised);color:var(--ui-ink)}
+  nav button[aria-pressed=true] {background:var(--ui-raised);color:var(--ui-teal)}
+  nav button:focus-visible {outline:2px solid var(--ui-blue);outline-offset:1px}
   @media(max-width:500px){nav {width:auto} nav button {flex:1 1 auto;padding:6px 5px;font-size:14px}}
 </style>

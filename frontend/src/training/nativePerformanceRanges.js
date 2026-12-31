@@ -241,5 +241,12 @@ function publish(day,data) {
   }
 }
 
-export const nativePerformanceRanges = {open,close,publish}
+function refresh(){
+  const t=tools[current]
+  if(!t||t.day!==byId('date')?.value)return
+  t.controller?.abort()
+  t.loading=false
+  void load(current)
+}
+export const nativePerformanceRanges = {open,close,publish,refresh}
 

@@ -189,6 +189,6 @@
  .lap{display:flex;justify-content:space-between;flex-wrap:wrap}
  .evidence-note p{margin:.35rem 0}
  .evidence-note b{display:block;margin:.4rem 0}
- .highlights .evidence-note{border-left:2px solid var(--cyan);padding:.2rem .7rem .4rem;background:#49dca908}
+ .highlights .evidence-note{border-left:2px solid var(--cyan);padding:.2rem .7rem .4rem;background:color-mix(in srgb,var(--ui-teal) 3.1%,transparent)}
  .evidence-note small{border:0}
 </style>

@@ -8,5 +8,5 @@
 
 <style>
  span{display:block;overflow-wrap:anywhere}
- b{white-space:nowrap;color:var(--text,#f4fafc)}
+ b{white-space:nowrap;color:var(--text,var(--ui-ink))}
 </style>

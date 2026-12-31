@@ -1,6 +1,9 @@
 import {expect, test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+// Keep WebKit requests inside the synthetic routes after the first page loads.
+test.use({serviceWorkers:'block'});
+
 for(const route of ['overview','nutrition-overview'] as const){
   test(`${route}: passive navigation does not admit a source refresh; explicit action is coalesced`, async ({page})=>{
     await page.setViewportSize({width:390,height:844});

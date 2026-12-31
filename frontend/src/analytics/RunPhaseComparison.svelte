@@ -50,7 +50,7 @@
   dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin:0}
   dl>div{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;gap:.45rem}
   dd{display:grid;gap:.15rem;min-width:0;margin:0}
-  dt{font-weight:700;color:var(--cyan)}
-  dl>div:last-child dt{color:#c3abff}
+  dt{font-weight:650;color:var(--cyan)}
+  dl>div:last-child dt{color:var(--ui-violet)}
   small,.quiet{color:var(--muted)}
 </style>

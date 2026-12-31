@@ -24,7 +24,7 @@ for(const width of [390,1366])test('panel hierarchy and unchanged default '+widt
  await expect(target.locator('[data-progress-span="90"]')).toHaveAttribute('aria-pressed','true');
  await expect(panel).toBeVisible();
  await expect(panel.locator('.gp-insight-span')).toHaveText('90 dana');
- await expect(panel.locator('.gp-insight-value')).toHaveCSS('font-weight','720');
+ await expect(panel.locator('.gp-insight-value')).toHaveCSS('font-weight','650');
  expect(await panel.evaluate(n=>!!(n.closest('#gps-activity-progress')!.querySelector('[data-plot=weekly-progress]')!.compareDocumentPosition(n)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
  await target.locator('[data-progress-span="28"]').click();
  await expect(panel.locator('.gp-insight-span')).toHaveText('28 dana');

@@ -20,6 +20,16 @@ TOOLS = {
                 'profile_gear','profile_records','fitness_age','fitness_age_history'),
 }
 
+# Additional *read* dependencies of combined screens, not scheduling hints.
+# The run view reads postExerciseRecovery from get_training_readiness, dated
+# weight from the body profile, elevation, and same-day recovery context.
+REVISION_ONLY = {
+    'activity': ('readiness_scores', 'profile_body', 'hill_score', 'sleep', 'hrv_raw', 'daily_summary'),
+    'overview': ('training_status_load', 'vo2max'),
+    'training': ('sleep', 'hrv_raw', 'daily_summary', 'endurance_score', 'running_tolerance'),
+    'hill': ('vo2max',),
+}
+
 
 class ToolFreshness:
     """Stamp the *start* of a local read so concurrent publication isn't lost."""
@@ -40,7 +50,8 @@ class ToolFreshness:
         # impersonating a current-day interest or admitting fresh Garmin work.
         if mode not in (b'hint',b'revision'):
             return await self.app(scope, receive, send)
-        stamp = worker.observe(TOOLS[tool],hint=mode==b'hint') if worker else None
+        stamp = worker.observe(TOOLS[tool], hint=mode==b'hint',
+                               revision_only=REVISION_ONLY.get(tool, ())) if worker else None
         if stamp is None:
             return await self.app(scope, receive, send)
 

@@ -80,6 +80,6 @@
   summary{cursor:pointer;padding:12px 0;font-weight:650}
   [role=group]{display:flex;flex-wrap:wrap;gap:var(--studio-ui-space-2,8px)}
   button{min-height:var(--studio-ui-touch,44px)}
-  button[aria-pressed=true]{text-decoration:underline;font-weight:750}
+  button[aria-pressed=true]{text-decoration:underline;font-weight:650}
   p{margin-block:8px}
 </style>

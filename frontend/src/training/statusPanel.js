@@ -21,7 +21,7 @@ function paint(p) {
 }
 async function request(p) {
   const root=host()
-  root.textContent='Učitavam povijest statusa treninga…'
+  if(!p.rows)root.textContent='Učitavam povijest statusa treninga…'
   try {
     const data=await analytics('/training-status-history?days=365&day='+encodeURIComponent(p.day),p.controller.signal)
     if(!visible(p))return
@@ -59,4 +59,10 @@ function open(day,payload) {
   publish(payload)
   void request(panel)
 }
-export const statusPanel={open,close,publish}
+function refresh(){
+  if(!panel||panel.day!==document.getElementById('date')?.value)return
+  panel.controller.abort()
+  panel={...panel,controller:new AbortController()}
+  void request(panel)
+}
+export const statusPanel={open,close,publish,refresh}

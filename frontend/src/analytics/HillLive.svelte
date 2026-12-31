@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { zagrebToday, requestJson, DashboardApiError } from '../lib/api';
   import { viewIsActive } from '../lib/dashboardViews';
+  import { onRemoteNutritionChange } from '../lib/dailyNutritionCache';
   import HillScore from './HillScore.svelte';
   import type { HillSnapshot } from './hillPersonal';
   import { dayLabel, type Reading } from './hill';
@@ -99,13 +100,19 @@
       busy=false;
     }
     const resume = () => visible() ? void load() : stop();
+    const unsubscribe=onRemoteNutritionChange(key=>{
+      if(!visible()||key!=='source:'+document.querySelector<HTMLInputElement>('#date')?.value)return;
+      // Revalidate the dated local series only, never the Garmin refresh action.
+      archiveRequest?.abort();archiveRequest=undefined;
+      void readYear(zagrebToday(),true);
+    });
     document.addEventListener('visibilitychange',resume,{signal:events.signal});
     panel.addEventListener('toggle',resume,{signal:events.signal});
     for (const event of ['dashboard:navigation','online','pageshow'])
       window.addEventListener(event,resume,{signal:events.signal});
     const countdown = window.setInterval(()=>{ if (wait>0) wait--; },1000);
     resume();
-    return ()=>{ events.abort(); stop(); archiveRequest?.abort(); clearInterval(countdown); };
+    return ()=>{ unsubscribe(); events.abort(); stop(); clearInterval(countdown); };
   });
 </script>
 
@@ -138,10 +145,10 @@
 
 <style>
   .hill-sync {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap;
-    padding:14px 0;font-size:14px;color:#b0c6d0}
+    padding:14px 0;font-size:14px;color:var(--ui-soft)}
   strong {color:var(--text)}
   p {margin:3px 0 0}
   .warning {color:var(--amber)}
   button {min-height:var(--studio-ui-touch,44px)}
-  button:focus-visible {outline:2px solid #85deff;outline-offset:2px}
+  button:focus-visible {outline:2px solid var(--ui-blue);outline-offset:2px}
 </style>

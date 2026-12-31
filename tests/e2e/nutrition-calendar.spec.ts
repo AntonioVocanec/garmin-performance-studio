@@ -155,7 +155,7 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
   await expect(dateButton(5)).toHaveAccessibleName(/bilanca nije dostupna/i);
   const week=calendar.getByRole('group',{name:/^Week 49/});
   await expect(week).toHaveAccessibleName('Week 49 · Over 100 kcal · 2 / 5 dana u izračunu');
-  await expect(week.getByText('Over',{exact:true})).toHaveCSS('color','rgb(255, 156, 156)');
+  await expect(week.getByText('Over',{exact:true})).toHaveCSS('color','rgb(255, 158, 153)');
   await expect(calendar.getByRole('group',{name:/^Week 50/})).not.toContainText('Under');
 
   await expect(dateButton(6)).toBeEnabled();
@@ -181,7 +181,7 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
   await expect(week).toHaveAccessibleName('Week 49 · Over 600 kcal · 3 / 5 dana u izračunu');
   await setReference('budget','2600');
   await expect(week).toHaveAccessibleName('Week 49 · Under 600 kcal · 3 / 5 dana u izračunu');
-  await expect(week.getByText('Under',{exact:true})).toHaveCSS('color','rgb(129, 223, 172)');
+  await expect(week.getByText('Under',{exact:true})).toHaveCSS('color','rgb(148, 212, 173)');
   await setReference('budget','2200');
   await expect(week).toHaveAccessibleName('Week 49 · Over 600 kcal · 3 / 5 dana u izračunu');
 

@@ -48,7 +48,7 @@
  {#if !foodFirst}{@render nutrition()}{/if}
 </div>
 <style>
- .readiness-panel{padding:.1rem .7rem .65rem;background:#49dca908;border-radius:.65rem}
+ .readiness-panel{padding:.1rem .7rem .65rem;background:color-mix(in srgb,var(--ui-teal) 3.1%,transparent);border-radius:.65rem}
  b,small{display:block}b{color:var(--text);margin-top:.65rem}
  small{font-size:.87rem;color:var(--muted)}
  p{margin:.35rem 0}

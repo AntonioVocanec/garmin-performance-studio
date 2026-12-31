@@ -144,12 +144,12 @@
 <style>
   .ov-measure {margin-top:12px}
   dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:var(--studio-ui-space-4,16px);margin:18px 0 8px}
-  dt,.ov-measure small,.ov-zone span {color:#abc0c8;font-size:13px;font-weight:450}
-  dd{margin:5px 0 0;font-weight:680;line-height:1.35;font-size:17px}
+  dt,.ov-measure small,.ov-zone span {color:var(--ui-soft);font-size:13px;font-weight:450}
+  dd{margin:5px 0 0;font-weight:650;line-height:1.35;font-size:17px}
   dt i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
   .ov-stages{display:flex;height:7px;overflow:hidden;border-radius:var(--studio-ui-radius-card,14px);margin:16px 0;gap:2px}
   .ov-zone {display:grid;grid-template-columns:24px minmax(0,86px) 1fr auto;align-items:center;gap:var(--studio-ui-space-tight,10px);font-size:14px;padding-block:6px}
-  .ov-zone div{background:#ffffff12;border-radius:var(--studio-ui-radius-control,10px);overflow:hidden}
+  .ov-zone div{background:var(--ui-wash);border-radius:var(--studio-ui-radius-control,10px);overflow:hidden}
   .ov-zone i{display:block;height:7px;border-radius:var(--studio-ui-radius-control,10px)}
   .ov-measure>small{display:block}
   .ov-measure .ov-switch+.ov-switch{margin:10px 0}

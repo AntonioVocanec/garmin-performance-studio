@@ -276,7 +276,7 @@ test('native Training Status labels only its own valid date and never leaks a fu
   const current=page.locator('#training-load-status');
   await expect(current.locator('#garmin-training-status')).toHaveText('Vrhunska forma');
   await expect(current.locator('#garmin-training-status-date')).toContainText('Zadnji Garminov zapis');
-  await expect(current.locator('#garmin-training-status')).toHaveCSS('color','rgb(207, 183, 255)');
+  await expect(current.locator('#garmin-training-status')).toHaveCSS('color','rgb(196, 181, 252)');
   mode='future';
   await page.locator('#ps-prev').click();
   await expect(current.locator('#garmin-acwr')).toHaveText('—');

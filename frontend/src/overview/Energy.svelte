@@ -41,5 +41,5 @@
   .ov-energy>strong{display:block;font-size:32px;letter-spacing:-.03em}
   .ov-energy>strong small{letter-spacing:normal}
   input{width:100%;margin:0;padding:0;accent-color:var(--ov-accent);height:40px;background:transparent;cursor:pointer;border:none}
-  .ov-energy span{font-size:14px;color:#c0c5d6}
+  .ov-energy span{font-size:14px;color:var(--ui-soft)}
 </style>

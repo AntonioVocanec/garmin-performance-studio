@@ -180,6 +180,6 @@
  ol{padding-left:1.4rem;max-height:14rem;overflow:auto}
  button{white-space:normal}
  select,button{min-width:0;max-width:100%;min-height:var(--studio-ui-touch,44px)}
- button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#61dca217}
+ button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:color-mix(in srgb,var(--ui-green) 9%,transparent)}
  p{margin:.4rem 0}
 </style>

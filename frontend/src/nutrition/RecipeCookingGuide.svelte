@@ -218,15 +218,15 @@
  .timer-sound-options {display:flex;align-items:flex-end;gap:.65rem;flex-wrap:wrap;border:1px solid var(--line);border-radius:.5rem;padding:.65rem;min-width:0}
  .timer-sound-options label {display:grid;gap:.3rem;flex:1 1 10rem;min-width:0}
  .timer-sound-options select {width:100%;min-width:0}
- .countdown-expired {border-color:#f59e0b;box-shadow:inset 0 0 0 1px #f59e0b}
- .countdown-expired .countdown-time {color:#f59e0b}
+ .countdown-expired {border-color:var(--ui-yellow);box-shadow:inset 0 0 0 1px var(--ui-yellow)}
+ .countdown-expired .countdown-time {color:var(--ui-yellow)}
  .countdown-readout {display:grid;grid-template-columns:minmax(5rem,auto) minmax(0,1fr);align-items:center;gap:.5rem;min-width:0}
  .countdown-placeholder {color:var(--muted)}
  .timer-state {min-height:3.1rem;display:grid;align-content:center;border:1px solid transparent;border-radius:.45rem;padding:.35rem .5rem;line-height:1.2;font-size:.86rem;color:var(--muted);overflow-wrap:anywhere}
- .timer-finished {border-color:#f59e0b;background:#3b2509;color:#fff4d6;font-weight:700;animation:timer-pulse 1.8s ease-in-out 3}
+ .timer-finished {border-color:var(--ui-yellow);background:var(--ui-panel);color:var(--ui-ink);font-weight:650;animation:timer-pulse 1.8s ease-in-out 3}
  .timer-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
  .timer-actions .btn {min-width:0;min-height:3.75rem;padding:.4rem;line-height:1.2;overflow-wrap:anywhere}
- @keyframes timer-pulse {0%,100% {box-shadow:0 0 0 0 #f59e0b00} 50% {box-shadow:0 0 0 4px #f59e0b45}}
+ @keyframes timer-pulse {0%,100% {box-shadow:0 0 0 0 transparent} 50% {box-shadow:0 0 0 4px color-mix(in srgb,var(--ui-yellow) 27.1%,transparent)}}
  @media(prefers-reduced-motion:reduce){.timer-finished{animation:none}}
  .duration-fields {display:flex;gap:.65rem}
  .duration-fields label {display:grid;gap:.2rem;max-width:6.5rem;min-width:0}

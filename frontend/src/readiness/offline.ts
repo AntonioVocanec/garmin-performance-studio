@@ -1,3 +1,4 @@
+import '../studioPalette.css';
 import { archive } from './source';
 import { mount } from 'svelte';
 import TrainingReadiness from './TrainingReadiness.svelte';

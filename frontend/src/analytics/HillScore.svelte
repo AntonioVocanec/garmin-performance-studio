@@ -179,7 +179,6 @@
 
   <div class="hill-overview">
     <div class="hill-hero hill-card">
-      <div class="hill-art"><HillLandscape /></div>
       <div class="hill-readout" aria-live="polite" aria-atomic="true">
         <div class="hill-heading">
           <svelte:element this={standalone ? 'h1' : 'h2'}>Hill Score</svelte:element>
@@ -187,12 +186,15 @@
             <button disabled={archiveOnly || personalSpan>90} onclick={jumpToClimbs}>Moji usponi ↓</button>
           {/if}
         </div>
-        <div class="hill-result">
-          <div class="hill-score"><b>{day.score ?? '—'}</b> / 100</div>
-          <div>
-            <strong style:color={zone?.color}>{zone?.name ?? (day.score == null ? 'Bez mjerenja' : 'Izvan zona')}</strong>
-            <time datetime={selected}>{day.score == null ? 'Odabrano' : 'Mjerenje'} · {dayLabel(selected,true)}</time>
+        <div class="hill-result-row">
+          <div class="hill-result">
+            <div class="hill-score"><b>{day.score ?? '—'}</b> / 100</div>
+            <div>
+              <strong class="score-ink" style:--class-ink={zone?.color}>{zone?.name ?? (day.score == null ? 'Bez mjerenja' : 'Izvan zona')}</strong>
+              <time datetime={selected}>{day.score == null ? 'Odabrano' : 'Mjerenje'} · {dayLabel(selected,true)}</time>
+            </div>
           </div>
+          <div class="hill-art"><HillLandscape /></div>
         </div>
         {#if snapshot && !useCustom && metric==='score' && latest && latest.date !== sourceEnd && selected !== latest.date}
           <button class="hill-latest" onclick={() => {

@@ -57,24 +57,24 @@
 </main>
 
 <style>
-  :global(body) {margin:0;color:#f4fafc;background:radial-gradient(ellipse at 2% 2%,#11313a66,transparent 42%),#0b141a;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color-scheme:dark;min-height:100vh}
+  :global(body) {margin:0;color:var(--ui-ink);background:var(--ui-bg);font:15px/1.45 var(--studio-font);color-scheme:var(--ui-scheme);min-height:100vh}
   header,main {width:min(1180px,94%);margin:auto}
   header,.brand,.calendar {display:flex;align-items:center;gap:var(--studio-ui-space-tight,10px)}
-  header {flex-wrap:wrap;justify-content:space-between;padding:14px 0;border-bottom:1px solid #304851}
+  header {flex-wrap:wrap;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--ui-edge)}
   .brand {font-size:20px;letter-spacing:-.04em}
-  .brand span {font-size:12px;letter-spacing:0;border:1px solid #26514e;color:#87e8cb;background:#13332f99;padding:4px 10px;border-radius:var(--studio-ui-radius-card,14px)}
+  .brand span {font-size:12px;letter-spacing:0;border:1px solid var(--ui-edge);color:var(--ui-teal);background:color-mix(in srgb,var(--ui-raised) 60%,transparent);padding:4px 10px;border-radius:var(--studio-ui-radius-card,14px)}
   .calendar {gap:2px}
-  input,button {font:inherit;color:inherit;background:#11262f;border:1px solid #304851;min-width:0;box-sizing:border-box;border-radius:var(--studio-ui-radius-card,14px);height:44px;padding:0 9px;cursor:pointer}
+  input,button {font:inherit;color:inherit;background:var(--ui-panel);border:1px solid var(--ui-edge);min-width:0;box-sizing:border-box;border-radius:var(--studio-ui-radius-card,14px);height:44px;padding:0 9px;cursor:pointer}
   button {background:none;border:0;font-size:23px;min-width:var(--studio-ui-touch,44px)}
-  button:hover:not(:disabled) {background:#1b343f}
-  .reset {font-size:14px;color:#87e8cb;font-weight:630}
+  button:hover:not(:disabled) {background:var(--ui-raised)}
+  .reset {font-size:14px;color:var(--ui-teal);font-weight:630}
   button:disabled {opacity:.5;cursor:default}
-  :focus-visible {outline:2px solid #85deff;outline-offset:1px}
+  :focus-visible {outline:2px solid var(--ui-blue);outline-offset:1px}
   .hero {isolation:isolate;position:relative;padding:22px 0 16px}
   .ridge {width:52%;height:100%;position:absolute;bottom:0;right:0;z-index:-1}
   h1 {margin:4px 0 0;font-size:26px;line-height:1.2;letter-spacing:-.035em}
-  p,footer {color:#b0c6d0;font-size:14px;margin:0}
-  p span {margin:0 6px;color:#87e8cb}
+  p,footer {color:var(--ui-soft);font-size:14px;margin:0}
+  p span {margin:0 6px;color:var(--ui-teal)}
   footer {font-size:13px;padding:18px 4px 28px}
   @media(max-width:640px){
     header {padding:10px 0;gap:6px}

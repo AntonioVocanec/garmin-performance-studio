@@ -90,29 +90,29 @@
 
 <style>
   :global(*){box-sizing:border-box}
-  :global(body){margin:0;color-scheme:dark;background:#0b141a;color:#f4fafc;font:15px/1.45 "Segoe UI",system-ui,sans-serif;min-height:100vh}
-  :global(:focus-visible){outline:2px solid #85deff;outline-offset:2px}
+  :global(body){margin:0;color-scheme:var(--ui-scheme);background:var(--ui-inset);color:var(--ui-ink);font:15px/1.45 var(--studio-font);min-height:100vh}
+  :global(:focus-visible){outline:2px solid var(--ui-blue);outline-offset:2px}
   .wrap{width:min(1216px,94%);margin:auto}
-  header{border-bottom:1px solid #304851}
+  header{border-bottom:1px solid var(--ui-edge)}
   .top,.settings,.dates,strong,nav{display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap}
   .top{padding:14px 0}
   small{margin-left:auto}
   strong{font-size:20px;letter-spacing:-.04em}
-  small,.title span{color:#87e8cb;font-size:13px;font-weight:650}
+  small,.title span{color:var(--ui-teal);font-size:13px;font-weight:650}
   .dates{gap:2px;flex-wrap:nowrap}
-  input,button,.settings :global(select),a{font:inherit;font-weight:600;background:#11262f;border:1px solid #304851;color:#f4fafc;min-height:var(--studio-ui-touch,44px);padding:8px 10px;border-radius:var(--studio-ui-radius-card,14px);cursor:pointer;font-size:14px}
+  input,button,.settings :global(select),a{font:inherit;font-weight:600;background:var(--ui-panel);border:1px solid var(--ui-edge);color:var(--ui-ink);min-height:var(--studio-ui-touch,44px);padding:8px 10px;border-radius:var(--studio-ui-radius-card,14px);cursor:pointer;font-size:14px}
   button{font-size:22px;padding:0;min-width:var(--studio-ui-touch,44px);background:transparent;border-color:transparent}
   button:disabled{opacity:.42;cursor:default}
   input{min-width:0;width:150px}
   nav{margin:16px 0;gap:4px}
-  a{display:inline-flex;align-items:center;text-decoration:none;color:#b0c6d0;background:transparent;border-color:transparent;padding-inline:16px}
-  a[aria-current],#overview a{color:#87e8cb;border-color:#37645e;background:#173634}
-  :is(a,button):hover:not(:disabled){border-color:#87e8cb}
+  a{display:inline-flex;align-items:center;text-decoration:none;color:var(--ui-soft);background:transparent;border-color:transparent;padding-inline:16px}
+  a[aria-current],#overview a{color:var(--ui-teal);border-color:var(--ui-edge);background:var(--ui-raised)}
+  :is(a,button):hover:not(:disabled){border-color:var(--ui-teal)}
   .title{margin-bottom:16px}
-  .title span{color:#b0c6d0}
+  .title span{color:var(--ui-soft)}
   h1{font-size:26px;margin:2px 0 0;letter-spacing:-.035em;outline:none}
   #training-trends,#overview{max-width:570px}
-  footer{color:#b0c6d0;font-size:13px;padding:16px 0 32px}
+  footer{color:var(--ui-soft);font-size:13px;padding:16px 0 32px}
   @media(max-width:670px){
     .top{padding:10px 0;gap:6px}
     strong{font-size:16px;gap:6px}

@@ -67,12 +67,12 @@
 </article>
 <style>
   .ov-plan-values,.ov-plan-values span,.ov-conditions{display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap}
-  .ov-plan-values b{font-size:clamp(1.5rem,2.25vw,2.3rem);color:var(--ov-accent);letter-spacing:-.05em}
+  .ov-plan-values b{font-size:clamp(1.5rem,2.25vw,2.3rem);color:var(--ov-accent);letter-spacing:-.035em}
   .ov-plan-values span{gap:5px;font-weight:600;font-size:15px}
   ol{padding:0;margin:13px 0;list-style:none;border-top:1px solid var(--ov-line)}
   li{padding:10px 0;display:grid;grid-template-columns:30px 1fr;border-bottom:1px solid var(--ov-line);font-size:15px;line-height:1.45}
-  li span{color:var(--ov-accent);font:600 13px/1.7 ui-monospace,monospace}
-  .ov-conditions{flex-wrap:nowrap;color:#f6cb86;font-size:14px}
+  li span{color:var(--ov-accent);font:600 13px/1.7 var(--studio-font)}
+  .ov-conditions{flex-wrap:nowrap;color:var(--ui-yellow);font-size:14px}
   .ov-conditions p{font-size:14px;margin:2px 0 0}
   .ov-choice{width:100%;display:grid;grid-template-columns:76px 1fr auto;gap:9px;align-items:center;border-bottom:1px solid var(--ov-line);text-align:left}
   .ov-choice[aria-pressed=true]{color:var(--ov-accent)}

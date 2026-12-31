@@ -41,7 +41,7 @@ for (const width of [390,1366]) test('timeline paints independent load fills wit
       if(this.canvas.closest('#performance-timeline-chart')) {
         const color=String(this.fillStyle)+' '+this.globalAlpha.toFixed(3)
         paints.add(color)
-        if(color==='#79bbf6 0.100'||color==='#b9a2fa 0.090')subpaths.add(counts.get(this)??0)
+        if(color==='#95c7f5 0.100'||color==='#c4b5fc 0.090')subpaths.add(counts.get(this)??0)
       }
       return (fill as any).apply(this,args)
     }
@@ -57,7 +57,7 @@ for (const width of [390,1366]) test('timeline paints independent load fills wit
   await page.goto('/#performance-timeline')
   const timeline=page.locator('#performance-timeline')
   await expect(timeline.locator('#performance-timeline-context')).toContainText('6/7')
-  await expect.poll(()=>page.evaluate(()=>Array.from((window as any).__timelinePaints))).toEqual(expect.arrayContaining(['#79bbf6 0.100','#b9a2fa 0.090']))
+  await expect.poll(()=>page.evaluate(()=>Array.from((window as any).__timelinePaints))).toEqual(expect.arrayContaining(['#95c7f5 0.100','#c4b5fc 0.090']))
   // Each fill uses one path between measured endpoints, even with a null day in the middle.
   await expect.poll(()=>page.evaluate(()=>Array.from((window as any).__timelineSubpaths))).toEqual([1])
   await expect(page.locator('#load-history-note')).toContainText('Za prazne dane nema vrijednosti')

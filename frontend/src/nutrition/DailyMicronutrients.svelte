@@ -309,7 +309,7 @@
   }
   .reading-name { grid-area:name; font-weight:600; letter-spacing:-.015em; }
   .reading-amount { grid-area:qty; font-size:.8125rem; color:var(--muted); text-align:right; }
-  .reading-amount strong { font-weight:500; color:#c3d3d8; }
+  .reading-amount strong { font-weight:500; color:var(--ui-soft); }
   .reading-amount > * { display:inline-block; max-width:100%; }
   .reference-progress { grid-area:pct; text-align:right; font-weight:650; letter-spacing:-.015em; }
   .unavailable { color:var(--muted); font-weight:400; }
@@ -341,7 +341,7 @@
   .micro-actions button:hover, .micro-actions .help[aria-expanded=true] { color:var(--text); }
   .contributions, #nutrition-micro-help {
     padding:.75rem .9rem; margin-bottom:.5rem;
-    background:rgba(0,0,0,.2); border-radius:var(--nutrition-radius-control,10px);
+    background:color-mix(in srgb,var(--ui-inset) 20%,transparent); border-radius:var(--nutrition-radius-control,10px);
     font-size:var(--nutrition-text-detail,var(--text-detail)); overflow-wrap:anywhere;
   }
   #nutrition-micro-help { color:var(--muted); }

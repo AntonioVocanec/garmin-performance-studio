@@ -67,7 +67,7 @@
 </div>
 <style>
 
-.flow{container-type:inline-size;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;--fl-rule:#384556}
+.flow{container-type:inline-size;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;--fl-rule:var(--ui-stroke)}
 .fl-title,.fl-filters,.fl-analysis{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .fl-title{justify-content:space-between;gap:2px 6px}
 .fl-title h2{margin:0}
@@ -76,27 +76,27 @@
 .flow a{text-decoration:none}
 .flow button:disabled{opacity:.48;cursor:default}
 .flow button:enabled:hover{filter:brightness(1.15)}
-.flow button:focus-visible{outline:2px solid #8cebce;outline-offset:3px}
-.flow .fl-note{margin:6px 0 12px;color:#c5d3dc;font-size:14px;line-height:1.5}
-.fl-filters button{border:1px solid var(--fl-rule);border-radius:var(--studio-ui-radius-control,10px);padding:7px 12px;min-height:40px;font-size:13px;color:#c9d6e1;background:#ffffff03;font-weight:580}
-.fl-filters button[aria-pressed=true]{color:#e6dcff;border-color:#9583c7;background:#8b6ddb25}
+.flow button:focus-visible{outline:2px solid var(--ui-teal);outline-offset:3px}
+.flow .fl-note{margin:6px 0 12px;color:var(--ui-soft);font-size:14px;line-height:1.5}
+.fl-filters button{border:1px solid var(--fl-rule);border-radius:var(--studio-ui-radius-control,10px);padding:7px 12px;min-height:40px;font-size:13px;color:var(--ui-soft);background:var(--ui-wash);font-weight:580}
+.fl-filters button[aria-pressed=true]{color:var(--ui-ink);border-color:var(--ui-violet);background:color-mix(in srgb,var(--ui-violet) 14.5%,transparent)}
 .fl-filters{margin-top:16px;border-top:1px solid var(--fl-rule);padding-top:16px;gap:6px}
 .fl-filters button{border-color:transparent;background:none}
-.fl-filters button:not(:disabled):hover{background:#ffffff0b}
+.fl-filters button:not(:disabled):hover{background:var(--ui-wash)}
 .fl-list{margin-top:6px}
 .fl-item{position:relative;padding-block:6px}
-.flow .fl-event{position:relative;width:100%;border:0;display:grid;grid-template-columns:46px 32px minmax(0,1fr) 16px;gap:var(--studio-ui-space-tight,10px);text-align:left;padding:8px 0;align-items:center;color:#edf4f6;min-height:52px}
+.flow .fl-event{position:relative;width:100%;border:0;display:grid;grid-template-columns:46px 32px minmax(0,1fr) 16px;gap:var(--studio-ui-space-tight,10px);text-align:left;padding:8px 0;align-items:center;color:var(--ui-ink);min-height:52px}
 .fl-event>:global(svg){color:var(--muted)}
 .fl-event[aria-pressed=true] b,.fl-event:hover b,.fl-event time{color:var(--fl-color)}
 .fl-event time{font-weight:550;font-size:13px}
-.fl-event i{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid color-mix(in srgb,var(--fl-color) 42%,transparent);color:var(--fl-color);background:#182637}
+.fl-event i{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid color-mix(in srgb,var(--fl-color) 42%,transparent);color:var(--fl-color);background:var(--ui-raised)}
 .fl-event b{font-size:15px;letter-spacing:-.01em;line-height:1.35;font-weight:620}
 .fl-event small{display:block;font-size:13px;color:var(--muted);line-height:1.45;font-weight:450;margin-top:3px}
 .fl-item:before{content:'';position:absolute;left:72px;top:0;bottom:0;border-left:1px solid var(--fl-rule)}
 .fl-item:not([hidden]):not(.fl-item:not([hidden])~.fl-item):before{top:29px}
 .fl-item:not(:has(~.fl-item:not([hidden]))):before{bottom:auto;height:32px}
 .fl-item:not([hidden]):not(.fl-item:not([hidden])~.fl-item):not(:has(~.fl-item:not([hidden]))):before{display:none}
-.flow .fl-analysis{min-height:39px;font-size:13px;gap:7px;font-weight:630;justify-content:center;color:#d9cfff;padding:6px 10px;background:#987eee15;border-radius:var(--studio-ui-radius-control,10px)}
+.flow .fl-analysis{min-height:39px;font-size:13px;gap:7px;font-weight:630;justify-content:center;color:var(--ui-ink);padding:6px 10px;background:color-mix(in srgb,var(--ui-violet) 8.2%,transparent);border-radius:var(--studio-ui-radius-control,10px)}
 .fl-actions{display:flex;flex-wrap:wrap;gap:4px;margin-left:98px}
 .fl-actions .fl-analysis{flex:1 1 auto}
 @container(max-width:450px){

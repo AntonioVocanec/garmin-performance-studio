@@ -27,9 +27,9 @@
   <div class="rings">
     <svg viewBox="0 0 160 160" aria-hidden="true">
     {#each goals as g,i}
-      <circle cx="80" cy="80" r={73-i*13} fill="none" stroke="#ffffff13" stroke-width="9"/>
+      <circle cx="80" cy="80" r={73-i*13} fill="none" stroke="var(--ui-edge)" stroke-width="9"/>
       {#if progress(g.value,g.target)>0}
-        <circle cx="80" cy="80" r={73-i*13} fill="none" stroke={g.color} stroke-width="9" stroke-linecap="round"
+        <circle cx="80" cy="80" r={73-i*13} fill="none" stroke={g.color} style:--goal-tone={g.color} stroke-width="9" stroke-linecap="round"
           pathLength="100" stroke-dasharray={progress(g.value,g.target)+' 100'} transform="rotate(-90 80 80)"/>
       {/if}
     {/each}
@@ -99,7 +99,7 @@
 </dialog>
 <style>
   .goals-list small{width:100%;text-align:left;color:var(--muted);font-size:12px}
-  .loss{display:grid;gap:4px;color:#70cffb}.loss strong{font-size:26px}
+  .loss{display:grid;gap:4px;color:var(--ui-blue)}.loss strong{font-size:26px}
 
   .energy{color:var(--muted);font-size:14px}.energy summary{cursor:pointer;padding:9px 0}
 
@@ -111,12 +111,12 @@
   .rings button:focus-visible{outline:2px solid white;outline-offset:1px}
   .rings svg{width:100%;display:block}
   .rings button{position:absolute;background:transparent;border-radius:100%}
-  .rings button:hover{box-shadow:inset 0 0 0 2px #d8fbff75}
+  .rings button:hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ui-ink) 45.9%,transparent)}
   .goals-list{flex:1}
   .goals-list button{position:relative;width:100%;padding:13px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--muted)}
   .goals-list i{position:absolute;height:2px;bottom:-1px;background:var(--tone)}
   .goals-list span:first-child{color:var(--tone);font-weight:550}
-  .goals-list b{color:#f7fbff}
+  .goals-list b{color:var(--ui-ink)}
 
   .v1-modal-body p{margin-block:14px}
   @container(max-width:425px){.goals{gap:4%}.goals-list button{font-size:13px;padding-block:10px}.goals-list span :global(svg){display:none}}

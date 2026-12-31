@@ -47,6 +47,6 @@
   .action-name{font-weight:650;overflow-wrap:anywhere}
   .action-list{display:grid;gap:var(--nutrition-space-2,8px);margin-top:12px}
   .action-list button{min-height:var(--nutrition-touch,44px);text-align:left}
-  .danger,p[role=alert]{color:#f18a8a;overflow-wrap:anywhere}
+  .danger,p[role=alert]{color:var(--ui-rose);overflow-wrap:anywhere}
   button[aria-haspopup=dialog]{width:44px;min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;display:grid;place-items:center;color:var(--cyan)}
 </style>

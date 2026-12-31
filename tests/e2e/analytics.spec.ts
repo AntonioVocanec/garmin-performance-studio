@@ -662,12 +662,12 @@ const member=new RegExp('\\b'+getter+' as (\\w+)').exec(vendor.slice(vendor.last
  const measure=()=>chart.locator('canvas').first().evaluate(async(el:HTMLCanvasElement,{asset,member})=>{
   const api=await import('/assets/'+asset),instance=api[member](el.closest('#running-comparison-chart'));
   const rect=el.getBoundingClientRect(),sx=el.width/rect.width,sy=el.height/rect.height,ctx=el.getContext('2d')!,im=ctx.getImageData(0,0,el.width,el.height).data;
-  function painted(x0:number,x1:number){const counts=[0,0];for(let y=Math.round(28*sy);y<el.height-68*sy;y++){for(let x=Math.round(x0*sx);x<x1*sx;x++){const k=(y*el.width+x)*4;if(im[k+3]<120)continue;for(const [i,c] of [[105,215,239],[185,162,250]].entries())if(c.every((v,n)=>Math.abs(im[k+n]-v)<15))counts[i]++}}return counts;}
+  function painted(x0:number,x1:number){const counts=[0,0];for(let y=Math.round(28*sy);y<el.height-68*sy;y++){for(let x=Math.round(x0*sx);x<x1*sx;x++){const k=(y*el.width+x)*4;if(im[k+3]<120)continue;for(const [i,c] of [[149,199,245],[196,181,252]].entries())if(c.every((v,n)=>Math.abs(im[k+n]-v)<15))counts[i]++}}return counts;}
   const labels=(window as any).__r56Ticks.map(([v,x,y]:[string,number,number])=>({v,x:x/sx,y:y/sy})).filter((p:any)=>p.x>=49 && p.x<=rect.width-18 && p.y>rect.height-70 && p.y<rect.height-42 && /^[0-9][0-9:,.]*$/.test(p.v));
   // Read the plotted x coordinates, not CSS grid estimates: ECharts adjusts the inner plot to its axis extents.
   const positions=[...new Map(labels.map((p:any)=>[Math.round(p.x),p.x])).values()] as number[];
   const xStart=Math.min(...positions),xEnd=Math.max(...positions),center=instance.convertToPixel({seriesIndex:0},[60,140])[0];
-  const precise=[140,145].map((val,i)=>{const [cx,cy]=instance.convertToPixel({seriesIndex:i},[60,val]);const color=[ [105,215,239],[185,162,250] ][i];let count=0;for(let yy=Math.max(0,Math.floor((cy-5)*sy));yy<Math.min(el.height,(cy+5)*sy);yy++)for(let xx=Math.max(0,Math.floor((cx-5)*sx));xx<Math.min(el.width,(cx+5)*sx);xx++){const k=(yy*el.width+xx)*4;if(im[k+3]>120 && color.every((v,n)=>Math.abs(im[k+n]-v)<15))count++;}return {cx,cy,count}});
+  const precise=[140,145].map((val,i)=>{const [cx,cy]=instance.convertToPixel({seriesIndex:i},[60,val]);const color=[ [149,199,245],[196,181,252] ][i];let count=0;for(let yy=Math.max(0,Math.floor((cy-5)*sy));yy<Math.min(el.height,(cy+5)*sy);yy++)for(let xx=Math.max(0,Math.floor((cx-5)*sx));xx<Math.min(el.width,(cx+5)*sx);xx++){const k=(yy*el.width+xx)*4;if(im[k+3]>120 && color.every((v,n)=>Math.abs(im[k+n]-v)<15))count++;}return {cx,cy,count}});
 
   return {center:precise.map(p=>p.count),precise,geometry:[xStart,center,xEnd],sides:[painted(center-33,center-21),painted(center+21,center+33)],labels:[...new Map(labels.map((p:any)=>[Math.round(p.x),p.v])).values()] as string[],size:[rect.width,rect.height]};
  },{asset,member});

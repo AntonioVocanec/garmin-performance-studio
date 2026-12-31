@@ -31,10 +31,10 @@
     max-width: min(1444px, calc(100% - 28px));
     margin: 12px auto 0;
     padding: 10px 14px;
-    border: 1px solid #7d6130;
+    border: 1px solid var(--ui-edge);
     border-radius: 10px;
-    background: #2a2111;
-    color: #f2ca71;
+    background: var(--ui-panel);
+    color: var(--ui-yellow);
     font-size: var(--text-detail);
   }
 </style>

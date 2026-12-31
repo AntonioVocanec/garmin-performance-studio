@@ -5,9 +5,9 @@ import {hhmm,minute,nearest,row,sleepTimes,type Clock,type Dot} from './signalsV
 import type {OverviewHealth} from '../lib/overviewHealth';
 
 export const groups=[
-  {label:'San i odmor',color:'#c6b5ff',icon:'moon'},
-  {label:'Aktivnosti',color:'#8be7c5',icon:'run'},
-  {label:'Dnevnik',color:'#efd093',icon:'pen'},
+  {label:'San i odmor',color:'var(--ui-violet)',icon:'moon'},
+  {label:'Aktivnosti',color:'var(--ui-green)',icon:'run'},
+  {label:'Dnevnik',color:'var(--ui-yellow)',icon:'pen'},
   {label:'Unosi',color:'#80cfff',icon:'drop'}
 ];
 type Group=0|1|2|3;

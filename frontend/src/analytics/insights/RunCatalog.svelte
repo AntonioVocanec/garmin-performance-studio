@@ -4,11 +4,12 @@
   import {viewIsActive} from '../../lib/dashboardViews';
   import {analyseRun} from '../../lib/selectedRun';
   import {num} from './overview/metrics';
-  import {zagrebToday} from '../../lib/api';
+  import {requestJson,zagrebToday} from '../../lib/api';
   import Icon from './overview/Icon.svelte';
   import {iso} from './studio/data';
 
-  type Item={id:string;name:string;day:string;date:string;type:string;indoor:boolean;meters:number;bins:number;km:number;hill:number;laps:number};
+  type Item={id:string;name:string;day:string;date:string;type:string;indoor:boolean;meters:number;bins?:number;km?:number;hill?:number;laps?:number};
+  type Catalog={items:Item[];pending?:boolean};
   type GpsStates=Record<string,'recorded'|'no_gps'|'unavailable'>;
   type Fallback={id:string;day:string;name:string;date:string;type:string};
   let {active,revision,day,changeRunDate,fallback,compact=false}:{
@@ -23,23 +24,26 @@
       if(known.has(r.id))return false;
       known.add(r.id);
       return true;
-    }).map(r=>({...r,meters:0,bins:0,km:0,hill:0,laps:0,indoor:r.type==='treadmill_running'}));
+    }).map((r):Item=>({...r,meters:0,indoor:r.type==='treadmill_running'}));
     return extra.length?[...extra,...list]:list;
   });
   let items=$state.raw<Item[]|null>(null),routes=$state.raw<GpsStates|null>(null);
   let retry=$state(0),failed=$state(false),indexFailed=$state(false);
   let query=$state(''),group=$state('all');
   let indexRequest:AbortController|undefined,delay:ReturnType<typeof setTimeout>;
-  const quality=(r:Item)=>r.bins?'Intervali':r.laps?'Dionice':r.km?'Kilometri':'Sažetak';
+  const quality=(r:Item)=>r.bins?'Intervali':r.laps?'Dionice':r.km?'Kilometri':r.bins===undefined?'':'Sažetak';
   const when=(r:Item)=>iso(r.day)+(r.date.length>=16?' · '+r.date.slice(11,16):'');
   const clean=(v:string)=>v.trim().toLocaleLowerCase('hr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
-  const pending=$derived(group==='gps'&&!routes&&!indexFailed);
+  let checking=$state(false);
+  const recordFilter=$derived(['trace','split','hill','km','summary'].includes(group));
+  const pending=$derived(group==='gps'&&!routes&&!indexFailed || recordFilter&&checking);
+  const pendingLabel=$derived(group==='gps'?'Provjeravam GPS…':failed?'Provjera nije uspjela':'Provjeravam zapise…');
   const matches=$derived.by(()=>{
     const words=clean(query).split(' ');
     return library.filter(r=>{
       if(group==='outside'&&r.indoor||group==='indoor'&&!r.indoor||group==='trace'&&!r.bins||
          group==='split'&&!r.laps||group==='hill'&&!r.hill||group==='km'&&!r.km||
-         group==='gps'&&routes?.[r.id]!=='recorded'||group==='summary'&&(r.bins||r.km||r.laps))return false;
+         group==='gps'&&routes?.[r.id]!=='recorded'||group==='summary'&&(r.bins===undefined||r.bins||r.km||r.laps))return false;
       if(!query)return true;
       const desc=clean([when(r),r.date,r.name,num(r.meters/1000,2),quality(r),r.indoor?'traka':'vani'].join(' '));
       return words.every(w=>desc.includes(w));
@@ -50,17 +54,32 @@
   $effect(()=>{
     revision;retry;failed=false;
     const c=new AbortController();
-    analytics<{items:Item[]}>('/run-catalog',c.signal).then(result=>{
-      if(c.signal.aborted)return;
-      if(!Array.isArray(result.items))throw Error();
-      if(!items||JSON.stringify(items)!==JSON.stringify(result.items)){
-        indexRequest?.abort();indexRequest=undefined;
-        items=result.items;routes=null;indexFailed=false;
-        if(group==='gps')void gpsIndex();
-      }
-    }).catch(()=>{if(!c.signal.aborted)failed=true});
+    void load(c.signal).catch(()=>{if(!c.signal.aborted)failed=true});
     return ()=>c.abort();
   });
+  async function load(signal:AbortSignal){
+    const result=await requestJson<Catalog>('/api/analytics/run-catalog',{signal,headers:{Prefer:'return=minimal'}});
+    if(signal.aborted)return;
+    if(!Array.isArray(result.items))throw Error();
+    checking=!!result.pending;
+    if(!items||JSON.stringify(items)!==JSON.stringify(result.items))items=result.items;
+    // A GPS file can arrive after the summary, without changing any picker field.
+    // Invalidate it on publication but read the index only for the GPS filter.
+    indexRequest?.abort();indexRequest=undefined;
+    routes=null;indexFailed=false;
+    if(group==='gps')void gpsIndex();
+    if(!checking)return;
+    // Keep selection, date and text search usable while exact filter counts load.
+    const requested=active,requestedDay=selectedDate(),source=location.hash;
+    const full=await analytics<Catalog>('/run-catalog',signal);
+    if(signal.aborted)return;
+    if(!Array.isArray(full.items)||full.pending)throw Error();
+    checking=false;
+    items=full.items;
+    if(recordFilter&&position<0&&matches.length&&requested===active&&requestedDay===selectedDate()&&source===location.hash){
+      choose(matches[0]);
+    }
+  }
   // Follow explicit navigation from Studio, including multiple runs on the same day.
   $effect(()=>{
     const id=active;
@@ -98,6 +117,7 @@
   function filter(q:string,g:string,typing=false){
     query=q;group=g;clearTimeout(delay);
     if(g==='gps'&&!routes){void gpsIndex();return}
+    if(pending)return;
     // Let a typed query settle before changing Studio's shared date.
     if(position<0&&matches.length){
       if(typing){
@@ -110,7 +130,12 @@
 </script>
 <div id="izbor" class:compact>
   {#if failed}
-    <p role="status">Popis trčanja nije osvježen. <button class="jump" onclick={()=>retry++}>Ponovi dohvat</button></p>
+    <p role="status">{checking?'Vrste zapisa nisu provjerene. Možeš birati trčanje po datumu i nazivu.':'Popis trčanja nije osvježen.'}
+      <button class="jump" onclick={()=>retry++}>Ponovi dohvat</button></p>
+  {:else if items===null&&!library.length}
+    <p role="status">Učitavam trčanja…</p>
+  {:else if !library.length}
+    <p role="status">U arhivi još nema trčanja.</p>
   {/if}
   <div class="picker-line">
     <div class="pager">
@@ -125,9 +150,9 @@
         <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 6 5 5 5-5"/></svg>
        {/if}
        <select title={matches[position]?.name} aria-label="Odaberi trčanje" id="activity-chooser" disabled={!matches.length} value={position<0?'':active} onchange={e=>choose(matches.find(r=>r.id===e.currentTarget.value))}>
-        {#if position<0}<option value="">{pending?'Provjeravam GPS…':matches.length?'Odaberi trčanje':library.length?'Nema rezultata':'Trčanja u arhivi'}</option>{/if}
+        {#if position<0}<option value="">{pending?(failed?'Dohvat nije uspio':'Učitavanje…'):matches.length?'Odaberi trčanje':library.length?'Nema rezultata':'Trčanja u arhivi'}</option>{/if}
         {#each matches as r (r.id)}
-          <option value={r.id}>{when(r)} · {r.name}{r.id!==active&&r.meters>0?' · '+num(r.meters/1000,2)+' km · '+quality(r):''}</option>
+          <option value={r.id}>{when(r)} · {r.name}{r.id!==active&&r.meters>0?' · '+num(r.meters/1000,2)+' km'+(quality(r)?' · '+quality(r):''):''}</option>
         {/each}
        </select>
       </div>
@@ -159,7 +184,7 @@
           <option value="gps">GPS ruta{routes?' · '+library.filter(r=>routes?.[r.id]==='recorded').length:''}</option>
         </select>
       </div>
-      <span aria-live="polite">{pending?'Provjeravam GPS…':matches.length?(position>=0?position+1:'—')+' / '+matches.length:'Nema rezultata'}</span>
+      <span role="status">{pending?pendingLabel:matches.length?(position>=0?position+1:'—')+' / '+matches.length:'Nema rezultata'}</span>
       {#if group!=='all'||query}<button onclick={()=>filter('','all')}>Poništi filtre</button>{/if}
     </div>
   {/if}
@@ -167,7 +192,7 @@
     {#if group==='gps'&&indexFailed}
       <p role="alert">Dostupnost GPS ruta nije potvrđena. <button class="jump" onclick={gpsIndex}>Ponovi provjeru</button></p>
     {:else if !pending&&!matches.length}
-      <div class="card empty"><h3>Nema trčanja za ovaj odabir</h3>
+      <div class="card empty" aria-live="polite"><h3>Nema trčanja za ovaj odabir</h3>
         <p>Promijeni datum, naziv ili vrstu zapisa. Analiza ispod i dalje prikazuje prethodni odabir.</p>
         <button class="jump" onclick={()=>filter('','all')}>Prikaži sva trčanja</button>
       </div>

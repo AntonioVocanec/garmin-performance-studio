@@ -1,5 +1,8 @@
 <script lang="ts">
+ import {onMount,untrack} from 'svelte';
  import {zagrebToday} from '../lib/api';
+ import {readTool,toolHeaders,observeTool} from '../lib/toolFreshness';
+ import {onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {nutritionApi,type WeightGoal} from '../lib/nutritionApi';
  import {requestNutritionSettings} from './navigation';
  import type {Estimate,ScaleComposition} from './bodyComposition';
@@ -37,21 +40,41 @@
   const first=Date.parse(rows[0].date),last=Date.parse(rows[rows.length-1].date),min=Math.min(...rows.map(p=>p.weightKg)),max=Math.max(...rows.map(p=>p.weightKg)),span=Math.max(0.5,max-min);
   return rows.map(p=>({p,x:first===last?50:(Date.parse(p.date)-first)/(last-first)*100,y:90-(p.weightKg-min)/span*78}));
  });
+ let deferred=$state(false);
+ const active=()=>document.querySelector('main.shell')?.getAttribute('data-active-view')==='profile';
+ async function readProfile(signal:AbortSignal){
+  // This endpoint returns a bare profile rather than the dashboard's {ok, ...} envelope.
+  const url='/api/analytics/user-profile', tool=readTool(url,zagrebToday);
+  const response=await fetch(url,{cache:'no-store',signal,headers:tool?toolHeaders(tool):undefined});
+  if(!response.ok)throw Error('Profil nije dostupan.');
+  const data=await response.json() as Profile;
+  if(!signal.aborted&&tool)observeTool(tool,url,response);
+  return data;
+ }
  async function refresh(){
-  if(saving||mode)return;controller?.abort();const req=new AbortController();controller=req;const g=++generation;
+  if(saving||mode||removing){deferred=true;return;}
+  deferred=false;controller?.abort();const req=new AbortController();controller=req;const g=++generation;
   pending=true;error='';nutritionError=false;
-  const a=fetch('/api/analytics/user-profile',{cache:'no-store',signal:req.signal}).then(async r=>{if(!r.ok)throw Error('Profil nije dostupan.');return await r.json() as Profile});
-  const b=nutritionApi<TargetSummary>('/profile/summary?date='+zagrebToday(),'GET',undefined,req.signal);
+  const signal=AbortSignal.any([req.signal,AbortSignal.timeout(30000)]);
+  const a=readProfile(signal);
+  const b=nutritionApi<TargetSummary>('/profile/summary?date='+zagrebToday(),'GET',undefined,signal);
   const results=await Promise.allSettled([a,b]);if(req.signal.aborted||g!==generation)return;
-  if(results[0].status==='fulfilled')profile=results[0].value as Profile;else {profile=null;error='Profil nije dostupan.';}
-  if(results[1].status==='fulfilled')nutrition=results[1].value as TargetSummary;else{nutrition=null;nutritionError=true;}
+  if(saving||mode||removing){pending=false;deferred=true;return;}
+  if(results[0].status==='fulfilled')profile=results[0].value;
+  else error=profile?'Profil se nije osvježio. Prikazani su posljednji dostupni podaci.':'Profil nije dostupan.';
+  if(results[1].status==='fulfilled')nutrition=results[1].value;else nutritionError=true;
   pending=false;
  }
  $effect(()=>{
-  const open=()=>{if(document.querySelector('main.shell')?.getAttribute('data-active-view')==='profile')void refresh();};
-  const hide=()=>{if(document.querySelector('main.shell')?.getAttribute('data-active-view')!=='profile'){controller?.abort();mode=null;removing=null;}else open();};
+  if(deferred&&!mode&&!saving&&!removing&&active())untrack(()=>void refresh());
+ });
+ onMount(()=>{
+  const open=()=>{if(active())void refresh();};
+  const hide=()=>{if(!active()){controller?.abort();mode=null;removing=null;deferred=false;}else open();};
+  const stop=onRemoteNutritionChange(key=>{if(key==='source:'+zagrebToday()||key==='profile')open()});
+  window.addEventListener('studio:profile-revision',open);
   open();window.addEventListener('dashboard:navigation',hide);window.addEventListener('focus',open);
-  return()=>{controller?.abort();window.removeEventListener('dashboard:navigation',hide);window.removeEventListener('focus',open)};
+  return()=>{stop();controller?.abort();window.removeEventListener('studio:profile-revision',open);window.removeEventListener('dashboard:navigation',hide);window.removeEventListener('focus',open)};
  });
  function editPersonal(){if(!profile)return;personal={...profile.personal};mode='personal';error='';}
  function editWeight(){weight=undefined;measuredDay=zagrebToday();measuredTime=clock();mode='weight';error='';}
@@ -71,7 +94,7 @@
 <section class="person-profile" aria-label="Moj profil">
  {#if pending&&!profile}<p role="status" class="quiet">Učitavam profil.</p>{/if}
  {#if error}<p class="warning" role="alert">{error}</p>{/if}
- {#if !profile&&!pending}<button class="btn" onclick={()=>void refresh()}>Pokušaj ponovno</button>{/if}
+ {#if (!profile||error)&&!pending&&!mode&&!removing}<button class="btn" onclick={()=>void refresh()}>Pokušaj ponovno</button>{/if}
  {#if profile}
  <div class="profile-grid">
   <article class="panel person-card"><div class="person-head"><span class="person-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg></span><h3>Osobni podaci</h3><button class="btn" onclick={editPersonal} disabled={saving}>Uredi</button></div>
@@ -141,7 +164,7 @@
  .composition{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 6px}
  .composition>div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere}
  .composition dt,.composition small{display:block;color:var(--muted);font-size:.8rem;line-height:1.35}
- .composition dd{margin:4px 0;font-size:1.1rem;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}
+ .composition dd{margin:4px 0;font-size:1.1rem;line-height:1.2;font-weight:650;font-variant-numeric:tabular-nums}
  .composition .estimate{color:var(--mint)}
  .composition-method{font-size:.82rem;line-height:1.45;color:var(--muted)}
  .composition-method summary{cursor:pointer;padding:5px 0;color:var(--cyan)}
@@ -150,6 +173,6 @@
  @media(max-width:450px){.composition{gap:7px}.composition>div{padding:9px}.composition dd{font-size:1rem}}
  .person-fitness{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;background:var(--surface)}.person-fitness small,.person-fitness span{color:var(--muted);font-size:.8rem}.person-fitness b{font-size:1.15rem;color:var(--cyan)}.person-fitness span{grid-column:1/-1}.weight-and-bmi{position:relative;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bmi-wrap{position:static}.bmi-button{min-width:56px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:4px 9px;color:var(--text);font:inherit;text-align:left;cursor:pointer}.bmi-button small{display:block;color:var(--muted);font-size:.75rem}.bmi-button b{font-size:1.15rem}.bmi-button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}.bmi-range{position:absolute;z-index:5;left:0;top:calc(100% + 6px);width:min(235px,64vw);background:var(--surface-hi);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:.8rem;color:var(--text);box-shadow:0 6px 16px #0005}.bmi-range[hidden]{display:none}
  @media(max-width:700px){.weight-and-bmi{gap:6px}.bmi-range{left:0;right:auto}}
- .person-profile{padding:0 0 16px}.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.person-card{padding:16px;min-width:0}.person-nutrition{grid-column:span 2}.person-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}.person-head h3{margin:0;font-size:1.04rem;flex:1;line-height:1.25}.person-head .btn{font-size:.875rem;flex:none}.person-icon{width:32px;height:32px;display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:10px;color:var(--cyan);background:var(--surface-hi)}.person-icon.food{color:var(--mint)}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.person-fields,.person-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.person-fields>div,.person-targets>div{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;min-width:0}.person-fields small,.person-targets small,.person-goal small{display:block;color:var(--muted);font-size:var(--text-caption,.8rem);margin-bottom:3px}.person-fields b{font-size:1.05rem}.person-note{font-size:.875rem;color:var(--muted);margin:12px 0 0}.person-note b{color:var(--cyan)}.person-weight{display:flex;justify-content:space-between;align-items:center;gap:12px}.person-weight strong{font-size:2.4rem;line-height:1.1;letter-spacing:-.05em}.person-weight span{color:var(--muted)}.person-goal{border-left:1px solid var(--line);padding-left:12px;text-align:right}.person-goal b{display:block;font-size:1.2rem}.person-goal a{font-size:.8rem;color:var(--cyan)}.person-chart{height:80px;margin-top:12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,transparent 32%,var(--line) 32.5%,transparent 33%,transparent 65%,var(--line) 65.5%,transparent 66%)}.person-chart svg{display:block;width:100%;height:100%;overflow:visible}.person-axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.75rem;margin-top:4px}.person-history{margin-top:12px;font-size:.82rem;width:100%;text-align:left}.history-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0;font-size:.82rem}.history-row span{color:var(--muted)}.history-row .btn{padding:5px 8px;font-size:.8rem}.person-targets{grid-template-columns:repeat(4,minmax(0,1fr))}.person-targets b{font-size:1.1rem;white-space:nowrap}.person-targets b span{font-size:.75rem;color:var(--muted);font-weight:500}.energy{color:var(--cyan)}.protein{color:var(--mint)}.carbs{color:var(--amber)}.fat{color:var(--violet)}.person-pref{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:10px;padding:8px 0 0;border-top:1px solid var(--line);font-size:.875rem}.person-pref span{color:var(--muted)}.person-pref b{text-align:right;overflow-wrap:anywhere}.person-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.person-edit label{display:flex;flex-direction:column;gap:4px;font-size:.875rem;color:var(--muted)}.person-edit input,.person-edit select{min-width:0;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;min-height:44px;width:100%}.person-actions{display:flex;justify-content:flex-end;gap:8px;grid-column:span 2}.save{color:var(--cyan);border-color:var(--cyan)}.warning{color:var(--amber);margin:10px 0}.quiet{font-size:.875rem;color:var(--muted)}
+ .person-profile{padding:0 0 16px}.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.person-card{padding:16px;min-width:0}.person-nutrition{grid-column:span 2}.person-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}.person-head h3{margin:0;font-size:1.04rem;flex:1;line-height:1.25}.person-head .btn{font-size:.875rem;flex:none}.person-icon{width:32px;height:32px;display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:10px;color:var(--cyan);background:var(--surface-hi)}.person-icon.food{color:var(--mint)}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.person-fields,.person-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.person-fields>div,.person-targets>div{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;min-width:0}.person-fields small,.person-targets small,.person-goal small{display:block;color:var(--muted);font-size:var(--text-caption,.8rem);margin-bottom:3px}.person-fields b{font-size:1.05rem}.person-note{font-size:.875rem;color:var(--muted);margin:12px 0 0}.person-note b{color:var(--cyan)}.person-weight{display:flex;justify-content:space-between;align-items:center;gap:12px}.person-weight strong{font-size:2.4rem;line-height:1.1;letter-spacing:-.035em}.person-weight span{color:var(--muted)}.person-goal{border-left:1px solid var(--line);padding-left:12px;text-align:right}.person-goal b{display:block;font-size:1.2rem}.person-goal a{font-size:.8rem;color:var(--cyan)}.person-chart{height:80px;margin-top:12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,transparent 32%,var(--line) 32.5%,transparent 33%,transparent 65%,var(--line) 65.5%,transparent 66%)}.person-chart svg{display:block;width:100%;height:100%;overflow:visible}.person-axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.75rem;margin-top:4px}.person-history{margin-top:12px;font-size:.82rem;width:100%;text-align:left}.history-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding:8px 0;font-size:.82rem}.history-row span{color:var(--muted)}.history-row .btn{padding:5px 8px;font-size:.8rem}.person-targets{grid-template-columns:repeat(4,minmax(0,1fr))}.person-targets b{font-size:1.1rem;white-space:nowrap}.person-targets b span{font-size:.75rem;color:var(--muted);font-weight:500}.energy{color:var(--cyan)}.protein{color:var(--mint)}.carbs{color:var(--amber)}.fat{color:var(--violet)}.person-pref{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:10px;padding:8px 0 0;border-top:1px solid var(--line);font-size:.875rem}.person-pref span{color:var(--muted)}.person-pref b{text-align:right;overflow-wrap:anywhere}.person-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.person-edit label{display:flex;flex-direction:column;gap:4px;font-size:.875rem;color:var(--muted)}.person-edit input,.person-edit select{min-width:0;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;min-height:44px;width:100%}.person-actions{display:flex;justify-content:flex-end;gap:8px;grid-column:span 2}.save{color:var(--cyan);border-color:var(--cyan)}.warning{color:var(--amber);margin:10px 0}.quiet{font-size:.875rem;color:var(--muted)}
  @media(max-width:700px){.profile-grid{grid-template-columns:1fr;gap:10px}.person-nutrition{grid-column:auto}.person-card{padding:13px}.person-targets{gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}.person-head .btn{padding:8px;font-size:.8rem}.person-weight strong{font-size:2rem}.person-edit{grid-template-columns:1fr}.person-actions{grid-column:auto}}
 </style>

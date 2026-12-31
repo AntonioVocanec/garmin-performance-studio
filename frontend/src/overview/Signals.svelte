@@ -44,10 +44,10 @@
   .ov-signals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ov-gap)}
   .ov-signals .ov-card{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:var(--studio-ui-space-2,8px);container-type:inline-size}
   .ov-signals .ov-card:hover{border-color:var(--signal);text-decoration:none}
-  .ov-param{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:#dde6ec}
+  .ov-param{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--ui-soft)}
   .ov-param :global(svg),.ov-signals .ov-between svg{color:var(--signal)}
   .ov-signals .ov-between svg{width:32%;max-width:95px;flex-shrink:0}
-  .ov-signals b{font-size:clamp(1.35rem,2.1vw,2.1rem);color:#f3f9fa;letter-spacing:-.05em;line-height:1.15}
+  .ov-signals b{font-size:clamp(1.35rem,2.1vw,2.1rem);color:var(--ui-ink);letter-spacing:-.035em;line-height:1.15}
   .ov-signals small{font-weight:500;letter-spacing:normal}
   :global(.ov[data-mode="trening"]) .ov-signals{grid-template-columns:repeat(4,minmax(0,1fr))}
   @container(max-width:188px){

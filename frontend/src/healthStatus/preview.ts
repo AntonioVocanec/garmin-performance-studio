@@ -1,3 +1,4 @@
+import '../studioPalette.css';
 import { mount } from 'svelte';
 import HealthStatus from './HealthStatus.svelte';
 import type { Report } from './model';

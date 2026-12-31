@@ -5,20 +5,19 @@
   display: block;
   min-width: 0;
   overflow-wrap: anywhere;
-  color-scheme: dark;
-  --cyan: #60d9ef;
-  --muted: #a2b7c2;
-  --ink: #f1f7fa;
-  --line: #293e48;
-  --mint: #78e1b5;
-  --purple: #bea7ff;
-  --panel: #101c23;
-  --bg: #080f14;
-  --gold: #ffce80;
+  color-scheme: var(--ui-scheme);
+  --cyan: var(--ui-blue);
+  --muted: var(--ui-soft);
+  --ink: var(--ui-ink);
+  --line: var(--ui-edge);
+  --mint: var(--ui-green);
+  --purple: var(--ui-violet);
+  --panel: var(--ui-panel);
+  --bg: var(--ui-inset);
+  --gold: var(--ui-yellow);
   font:
     15px/1.45 'Segoe UI',
-    system-ui,
-    sans-serif;
+    var(--studio-font);
   background: var(--bg);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -47,7 +46,7 @@ select {
   max-width: 100%;
   color: inherit;
   cursor: pointer;
-  background: #0a141b;
+  background: var(--ui-inset);
   border: 1px solid var(--line);
   border-radius: 10px;
   min-height: 44px;
@@ -67,7 +66,7 @@ select:hover {
   border-color: var(--cyan);
 }
 :focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--ui-edge);
   outline-offset: 2px;
 }
 button:disabled {
@@ -111,9 +110,9 @@ h4 {
   flex-wrap: wrap;
 }
 .brand {
-  font-weight: 680;
+  font-weight: 650;
   min-height: 64px;
-  border-bottom: 1px solid #182a34;
+  border-bottom: 1px solid var(--ui-edge);
 }
 .brand svg,
 .path,
@@ -126,7 +125,7 @@ h4 {
   margin: 18px 0 11px;
 }
 .path span {
-  color: #5d7180;
+  color: var(--ui-soft);
 }
 small,
 footer,
@@ -177,12 +176,12 @@ dialog {
   display: grid;
   gap: 7px;
   text-align: left;
-  background: #101b22;
+  background: var(--ui-panel);
   padding: 12px;
 }
 .metrics button[aria-pressed='true'] {
   border-color: var(--purple);
-  background: #201f32;
+  background: var(--ui-raised);
   box-shadow: inset 0 -2px var(--purple);
 }
 .metrics b {
@@ -197,7 +196,7 @@ dialog {
   display: block;
   height: 5px;
   border-radius: 4px;
-  background: #28404b;
+  background: var(--ui-edge);
   margin: 3px 0;
   overflow: hidden;
 }
@@ -261,7 +260,7 @@ details p {
 .seg {
   padding: 4px;
   gap: 4px;
-  background: #080f14;
+  background: var(--ui-inset);
   border-radius: 12px;
 }
 .seg button {
@@ -274,13 +273,13 @@ details p {
   line-height: 1.24;
 }
 .seg [aria-pressed='true'] {
-  background: #173340;
-  border-color: #2b5864;
+  background: var(--ui-raised);
+  border-color: var(--ui-edge);
   color: var(--cyan);
   box-shadow: inset 0 -2px currentColor;
 }
 .seg button:hover {
-  color: white;
+  color: var(--ui-ink);
 }
 .filters,
 .work,
@@ -330,12 +329,12 @@ details p {
   text-align: left;
   padding: 13px 10px;
   width: 100%;
-  background: #0d171e;
+  background: var(--ui-panel);
   font-size: 14px;
 }
 .pick[aria-pressed='true'] {
-  border-color: #5ccce1;
-  background: #132c36;
+  border-color: var(--ui-blue);
+  background: var(--ui-raised);
 }
 .pick small,
 .chosen small {
@@ -355,7 +354,7 @@ details p {
   width: 36px;
 }
 #projection {
-  background: #0b161d;
+  background: var(--ui-inset);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 16px;
@@ -390,9 +389,9 @@ details p {
 }
 .note {
   padding: 10px 12px;
-  background: #122831;
-  border-left: 3px solid var(--cyan);
-  border-radius: 5px 9px 9px 5px;
+  background: var(--ui-panel);
+  border:1px solid var(--ui-edge);
+  border-radius: var(--studio-ui-radius-control,9px);
   margin: 10px 0 8px;
   font-size: 14px;
 }
@@ -402,7 +401,7 @@ details p {
 .note small {
   display: block;
   margin-top: 3px;
-  color: #c1d5dd;
+  color: var(--ui-soft);
 }
 .warn {
   color: var(--gold);
@@ -417,7 +416,7 @@ details p {
   align-items: center;
   font-size: 14px;
   text-align: right;
-  border-bottom: 1px solid #213039;
+  border-bottom: 1px solid var(--ui-edge);
   padding: 7px 0;
 }
 .delta > *:first-child {
@@ -452,15 +451,15 @@ details p {
 }
 .cta {
   background: var(--cyan);
-  color: #06212b;
+  color: var(--ui-bg);
   border: 0;
   border-radius: 12px;
-  font-weight: 700;
+  font-weight: 650;
   width: 100%;
   min-height: 46px;
 }
 .cta:hover {
-  background: #8ee9f8;
+  background: var(--ui-blue);
 }
 #projection > .muted {
   display: block;
@@ -483,7 +482,7 @@ dialog {
   max-height: 88dvh;
 }
 dialog::backdrop {
-  background: #03080dcc;
+  background: var(--ui-scrim);
 }
 dialog h3 {
   margin: 18px 0 6px;
@@ -794,7 +793,7 @@ dialog small {
 }
 .progress {
   position: relative;
-  background: #1a303a;
+  background: var(--ui-raised);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -855,7 +854,7 @@ dialog small {
   width: 29px;
 }
 #fstock[aria-pressed='true'] {
-  background: #173340;
+  background: var(--ui-raised);
   padding: 5px 10px;
 }
 .lookup {
@@ -874,7 +873,7 @@ dialog small {
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: #0b161d;
+  background: var(--ui-inset);
   scroll-margin-top: 8px;
   min-width: 0;
 }
@@ -991,8 +990,8 @@ dialog .swapline {
 }
 .kbox {
   padding: 12px 14px;
-  background: #142b34;
-  border: 1px solid #26424d;
+  background: var(--ui-raised);
+  border: 1px solid var(--ui-edge);
   border-radius: 12px;
 }
 .kbox .chosen {
@@ -1018,9 +1017,9 @@ dialog .swapline {
 #weigh:not(:empty) {
   border-radius: 11px;
   padding: 11px 12px;
-  background: #161c30;
+  background: var(--ui-raised);
   margin-top: 12px;
-  border: 1px solid #393550;
+  border: 1px solid var(--ui-edge);
 }
 .seg button[data-step='0'] {
   flex: 1.55;
@@ -1033,20 +1032,20 @@ dialog .swapline {
 .conversion {
   font-size: 13px;
   margin-top: 8px;
-  color: #ccc2ef;
+  color: var(--ui-violet);
 }
 .conversion b {
   font-size: 15px;
-  color: #e4dcff;
+  color: var(--ui-ink);
 }
 #weigh button {
   padding: 5px;
 }
 #weigh [aria-pressed='true'] {
-  color: #ded3ff;
-  background: #2c2844;
-  box-shadow: inset 0 -2px #b69afe;
-  border-color: #554978;
+  color: var(--ui-ink);
+  background: var(--ui-edge);
+  box-shadow: inset 0 -2px var(--ui-violet);
+  border-color: var(--ui-soft);
 }
 #mixList,
 #dayChange {
@@ -1110,15 +1109,15 @@ dialog .swapline {
 .vactions button:not(.cta),
 .saved button:not(.link) {
   color: var(--cyan);
-  background: #10232d;
-  border-color: #305362;
+  background: var(--ui-panel);
+  border-color: var(--ui-edge);
   font-weight: 600;
   font-size: 14px;
 }
 .draft {
   padding: 10px 14px 14px;
-  border: 1px solid #354354;
-  background: #111b26;
+  border: 1px solid var(--ui-edge);
+  background: var(--ui-panel);
   border-radius: 12px;
   margin: 12px 0;
   scroll-margin-top: 12px;
@@ -1137,7 +1136,7 @@ dialog .swapline {
   flex-wrap: wrap;
   gap: 6px;
   font-size: 14px;
-  color: #b5c5ce;
+  color: var(--ui-soft);
   border-bottom: 1px solid var(--line);
 }
 .vrow > div:first-child {
@@ -1251,10 +1250,10 @@ dialog .fh {
 .conflict {
   font-size: 13px;
   line-height: 1.55;
-  border-left: 2px solid #eabb70;
-  color: #f5d399;
+  border:1px solid var(--ui-edge);
+  color: var(--ui-yellow);
   padding: 7px 11px;
-  background: #282527;
+  background: var(--ui-raised);
   margin: 8px 0;
   border-radius: 4px;
 }
@@ -1284,7 +1283,7 @@ dialog .fh {
   left: 0;
   top: 2px;
   border-radius: 50%;
-  background: #213742;
+  background: var(--ui-raised);
   color: var(--cyan);
   font-size: 13px;
   font-weight: 650;
@@ -1314,17 +1313,17 @@ dialog .fh {
 .tag {
   padding: 5px 8px;
   font-size: 13px;
-  background: #1a2934;
-  color: #c2d4e0;
+  background: var(--ui-raised);
+  color: var(--ui-soft);
   border-radius: 6px;
 }
 .tag b {
-  color: #eaf6ff;
+  color: var(--ui-ink);
   white-space: nowrap;
 }
 .replaced {
   color: var(--mint);
-  background: #143631;
+  background: var(--ui-raised);
 }
 .guide textarea {
   margin-top: 7px;
@@ -1336,9 +1335,9 @@ dialog .fh {
   font-size: 16px;
   line-height: 1.42;
   padding: 8px;
-  border: 1px solid #31495a;
-  color: #eef6fa;
-  background: #0b141c;
+  border: 1px solid var(--ui-edge);
+  color: var(--ui-ink);
+  background: var(--ui-inset);
   border-radius: 8px;
 }
 .guide textarea:focus {
@@ -1421,20 +1420,20 @@ dialog .fh {
 
 .ni-history {
   container: nutrition-history / inline-size;
-  --nh-cyan: var(--cyan, #60d9ef);
-  --nh-muted: var(--muted, #9cb1be);
-  --nh-ink: var(--ink, #f1f7fa);
-  --nh-line: var(--line, #273c46);
-  --nh-mint: var(--mint, #78e1b5);
-  --nh-purple: var(--purple, #bea7ff);
-  --nh-bg: var(--bg, #080f14);
-  color-scheme: dark;
+  --nh-cyan: var(--cyan, var(--ui-blue));
+  --nh-muted: var(--muted, var(--ui-soft));
+  --nh-ink: var(--ink, var(--ui-ink));
+  --nh-line: var(--line, var(--ui-edge));
+  --nh-mint: var(--mint, var(--ui-green));
+  --nh-purple: var(--purple, var(--ui-violet));
+  --nh-bg: var(--bg, var(--ui-inset));
+  color-scheme: var(--ui-scheme);
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   max-width: 1000px;
   padding: clamp(12px, 2vw, 20px);
-  background: var(--panel, #101c23);
+  background: var(--panel, var(--ui-panel));
   border: 1px solid var(--nh-line);
   border-radius: 16px;
   color: var(--nh-muted);
@@ -1524,7 +1523,7 @@ dialog .fh {
 
 .ni-history .nh-period button[aria-pressed='true'] {
   background: var(--nh-cyan);
-  color: #081820;
+  color: var(--ui-bg);
 }
 
 .ni-history :is(button, summary, select, ul):focus-visible {

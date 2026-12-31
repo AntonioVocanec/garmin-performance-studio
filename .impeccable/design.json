@@ -1,0 +1,719 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-31T06:21:19.259Z",
+  "title": "Design System: Garmin Performance Studio",
+  "extensions": {
+    "colorMeta": {
+      "action": {
+        "role": "primary",
+        "displayName": "Glavna radnja · tamna",
+        "canonical": "#f3a5b6",
+        "tonalRamp": [
+          "oklch(15% 0.0264 5.13)",
+          "oklch(26% 0.0500 5.13)",
+          "oklch(38% 0.0736 5.13)",
+          "oklch(49% 0.0896 5.13)",
+          "oklch(61% 0.0943 5.13)",
+          "oklch(72% 0.0802 5.13)",
+          "oklch(84% 0.0472 5.13)",
+          "oklch(95% 0.0170 5.13)"
+        ]
+      },
+      "action-light": {
+        "role": "primary",
+        "displayName": "Glavna radnja · svijetla",
+        "canonical": "#892e4c",
+        "tonalRamp": [
+          "oklch(15% 0.0354 3.50)",
+          "oklch(26% 0.0670 3.50)",
+          "oklch(38% 0.0987 3.50)",
+          "oklch(49% 0.1202 3.50)",
+          "oklch(61% 0.1265 3.50)",
+          "oklch(72% 0.1075 3.50)",
+          "oklch(84% 0.0632 3.50)",
+          "oklch(95% 0.0228 3.50)"
+        ]
+      },
+      "on-action": {
+        "role": "primary",
+        "displayName": "Tekst glavne radnje · tamna",
+        "canonical": "#31101b",
+        "tonalRamp": [
+          "oklch(15% 0.0155 1.52)",
+          "oklch(26% 0.0293 1.52)",
+          "oklch(38% 0.0432 1.52)",
+          "oklch(49% 0.0526 1.52)",
+          "oklch(61% 0.0554 1.52)",
+          "oklch(72% 0.0471 1.52)",
+          "oklch(84% 0.0277 1.52)",
+          "oklch(95% 0.0100 1.52)"
+        ]
+      },
+      "on-action-light": {
+        "role": "primary",
+        "displayName": "Tekst glavne radnje · svijetla",
+        "canonical": "#fff9fb",
+        "tonalRamp": [
+          "oklch(15% 0.0019 354.79)",
+          "oklch(26% 0.0037 354.79)",
+          "oklch(38% 0.0054 354.79)",
+          "oklch(49% 0.0065 354.79)",
+          "oklch(61% 0.0069 354.79)",
+          "oklch(72% 0.0059 354.79)",
+          "oklch(84% 0.0034 354.79)",
+          "oklch(95% 0.0012 354.79)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Podloga · tamna",
+        "canonical": "#171716",
+        "tonalRamp": [
+          "oklch(15% 0.0005 106.57)",
+          "oklch(26% 0.0010 106.57)",
+          "oklch(38% 0.0015 106.57)",
+          "oklch(49% 0.0019 106.57)",
+          "oklch(61% 0.0019 106.57)",
+          "oklch(72% 0.0017 106.57)",
+          "oklch(84% 0.0010 106.57)",
+          "oklch(95% 0.0004 106.57)"
+        ]
+      },
+      "bg-light": {
+        "role": "neutral",
+        "displayName": "Podloga · svijetla",
+        "canonical": "#f1f0ec",
+        "tonalRamp": [
+          "oklch(15% 0.0015 95.10)",
+          "oklch(26% 0.0029 95.10)",
+          "oklch(38% 0.0042 95.10)",
+          "oklch(49% 0.0052 95.10)",
+          "oklch(61% 0.0054 95.10)",
+          "oklch(72% 0.0046 95.10)",
+          "oklch(84% 0.0027 95.10)",
+          "oklch(95% 0.0010 95.10)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Ploha · tamna",
+        "canonical": "#222220",
+        "tonalRamp": [
+          "oklch(15% 0.0010 106.66)",
+          "oklch(26% 0.0020 106.66)",
+          "oklch(38% 0.0029 106.66)",
+          "oklch(49% 0.0035 106.66)",
+          "oklch(61% 0.0037 106.66)",
+          "oklch(72% 0.0031 106.66)",
+          "oklch(84% 0.0018 106.66)",
+          "oklch(95% 0.0007 106.66)"
+        ]
+      },
+      "panel-light": {
+        "role": "neutral",
+        "displayName": "Ploha · svijetla",
+        "canonical": "#fffefa",
+        "tonalRamp": [
+          "oklch(15% 0.0015 95.10)",
+          "oklch(26% 0.0028 95.10)",
+          "oklch(38% 0.0042 95.10)",
+          "oklch(49% 0.0051 95.10)",
+          "oklch(61% 0.0054 95.10)",
+          "oklch(72% 0.0046 95.10)",
+          "oklch(84% 0.0027 95.10)",
+          "oklch(95% 0.0010 95.10)"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Dodatna očitanja · tamna",
+        "canonical": "#2c2c29",
+        "tonalRamp": [
+          "oklch(15% 0.0015 106.73)",
+          "oklch(26% 0.0028 106.73)",
+          "oklch(38% 0.0042 106.73)",
+          "oklch(49% 0.0051 106.73)",
+          "oklch(61% 0.0053 106.73)",
+          "oklch(72% 0.0045 106.73)",
+          "oklch(84% 0.0027 106.73)",
+          "oklch(95% 0.0010 106.73)"
+        ]
+      },
+      "raised-light": {
+        "role": "neutral",
+        "displayName": "Dodatna očitanja · svijetla",
+        "canonical": "#f6f5f1",
+        "tonalRamp": [
+          "oklch(15% 0.0015 95.10)",
+          "oklch(26% 0.0029 95.10)",
+          "oklch(38% 0.0042 95.10)",
+          "oklch(49% 0.0051 95.10)",
+          "oklch(61% 0.0054 95.10)",
+          "oklch(72% 0.0046 95.10)",
+          "oklch(84% 0.0027 95.10)",
+          "oklch(95% 0.0010 95.10)"
+        ]
+      },
+      "selected": {
+        "role": "neutral",
+        "displayName": "Odabir · tamna",
+        "canonical": "#353532",
+        "tonalRamp": [
+          "oklch(15% 0.0015 106.68)",
+          "oklch(26% 0.0027 106.68)",
+          "oklch(38% 0.0040 106.68)",
+          "oklch(49% 0.0049 106.68)",
+          "oklch(61% 0.0052 106.68)",
+          "oklch(72% 0.0044 106.68)",
+          "oklch(84% 0.0026 106.68)",
+          "oklch(95% 0.0009 106.68)"
+        ]
+      },
+      "selected-light": {
+        "role": "neutral",
+        "displayName": "Odabir · svijetla",
+        "canonical": "#e2e1da",
+        "tonalRamp": [
+          "oklch(15% 0.0027 100.00)",
+          "oklch(26% 0.0050 100.00)",
+          "oklch(38% 0.0074 100.00)",
+          "oklch(49% 0.0090 100.00)",
+          "oklch(61% 0.0095 100.00)",
+          "oklch(72% 0.0080 100.00)",
+          "oklch(84% 0.0047 100.00)",
+          "oklch(95% 0.0017 100.00)"
+        ]
+      },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Razdjelnica · tamna",
+        "canonical": "#3b3b37",
+        "tonalRamp": [
+          "oklch(15% 0.0019 106.74)",
+          "oklch(26% 0.0036 106.74)",
+          "oklch(38% 0.0053 106.74)",
+          "oklch(49% 0.0065 106.74)",
+          "oklch(61% 0.0068 106.74)",
+          "oklch(72% 0.0058 106.74)",
+          "oklch(84% 0.0034 106.74)",
+          "oklch(95% 0.0012 106.74)"
+        ]
+      },
+      "edge-light": {
+        "role": "neutral",
+        "displayName": "Razdjelnica · svijetla",
+        "canonical": "#d9d8d1",
+        "tonalRamp": [
+          "oklch(15% 0.0027 100.00)",
+          "oklch(26% 0.0051 100.00)",
+          "oklch(38% 0.0074 100.00)",
+          "oklch(49% 0.0091 100.00)",
+          "oklch(61% 0.0095 100.00)",
+          "oklch(72% 0.0081 100.00)",
+          "oklch(84% 0.0048 100.00)",
+          "oklch(95% 0.0017 100.00)"
+        ]
+      },
+      "stroke": {
+        "role": "neutral",
+        "displayName": "Obrub · tamna",
+        "canonical": "#64635d",
+        "tonalRamp": [
+          "oklch(15% 0.0026 99.03)",
+          "oklch(26% 0.0050 99.03)",
+          "oklch(38% 0.0073 99.03)",
+          "oklch(49% 0.0090 99.03)",
+          "oklch(61% 0.0094 99.03)",
+          "oklch(72% 0.0080 99.03)",
+          "oklch(84% 0.0047 99.03)",
+          "oklch(95% 0.0017 99.03)"
+        ]
+      },
+      "stroke-light": {
+        "role": "neutral",
+        "displayName": "Obrub · svijetla",
+        "canonical": "#a4a39c",
+        "tonalRamp": [
+          "oklch(15% 0.0028 100.05)",
+          "oklch(26% 0.0053 100.05)",
+          "oklch(38% 0.0078 100.05)",
+          "oklch(49% 0.0095 100.05)",
+          "oklch(61% 0.0100 100.05)",
+          "oklch(72% 0.0085 100.05)",
+          "oklch(84% 0.0050 100.05)",
+          "oklch(95% 0.0018 100.05)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tekst i vrijednosti · tamna",
+        "canonical": "#f7f6f1",
+        "tonalRamp": [
+          "oklch(15% 0.0019 97.35)",
+          "oklch(26% 0.0036 97.35)",
+          "oklch(38% 0.0052 97.35)",
+          "oklch(49% 0.0064 97.35)",
+          "oklch(61% 0.0067 97.35)",
+          "oklch(72% 0.0057 97.35)",
+          "oklch(84% 0.0034 97.35)",
+          "oklch(95% 0.0012 97.35)"
+        ]
+      },
+      "ink-light": {
+        "role": "neutral",
+        "displayName": "Tekst i vrijednosti · svijetla",
+        "canonical": "#22221f",
+        "tonalRamp": [
+          "oklch(15% 0.0015 106.79)",
+          "oklch(26% 0.0029 106.79)",
+          "oklch(38% 0.0043 106.79)",
+          "oklch(49% 0.0053 106.79)",
+          "oklch(61% 0.0055 106.79)",
+          "oklch(72% 0.0047 106.79)",
+          "oklch(84% 0.0028 106.79)",
+          "oklch(95% 0.0010 106.79)"
+        ]
+      },
+      "soft": {
+        "role": "neutral",
+        "displayName": "Oznake i jedinice · tamna",
+        "canonical": "#bbb9b0",
+        "tonalRamp": [
+          "oklch(15% 0.0036 96.47)",
+          "oklch(26% 0.0067 96.47)",
+          "oklch(38% 0.0099 96.47)",
+          "oklch(49% 0.0121 96.47)",
+          "oklch(61% 0.0127 96.47)",
+          "oklch(72% 0.0108 96.47)",
+          "oklch(84% 0.0064 96.47)",
+          "oklch(95% 0.0023 96.47)"
+        ]
+      },
+      "soft-light": {
+        "role": "neutral",
+        "displayName": "Oznake i jedinice · svijetla",
+        "canonical": "#5f5e56",
+        "tonalRamp": [
+          "oklch(15% 0.0035 101.05)",
+          "oklch(26% 0.0067 101.05)",
+          "oklch(38% 0.0098 101.05)",
+          "oklch(49% 0.0120 101.05)",
+          "oklch(61% 0.0126 101.05)",
+          "oklch(72% 0.0107 101.05)",
+          "oklch(84% 0.0063 101.05)",
+          "oklch(95% 0.0023 101.05)"
+        ]
+      },
+      "focus": {
+        "role": "secondary",
+        "displayName": "Fokus · tamna",
+        "canonical": "#a6d4ff",
+        "tonalRamp": [
+          "oklch(15% 0.0216 247.02)",
+          "oklch(26% 0.0409 247.02)",
+          "oklch(38% 0.0602 247.02)",
+          "oklch(49% 0.0734 247.02)",
+          "oklch(61% 0.0772 247.02)",
+          "oklch(72% 0.0657 247.02)",
+          "oklch(84% 0.0386 247.02)",
+          "oklch(95% 0.0139 247.02)"
+        ]
+      },
+      "focus-light": {
+        "role": "secondary",
+        "displayName": "Fokus · svijetla",
+        "canonical": "#174d87",
+        "tonalRamp": [
+          "oklch(15% 0.0312 253.49)",
+          "oklch(26% 0.0591 253.49)",
+          "oklch(38% 0.0869 253.49)",
+          "oklch(49% 0.1059 253.49)",
+          "oklch(61% 0.1115 253.49)",
+          "oklch(72% 0.0947 253.49)",
+          "oklch(84% 0.0557 253.49)",
+          "oklch(95% 0.0201 253.49)"
+        ]
+      },
+      "green": {
+        "role": "secondary",
+        "displayName": "Tempo · tamna",
+        "canonical": "#94d4ad",
+        "tonalRamp": [
+          "oklch(15% 0.0239 157.15)",
+          "oklch(26% 0.0453 157.15)",
+          "oklch(38% 0.0667 157.15)",
+          "oklch(49% 0.0812 157.15)",
+          "oklch(61% 0.0855 157.15)",
+          "oklch(72% 0.0726 157.15)",
+          "oklch(84% 0.0427 157.15)",
+          "oklch(95% 0.0154 157.15)"
+        ]
+      },
+      "green-light": {
+        "role": "secondary",
+        "displayName": "Tempo · svijetla",
+        "canonical": "#22623f",
+        "tonalRamp": [
+          "oklch(15% 0.0245 156.06)",
+          "oklch(26% 0.0463 156.06)",
+          "oklch(38% 0.0681 156.06)",
+          "oklch(49% 0.0830 156.06)",
+          "oklch(61% 0.0873 156.06)",
+          "oklch(72% 0.0742 156.06)",
+          "oklch(84% 0.0437 156.06)",
+          "oklch(95% 0.0157 156.06)"
+        ]
+      },
+      "rose": {
+        "role": "secondary",
+        "displayName": "Puls · tamna",
+        "canonical": "#ff9e99",
+        "tonalRamp": [
+          "oklch(15% 0.0327 23.20)",
+          "oklch(26% 0.0618 23.20)",
+          "oklch(38% 0.0910 23.20)",
+          "oklch(49% 0.1108 23.20)",
+          "oklch(61% 0.1166 23.20)",
+          "oklch(72% 0.0992 23.20)",
+          "oklch(84% 0.0583 23.20)",
+          "oklch(95% 0.0210 23.20)"
+        ]
+      },
+      "rose-light": {
+        "role": "secondary",
+        "displayName": "Puls · svijetla",
+        "canonical": "#a03534",
+        "tonalRamp": [
+          "oklch(15% 0.0398 24.59)",
+          "oklch(26% 0.0754 24.59)",
+          "oklch(38% 0.1110 24.59)",
+          "oklch(49% 0.1351 24.59)",
+          "oklch(61% 0.1422 24.59)",
+          "oklch(72% 0.1209 24.59)",
+          "oklch(84% 0.0711 24.59)",
+          "oklch(95% 0.0256 24.59)"
+        ]
+      },
+      "violet": {
+        "role": "secondary",
+        "displayName": "Snaga · tamna",
+        "canonical": "#c4b5fc",
+        "tonalRamp": [
+          "oklch(15% 0.0280 293.74)",
+          "oklch(26% 0.0530 293.74)",
+          "oklch(38% 0.0779 293.74)",
+          "oklch(49% 0.0949 293.74)",
+          "oklch(61% 0.0999 293.74)",
+          "oklch(72% 0.0849 293.74)",
+          "oklch(84% 0.0500 293.74)",
+          "oklch(95% 0.0180 293.74)"
+        ]
+      },
+      "violet-light": {
+        "role": "secondary",
+        "displayName": "Snaga · svijetla",
+        "canonical": "#62439b",
+        "tonalRamp": [
+          "oklch(15% 0.0387 296.90)",
+          "oklch(26% 0.0733 296.90)",
+          "oklch(38% 0.1078 296.90)",
+          "oklch(49% 0.1313 296.90)",
+          "oklch(61% 0.1382 296.90)",
+          "oklch(72% 0.1175 296.90)",
+          "oklch(84% 0.0691 296.90)",
+          "oklch(95% 0.0249 296.90)"
+        ]
+      },
+      "yellow": {
+        "role": "secondary",
+        "displayName": "Visina · tamna",
+        "canonical": "#efc37f",
+        "tonalRamp": [
+          "oklch(15% 0.0278 77.66)",
+          "oklch(26% 0.0527 77.66)",
+          "oklch(38% 0.0775 77.66)",
+          "oklch(49% 0.0944 77.66)",
+          "oklch(61% 0.0994 77.66)",
+          "oklch(72% 0.0845 77.66)",
+          "oklch(84% 0.0497 77.66)",
+          "oklch(95% 0.0179 77.66)"
+        ]
+      },
+      "yellow-light": {
+        "role": "secondary",
+        "displayName": "Visina · svijetla",
+        "canonical": "#7d4d0c",
+        "tonalRamp": [
+          "oklch(15% 0.0273 67.12)",
+          "oklch(26% 0.0516 67.12)",
+          "oklch(38% 0.0760 67.12)",
+          "oklch(49% 0.0925 67.12)",
+          "oklch(61% 0.0974 67.12)",
+          "oklch(72% 0.0828 67.12)",
+          "oklch(84% 0.0487 67.12)",
+          "oklch(95% 0.0175 67.12)"
+        ]
+      },
+      "teal": {
+        "role": "secondary",
+        "displayName": "Izvedena brzina · tamna",
+        "canonical": "#81d6cb",
+        "tonalRamp": [
+          "oklch(15% 0.0237 185.18)",
+          "oklch(26% 0.0448 185.18)",
+          "oklch(38% 0.0659 185.18)",
+          "oklch(49% 0.0803 185.18)",
+          "oklch(61% 0.0845 185.18)",
+          "oklch(72% 0.0718 185.18)",
+          "oklch(84% 0.0422 185.18)",
+          "oklch(95% 0.0152 185.18)"
+        ]
+      },
+      "teal-light": {
+        "role": "secondary",
+        "displayName": "Izvedena brzina · svijetla",
+        "canonical": "#00665f",
+        "tonalRamp": [
+          "oklch(15% 0.0225 186.63)",
+          "oklch(26% 0.0426 186.63)",
+          "oklch(38% 0.0627 186.63)",
+          "oklch(49% 0.0763 186.63)",
+          "oklch(61% 0.0803 186.63)",
+          "oklch(72% 0.0683 186.63)",
+          "oklch(84% 0.0402 186.63)",
+          "oklch(95% 0.0145 186.63)"
+        ]
+      },
+      "blue": {
+        "role": "secondary",
+        "displayName": "Plava zona · tamna",
+        "canonical": "#95c7f5",
+        "tonalRamp": [
+          "oklch(15% 0.0235 246.78)",
+          "oklch(26% 0.0444 246.78)",
+          "oklch(38% 0.0654 246.78)",
+          "oklch(49% 0.0797 246.78)",
+          "oklch(61% 0.0839 246.78)",
+          "oklch(72% 0.0713 246.78)",
+          "oklch(84% 0.0419 246.78)",
+          "oklch(95% 0.0151 246.78)"
+        ]
+      },
+      "blue-light": {
+        "role": "secondary",
+        "displayName": "Plava zona · svijetla",
+        "canonical": "#20568a",
+        "tonalRamp": [
+          "oklch(15% 0.0287 250.61)",
+          "oklch(26% 0.0544 250.61)",
+          "oklch(38% 0.0800 250.61)",
+          "oklch(49% 0.0975 250.61)",
+          "oklch(61% 0.1026 250.61)",
+          "oklch(72% 0.0872 250.61)",
+          "oklch(84% 0.0513 250.61)",
+          "oklch(95% 0.0185 250.61)"
+        ]
+      },
+      "bluegrey": {
+        "role": "secondary",
+        "displayName": "Plavosiva zona · tamna",
+        "canonical": "#a3bacc",
+        "tonalRamp": [
+          "oklch(15% 0.0101 241.59)",
+          "oklch(26% 0.0191 241.59)",
+          "oklch(38% 0.0281 241.59)",
+          "oklch(49% 0.0343 241.59)",
+          "oklch(61% 0.0361 241.59)",
+          "oklch(72% 0.0307 241.59)",
+          "oklch(84% 0.0180 241.59)",
+          "oklch(95% 0.0065 241.59)"
+        ]
+      },
+      "bluegrey-light": {
+        "role": "secondary",
+        "displayName": "Plavosiva zona · svijetla",
+        "canonical": "#425e72",
+        "tonalRamp": [
+          "oklch(15% 0.0130 240.08)",
+          "oklch(26% 0.0247 240.08)",
+          "oklch(38% 0.0363 240.08)",
+          "oklch(49% 0.0442 240.08)",
+          "oklch(61% 0.0466 240.08)",
+          "oklch(72% 0.0396 240.08)",
+          "oklch(84% 0.0233 240.08)",
+          "oklch(95% 0.0084 240.08)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "value": {
+        "displayName": "Rezultat",
+        "purpose": "Prva četiri očitanja u analizi trčanja."
+      },
+      "title": {
+        "displayName": "Naslov alata",
+        "purpose": "Naziv otvorene analize."
+      },
+      "section": {
+        "displayName": "Naslov odjeljka",
+        "purpose": "Naziv cjeline u Pregledu."
+      },
+      "lead": {
+        "displayName": "Naziv aplikacije",
+        "purpose": "Ime uz prekidač teme."
+      },
+      "body": {
+        "displayName": "Tekst",
+        "purpose": "Objašnjenja i obični tekst."
+      },
+      "label": {
+        "displayName": "Status",
+        "purpose": "Stanje osvježavanja."
+      },
+      "caption": {
+        "displayName": "Oznaka",
+        "purpose": "Naziv očitanja iznad broja."
+      }
+    },
+    "shadows": [
+      {
+        "name": "ui-popup",
+        "value": "0 12px 32px rgb(0 0 0 / 24%)",
+        "purpose": "Dijalog u tamnoj temi."
+      },
+      {
+        "name": "ui-popup-light",
+        "value": "0 12px 32px rgb(49 43 30 / 11%)",
+        "purpose": "Dijalog u svijetloj temi."
+      }
+    ],
+    "motion": [
+      {
+        "name": "studio-ease",
+        "value": "140ms ease-out",
+        "purpose": "Promjena boje, ispune i obruba te pomak strelice."
+      },
+      {
+        "name": "prefers-reduced-motion",
+        "value": "0s",
+        "purpose": "Trenutačna promjena uz smanjeno kretanje."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "Uži bočni stupac",
+        "value": "1240px"
+      },
+      {
+        "name": "Alati u donjem retku",
+        "value": "1040px"
+      },
+      {
+        "name": "Datum u zasebnom retku",
+        "value": "540px"
+      },
+      {
+        "name": "Spremnik izbornika · dva retka",
+        "value": "820px"
+      },
+      {
+        "name": "Spremnik očitanja · dva stupca",
+        "value": "750px"
+      },
+      {
+        "name": "Spremnik očitanja · bez ikona",
+        "value": "375px"
+      },
+      {
+        "name": "Spremnik očitanja · jedan stupac",
+        "value": "259px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Glavna radnja",
+      "kind": "button",
+      "refersTo": "primary",
+      "description": "Istaknuti sljedeći korak u Pregledu.",
+      "html": "<button class=\"ds-primary\" type=\"button\">Pogledaj trening</button>",
+      "css": ".ds-primary{box-sizing:border-box;font:450 15px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-ink,#f7f6f1);cursor:pointer;transition:color var(--studio-ease,140ms ease-out),background-color var(--studio-ease,140ms ease-out),border-color var(--studio-ease,140ms ease-out)}.ds-primary:focus-visible{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:3px}.ds-primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 15px;border:1px solid transparent;border-radius:var(--studio-ui-radius-control,9px);background:var(--ui-action,#f3a5b6);color:var(--ui-on-action,#31101b);font-size:14px;font-weight:600;line-height:1.25}.ds-primary:is(:hover,:active):enabled{background:color-mix(in srgb,var(--ui-action,#f3a5b6) 84%,var(--ui-ink,#f7f6f1))}.ds-primary:focus-visible{outline-color:var(--ui-blue,#95c7f5);outline-offset:2px}.ds-primary:disabled{opacity:.55;cursor:default}@media(prefers-reduced-motion:reduce){.ds-primary{transition-duration:0s}}"
+    },
+    {
+      "name": "Promjena teme",
+      "kind": "button",
+      "refersTo": "theme",
+      "description": "Kružni prekidač u zaglavlju prikazuje dostupnu temu.",
+      "html": "<button class=\"ds-theme\" type=\"button\" aria-label=\"Svijetla tema\" aria-pressed=\"false\"><svg aria-hidden=\"true\" width=\"23\" height=\"23\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><g class=\"ds-sun\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41\"/></g><path class=\"ds-moon\" d=\"M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z\"/></svg></button>",
+      "css": ".ds-theme{box-sizing:border-box;font:450 15px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-ink,#f7f6f1);cursor:pointer;transition:color var(--studio-ease,140ms ease-out),background-color var(--studio-ease,140ms ease-out),border-color var(--studio-ease,140ms ease-out)}.ds-theme:focus-visible{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:3px}.ds-theme{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--ui-ink,#f7f6f1);border-radius:50%;background:var(--ui-ink,#f7f6f1);color:var(--ui-bg,#171716)}.ds-theme:is(:hover,:active){background:var(--ui-soft,#bbb9b0);border-color:var(--ui-soft,#bbb9b0);color:var(--ui-panel,#222220)}.ds-theme[aria-pressed=false] .ds-moon,.ds-theme[aria-pressed=true] .ds-sun{display:none}@media(prefers-reduced-motion:reduce){.ds-theme{transition-duration:0s}}"
+    },
+    {
+      "name": "Pretraži i filtriraj",
+      "kind": "button",
+      "refersTo": "filter",
+      "description": "Otvara filtre uz izbornik trčanja.",
+      "html": "<button type=\"button\" class=\"ds-filter\" aria-label=\"Pretraži i filtriraj\" aria-expanded=\"false\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"10\" cy=\"10\" r=\"7\"/><path d=\"m15 15 6 6\"/></svg>Pretraži i filtriraj</button>",
+      "css": ".ds-filter{box-sizing:border-box;font:450 15px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-ink,#f7f6f1);cursor:pointer;transition:color var(--studio-ease,140ms ease-out),background-color var(--studio-ease,140ms ease-out),border-color var(--studio-ease,140ms ease-out)}.ds-filter:focus-visible{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:3px}.ds-filter{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;border:1px solid var(--ui-edge,#3b3b37);border-radius:10px;font-size:14px;font-weight:600;background:var(--ui-panel,#222220)}.ds-filter:is(:hover,:active,[aria-expanded=true]):enabled{border-color:var(--ui-ink,#f7f6f1)}.ds-filter:disabled{opacity:.42;cursor:default}@media(prefers-reduced-motion:reduce){.ds-filter{transition-duration:0s}}"
+    },
+    {
+      "name": "Pretraga trčanja",
+      "kind": "input",
+      "refersTo": "search",
+      "description": "Naziv polja ostaje vidljiv nakon upisa.",
+      "html": "<label class=\"ds-label\">Pretraži<input class=\"ds-search\" type=\"search\" placeholder=\"Datum, naziv, kilometri…\"></label>",
+      "css": ".ds-search{box-sizing:border-box;font:450 15px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-ink,#f7f6f1);cursor:pointer;transition:color var(--studio-ease,140ms ease-out),background-color var(--studio-ease,140ms ease-out),border-color var(--studio-ease,140ms ease-out)}.ds-search:focus-visible{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:3px}.ds-label{display:grid;font:600 13px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-soft,#bbb9b0)}.ds-search{cursor:text;min-width:0;width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--ui-edge,#3b3b37);background:var(--ui-panel,#222220);caret-color:var(--ui-action,#f3a5b6)}.ds-search:is(:hover,:active){color:var(--ui-ink,#f7f6f1)}.ds-search::placeholder{color:var(--ui-soft,#bbb9b0);opacity:1}@media(prefers-reduced-motion:reduce){.ds-search{transition-duration:0s}}"
+    },
+    {
+      "name": "Izbor aktivnosti",
+      "kind": "input",
+      "refersTo": "selection",
+      "description": "Vrijeme i naziv razlikuju trčanja zabilježena istoga dana.",
+      "html": "<div class=\"ds-selection\"><span class=\"ds-caption\" aria-hidden=\"true\"><small>01.01. · 08:00</small><strong>Jutarnje trčanje</strong></span><svg width=\"15\" height=\"15\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"m3 6 5 5 5-5\"/></svg><select class=\"ds-chooser\" aria-label=\"Odaberi trčanje\"><option>01.01. · 08:00 · Jutarnje trčanje</option></select></div>",
+      "css": ".ds-chooser{box-sizing:border-box;font:450 15px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-ink,#f7f6f1);cursor:pointer;transition:color var(--studio-ease,140ms ease-out),background-color var(--studio-ease,140ms ease-out),border-color var(--studio-ease,140ms ease-out)}.ds-chooser:focus-visible{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:3px}.ds-selection{box-sizing:border-box;position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding:4px 11px;background:var(--ui-panel,#222220);border:1px solid var(--ui-edge,#3b3b37);border-radius:11px;color:var(--ui-ink,#f7f6f1);font:450 15px/1.28 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif)}.ds-caption{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;min-width:0}.ds-caption small{font-size:13px;font-weight:500;white-space:nowrap;color:var(--ui-soft,#bbb9b0)}.ds-caption strong{font-size:clamp(14px,1.2vw,17px);font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}.ds-chooser{position:absolute;inset:0;width:100%;height:100%;opacity:0}.ds-chooser:is(:hover,:active){cursor:pointer}.ds-selection:focus-within{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-chooser{transition-duration:0s}}"
+    },
+    {
+      "name": "Kartice analize",
+      "kind": "nav",
+      "refersTo": "tabs",
+      "description": "Podcrtavanje pokazuje aktivan prikaz bez pomicanja ostalih kartica.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\" aria-label=\"Analiza trčanja\"><button class=\"ds-tab\" type=\"button\" role=\"tab\" aria-selected=\"true\" tabindex=\"0\">Pregled</button><button class=\"ds-tab\" type=\"button\" role=\"tab\" aria-selected=\"false\" tabindex=\"-1\">Dionice</button><button class=\"ds-tab\" type=\"button\" role=\"tab\" aria-selected=\"false\" tabindex=\"-1\">Pokazatelji</button><button class=\"ds-tab\" type=\"button\" role=\"tab\" aria-selected=\"false\" tabindex=\"-1\">Usporedba</button></div>",
+      "css": ".ds-tab{box-sizing:border-box;font:450 15px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-ink,#f7f6f1);cursor:pointer;transition:color var(--studio-ease,140ms ease-out),background-color var(--studio-ease,140ms ease-out),border-color var(--studio-ease,140ms ease-out)}.ds-tab:focus-visible{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:3px}.ds-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:0;border-bottom:1px solid var(--ui-edge,#3b3b37);background:var(--ui-bg,#171716)}.ds-tab{min-width:0;min-height:44px;padding:0 3px;border:0;border-radius:0;color:var(--ui-soft,#bbb9b0);background:transparent;font-weight:550;line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}.ds-tab[aria-selected=true]{color:var(--ui-ink,#f7f6f1);box-shadow:inset 0 -2px currentColor}.ds-tab:is(:hover,:active){background:var(--ui-raised,#2c2c29);color:var(--ui-ink,#f7f6f1)}.ds-tab:focus-visible{outline-offset:-3px}@media(prefers-reduced-motion:reduce){.ds-tab{transition-duration:0s}}"
+    },
+    {
+      "name": "Boja rute",
+      "kind": "chip",
+      "refersTo": "mode",
+      "description": "Skup gumba označava podatak prema kojem se boji putanja.",
+      "html": "<div class=\"ds-mode\" role=\"group\" aria-label=\"Boja rute\"><button class=\"ds-choice\" type=\"button\" aria-pressed=\"false\">Ruta</button><button class=\"ds-choice\" type=\"button\" aria-pressed=\"true\">Puls</button><button class=\"ds-choice\" type=\"button\" aria-pressed=\"false\">Tempo</button><button class=\"ds-choice\" type=\"button\" aria-pressed=\"false\">Snaga</button></div>",
+      "css": ".ds-choice{box-sizing:border-box;font:450 15px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-ink,#f7f6f1);cursor:pointer;transition:color var(--studio-ease,140ms ease-out),background-color var(--studio-ease,140ms ease-out),border-color var(--studio-ease,140ms ease-out)}.ds-choice:focus-visible{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:3px}.ds-mode{display:inline-flex;align-items:center;padding:3px;border-radius:10px;background:var(--ui-raised,#2c2c29);box-shadow:inset 0 0 0 1px var(--ui-edge,#3b3b37)}.ds-choice{padding:0 12px;border:0;min-height:33px;border-radius:7px;background:transparent;color:var(--ui-soft,#bbb9b0);font-size:13px;font-weight:600;line-height:1.2}.ds-choice:is(:hover,:active):enabled{color:var(--ui-ink,#f7f6f1)}.ds-choice[aria-pressed=true]{color:var(--ui-ink,#f7f6f1);background:var(--ui-selected,#353532)}.ds-choice:disabled{color:var(--ui-soft,#bbb9b0);text-decoration:line-through;cursor:default}@media(prefers-reduced-motion:reduce){.ds-choice{transition-duration:0s}}"
+    },
+    {
+      "name": "Pregled aktivnosti",
+      "kind": "card",
+      "refersTo": "metrics",
+      "description": "Na uskom zaslonu četiri glavna očitanja tvore dva retka. Polja otvaraju pojedinosti.",
+      "html": "<section class=\"ds-metrics\" aria-label=\"Pregled aktivnosti\"><div class=\"ds-grid\"><button class=\"ds-field\" type=\"button\" aria-haspopup=\"dialog\"><span class=\"ds-name\">Udaljenost</span><span class=\"ds-number\"><strong>5,00</strong><small>km</small></span></button><button class=\"ds-field\" type=\"button\" aria-haspopup=\"dialog\"><span class=\"ds-name\">Vrijeme</span><span class=\"ds-number\"><strong>25:00</strong></span></button><button class=\"ds-field\" type=\"button\" aria-haspopup=\"dialog\"><span class=\"ds-name\">Tempo</span><span class=\"ds-number\"><strong>5:00</strong><small>/km</small></span></button><button class=\"ds-field\" type=\"button\" aria-haspopup=\"dialog\"><span class=\"ds-name\">Prosječni puls</span><span class=\"ds-number\"><strong>145</strong><small>bpm</small></span></button></div></section>",
+      "css": ".ds-field{box-sizing:border-box;font:450 15px/1.5 var(--studio-font,\"DM Sans Variable\",system-ui,sans-serif);color:var(--ui-ink,#f7f6f1);cursor:pointer;transition:color var(--studio-ease,140ms ease-out),background-color var(--studio-ease,140ms ease-out),border-color var(--studio-ease,140ms ease-out)}.ds-field:focus-visible{outline:2px solid var(--ui-focus,#a6d4ff);outline-offset:3px}.ds-metrics{container-type:inline-size}.ds-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;overflow:clip;border:1px solid var(--ui-edge,#3b3b37);border-radius:var(--studio-ui-radius-card,14px);background:var(--ui-edge,#3b3b37)}.ds-field{display:grid;align-items:center;min-width:0;gap:11px 8px;text-align:left;border:0;border-radius:0;padding:20px clamp(14px,2cqi,24px);background:var(--ui-panel,#222220);font-variant-numeric:tabular-nums}.ds-field:is(:hover,:focus-visible,:active){background:var(--ui-selected,#353532)}.ds-field:focus-visible{outline-offset:-4px}.ds-name{font-size:14px;font-weight:520;line-height:1.32;color:var(--ui-soft,#bbb9b0)}.ds-number{display:flex;align-items:baseline;gap:0 6px;flex-wrap:wrap;line-height:1.12}.ds-number strong{font-size:clamp(1.625rem,3cqi,2.25rem);font-weight:600;line-height:1.2;letter-spacing:-.035em}.ds-number small{font-size:15px;font-weight:500;letter-spacing:-.015em;color:var(--ui-soft,#bbb9b0)}@container(max-width:930px){.ds-field{padding:14px;gap:8px 6px}.ds-name{font-size:13px}}@container(max-width:750px){.ds-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ds-field{padding:12px 14px}.ds-number strong{font-size:28px}.ds-number small{font-size:14px}}@container(max-width:450px){.ds-number strong{font-size:26px}.ds-number small{font-size:13px}}@container(max-width:375px){.ds-field{padding:11px;gap:5px}.ds-number{column-gap:4px}.ds-number strong{font-size:24px}.ds-number small{font-size:12px}}@container(max-width:259px){.ds-grid{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.ds-field{transition-duration:0s}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Dnevnik trčanja",
+    "overview": "Trkač brzo vidi rezultat, a zdravlje, oporavak i prehrana daju mu kontekst.\n\nSvijetla podloga ima boju kamena, tamna boju ugljena. Promjena teme čuva odabir.",
+    "keyCharacteristics": [
+      "Jedno pismo za naslove, brojke i bilješke.",
+      "Tanke razdjelnice između očitanja.",
+      "Boja označava radnju, stanje ili niz podataka."
+    ],
+    "rules": [],
+    "dos": [
+      "Do — Sačuvaj redoslijed kontrola u obje teme.",
+      "Do — Uz procjenu omogući provjeru izvora.",
+      "Do — Provjeri obris fokusa od 2 px i uz rub mreže."
+    ],
+    "donts": [
+      "Don't — Ne prikazuj nedostupno mjerenje kao nulu.",
+      "Don't — Ne označavaj stanje samo bojom.",
+      "Don't — Ne dodaj sjenu svakoj ćeliji."
+    ]
+  }
+}

@@ -102,7 +102,7 @@
     </article>
     <article>
       <span class="pr-label">Spremnost pri buđenju</span>
-      <strong style:color={level(wake?.score??null)?.color}>{wake?.score ?? '—'} <small>/ 100</small></strong>
+      <strong class="score-ink" style:--class-ink={level(wake?.score??null)?.color}>{wake?.score ?? '—'} <small>/ 100</small></strong>
       <span>Prvo buđenje · {wake?.time ?? '—'} · {level(wake?.score??null)?.name ?? 'Bez ocjene'}</span>
       <span>Prije starta · {pre?.score ?? '—'} {pre?'u '+pre.time:''}</span>
     </article>

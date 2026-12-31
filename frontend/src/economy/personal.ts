@@ -1,3 +1,4 @@
+import '../studioPalette.css';
 import { mount } from 'svelte';
 import Personal from './Personal.svelte';
 import { series, type Point } from './model';

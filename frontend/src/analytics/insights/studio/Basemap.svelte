@@ -69,10 +69,10 @@
 {/if}
 <style>
   .osm-base{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-  .ruler,.status,.osm-credit{position:absolute;z-index:1;bottom:0;background:#0a1a24df;
-    font:500 11px/1.35 system-ui,sans-serif;color:#f2fafb;white-space:nowrap;pointer-events:none}
-  .ruler{left:10px;bottom:7px;text-align:center;border:solid #e7f2f5;border-width:0 1px 2px;padding:1px 0}
+  .ruler,.status,.osm-credit{position:absolute;z-index:1;bottom:0;background:var(--ui-panel);
+    font:500 12px/1.35 var(--studio-font);color:var(--ui-ink);white-space:nowrap;pointer-events:none}
+  .ruler{left:10px;bottom:7px;text-align:center;border:solid var(--ui-ink);border-width:0 1px 2px;padding:1px 0}
   .osm-credit{right:0;pointer-events:auto;padding:3px 6px;border-radius:4px 0 0 0;text-decoration:none}
-  .osm-credit:hover,.osm-credit:focus-visible{text-decoration:underline;color:white;outline-offset:-2px}
+  .osm-credit:hover,.osm-credit:focus-visible{text-decoration:underline;color:var(--ui-action);outline-offset:-2px}
   .status{padding:3px 8px;left:0;border-radius:0 4px 0 0}
 </style>

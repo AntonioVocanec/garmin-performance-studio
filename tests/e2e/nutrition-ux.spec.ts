@@ -136,12 +136,19 @@ test.describe('Nutrition chart day coverage', () => {
         if(data[pixel]===color[0]&&data[pixel+1]===color[1]&&data[pixel+2]===color[2]&&data[pixel+3]===255)count++;
       return count;
     },rgb);
-    await expect.poll(()=>countColor([105,215,239])).toBeGreaterThan(300);
-    await expect.poll(()=>countColor([255,156,156])).toBeGreaterThan(300);
-    await expect.poll(()=>countColor([185,162,250])).toBeGreaterThan(20);
+    await expect.poll(()=>countColor([149,199,245])).toBeGreaterThan(300);
+    await expect.poll(()=>countColor([255,158,153])).toBeGreaterThan(300);
+    await expect.poll(()=>countColor([196,181,252])).toBeGreaterThan(20);
+    const theme=page.getByRole('button',{name:'Svijetla tema',exact:true});
+    await theme.click();
+    await expect.poll(()=>countColor([32,86,138])).toBeGreaterThan(300);
+    await expect.poll(()=>countColor([160,53,52])).toBeGreaterThan(300);
+    await expect.poll(()=>countColor([98,67,155])).toBeGreaterThan(20);
+    await theme.click();
+    await expect.poll(()=>countColor([149,199,245])).toBeGreaterThan(300);
     await expect(page.locator('#nutrition-macro-chart')).toHaveAttribute('aria-label',/Ugljikohidrati: nema podatka, Cilj: 300 g/);
     await page.getByRole('button',{name:/^Vlakna/}).click();
-    await expect.poll(()=>countColor([129,223,172])).toBeGreaterThan(300);
+    await expect.poll(()=>countColor([148,212,173])).toBeGreaterThan(300);
 
     await expect(page.getByRole('button',{name:/^Vlakna/})).toContainText('Cilj dosegnut');
     await expect(page.getByRole('button',{name:/^Šećeri/})).toContainText('0 g');

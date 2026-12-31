@@ -217,33 +217,33 @@
 </div>
 
 <style>
-  .ox {--mint:#87e8cb; --ink:#f4fafc; --muted:#b0c6d0; --line:#304851; --alt:#c7b5ff; --gap:clamp(12px,1.4vw,22px); --pad:clamp(16px,1.55vw,24px);
-    color:var(--ink); font-size:15px; line-height:1.45; font-variant-numeric:tabular-nums; container-type:inline-size; color-scheme:dark; min-width:0; overflow-wrap:anywhere}
+  .ox {--mint:var(--ui-teal); --ink:var(--ui-ink); --muted:var(--ui-soft); --line:var(--ui-edge); --alt:var(--ui-violet); --gap:clamp(12px,1.4vw,22px); --pad:clamp(16px,1.55vw,24px);
+    color:var(--ink); font-size:15px; line-height:1.45; font-variant-numeric:tabular-nums; container-type:inline-size; color-scheme:var(--ui-scheme); min-width:0; overflow-wrap:anywhere}
   .offline {margin:0}
   .ox * {box-sizing:border-box}
   .sources,.top,.legend,.reading,.cursor,.toggle,button,.source {display:flex; align-items:center}
   .sources,.top {gap:var(--gap); flex-wrap:wrap; justify-content:space-between}
   .sources:not(:empty) {margin-bottom:var(--gap)}
-  .toggle {background:#0d1c24; border-radius:15px; padding:4px; border:1px solid var(--line); gap:3px; max-width:100%}
+  .toggle {background:var(--ui-panel); border-radius:15px; padding:4px; border:1px solid var(--line); gap:3px; max-width:100%}
   .ox button {margin:0; justify-content:center; gap:var(--studio-ui-space-2,8px); min-height:var(--studio-ui-touch,44px); padding:8px 16px; border:none; font:inherit; font-weight:630; font-size:14px; border-radius:var(--studio-ui-radius-card,14px); background:transparent; color:var(--muted); cursor:pointer; box-shadow:none; width:auto}
-  .ox button:enabled:hover {color:white; background:#1b343f}
+  .ox button:enabled:hover {color:var(--ui-ink); background:var(--ui-raised)}
   .date-picker {display:flex; align-items:center; gap:4px; margin-top:8px}
-  .date-picker button,.ox .drill {background:#1a3040; color:var(--mint); padding:0 12px}
+  .date-picker button,.ox .drill {background:var(--ui-raised); color:var(--mint); padding:0 12px}
   .date-picker button {width:44px; padding:0; flex-shrink:0}
   .date-picker button:disabled {opacity:.45;cursor:default}
-  .date-picker select {min-width:0; flex:1; height:44px; padding:0 10px; font:inherit; font-size:14px; color:var(--ink); background:#0b1722; border:1px solid var(--line); border-radius:var(--studio-ui-radius-control,10px)}
+  .date-picker select {min-width:0; flex:1; height:44px; padding:0 10px; font:inherit; font-size:14px; color:var(--ink); background:var(--ui-panel); border:1px solid var(--line); border-radius:var(--studio-ui-radius-control,10px)}
   .top>div {min-width:0; max-width:100%}
   .ox .drill {margin:10px auto 0}
   .samples div {display:flex; gap:6px; flex-wrap:wrap; padding:0 0 12px}
-  .samples span {flex:1; white-space:nowrap; text-align:center; font-size:13px; padding:7px; color:var(--muted); background:#0b1722; border-radius:var(--studio-ui-radius-control,10px)}
+  .samples span {flex:1; white-space:nowrap; text-align:center; font-size:13px; padding:7px; color:var(--muted); background:var(--ui-panel); border-radius:var(--studio-ui-radius-control,10px)}
   .samples b {display:block; color:var(--alt)}
-  .ox .toggle button[aria-pressed=true] {color:var(--mint); background:#1c3e3d}
-  .ox .periods button[aria-pressed=true] {background:var(--mint); color:#0b141a}
+  .ox .toggle button[aria-pressed=true] {color:var(--mint); background:var(--ui-raised)}
+  .ox .periods button[aria-pressed=true] {background:var(--mint); color:var(--ui-bg)}
   .periods button {padding:0 14px}
-  .ox :is(button,summary,select):focus-visible {outline:2px solid #85deff; outline-offset:1px}
+  .ox :is(button,summary,select):focus-visible {outline:2px solid var(--ui-blue); outline-offset:1px}
   .source {color:var(--muted); gap:var(--studio-ui-space-2,8px); font-size:14px}
   .source:before {content:''; width:7px; height:7px; background:currentColor; border-radius:50%}
-  .card {background:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26); border:1px solid var(--line); padding:var(--pad); border-radius:21px}
+  .card {background:var(--ui-panel); border:1px solid var(--line); padding:var(--pad); border-radius:21px}
   .ox h2 {margin:0; font-size:clamp(20px,2.1cqw,26px); line-height:1.3; color:var(--ink); font-weight:650; letter-spacing:-.02em}
   .ox p,.dates,.context {margin:5px 0; color:var(--muted); font-size:15px; line-height:1.45}
   .context {font-size:13px}
@@ -255,13 +255,13 @@
   .stats small {font-size:.64em; letter-spacing:-.01em; font-weight:500; margin-left:.15em}
   .legend {gap:6px 16px; flex-wrap:wrap; font-size:14px; margin-bottom:8px}
   .legend .oxygen,.ox .legend button {display:flex; align-items:center; gap:var(--studio-ui-space-2,8px); color:var(--mint); font-weight:620}
-  .ox .legend button {padding:4px 10px; color:var(--alt); border:1px solid var(--line); background:#101f2a}
+  .ox .legend button {padding:4px 10px; color:var(--alt); border:1px solid var(--line); background:var(--ui-panel)}
   .ox .legend button[aria-pressed=false] {color:var(--muted)}
   .legend :is(.oxygen,.alt):before {content:''; flex:none; width:16px; height:3px; border-radius:3px; background:currentColor}
   .legend button[aria-pressed=false]:before {background:none; border-top:2px dashed}
   .change {color:var(--muted); margin-left:auto; font-size:13px}
-  .cursor {margin-top:12px; background:#0b1722; border-radius:var(--studio-ui-radius-card,14px); justify-content:space-between; padding:6px; gap:6px}
-  .cursor button {padding:0; background:#1a3040; width:44px; flex-shrink:0; color:white}
+  .cursor {margin-top:12px; background:var(--ui-panel); border-radius:var(--studio-ui-radius-card,14px); justify-content:space-between; padding:6px; gap:6px}
+  .cursor button {padding:0; background:var(--ui-raised); width:44px; flex-shrink:0; color:var(--ui-ink)}
   .cursor button:disabled {opacity:.4; cursor:default}
   .reading {gap:4px 22px; justify-content:center; text-align:center; flex-wrap:wrap; font-size:15px; font-weight:600; min-width:0}
   .reading span {color:var(--mint)}
@@ -279,14 +279,14 @@
   .ox table {border-collapse:collapse; width:100%; min-width:260px; color:inherit; font-size:14px; margin-bottom:14px}
   .ox caption {text-align:left; color:var(--muted); padding:4px 0 12px}
   .ox tbody tr {position:relative}
-  .ox tbody tr:hover {background:#1b343f}
+  .ox tbody tr:hover {background:var(--ui-raised)}
   .ox tbody button {color:inherit; padding:0 5px}
   .ox tbody button:after {content:''; position:absolute; inset:0}
   .ox tbody th {padding-block:3px}
   .ox td,.ox th {padding:8px; text-align:right; border-bottom:1px solid var(--line); font-weight:400; white-space:normal}
   .ox th:first-child {text-align:left}
   .ox thead th {color:var(--muted)}
-  .active {background:#193840; color:var(--mint)}
+  .active {background:var(--ui-raised); color:var(--mint)}
   @container(max-width:720px) {
     .stats {grid-auto-flow:row; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 0; margin:14px 0; padding:14px 0}
     .stats>div:nth-child(odd) {border:none; padding:0}

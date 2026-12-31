@@ -178,41 +178,41 @@
  .switches{display:flex;background:var(--bg);border-radius:.8rem;padding:3px;gap:2px}
  button{background:transparent;color:var(--cyan);min-width:0;min-height:var(--nutrition-touch,44px);padding:.4rem .8rem;border:1px solid var(--line);border-radius:.65rem;cursor:pointer;font-size:.86rem}
  .switches button{border-color:transparent;color:var(--muted);font-weight:550}
- button[aria-pressed=true]{color:var(--cyan);background:#19303b;border-color:#41606c}
+ button[aria-pressed=true]{color:var(--cyan);background:var(--ui-raised);border-color:var(--ui-edge)}
  .pager button{min-width:var(--nutrition-touch,44px);font-size:1.2rem}
  .row{display:grid;align-items:center;width:100%;grid-template-columns:66px minmax(0,1fr) minmax(0,1fr);gap:1.1rem;padding:.38rem .75rem;line-height:1.35}
  button.row{border-color:transparent;border-radius:.5rem;color:var(--text);font-variant-numeric:tabular-nums}
- .row[aria-pressed=true]{background:#1c313d;border-color:#538598}
+ .row[aria-pressed=true]{background:var(--ui-raised);border-color:var(--ui-soft)}
  .row[aria-pressed=true] time{color:var(--cyan);font-weight:650}
  .row time{text-align:left}
  time small{display:block;font-size:.73rem;font-weight:450}
  button:hover{border-color:var(--cyan)}
  .cell{display:grid;grid-template-columns:minmax(0,1fr) minmax(4.6rem,auto);gap:.38rem;text-align:right;align-items:center}
- .track{background:#24363e;border-radius:4px;position:relative;height:7px}
- .track:before{content:'';position:absolute;left:50%;height:13px;top:-3px;background:#91a7b3;width:1px}
+ .track{background:var(--ui-raised);border-radius:4px;position:relative;height:7px}
+ .track:before{content:'';position:absolute;left:50%;height:13px;top:-3px;background:var(--ui-soft);width:1px}
  .track.raw:before{display:none}
  .track i{position:absolute;height:7px;top:0;background:var(--cyan);border-radius:4px}
- .cell:last-child i{background:#beafff}
- .legend span:nth-child(2){color:var(--cyan)}.legend span:last-child{color:#beafff}
- .day{background:#0b161d;margin-top:.7rem;border-radius:.7rem;padding:.9rem;overflow-wrap:anywhere}
+ .cell:last-child i{background:var(--ui-violet)}
+ .legend span:nth-child(2){color:var(--cyan)}.legend span:last-child{color:var(--ui-violet)}
+ .day{background:var(--ui-inset);margin-top:.7rem;border-radius:.7rem;padding:.9rem;overflow-wrap:anywhere}
  .sources{display:flex;flex-wrap:wrap;gap:.45rem 1rem;margin-top:.7rem;font-size:.86rem;color:var(--muted)}
  .sources b{color:var(--text);white-space:nowrap}
  .columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:.75rem 0}
  .meter{display:flex;flex-direction:column;gap:2px;--fill:var(--cyan)}
- .meter:last-child{--fill:#beafff}
+ .meter:last-child{--fill:var(--ui-violet)}
  .meter b{font-size:1.08rem;color:var(--fill);margin-bottom:auto}
  .meter b small{font-weight:475;display:inline-block}
  progress{width:100%;height:6px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:var(--line);margin:7px 0 4px}
  progress::-webkit-progress-bar{background:var(--line)}
  progress::-webkit-progress-value{background:var(--fill);border-radius:4px}
  progress::-moz-progress-bar{background:var(--fill);border-radius:4px}
- .fiber{padding:.75rem;border-radius:.6rem;background:#201f30;margin:.7rem 0}
- .fiber b{color:#d5caff}
+ .fiber{padding:.75rem;border-radius:.6rem;background:var(--ui-raised);margin:.7rem 0}
+ .fiber b{color:var(--ui-violet)}
  a,summary{color:var(--cyan)}
  summary{min-height:var(--nutrition-touch,44px);padding:.7rem 0;cursor:pointer;font-size:.85rem}
  .meal,.entry{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto minmax(5.5em,auto);gap:.65rem;padding:.5rem 0;border-top:1px solid var(--line);font-size:.86rem}
  .entry{grid-template-columns:minmax(0,1fr) auto}
- .entry b,.meal b{font-weight:580;text-align:right;color:#dfd7ff}
+ .entry b,.meal b{font-weight:580;text-align:right;color:var(--ui-ink)}
  .actions{margin-top:.5rem}
  @container(max-width:38rem){
    .switches{width:100%}.switches button,.actions button{flex:auto}

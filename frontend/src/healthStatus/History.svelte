@@ -99,17 +99,17 @@
       {@const color = p.mark==='within' ? 'var(--blue)' : 'var(--dim)'}
       {@const r = Math.min(active || p.index===hover ? 5 : 4,dx*.38)}
       {#if active || p.index===hover}
-        <path d={'M'+x(i)+' 4V187'} stroke={active ? '#87e8cb' : 'var(--dim)'} stroke-dasharray="3 4"/>
+        <path d={'M'+x(i)+' 4V187'} stroke={active ? 'var(--ui-teal)' : 'var(--dim)'} stroke-dasharray="3 4"/>
       {/if}
       {#if p.value !== null}
         {#if active}
-          <circle cx={x(i)} cy={y(p.value)} r={r+3} fill="#10242e" stroke="#87e8cb" stroke-width="2"/>
+          <circle cx={x(i)} cy={y(p.value)} r={r+3} fill="var(--ui-panel)" stroke="var(--ui-teal)" stroke-width="2"/>
         {/if}
         {#if p.mark==='outlier'}
           <rect x={-r} y={-r} width={2*r} height={2*r} transform={'translate('+x(i)+' '+y(p.value)+') rotate(45)'}
-            fill="var(--orange)" stroke="#10242e" stroke-width="1"/>
+            fill="var(--orange)" stroke="var(--ui-panel)" stroke-width="1"/>
         {:else}
-          <circle cx={x(i)} cy={y(p.value)} r={r} fill={color} stroke="#10242e" stroke-width="1"/>
+          <circle cx={x(i)} cy={y(p.value)} r={r} fill={color} stroke="var(--ui-panel)" stroke-width="1"/>
         {/if}
       {/if}
     {/each}
@@ -147,11 +147,11 @@
 
 <style>
   .hs-chart {position:relative; margin:12px 0 10px; height:216px; min-width:0}
-  text {font:12px 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums; fill:var(--dim)}
+  text {font:12px var(--studio-font); font-variant-numeric:tabular-nums; fill:var(--dim)}
   .hs-chart .hs-point {position:absolute; top:0; height:100%; min-width:0; padding:0; border:0; border-radius:4px; background:transparent; cursor:pointer}
-  .hs-chart .hs-point:hover {background:#85deff0a}
-  .hs-chart .hs-point:focus-visible {outline:2px solid #85deff; outline-offset:0}
-  .hs-tooltip {pointer-events:none;position:absolute;top:0;z-index:1;background:#0b141a; border:1px solid var(--line-hs); padding:8px 10px;
+  .hs-chart .hs-point:hover {background:color-mix(in srgb,var(--ui-blue) 3.9%,transparent)}
+  .hs-chart .hs-point:focus-visible {outline:2px solid var(--ui-blue); outline-offset:0}
+  .hs-tooltip {pointer-events:none;position:absolute;top:0;z-index:1;background:var(--ui-inset); border:1px solid var(--line-hs); padding:8px 10px;
     color:var(--dim);font-size:13px;border-radius:var(--studio-ui-radius-control,10px);box-shadow:0 6px 16px #0005;width:218px;max-width:100%}
   .hs-tooltip b {color:var(--ink)}
   .hs-tooltip.below {top:auto;bottom:2px}

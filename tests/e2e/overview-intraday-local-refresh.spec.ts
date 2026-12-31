@@ -1,6 +1,8 @@
 import {expect,test,type Page} from '@playwright/test';
 import {mockDashboardApi,dashboardPayload} from './fixtures';
 
+test.use({serviceWorkers:'block'});
+
 const day='2026-03-10',prior='2026-03-09',scope='a'.repeat(64);
 const getStamp=(date:string,time:string)=>Date.parse(date+'T'+time+':00+01:00');
 const source=(when:string)=>({ok:true,count:1,partial:true,freshness:'stale',fetchedAt:when});
@@ -80,9 +82,14 @@ test('date switch aborts a pending local timeline and stays on selected history'
     if(calls===2)await gate;
     try{await route.fulfill({json:timeline(day,calls===1?1:2),headers:{etag:'"v'+calls+'"'}})}catch{}
   });
+  const first=page.waitForResponse('**/api/overview-intraday?**');
   await page.goto('/#overview-flow');
   const flow=page.locator('.v1 .flow');
   await expect(page.locator('.v1 [data-health="bb"]')).toContainText(/80.*08:00/);
+  // The dashboard fixture already contains 80. The first timeline must
+  // actually finish before moving the fake clock beyond its request timeout.
+  expect(await (await first).finished()).toBeNull();
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
   await expect.poll(()=>calls).toBe(1);
   await page.clock.fastForward(61_000);
   await expect.poll(()=>calls).toBe(2);

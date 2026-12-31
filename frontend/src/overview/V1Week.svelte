@@ -296,10 +296,10 @@
 .wk-stats dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .wk-stats dt{line-height:1.28}
 .wk-note button{min-height:40px;color:var(--mint);text-decoration:underline}
-.wk-actions a,.wk-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:var(--studio-ui-radius-control,10px);gap:6px;padding:8px 14px;background:#1a343e;font-weight:600;font-size:14px;color:var(--mint);text-decoration:none}
-.wk-actions .wk-primary{background:var(--lime);color:#142a21}
+.wk-actions a,.wk-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:var(--studio-ui-radius-control,10px);gap:6px;padding:8px 14px;background:var(--ui-raised);font-weight:600;font-size:14px;color:var(--mint);text-decoration:none}
+.wk-actions .wk-primary{background:var(--lime);color:var(--ui-bg)}
 .wk-help h3,.wk-modal section h3{font-size:17px;margin-bottom:6px}
-.wk-help p,.wk-modal section p:not(.wk-note){color:#c3d6e0;line-height:1.55}
+.wk-help p,.wk-modal section p:not(.wk-note){color:var(--ui-soft);line-height:1.55}
 .wk-modal section{border-top:1px solid var(--line);padding-block:14px}
 .wk-modal section p{margin:5px 0}
 .wk-modal section .wk-actions:not(:empty){margin-top:10px}
@@ -313,21 +313,21 @@
 .wk-label :global(svg){color:var(--mint)}
 .wk-label h2{font-size:21px}
 .wk-label>span{font-size:14px;color:var(--muted);margin-left:5px}
-.wk-options{padding:3px;gap:2px;background:#0b171f;border:1px solid #253b45;border-radius:var(--studio-ui-radius-card,14px)}
+.wk-options{padding:3px;gap:2px;background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-card,14px)}
 .wk-options button{padding:8px 15px;color:var(--muted);font-size:13px;font-weight:600;min-height:36px;border-radius:var(--studio-ui-radius-control,10px)}
-.wk-options button[aria-pressed=true]{color:var(--mint);background:#193840;box-shadow:inset 0 0 0 1px #365658}
-.wk-options button:hover{background:#ffffff08}
+.wk-options button[aria-pressed=true]{color:var(--mint);background:var(--ui-raised);box-shadow:inset 0 0 0 1px var(--ui-stroke)}
+.wk-options button:hover{background:var(--ui-wash)}
 .wk-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:14px 0 15px}
-.wk-off{--wk-color:#abc1ca}
+.wk-off{--wk-color:var(--ui-soft)}
 .wk-done{--wk-color:var(--mint)}
 .wk-plan{--wk-color:var(--lime)}
-.wk-uncertain{--wk-color:#ffc78c}
+.wk-uncertain{--wk-color:var(--ui-yellow)}
 .wk-other{--wk-color:var(--purple)}
-.wk-day{min-width:0;overflow-wrap:anywhere;padding:11px 14px;min-height:77px;display:grid;gap:9px;text-align:left;color:#e3eef1;border:1px solid #2c414b;background:#ffffff03;border-radius:var(--studio-ui-radius-card,14px)}
-.wk-day[aria-current=date],.wk-day.chosen{background:color-mix(in srgb,var(--wk-color) 9%,#102028);border-color:color-mix(in srgb,var(--wk-color) 48%,#25444b)}
-.wk-day:hover{background:color-mix(in srgb,var(--wk-color) 13%,#102028);border-color:var(--wk-color)}
+.wk-day{min-width:0;overflow-wrap:anywhere;padding:11px 14px;min-height:77px;display:grid;gap:9px;text-align:left;color:var(--ui-ink);border:1px solid var(--ui-edge);background:var(--ui-wash);border-radius:var(--studio-ui-radius-card,14px)}
+.wk-day[aria-current=date],.wk-day.chosen{background:color-mix(in srgb,var(--wk-color) 9%,var(--ui-panel));border-color:color-mix(in srgb,var(--wk-color) 48%,var(--ui-edge))}
+.wk-day:hover{background:color-mix(in srgb,var(--wk-color) 13%,var(--ui-panel));border-color:var(--wk-color)}
 .wk-date{min-width:0;gap:5px;color:var(--muted);font-size:13px;font-weight:550}
-.wk-date b{font-weight:690;color:#e6f4f6}
+.wk-date b{font-weight:650;color:var(--ui-ink)}
 .wk-date i{font-style:normal;color:var(--wk-color);font-size:12px;margin-left:auto}
 .wk-what{min-width:0;color:var(--wk-color);font-size:15px;letter-spacing:-.02em}
 .wk-what strong{font-weight:630}
@@ -340,7 +340,7 @@
 .wk-stats>div:last-child dd{font-size:clamp(15px,1.47cqw,20px)}
 .wk-stats>div:nth-child(2) dd{color:var(--mint)}
 .wk-stats>div:nth-child(3) dd{color:var(--lime)}
-.wk-note{font-size:13px;flex-wrap:wrap;color:#ffcf9c;margin-top:12px}
+.wk-note{font-size:13px;flex-wrap:wrap;color:var(--ui-yellow);margin-top:12px}
 .wk-paging{justify-content:space-between;text-align:center}
 .wk-paging button{display:grid;place-items:center;min-height:var(--studio-ui-touch,44px);width:44px;flex:none;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control,10px);color:var(--mint)}
 .wk-paging button:disabled{opacity:.32;cursor:default}

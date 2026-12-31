@@ -186,11 +186,11 @@
 <style>
  .backfill > summary::before{content:'›';display:inline-block;margin-inline-end:.65rem;color:var(--cyan)}
  .backfill[open] > summary::before{transform:rotate(90deg)}
- .priority{display:grid;grid-template-columns:minmax(0,1fr);padding:.7rem;gap:.3rem;margin:.5rem 0;border-inline-start:3px solid var(--cyan);border-radius:0 .6rem .6rem 0;background:var(--surface-hi);overflow-wrap:anywhere}
+ .priority{display:grid;grid-template-columns:minmax(0,1fr);padding:.7rem;gap:.3rem;margin:.5rem 0;border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-control,9px);background:var(--surface-hi);overflow-wrap:anywhere}
  .priority small{margin:0}
  .dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7rem,100%),1fr));gap:.3rem;font-size:.85rem}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.5rem}
- .grid span{background:#45d5eb0a;border-radius:.5rem;padding:.5rem;font-size:.85rem}
+ .grid span{background:color-mix(in srgb,var(--ui-teal) 3.9%,transparent);border-radius:.5rem;padding:.5rem;font-size:.85rem}
  b{display:block;color:var(--mint)}button{max-width:100%;white-space:normal}
  summary{color:var(--cyan);cursor:pointer;padding:.6rem 0}
  progress{width:100%;accent-color:var(--mint)}

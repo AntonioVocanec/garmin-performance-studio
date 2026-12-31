@@ -438,12 +438,12 @@
  .inquiry .btn{color:var(--cyan);font-weight:600;max-width:calc(100% - .35rem);margin:.55rem .35rem 0 0}
  .toolbar-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
  .finding,.pairs{margin:.85rem 0;background:var(--surface-hi);border-radius:.85rem;padding:.85rem 1rem}
- .finding{border-inline-start:3px solid var(--mint)}
+ .finding{border:1px solid var(--ui-edge)}
  .cap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.2rem .7rem;font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--mint);margin-bottom:.32rem}
  .cap span{color:var(--muted)}
  .finding dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;border-block:1px solid var(--line);padding:.6rem 0;margin:.6rem 0}
  .finding dt,.finding dd:last-child{font-size:var(--text-caption);color:var(--muted)}
- .finding dd:first-of-type{font-size:1.18rem;font-weight:700;letter-spacing:-.015em}
+ .finding dd:first-of-type{font-size:1.18rem;font-weight:650;letter-spacing:-.015em}
  .finding dd:last-child,.finding dt{line-height:1.4}
  .inquiry fieldset{margin:0 0 .55rem;padding:0;min-width:0;border:0}
  .inquiry legend{font-size:var(--studio-ui-text-detail,var(--text-detail));margin-bottom:.4rem}

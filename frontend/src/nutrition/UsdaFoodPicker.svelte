@@ -168,5 +168,5 @@
 </section>
 
 <style>
- .result-title {margin:0;font:inherit;font-weight:700}
+ .result-title {margin:0;font:inherit;font-weight:650}
 </style>

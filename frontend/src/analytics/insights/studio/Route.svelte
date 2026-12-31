@@ -224,7 +224,7 @@
   }
 </script>
 
-<div class="route-map" bind:clientWidth={width} bind:clientHeight={height}>
+<div class="route-map" data-base={theme} bind:clientWidth={width} bind:clientHeight={height}>
   {#if geometry.d}
     {#if run.gps}
       <Basemap {run} {theme} {width} {height} {base} {scale} {tx} {ty} bind:ready={mapped}/>
@@ -249,25 +249,21 @@
             <path d={'M0 5V0H5 M'+(cell*4-5)+' 0h5v5 M0 '+(cell*4-5)+'v5h5 M'+(cell*4-5)+' '+cell*4+'h5v-5'}
               fill="none" stroke="#98c9ce" stroke-opacity=".45" stroke-width="1.6"/>
           </pattern>
-          <linearGradient id={id+'-trail'} gradientUnits="userSpaceOnUse" x1="0" y1="360" x2="475" y2="0">
-            <stop stop-color="#70dfd4"/><stop offset="60%" stop-color="#88e8bc"/>
-            <stop offset="100%" stop-color="#b8ec85"/>
-          </linearGradient>
         </defs>
         {#if !mapped}<rect width="100%" height="100%" fill={'url(#'+id+'-grid)'}/>{/if}
-        <g transform={'translate('+tx+' '+ty+') scale('+scale+')'} fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <g data-route-theme={theme} transform={'translate('+tx+' '+ty+') scale('+scale+')'} fill="none" stroke-linecap="round" stroke-linejoin="round">
 
           {#if selection}
             <path d={selection} stroke={theme==='light'?'#004342':'#d7fff1'} stroke-width="12" opacity=".92" vector-effect="non-scaling-stroke"/>
           {/if}
-          <path d={geometry.d} stroke="#091820" stroke-width="8" opacity=".93" vector-effect="non-scaling-stroke"/>
-          <path class="route-track" d={geometry.d} stroke={paint?paint.neutralColor:'url(#'+id+'-trail)'} stroke-width="4"
+          <path class="route-casing" d={geometry.d} stroke="var(--map-casing)" stroke-width="8" vector-effect="non-scaling-stroke"/>
+          <path class="route-track" d={geometry.d} stroke={paint?paint.neutralColor:'var(--ui-teal)'} stroke-width="4"
             opacity={range||paint ? .32 : 1} vector-effect="non-scaling-stroke"/>
           {#each pieces as p}
             <path class="intensity-segment" d={p.d} stroke={p.color} stroke-dasharray={p.level<0?'4 9':undefined} stroke-width="4.7" opacity={range ? .42 : 1} vector-effect="non-scaling-stroke"/>
           {/each}
           {#if selection&&range}
-            <path class="route-selection" d={selection} stroke={paint?'#091820':'#b8ec85'} stroke-width="5" vector-effect="non-scaling-stroke"/>
+            <path class="route-selection" d={selection} stroke={paint?'var(--map-casing)':'var(--ui-teal)'} stroke-width="5" vector-effect="non-scaling-stroke"/>
             {#each pieces as p}
               {@const lo=Math.max(Math.min(...range),p.from)}
               {@const hi=Math.min(Math.max(...range),p.to)}
@@ -322,28 +318,29 @@
   .route-map {
     width:100%;height:var(--route-height,100%);min-height:var(--route-min-height,300px);
     position:relative;display:grid;place-items:center;isolation:isolate;overflow:hidden;
-    background:radial-gradient(ellipse at 42% 45%,#18313b 0%,#11212a 70%,#0f1d26 100%);
-    color:#b8cacf;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;
+    --map-casing:#091820;background:#192b33;
+    color:var(--ui-soft);font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;
   }
+  .route-map[data-base=light]{--map-casing:#fffefa;background:#f1f0ec}
   .surface{position:absolute;inset:0;cursor:crosshair;touch-action:pan-y;outline-offset:-3px}
   .surface.pan{cursor:grab;touch-action:none}
   .surface.dragging{cursor:grabbing}
   .surface svg{display:block;max-width:none;pointer-events:none}
-  .tools{position:absolute;right:11px;top:11px;display:grid;background:#0e1c24ec;border:1px solid #40545b;
+  .tools{position:absolute;right:11px;top:11px;display:grid;background:var(--ui-panel);border:1px solid var(--ui-edge);
     border-radius:10px;overflow:hidden;box-shadow:0 3px 10px #06121a33}
-  .tools button{background:transparent;border:0;border-radius:0;color:#e3edef;display:grid;place-items:center;
+  .tools button{background:transparent;border:0;border-radius:0;color:var(--ui-ink);display:grid;place-items:center;
     padding:0;width:36px;height:36px;min-width:0;min-height:0;cursor:pointer;outline-offset:-3px}
-  .tools button+button{border-top:1px solid #33454e}
-  .tools button:disabled{color:#657b82;cursor:default}
-  .tools button:hover:enabled{color:#79e3cc;background:#1a323b}
-  .tools button:focus-visible,.surface:focus-visible{outline:2px solid #79e3cc}
+  .tools button+button{border-top:1px solid var(--ui-edge)}
+  .tools button:disabled{color:var(--ui-soft);cursor:default}
+  .tools button:hover:enabled{color:var(--ui-teal);background:var(--ui-raised)}
+  .tools button:focus-visible,.surface:focus-visible{outline:2px solid var(--ui-teal)}
   .tools svg{fill:none;width:18px;height:18px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-  .north,.city,.marker{position:absolute;pointer-events:none;line-height:1;text-shadow:0 1px 3px #0f1d26}
+  .north,.city,.marker{position:absolute;pointer-events:none;line-height:1;text-shadow:none}
 
-  .north{top:10px;left:11px;background:#0e1c24da;padding:6px;border-radius:8px;display:grid;justify-items:center;gap:4px;font-size:10px;font-weight:700;color:#e4eeef}
+  .north{top:10px;left:11px;background:var(--ui-panel);padding:6px;border-radius:8px;display:grid;justify-items:center;gap:4px;font-size:10px;font-weight:650;color:var(--ui-ink)}
   .north svg{width:17px;height:21px}
-  .city{bottom:17px;left:17px;text-transform:uppercase;letter-spacing:1.75px;font-size:11px;font-weight:650;color:#a8bec5}
-  .marker{bottom:26px;right:10px;color:#cefff5;background:#0a1d24e6;border:1px solid #527c81;font-size:12px;
+  .city{bottom:17px;left:17px;text-transform:uppercase;letter-spacing:1.75px;font-size:11px;font-weight:650;color:var(--ui-soft)}
+  .marker{bottom:26px;right:10px;color:var(--ui-ink);background:var(--ui-panel);border:1px solid var(--ui-edge);font-size:12px;
     font-weight:650;padding:7px 10px;border-radius:8px}
   .hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 </style>

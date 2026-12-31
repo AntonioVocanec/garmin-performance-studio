@@ -11,8 +11,8 @@
 <style>
  .split-delta{width:100%;min-width:0;display:grid;gap:.22rem;font-size:.86rem;line-height:1.4;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
  b{font-weight:650;color:var(--muted)}
- strong[data-series]{font-weight:700}
+ strong[data-series]{font-weight:650}
  strong[data-series="A"]{color:var(--cyan)}
- strong[data-series="B"]{color:#c3abff}
+ strong[data-series="B"]{color:var(--ui-violet)}
 </style>
 

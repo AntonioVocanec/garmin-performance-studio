@@ -255,7 +255,8 @@ def _watch_work(record, mcp, rows, laps, aligned, distance):
     return result
 
 
-def one(row,store,scope,hill,*,profile_floors=None,recovery_core=None):
+def run_source(row,scope,hill):
+    """Validate the same SQLite identity for the picker and the selected activity."""
     try:
         snap=json.loads(row['data_json'] or '{}')
     except (ValueError,TypeError):
@@ -274,6 +275,15 @@ def one(row,store,scope,hill,*,profile_floors=None,recovery_core=None):
         snap={}
     run=dict(id=aid,date=snap.get('date',date),type=row['sport'],distanceMeters=distance,durationSeconds=timer,
              elapsedSeconds=snap.get('elapsedSeconds'),isRun=True)
+    return run,snap
+
+
+def one(row,store,scope,hill,*,profile_floors=None,recovery_core=None):
+    source=run_source(row,scope,hill)
+    if not source:return None
+    run,snap=source
+    aid,date=run['id'],row['activity_date']
+    distance,timer=run['distanceMeters'],run['durationSeconds']
     record=store.read(run)
     record={**record,'mcpActivity':bound_record(record,scope)}
     details=record.get('multisport') or {}

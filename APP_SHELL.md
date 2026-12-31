@@ -1,5 +1,13 @@
 # App Shell i navigacija
 
+## Teme i osvježavanje u Studiju P2
+
+`studioPalette.css` sadrži obje palete i lokalni DM Sans. `studioDesign.css` uređuje zajednički raspored, navigaciju i fokus. Pri promjeni teme grafovi mijenjaju boje uz očuvanje korisnikova odabira. Podloga karte ima vlastiti izbor. Na manjim zaslonima upravljanje ostaje dostupno tipkovnicom i dodirom.
+
+`RefreshIndicator.svelte` javlja završetak ciklusa modulu `toolFreshness.ts`. Aktivni prikaz provjerava zaglavlje `X-Studio-Revision` na lokalnom odgovoru. Ako provjera već traje, slijedi jedna dodatna provjera kako prethodni odgovor ne bi prikrio noviju objavu. Otvoreni profil čuva nedovršeni unos, a usporedbe zadržavaju odabir.
+
+U `studio_analytics/mcp_tool_freshness.py` dodatni izvori u `REVISION_ONLY` sudjeluju samo u izračunu oznake promjene. Time se ne mijenjaju redoslijed, ograničenja ni broj zahtjeva prema Garminu. Provjere su u `tests/test_mcp_refresh_priority.py` i `tests/e2e/mcp-studio-refresh.spec.ts`.
+
 ## Predmemorija javnih resursa
 
 Vite u HTML dodaje oznake sadržaja statičkih datoteka, uključujući module koji se učitavaju na zahtjev. Nakon uspješnog spremanja početne stranice service worker zadržava resurse trenutačne i neposredno prethodne izgradnje. Dok je otvorena druga kartica, uklanjanje starih datoteka čeka sljedeće uspješno otvaranje bez drugih kartica. Za prvo čišćenje potrebne su dvije različite izgradnje s novim oznakama. Povrat na starije izdanje bez tih oznaka odgađa čišćenje. Uklanjaju se samo prepoznatljive verzionirane datoteke iz mape assets u predmemoriji aplikacije. Izvanmrežni red za slanje i lokalne skice ostaju sačuvani.

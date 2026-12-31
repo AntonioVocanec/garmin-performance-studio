@@ -97,8 +97,8 @@
  .picks{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
  button,summary{font:inherit;min-height:var(--studio-ui-touch,44px);cursor:pointer;color:var(--cyan);white-space:normal;max-width:100%}
  button{background:var(--panel);border:1px solid var(--line);border-radius:.7rem;padding:.45rem .68rem}
- button[aria-expanded=true],button[aria-pressed=true]{border-color:var(--cyan);background:rgba(60,186,211,.13);color:var(--text)}
- section{padding:.75rem .85rem;border-radius:.75rem;background:rgba(70,170,215,.065);border:1px solid var(--line)}
+ button[aria-expanded=true],button[aria-pressed=true]{border-color:var(--cyan);background:color-mix(in srgb,var(--ui-blue) 13%,transparent);color:var(--text)}
+ section{padding:.75rem .85rem;border-radius:.75rem;background:color-mix(in srgb,var(--ui-blue) 6.5%,transparent);border:1px solid var(--line)}
  small{display:block;color:var(--muted);font:inherit;margin:.4rem 0}
  p{margin:.42rem 0}summary{align-content:center}
  .diary{display:block;text-align:left;width:100%;margin:.3rem 0}

@@ -10,14 +10,14 @@ export type ArchiveKey=(typeof archivedKeys)[number];
 export type SignalKey=ArchiveKey|Stream|'steps'|'debt';
 export const archiveField={sleep:'sleepSeconds',bb:'bodyBattery',hrv:'hrv',rhr:'restingHeartRate',stress:'stress'};
 export const metadata={
-  debt:{label:'Dug sna',icon:'moon',unit:'',color:'#b8a7f5'},
-  sleep:{label:'San',icon:'moon',unit:'',color:'#c9b8ff'},
-  bb:{label:'Body Battery',icon:'bolt',unit:'/100',color:'#87eac3'},
-  hrv:{label:'Noćni HRV',icon:'pulse',unit:'ms',color:'#76d9fa'},
-  rhr:{label:'Puls u mirovanju',icon:'heart',unit:'bpm',color:'#ffab9d'},
-  hr:{label:'Zadnji puls',icon:'heart',unit:'bpm',color:'#ffa4a6'},
-  stress:{label:'Prosječni stres',icon:'pulse',unit:'/100',color:'#ffbf80'},
-  steps:{label:'Koraci',icon:'walk',unit:'',color:'#87eac3'}
+  debt:{label:'Dug sna',icon:'moon',unit:'',color:'var(--ui-violet)'},
+  sleep:{label:'San',icon:'moon',unit:'',color:'var(--ui-violet)'},
+  bb:{label:'Body Battery',icon:'bolt',unit:'/100',color:'var(--ui-green)'},
+  hrv:{label:'Noćni HRV',icon:'pulse',unit:'ms',color:'var(--ui-blue)'},
+  rhr:{label:'Puls u mirovanju',icon:'heart',unit:'bpm',color:'var(--ui-rose)'},
+  hr:{label:'Zadnji puls',icon:'heart',unit:'bpm',color:'var(--ui-rose)'},
+  stress:{label:'Prosječni stres',icon:'pulse',unit:'/100',color:'var(--ui-yellow)'},
+  steps:{label:'Koraci',icon:'walk',unit:'',color:'var(--ui-green)'}
 };
 export const isArchive=(key:SignalKey):key is ArchiveKey=>archivedKeys.some(x=>x===key);
 export const isSignal=(key:unknown):key is SignalKey=>typeof key==='string' && Object.hasOwn(metadata,key);

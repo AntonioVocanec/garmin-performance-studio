@@ -4,6 +4,7 @@
 
 <script lang="ts">
  import {tick} from 'svelte';
+ import {icon} from '../training/ui.js';
  import {fmt,nutritionApi,type Energy} from '../lib/nutritionApi';
  import {shift} from '../lib/analyticsApi';
  import {dailyEnergy,energyGoalSegments,type TrendDay} from '../lib/nutritionTrends';
@@ -125,14 +126,14 @@
 
 <div class="date-navigation" role="group" aria-label="Datum dnevnika">
   <button type="button" class="btn day-arrow" aria-label="Prethodni dan"
-    disabled={date<='1900-01-01'} onclick={()=>onselect(previousDay)}>‹</button>
+    disabled={date<='1900-01-01'} onclick={()=>onselect(previousDay)}>{@html icon('left')}</button>
   <button type="button" class="btn date-trigger" aria-haspopup="dialog" aria-label={'Otvori kalendar · '+dayLabel(date)}
     bind:this={trigger} onclick={show}>
     <span class="calendar-icon" aria-hidden="true"></span>
     <time datetime={date} aria-live="polite">{date===today?'Danas, ':''}{dateFormatter.format(new Date(date+'T12:00:00Z'))}</time>
   </button>
   <button type="button" class="btn day-arrow" aria-label="Sljedeći dan"
-    disabled={date>=maxDay} onclick={()=>onselect(followingDay)}>›</button>
+    disabled={date>=maxDay} onclick={()=>onselect(followingDay)}>{@html icon('right')}</button>
 </div>
 
 <!-- A queued close from the previous opening must not empty a reopened calendar. -->
@@ -143,9 +144,9 @@
     <button class="btn" type="button" onclick={close}>Zatvori</button>
   </header>
   <div class="month-nav">
-    <button class="btn" type="button" aria-label="Prethodni mjesec" disabled={month<='1900-01'} onclick={()=>month=monthShift(month,-1)}>‹</button>
+    <button class="btn" type="button" aria-label="Prethodni mjesec" disabled={month<='1900-01'} onclick={()=>month=monthShift(month,-1)}>{@html icon('left')}</button>
     <strong aria-live="polite">{monthFormatter.format(new Date(monthStart+'T12:00:00Z'))}</strong>
-    <button class="btn" type="button" aria-label="Sljedeći mjesec" disabled={!next} onclick={()=>month=next}>›</button>
+    <button class="btn" type="button" aria-label="Sljedeći mjesec" disabled={!next} onclick={()=>month=next}>{@html icon('right')}</button>
   </div>
   {#if diaryError}<p class="quiet" role="status">Unosi za ovaj mjesec trenutačno nisu dostupni.</p>
   {:else if days===null||mode==='garmin'&&history===null}<p class="quiet" role="status">Učitavam podatke za mjesec…</p>
@@ -215,16 +216,16 @@
    color:var(--text);background:var(--surface);font:inherit;cursor:pointer}
  .day[aria-current=date] {border-color:var(--cyan)}
  .day.future .day-number {color:var(--muted)}
- .day.under,.day.equal {--day-color:#81dfac}
- .day.above {--day-color:#ff9c9c}
+ .day.under,.day.equal {--day-color:var(--ui-green)}
+ .day.above {--day-color:var(--ui-rose)}
  .week-total {grid-column:8;display:grid;place-items:center;align-content:center;gap:.12rem;
    min-width:0;border-left:1px solid var(--line);font-size:clamp(.65rem,2.4vw,.83rem);line-height:1.2}
  .week-total .week-label {white-space:nowrap;color:var(--muted);font-size:clamp(.52rem,1.95vw,.72rem)}
  .week-total strong {font-variant-numeric:tabular-nums}
  .week-total small {font-size:inherit;color:var(--muted)}
- .week-total.under small {color:#81dfac}
- .week-total.above small {color:#ff9c9c}
- .day-number {font-size:.82rem;font-weight:700}
+ .week-total.under small {color:var(--ui-green)}
+ .week-total.above small {color:var(--ui-rose)}
+ .day-number {font-size:.82rem;font-weight:650}
  .kcal,.percent {font-size:clamp(.56rem,2.45vw,.75rem);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
  .percent {color:var(--day-color)}
  .gauge {width:min(83%,2.65rem);aspect-ratio:2/1;overflow:hidden;position:relative}
@@ -233,6 +234,6 @@
      var(--rose) var(--goal-progress) var(--total-progress),var(--line) var(--total-progress));
    mask:radial-gradient(circle,transparent 55%,black 57%)}
  .legend {display:flex;justify-content:center;flex-wrap:wrap;gap:.15rem .65rem;margin-top:.65rem}
- .legend-under {color:#81dfac}
- .legend-above {color:#ff9c9c}
+ .legend-under {color:var(--ui-green)}
+ .legend-above {color:var(--ui-rose)}
 </style>

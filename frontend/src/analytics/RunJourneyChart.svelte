@@ -90,7 +90,7 @@
  .guide{display:flex;gap:.45rem 1rem;flex-wrap:wrap;font-size:var(--text-caption);margin:.35rem 0;color:var(--muted)}
  .guide span{display:flex;align-items:center;gap:.35rem}
  .guide span::before{content:'';display:block;width:1.05rem;border-top:2px solid var(--cyan)}
- .guide span+span::before{border-top:2px dashed #c3abff}
+ .guide span+span::before{border-top:2px dashed var(--ui-violet)}
  .chart{display:grid;grid-template-columns:2.55rem minmax(0,1fr);align-items:start;gap:.1rem}
  .axis{position:relative;height:185px;color:var(--muted);font-size:.77rem}
  .axis span{position:absolute;right:.25rem;transform:translateY(-50%)}

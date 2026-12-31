@@ -61,7 +61,7 @@ for(const width of [390,1366])for(const reverse of [false,true])test.describe('A
   const badges=scope.locator('.pair.names b')
   await expect(badges).toHaveCount(2)
   const palette=await badges.evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color))
-  expect(palette).toEqual(['rgb(105, 215, 239)','rgb(195, 171, 255)'])
+  expect(palette).toEqual(['rgb(149, 199, 245)','rgb(196, 181, 252)'])
   const expected=reverse?/17,6 s\/km sporiji od/:/17,6 s\/km br.i od/
   const deltas=scope.locator('.split-card-summary')
   const tags=scope.locator('.split').first().locator('thead .series-id')

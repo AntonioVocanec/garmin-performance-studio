@@ -347,10 +347,10 @@
     display: grid;
     gap: .25rem;
     padding: .5rem .625rem;
-    border: 1px solid #36515a;
+    border: 1px solid var(--ui-edge);
     border-radius: 9px;
-    background: #10191f;
-    color: #edf5f4;
+    background: var(--ui-panel);
+    color: var(--ui-ink);
     font-size: .75rem;
     line-height: 1.45;
     box-shadow: 0 8px 28px rgba(0,0,0,.35);
@@ -373,17 +373,17 @@
   .modes { display: flex; flex-wrap: wrap; gap: .35rem; margin: .65rem 0; }
   .modes button,.day { background: transparent; color: var(--text); border: none; cursor: pointer; }
   .modes button { min-height: 38px; padding: .35rem .65rem; border: 1px solid var(--line); border-radius: .55rem; font-size: var(--text-caption); }
-  .modes button[aria-pressed=true] { border-color: var(--cyan); background: rgba(105,215,239,.09); font-weight: 700; }
+  .modes button[aria-pressed=true] { border-color: var(--cyan); background: color-mix(in srgb,var(--ui-blue) 9%,transparent); font-weight: 650; }
   .timeline { position: relative; display: grid; grid-template-columns: repeat(var(--count),minmax(0,1fr)); margin: .75rem 0 1rem; }
   .timeline svg { position: absolute; top: 25px; width: 100%; height: 86px; pointer-events: none; }
   .slot { position: relative; height: 140px; text-align: center; font-size: var(--text-detail); }
   .slot small,.slot i,.arrow,.wind-unit { position: absolute; left: 0; right: 0; }
   .slot small { bottom: 0; }
-  .slot i { bottom: 29px; left: 18%; right: 18%; border-top: 1px solid #9acfff; border-radius: 3px 3px 0 0; background: linear-gradient(#76baffb3,#76baff1a); }
+  .slot i { bottom: 29px; left: 18%; right: 18%; border-top: 1px solid var(--ui-blue); border-radius: 3px 3px 0 0; background: var(--ui-blue); }
   .arrow { top: 55px; font-size: 1.3rem; }
   .wind-unit { top: 20px; font-size: var(--text-caption); color: var(--muted); }
   .missing {padding:1rem 0}
-  .day[aria-pressed=true]{background:#25363d;border-radius:.6rem;box-shadow:inset 0 0 0 1px var(--line)}
+  .day[aria-pressed=true]{background:var(--ui-raised);border-radius:.6rem;box-shadow:inset 0 0 0 1px var(--line)}
   .day:focus-visible,.modes button:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
   @media(max-width:520px) {
     .when { flex-basis: 100%; text-align: left; }
@@ -393,7 +393,7 @@
   .day {width:100%;display: grid; justify-items: center; gap: .15rem; padding: .35rem .15rem; font-size: var(--text-detail); white-space: nowrap; font-variant-numeric: tabular-nums; }
   li + li { border-left: 1px solid var(--line); }
   li:first-child time { color: var(--cyan); }
-  time { font-weight: 700; }
+  time { font-weight: 650; }
   .icon { font-size: 1.65rem; }
   .low { color: var(--muted); }
   a { color: var(--muted); }

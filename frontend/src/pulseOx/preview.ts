@@ -1,3 +1,4 @@
+import '../studioPalette.css';
 import { mount } from 'svelte';
 import Preview from './Preview.svelte';
 import type { Series } from './model';

@@ -139,14 +139,15 @@ class ServerRefresh:
         self._published = {}
         self._started = self._revision = time.time_ns()
 
-    def observe(self, keys, *, hint=True, activity_id=None):
+    def observe(self, keys, *, hint=True, activity_id=None, revision_only=()):
         """Passively prioritize eligible jobs. No admission, wakeup, I/O or new queue."""
         with self._guard:
             if not self.enabled:
                 return None
             now = self.monotonic()
             keys = tuple(k for k in keys if k in self.jobs)
-            if not keys:
+            watched = keys + tuple(k for k in revision_only if k in self.jobs)
+            if not watched:
                 return None
             if hint and not self._pause_requested:
                 # One hint per registered job, shared by every browser. Repeated
@@ -161,7 +162,9 @@ class ServerRefresh:
                     if len(self._activity_ids)>8:
                         oldest=min(self._activity_ids,key=self._activity_ids.get)
                         self._activity_ids.pop(oldest,None)
-            revision = max(self._published.get(k, self._started) for k in keys)
+            # Include local dependencies in the same atomic stamp. They never
+            # influence the interest queue, priority or the next eligible time.
+            revision = max(self._published.get(k, self._started) for k in watched)
             wait = 0 if self._running or self._pending else max(0, self._next_local - now)
             return revision, int(wait), self._revision
 

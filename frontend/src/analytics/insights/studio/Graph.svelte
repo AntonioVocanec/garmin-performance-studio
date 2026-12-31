@@ -6,7 +6,6 @@
     pick:(f:number|null)=>void;select:(r:Range|null)=>void;scatter?:boolean;hero?:boolean;bands?:boolean
   }=$props();
   const {signals,nearest,axisConvert:convert,distance,axisDuration:duration,display,zone,thresholds}=$derived(model);
-  const id=$props.id();
   let width=$state(700),height=$state(250),node:HTMLDivElement;
   let start=$state<number|null>(null),startX=0,startY=0;
   const left=$derived(width<470?39:49), right=$derived(keys.length>1?left:20);
@@ -132,14 +131,6 @@
  aria-valuemin={0} aria-valuemax={1000} aria-valuenow={Math.round(1000*(cursor??0))} aria-valuetext={description(cursor??0)}
  onpointerdown={down} onpointermove={motion} onpointerup={done} onpointercancel={()=>{start=null;move(null)}} onpointerleave={()=>{if(start===null)move(null)}} onkeydown={keyboard}>
   <svg width="100%" height="100%" aria-hidden="true">
-    <defs>
-      {#each series as a,i}
-        <linearGradient id="{id}-{a.k}" x2="0" y2="1">
-          <stop offset="0%" stop-color={a.sig.accent} stop-opacity={i===0 ? .27 : .1}/>
-          <stop offset="100%" stop-color={a.sig.accent} stop-opacity=".012"/>
-        </linearGradient>
-      {/each}
-    </defs>
     {#each series as a,i}
       {#each a.zones.slice(1) as v,j}
         {@const prev=a.zones[j]}
@@ -147,12 +138,12 @@
       {/each}
       <text x={i===0?0:width-1} y="11" text-anchor={i===0?'start':'end'} style:fill={a.sig.accent}>{a.sig.unit==='/km'?'min/km':a.sig.unit}</text>
       {#each [0,.25,.5,.75,1] as r}
-        {#if !i}<line x1={left} x2={left+W} y1={top+H*r} y2={top+H*r} stroke="#ffffff22" stroke-dasharray="3,4"/>{/if}
+        {#if !i}<line x1={left} x2={left+W} y1={top+H*r} y2={top+H*r} stroke="var(--ui-edge)" stroke-dasharray="3,4"/>{/if}
         <text x={i===0?left-8:left+W+8} y={top+H*r+4} style:fill={a.sig.accent} text-anchor={i===0?'end':'start'}>{a.label(r)}</text>
       {/each}
     {/each}
     {#each marks as mark,i}
-      <line x1={mark.px} x2={mark.px} y1={top} y2={Y} stroke="#ffffff0f"/>
+      <line x1={mark.px} x2={mark.px} y1={top} y2={Y} stroke="var(--ui-edge)" stroke-opacity=".6"/>
       <text x={mark.px} y={Y+21} text-anchor={i===marks.length-1?'end':'middle'}>{mark.t}</text>
     {/each}
     {#each series as a}
@@ -160,7 +151,7 @@
         <line x1={left} x2={left+W} y1={a.project(0)} y2={a.project(0)} stroke={a.sig.accent} stroke-opacity=".6"/>
       {/if}
       {#if !scatter&&a.stroke}
-        <path d={a.fill} fill="url(#{id}-{a.k})"/>
+        <path d={a.fill} fill={a.sig.accent} fill-opacity=".08"/>
         <path d={a.stroke} stroke={a.sig.accent} stroke-width={width>460?1.95:1.55} stroke-linejoin="round" fill="none"/>
       {/if}
       {#each a.markers as p}
@@ -179,15 +170,15 @@
       {/each}
     {/each}
     {#if anchor}
-      <rect x={left} y={top} width={Math.max(0,x(anchor[0])-left)} height={H} fill="#08111aa5"/>
-      <rect x={x(anchor[1])} y={top} width={Math.max(0,W+left-x(anchor[1]))} height={H} fill="#08111aa5"/>
-      <rect x={x(anchor[0])} y={top} width={Math.max(1,x(anchor[1])-x(anchor[0]))} height={H} fill="#96ecd71b" stroke="#90eed5" stroke-dasharray="4,3"/>
+      <rect x={left} y={top} width={Math.max(0,x(anchor[0])-left)} height={H} fill="var(--ui-bg)" opacity=".72"/>
+      <rect x={x(anchor[1])} y={top} width={Math.max(0,W+left-x(anchor[1]))} height={H} fill="var(--ui-bg)" opacity=".72"/>
+      <rect x={x(anchor[0])} y={top} width={Math.max(1,x(anchor[1])-x(anchor[0]))} height={H} fill="var(--ui-teal)" fill-opacity=".09" stroke="var(--ui-teal)" stroke-dasharray="4,3"/>
     {/if}
     {#if cursor!==null}
-      <line x1={x(cursor)} x2={x(cursor)} y1={top} y2={Y} stroke="#f8ffffbd" stroke-dasharray="4,3"/>
+      <line x1={x(cursor)} x2={x(cursor)} y1={top} y2={Y} stroke="var(--ui-ink)" stroke-dasharray="4,3"/>
       {#each series as a}
         {@const near=nearest(a.k,cursor)}
-        {#if near&&near.v!==null}<circle cx={x(near.fraction)} cy={a.project(near.v)} r="4.6" fill={a.sig.accent} stroke="#101c23" stroke-width="2"/>{/if}
+        {#if near&&near.v!==null}<circle cx={x(near.fraction)} cy={a.project(near.v)} r="4.6" fill={a.sig.accent} stroke="var(--ui-panel)" stroke-width="2"/>{/if}
       {/each}
     {/if}
   </svg>
@@ -205,10 +196,10 @@
   .graph{height:216px;position:relative;cursor:crosshair;outline-offset:3px;touch-action:pan-y;user-select:none;min-width:0}
   .graph.hero{height:clamp(246px,19vw,328px)}
   svg{display:block;overflow:visible}
-  text{font:500 11.5px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;fill:#9db2be}
-  .tooltip{position:absolute;top:17px;width:190px;pointer-events:none;background:#0a1319f5;border:1px solid #3c525e;box-shadow:0 6px 26px #0005;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.4;z-index:2}
-  .tooltip strong{font-size:13px;border-bottom:1px solid #2a3840;padding-bottom:7px;display:block}
+  text{font:500 12px var(--studio-font);font-variant-numeric:tabular-nums;fill:var(--ui-soft)}
+  .tooltip{position:absolute;top:17px;width:190px;pointer-events:none;background:var(--ui-inset);border:1px solid var(--ui-edge);box-shadow:0 6px 26px #0005;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.4;z-index:2}
+  .tooltip strong{font-size:13px;border-bottom:1px solid var(--ui-edge);padding-bottom:7px;display:block}
   .tooltip div{display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px}
   .tooltip b{white-space:nowrap;font-weight:600}
-  @media(max-width:600px){.graph{height:186px}.graph.hero{height:223px}text{font-size:10px}}
+  @media(max-width:600px){.graph{height:186px}.graph.hero{height:223px}text{font-size:11px}}
 </style>

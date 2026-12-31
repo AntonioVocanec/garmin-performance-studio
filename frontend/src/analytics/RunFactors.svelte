@@ -229,6 +229,6 @@
  .diary-check{display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);color:var(--cyan)}
  .factor span{color:var(--muted);font-weight:500;margin-left:.5rem}
  .factor{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem}
- .factor strong{color:inherit}.factor span{margin:0}.factor .flag{color:#f3be7b}.factor .ok{color:var(--mint)}
+ .factor strong{color:inherit}.factor span{margin:0}.factor .flag{color:var(--ui-yellow)}.factor .ok{color:var(--mint)}
  small{display:block;color:var(--muted);font-size:inherit;flex-basis:100%;margin:.3rem 0}
 </style>

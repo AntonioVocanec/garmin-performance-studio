@@ -278,7 +278,7 @@
               <div class="key-title">
                 <strong>{modes[metric]} · {paint.unit}</strong>
                 {#if cursor!==null}
-                  <b style:color={paint.colors[sample?.level??-1]??'#b4c2ca'}>
+                  <b style:color={paint.colors[sample?.level??-1]??'var(--ui-soft)'}>
                     {sample?.value!=null?(metric==='pace'?clock(sample.value):num(sample.value,0))+' '+paint.unit:'Bez mjerenja'}
                   </b>
                 {:else}
@@ -287,8 +287,8 @@
               </div>
               <div class="swatches">
                 {#each paint.legend as label,i}
-                  <span style:--swatch={paint.colors[i]} class:matched={sample?.level===i}>
-                    <i></i>{label}
+                  <span class:matched={sample?.level===i}>
+                    <i data-route-theme={theme} style:background-color={paint.colors[i]}></i>{label}
                   </span>
                 {/each}
               </div>
@@ -444,20 +444,20 @@
   .summary-actions button,.range-bar button{min-height:40px;font-size:13px;font-weight:600;color:var(--accent);line-height:1.35}
   .summary-actions .more[aria-expanded=true] :global(svg){transform:rotate(90deg)}
   :global(#run-analysis-panel .new-insights) .summary-actions button.quick-review{
-    position:static;margin:0;padding:0 12px;background:#193238;border:1px solid #335753;border-radius:10px;
-    color:var(--accent);flex-wrap:wrap;gap:4px 8px
+    position:static;margin:0;padding:0 12px;background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:10px;
+    color:var(--ui-action);flex-wrap:wrap;gap:4px 8px
   }
   .summary-actions .quick-review :is(strong,span){color:var(--text);font-weight:550}
-  .summary-actions button:hover,.range-bar button:hover{color:white}
-  .range-bar{background:#142d34;border:1px solid #35555e;border-radius:12px;padding:3px 14px;justify-content:space-between}
+  .summary-actions button:hover,.range-bar button:hover{color:var(--ui-ink)}
+  .range-bar{background:var(--ui-raised);border:1px solid var(--ui-edge);border-radius:12px;padding:3px 14px;justify-content:space-between}
   .lead.solo{grid-template-columns:100%}
   .detail-body .view-options{margin:8px 0 16px}
-  .view-options select{max-width:100%;min-width:0;background:#172b35;border:1px solid #3b5866;color:#eaf7f9;
+  .view-options select{max-width:100%;min-width:0;background:var(--ui-raised);border:1px solid var(--ui-edge);color:var(--ui-ink);
     font-weight:600;font-size:15px;min-height:44px;border-radius:10px;padding:0 12px}
-  .view-options select:focus-visible{outline:2px solid #7be8d6;outline-offset:3px}
-  .detail-body .lap-modes{--tone:#88ead0;margin:6px 0 14px}
+  .view-options select:focus-visible{outline:2px solid var(--ui-teal);outline-offset:3px}
+  .detail-body .lap-modes{--tone:var(--ui-teal);margin:6px 0 14px}
   .archived-wind{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:0 20px;list-style:none;padding:0;margin:12px 0 0;scroll-margin-block-start:var(--analysis-offset,150px)}
-  .archived-wind li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;border-bottom:1px solid #293941;font-size:14px;padding-block:10px}
+  .archived-wind li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;border-bottom:1px solid var(--ui-edge);font-size:14px;padding-block:10px}
   .archived-wind b{color:var(--muted)}
   .archived-wind:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .lap-modes button,.view-options .jump,.group .jump{min-height:42px}
@@ -474,21 +474,21 @@
   .map-bar,.key-title,.mode-group{display:flex;align-items:center}
   .map-bar,.key-title{justify-content:space-between;gap:6px;flex-wrap:wrap}
   .map-bar{margin:0 0 10px}
-  .mode-group{border-radius:10px;background:#0b171f;padding:3px;box-shadow:inset 0 0 0 1px #30444f}
-  .mode-group button{font-size:13px;font-weight:600;min-height:33px;padding:0 12px;color:#b9c9d1;border-radius:7px;line-height:1.2}
-  .mode-group button:disabled{color:#647782;text-decoration:line-through}
-  .mode-group button:hover:enabled{color:white;background:#243740}
-  .mode-group button[aria-pressed=true]{color:#10262b;background:#89e5ce}
+  .mode-group{border-radius:10px;background:var(--ui-panel);padding:3px;box-shadow:inset 0 0 0 1px var(--ui-edge)}
+  .mode-group button{font-size:13px;font-weight:600;min-height:33px;padding:0 12px;color:var(--ui-soft);border-radius:7px;line-height:1.2}
+  .mode-group button:disabled{color:var(--ui-soft);text-decoration:line-through}
+  .mode-group button:hover:enabled{color:var(--ui-ink);background:var(--ui-raised)}
+  .mode-group button[aria-pressed=true]{color:var(--ui-bg);background:var(--ui-teal)}
   .scheme button{padding:0;width:36px}
   .scheme svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-  .map-space{border-radius:11px;overflow:hidden;border:1px solid #334956}
-  .intensity-legend{font-size:13px;padding:12px 4px 10px;border-bottom:1px solid #2a3c47;color:#adc2cb}
-  .key-title strong{color:#e1eeee}
+  .map-space{border-radius:11px;overflow:hidden;border:1px solid var(--ui-edge)}
+  .intensity-legend{font-size:13px;padding:12px 4px 10px;border-bottom:1px solid var(--ui-edge);color:var(--ui-soft)}
+  .key-title strong{color:var(--ui-ink)}
   .swatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;font-size:12px;margin:9px 0}
-  .swatches span{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;line-height:1.35;color:#c5d5da}
-  .swatches i{width:100%;height:6px;background:var(--swatch);border-radius:2px}
-  .swatches .matched{color:white;font-weight:700}
-  .swatches .matched i{outline:1.5px solid white;outline-offset:1px}
+  .swatches span{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;line-height:1.35;color:var(--ui-soft)}
+  .swatches i{width:100%;height:6px;box-shadow:inset 0 0 0 1px var(--ui-wash);border-radius:2px}
+  .swatches .matched{color:var(--ui-ink);font-weight:650}
+  .swatches .matched i{outline:1.5px solid var(--ui-ink);outline-offset:1px}
   .map-source{font-size:12px;line-height:1.45}
   .map-source span{display:inline-flex;align-items:center;gap:5px;margin-left:5px}
   .map-source i{width:20px;border-top:4px dashed}

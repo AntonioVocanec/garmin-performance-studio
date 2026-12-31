@@ -405,3 +405,38 @@ for (const width of [390,1366,1920]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
   });
 }
+
+test('Pulse Ox chart labels and lines stay readable in both Studio themes',async({page})=>{
+  await page.route('**/api/pulse-ox**', r=>{
+    const end=new URL(r.request().url()).searchParams.get('date')!;
+    return r.fulfill({json:{ok:true,partial:true,profiles:syntheticProfiles(end),analysis:{end,earlier:[],native:null}}});
+  });
+  await page.goto('/#pulse-ox-acclimation');
+  const panel=page.locator('#pulse-ox-panel');
+  await expect(panel.locator('.analysis')).toBeVisible();
+  await panel.getByRole('button',{name:'Mjerenja',exact:true}).click();
+  const plot=panel.locator('.plot:visible').first();
+  await expect(plot.locator('path[data-series=spo2]')).toBeAttached();
+  for(const theme of ['dark','light']){
+    if(theme==='light')await page.locator('#studio-theme').click();
+    await expect(page.locator('html')).toHaveCSS('color-scheme',theme);
+    await expect.poll(()=>plot.evaluate(el=>{
+      let bg='transparent';
+      for(let node:Element|null=el;node;node=node.parentElement){
+        const c=getComputedStyle(node).backgroundColor;
+        if(c.startsWith('rgb(')){bg=c;break}
+      }
+      const light=(rgb:string)=>rgb.match(/\d+/g)!.slice(0,3).reduce((sum,v,i)=>{
+        const c=Number(v)/255;
+        return sum+(.04045>=c?c/12.92:((c+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];
+      },0);
+      const contrast=(rgb:string)=>{
+        const [a,b]=[light(rgb),light(bg)].sort((x,y)=>y-x);
+        return (a+.05)/(b+.05);
+      };
+      const labels=[...el.querySelectorAll('svg text')],lines=[...el.querySelectorAll('path[data-series]')];
+      return labels.length>2 && lines.length>0 && labels.every(n=>contrast(getComputedStyle(n).fill)>=4.5)
+        && lines.every(n=>contrast(getComputedStyle(n).stroke)>=3);
+    })).toBe(true);
+  }
+});

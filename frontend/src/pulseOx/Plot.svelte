@@ -75,7 +75,7 @@
       if (!dots[i+1]) area += 'V' + bottom + 'H' + start + 'Z';
     });
     return {key, top, bottom, dots, line, area, ticks, y,
-      color: oxygen ? '#87e8cb' : '#c7b5ff', unit: oxygen ? ' %' : ' m'};
+      color: oxygen ? 'var(--ui-teal)' : 'var(--ui-violet)', unit: oxygen ? ' %' : ' m'};
   }
   const lanes = $derived(showElevation
     ? [lane('spo2', 16, 158), lane('elevation', 189, 275)]
@@ -110,12 +110,12 @@
           {/each}
         </defs>
         {#each labels as i}
-          <text x={x(i)} y={height-9} text-anchor="middle" fill={i === selected ? '#f4fafc' : '#b0c6d0'}>{intervalLabel(points[i])}</text>
+          <text x={x(i)} y={height-9} text-anchor="middle" fill={i === selected ? 'var(--ui-ink)' : 'var(--ui-soft)'}>{intervalLabel(points[i])}</text>
         {/each}
-        <line x1={x(selected)} x2={x(selected)} y1="8" y2={height-29} stroke="#d3e6fb" stroke-opacity=".66" stroke-dasharray="3 4"/>
+        <line x1={x(selected)} x2={x(selected)} y1="8" y2={height-29} stroke="var(--ui-soft)" stroke-opacity=".66" stroke-dasharray="3 4"/>
         {#each lanes as l}
           {#each l.ticks as tick}
-            <line x1={left} x2={left+span} y1={l.y(tick)} y2={l.y(tick)} stroke="#b3c9df" stroke-opacity=".15"/>
+            <line x1={left} x2={left+span} y1={l.y(tick)} y2={l.y(tick)} stroke="var(--ui-edge)"/>
             <text x={left-10} y={l.y(tick)+4} text-anchor="end" fill={l.color}>{tick}{l.unit}</text>
           {/each}
           <path d={l.area} fill={'url(#'+id+l.key+')'}/>
@@ -123,14 +123,14 @@
             stroke-linejoin="round" stroke-linecap="round"/>
           {#each l.dots as dot, i}
             {#if dot && i !== selected && (l.key === 'spo2' || !l.dots[i-1] || !l.dots[i+1])}
-              <circle cx={dot.x} cy={dot.y} r={span / last < 12 ? 2 : 3.4} fill={l.color} stroke="#102231" stroke-width="1.2"/>
+              <circle cx={dot.x} cy={dot.y} r={span / last < 12 ? 2 : 3.4} fill={l.color} stroke="var(--ui-panel)" stroke-width="1.2"/>
             {/if}
           {/each}
           {#if l.dots[selected]}
             {@const dot = l.dots[selected]}
             <circle cx={dot.x} cy={dot.y} r="11" fill={l.color} fill-opacity=".19"/>
-            <circle cx={dot.x} cy={dot.y} r="5.6" fill={l.color} stroke="#0a1823" stroke-width="2"/>
-            <circle cx={dot.x} cy={dot.y} r="2" fill="#fff"/>
+            <circle cx={dot.x} cy={dot.y} r="5.6" fill={l.color} stroke="var(--ui-panel)" stroke-width="2"/>
+            <circle cx={dot.x} cy={dot.y} r="2" fill="var(--ui-panel)"/>
           {/if}
         {/each}
       </svg>
@@ -140,7 +140,7 @@
 
 <style>
   .plot {width:100%; min-width:0; cursor:crosshair; touch-action:pan-y pinch-zoom; user-select:none}
-  .plot:focus-visible {outline:2px solid #85deff; outline-offset:3px; border-radius:6px}
+  .plot:focus-visible {outline:2px solid var(--ui-blue); outline-offset:3px; border-radius:6px}
   .plot svg {display:block; pointer-events:none; width:100%; height:100%}
-  .plot text {font:500 12px system-ui, sans-serif; font-variant-numeric:tabular-nums}
+  .plot text {font:500 12px var(--studio-font); font-variant-numeric:tabular-nums}
 </style>

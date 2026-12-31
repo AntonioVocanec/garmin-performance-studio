@@ -242,7 +242,7 @@
         <span class="tr-sr">{dateText(day.date)} {reading.moment} {reading.time}</span>
         <Gauge score={reading.score}/>
         <div class="tr-verdict">
-          <strong class="tr-level" style:color={zone?.color}>{zone?.name ?? 'Nema ocjene'}</strong>
+          <strong class="tr-level score-ink" style:--class-ink={zone?.color}>{zone?.name ?? 'Nema ocjene'}</strong>
           {#if reading.message}<div class="tr-message">Garmin · {reading.message}</div>{/if}
           <p>{comparison(day, reading,lastWake)}</p>
           {#if baseline}<small>{repeated.has(day) ? lastWake ? 'Zadnje buđenje' : 'Prvo buđenje' : 'Buđenje'} u {baseline.time} · {baseline.score ?? '—'}/100</small>{/if}
@@ -381,7 +381,7 @@
     <p>Sat tijekom dana ažurira ocjenu od 1 do 100. U obzir uzima svih šest čimbenika, osobito san zadnje noći i preostalo vrijeme oporavka. Garmin u opisu metode ne navodi točne pondere.</p>
     <div class="tr-scale">
       {#each levels as band}
-        <span style:color={band.color}>{band.min}–{band.max} · {band.name}</span>
+        <span class="score-ink" style:--class-ink={band.color}>{band.min}–{band.max} · {band.name}</span>
       {/each}
     </div>
     {#if syncedAt}

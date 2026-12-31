@@ -6,7 +6,7 @@ const tools: Record<string,string> = {
   'health-status':'health', 'pulse-ox-acclimation':'health', 'ecg-exams':'ecg', 'gear-overview':'profile',
   'training-trends':'profile', 'activity-details':'activity', 'run-analysis':'activity',
   'running-comparison':'activity', 'training-load':'training', 'training-status':'training',
-  'load-focus':'training',
+  'load-focus':'training', 'performance-plan':'training', 'my-performance':'training',
 };
 
 type ToolRead = {tool:string;day:string;revisionOnly:boolean};
@@ -20,12 +20,14 @@ function snapshot(day:string) {
   if (snapshots.size>16) snapshots.delete(snapshots.keys().next().value!);
   return value;
 }
-let started = false, current = '', due = 0, pending = false, recheck = false;
+let started = false, current = '', due = 0, pending = false;
+let recheck: 'selection' | 'publication' | undefined;
 let today: () => string;
 function visibleTool() {
   const view = document.body?.dataset.ps;
-  if (view === 'lab' || document.hidden) return '';
   const id = location.hash.slice(1);
+  if (view === 'lab' || id==='blood-labs' || id==='view-lab' || document.hidden) return '';
+  if (view === 'profile' || id==='user-profile' || id==='view-profile') return 'personal';
   if (view === 'nutrition' || id.startsWith('nutrition-')) {
     return /^nutrition-(overview|diary|trends|energy-detail|intelligence)$/.test(id) || id === 'view-nutrition' ? 'nutrition' : '';
   }
@@ -40,9 +42,9 @@ function visibleDay() {
 }
 
 function context():ToolRead|undefined {
-  const tool=visibleTool(), day=visibleDay() || today();
+  const tool=visibleTool(), day=tool==='personal' ? today() : visibleDay() || today();
   if (!tool || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day>today()) return;
-  return {tool,day,revisionOnly:day!==today()};
+  return {tool,day,revisionOnly:tool==='personal'||day!==today()};
 }
 function identity(read:ToolRead|undefined) {return read ? read.day+':'+read.tool : '';}
 
@@ -63,7 +65,8 @@ export function readTool(url: string, civilDay: () => string):ToolRead|undefined
 
 export function toolHeaders(read:ToolRead, init?:HeadersInit) {
   const headers=new Headers(init);
-  headers.set('X-Studio-Tool',read.tool);
+  // The account view shares the profile sources, never the selected gear/date snapshot.
+  headers.set('X-Studio-Tool',read.tool==='personal'?'profile':read.tool);
   if(read.revisionOnly)headers.set('X-Studio-Tool-Mode','revision');
   else headers.delete('X-Studio-Tool-Mode');
   return headers;
@@ -93,11 +96,13 @@ export function observeTool(read:ToolRead, url:string, response:Response) {
     window.addEventListener('dashboard:navigation', changed);
     document.getElementById('date')?.addEventListener('change', resume);
   }
-  if (!active(read) || new URLSearchParams(url.split('?')[1]).get('date')!==read.day) return;
+  const personal = read.tool==='personal' && url==='/api/analytics/user-profile';
+  if (!active(read) || (!personal && new URLSearchParams(url.split('?')[1]).get('date')!==read.day)) return;
+  if (read.tool==='personal' && !personal) return;
   const state=snapshot(read.day), key=identity(read);
   if (url.startsWith('/api/garmin-profile?')) state.profileRead = mark.serial;
   else if (url.startsWith('/api/dashboard?')) state.dayRead = mark.serial;
-  else if (!url.startsWith('/api/nutrition/')) return;
+  else if (!personal && !url.startsWith('/api/nutrition/')) return;
   if (!current) current = key;
   if (current !== key) return;
   // A read started before publication must not hide a newer status revision.
@@ -115,8 +120,15 @@ function changed() {
 }
 function resume() {
   due = 0;
-  if(pending){recheck=true;return;}
+  if(pending){recheck ??= 'selection';return;}
   void check();
+}
+
+// Reuse the status indicator's completion signal. No extra clock or source request.
+export function sourcePublicationFinished() {
+  if (!started) return;
+  if (pending) recheck = 'publication';
+  else resume();
 }
 
 async function check() {
@@ -131,18 +143,21 @@ async function check() {
     const state=snapshot(read.day);
     const previous = state.revisions.get(read.tool);
     const staleProfile = usesProfile.has(read.tool) && state.profileRead > 0n && state.profileRead < BigInt(mark.revision);
-    const staleDay = read.tool !== 'nutrition' && state.dayRead > 0n && state.dayRead < BigInt(mark.revision);
+    const staleDay = read.tool !== 'nutrition' && read.tool !== 'personal' && state.dayRead > 0n && state.dayRead < BigInt(mark.revision);
     current = identity(read);
     due = performance.now() + mark.wait * 1000;
     state.revisions.set(read.tool,mark.revision);
     if (staleProfile || staleDay || (previous !== undefined && previous !== mark.revision)) {
-      localSourceChanged(read.day, read.tool === 'nutrition');
+      if (read.tool==='personal') window.dispatchEvent(new Event('studio:profile-revision'));
+      else localSourceChanged(read.day, read.tool === 'nutrition');
     }
   } catch { /* Offline keeps the last local snapshot. */ }
   finally {
     pending = false;
-    // A navigation/date change while waiting for an old tab's GET must not
-    // strand the new visible tool until the next minute tick.
-    if(recheck){recheck=false;if(identity(context())!==current){due=0;void check();}}
+    // A response already in flight at publication can still carry the old
+    // revision and a long wait. Coalesce signals into one follow-up GET.
+    const queued = recheck;
+    recheck = undefined;
+    if (queued === 'publication' || (queued === 'selection' && identity(context()) !== current)) resume();
   }
 }

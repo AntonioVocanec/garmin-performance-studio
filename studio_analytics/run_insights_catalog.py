@@ -1,8 +1,12 @@
 """Passive run selector, GPS availability and like-for-like whole kilometre comparisons."""
+from contextlib import nullcontext
 from datetime import datetime
+from hashlib import sha256
 from math import fsum
 import sqlite3
+from stat import S_ISREG
 from statistics import fmean
+from threading import Lock
 
 from fastapi import HTTPException
 
@@ -10,6 +14,7 @@ from . import run_gps_view, run_insights_api as details
 from .run_archive import LocalRuns
 
 PRIVATE = {"Cache-Control": "private, no-store"}
+_projection_lock = Lock()
 
 
 def _rows(core, where="", params=(), *, only_ids=False):
@@ -22,24 +27,87 @@ def _rows(core, where="", params=(), *, only_ids=False):
                               " ORDER BY a.activity_date DESC, a.activity_id DESC", params).fetchall()
 
 
+def _signature(row, store, scope, hill):
+    """LocalRuns uses atomic replacement. Never reuse counts across files or owners."""
+    if not store.folder or not isinstance(hill, dict) or not isinstance(hill.get("profiles", {}), dict):
+        return None
+    aid = str(row["activity_id"])
+    run = dict(id=aid, date=row["activity_date"])
+    stamps = []
+    for kind in ("metrics", "wind"):
+        try:
+            st = store.path(run, kind).stat(follow_symlinks=False)
+        except FileNotFoundError:
+            stamps.append(None)
+        except OSError:
+            return None
+        else:
+            if not S_ISREG(st.st_mode):
+                return None
+            stamps.append((st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+    name = sha256(aid.encode()).hexdigest()[:20] + ".json"
+    profile = hill.get("profiles", {}).get(name)
+    return sha256(repr((scope, str(store.folder), tuple(row), stamps, profile)).encode()).digest()
+
+
+def _picker_item(row, scope, hill):
+    source = details.run_source(row, scope, hill)
+    if not source:
+        return None
+    run, _ = source
+    return dict(id=run["id"], day=row["activity_date"], date=run["date"], type=run["type"],
+                name=str(row["name"] or "Trčanje")[:150], indoor=run["type"]=="treadmill_running",
+                meters=run["distanceMeters"], gps=0)
+
+
 def catalog(core, request):
+    # A picker can return verified identities immediately, even while another
+    # request computes filter counts. Ordinary clients always get complete rows.
+    quick = getattr(request, "headers", {}).get("prefer") == "return=minimal"
     scope = details.scope_for(core, request)
+    state = request.app.state
     store = LocalRuns(core.ARCHIVE_PATH)
-    rows = _rows(core)
-    items = []
-    for row in rows:
-        run = details.one(row, store, scope, request.app.state.hill.data)
-        if not run:
-            continue
-        item = {key: run[key] for key in ("id", "day", "date", "name", "type", "indoor")}
-        item.update(meters=run["s"]["distanceMeters"], bins=len(run["bins"]),
-                    laps=len(run["laps"] or run.get("unalignedLaps", [])), km=len(run["km"]), gps=0,
-                    hill=len(run["hill"].get("points", [])), weather=bool(run["weather"]))
-        items.append(item)
-    items.sort(key=lambda r: r["date"], reverse=True)
-    details.scope_for(core, request, expected=scope)
-    return dict(ok=True, items=items, skipped=len(rows)-len(items),
-                created=datetime.now().astimezone().isoformat(timespec="minutes"))
+    with nullcontext() if quick else _projection_lock:
+        rows = _rows(core)
+        hill = state.hill.data
+        prior = getattr(state, "run_catalog_counts", {})
+        retained = {}
+        items = []
+        pending = False
+        for row in rows:
+            key = _signature(row, store, scope, hill) if prior or not quick else None
+            counts = prior.get(key)
+            if quick or counts is not None:
+                item = _picker_item(row, scope, hill)
+                if not item:
+                    continue
+            else:
+                run = details.one(row, store, scope, hill)
+                if not run:
+                    continue
+                item = {k: run[k] for k in ("id", "day", "date", "name", "type", "indoor")}
+                item.update(meters=run["s"]["distanceMeters"], gps=0)
+                counts = dict(bins=len(run["bins"]), laps=len(run["laps"] or run.get("unalignedLaps", [])),
+                              km=len(run["km"]), hill=len(run["hill"].get("points", [])), weather=bool(run["weather"]))
+                if key is not None and _signature(row, store, scope, hill) != key:
+                    key = None
+            if counts is None:
+                pending = True
+            else:
+                item.update(counts)
+                if key is not None:
+                    retained[key] = counts
+            items.append(item)
+        items.sort(key=lambda r: r["date"], reverse=True)
+        details.scope_for(core, request, expected=scope)
+        if not quick:
+            # Only counts for this catalog survive. No names, coordinates or samples.
+            state.run_catalog_counts = retained
+        result = dict(ok=True, items=items, skipped=len(rows)-len(items),
+                      created=datetime.now().astimezone().isoformat(timespec="minutes"))
+        if pending:
+            result["pending"] = True
+        return result
 
 
 def gps_index(core, request):

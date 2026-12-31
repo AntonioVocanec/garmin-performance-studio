@@ -31,6 +31,12 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2026-12-31 | Studio P2
+- Analiza trčanja učitava osnovni popis prije zahtjevnih filtara. Samo brojači potpune provjere ostaju u memoriji procesa. Potpis provjerava opseg, aktivnost, datoteke i profil. Usporediti sva polja prethodnog i novog odgovora, zatim provjeriti ponovnu izradu nakon promjene izvora. Izmjena druge aktivnosti ili nastavak dnevnog sažetka više ne ponavljaju dohvat uvjeta.
+- Otvoreni alati provjeravaju oznaku promjene nakon dovršenog ciklusa i čuvaju korisnikove unose. U testu promijeniti izvor dok stari odgovor još putuje, pa zasebno provjeriti naknadni Recovery Time. Dodatni izvori u REVISION_ONLY ne prijavljuju interes za novi dohvat. Nema izmjene ritma, ograničenja ni prioriteta radnika.
+- Obje teme koriste lokalni DM Sans, zasebne boje i zajedničku hijerarhiju. Provjeriti promjenu teme uz aktivan graf i kartu te dodir na izravnoj poveznici u mobilnom WebKitu. Poslije zadnjeg čistog ciklusa ponoviti snimanje svih odredišta uz provjere mrežnih odgovora, teksta i kontrasta. Usporediti slike i potvrditi stvarne interakcije u pregledniku.
+- Završeno 1 067 provjera bez greške, preskakanja ili ponovnog pokušaja. U tri preglednika provjerene su 492 kombinacije prikaza, teme i širine. Izdanje GPS-20261231-studio-p2-01 aktivirano je i provjereno na obje adrese. Nakon objave provjeriti i označeni HTML jer oznaka izdanja nastaje tek nakon izrade paketa. Detalji su u APP_SHELL.md, RUN_ANALYSIS_V2.md i privatnom zapisu gps-run-analysis-cleanup-20261230.
+
 ### 2026-12-30 | Analiza trčanja
 - GPS-20261230-run-recovery-01 objavljen i provjeren na obje adrese. run_recovery_time koristi jednoznačno očitanje nakon vježbe do 120 s iz mcp_health_metrics. Laps odvaja redni broj od osi, Puls označava FIT zone. studioDesign povezuje teme. Arhiva, Python, Node, Svelte, build i E2E. Vidi gps-run-analysis-cleanup-20261230.
 - GPS-20261230-run-clean-01 objavljen. RunAnalysis čuva raspon kroz četiri kartice i dohvaća vjetar jednom. Svelte, build, tri preglednika i obje adrese. Vidi gps-run-analysis-cleanup-20261230.
@@ -46,23 +52,6 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 - `garmin_mcp_source.py` i `studio_analytics/mcp_gps_companion_contract.py` registriraju `get_studio_gps_catalogue` i `get_studio_activity_gps`. Ugovor vraća sažetak s dostupnošću bez koordinata. Preuzimanje pune rezolucije koristi jedan izvorni poziv i po potrebi lokalne nastavke. Potvrđena odsutnost ne troši zahtjev za putanju. Nepoznata dostupnost razlikuje se od potvrđenog izostanka i tehničke pogreške.
 - `studio_analytics/mcp_activity_refresh.py` koristi redovni posao recent_activity. Sažetak ima prednost, zatim GPS i detalji. Red traje preko restarta i granice dvaju dana. Svježe stranice imaju prednost pred provjerom naknadnih uvoza koja najviše jednom na sat koristi slobodan termin za jednu stariju stranicu. Zadržani su ograničenje od 256 rezervacija na dan UTC i razmak 337,5 sekundi. GPS nije obvezna dnevna mjera. `studio_analytics/gps_private.py` pohranjuje provjerene zapise u privatnu mapu activity-gps-v1 uz vezu računa i baze, kompresiju, kontrolni zbroj i atomsku zamjenu. Čitanje prije rezervacije sprečava dvostruki dohvat. Nema izlaganja koordinata kroz HTTP.
 - Aktivno GPS-20261229-activity-gps-01. Prošla su 462 testa MCP-a uključujući osam integracijskih za GPS, devet testova privatne pohrane i ugovora, 14 provjera svježine i 20 testova objave. Obje adrese potvrdile su svih 221 datoteku i isti API. Potvrđena su 43 alata, 29 redovnih poslova i sačuvane datoteke za povrat. Prvi redovni katalog nakon objave potvrđen je jednim pozivom bez ponovnog dohvata spremljenih putanja. Obrada nove aktivnosti provjerena je na sintetičkim primjerima. Detalji u gps-activity-gps-20261228.
-
-### 2026-12-28 | Osobni rekordi | Virtualna vožnja i ciljevi bez vezane aktivnosti
-
-- `studio_analytics/mcp_profile_companion_contract.py` provjerava i čuva `virtual_ride` za tip 10. Kod tipova 12–16 bez discipline samo cjelobrojna nula u identifikatoru aktivnosti znači da veza ne postoji. Identifikator rekorda i dalje mora biti pozitivan. Za tjedni niz bez vezane aktivnosti (tip 16) prihvaća se izričita brojčana nula. Nedostajuće vrijednosti, negativne vrijednosti i nevaljani datumi ostaju odbijeni.
-- Odvojena provjera preko instaliranog MCP-a nakon ciklusa vraćala je samo vrste polja i razloge odbacivanja. Nije spremala vrijednosti u arhivu. Isti provjereni ugovor primijenjen je u Studiju i MCP-u uz obnovu povezanih kontrolnih sažetaka. Raspored, broj registriranih alata i pravila pristupa ostali su isti.
-- Aktivno GPS-20261228-record-coverage-01. Prošla su 182 testa aplikacije i 20 testova objave. Sintetička provjera svih 15 tipova iz primjera pokriva ponovljeno čitanje, odvajanje šest trkačkih disciplina, provjere identiteta i razlikovanje nule od nedostajuće vrijednosti. Izdanje je potvrđeno na obje adrese, uz zadržane prethodne datoteke za sigurnosni povrat.
-
-### 2026-12-28 | Overview aktivnosti
-
-- Prototip Overview i Spojeno/ pred ugradnjom. Model 4.3.x usporediti u jednakim razdobljima, odvojiti precizne i prikazane ulaze, izvore pulsa, vrijeme mjerača i potvrđenu kadencu. studio/izvoz.py i RunAnalysis vežu ID, datum i podtip, najmanje 95 % pokrića km ne potvrđuje trasu. Provjereni parovi izvora, dvostruki izračun, 14 izvornih i 60 spojenih scenarija.
-- 29.–30.12. gps_view.py koristi gps_private.read za potvrđeni profil i bazu. U popisu status, detalj ima relativnu geometriju, odvojeno GPS vrijeme i lokalni hrvatski OSM u Basemap.svelte. intensity.ts bira izvor pulsa, tempa i snage zasebno, čuva praznine i označava GPS procjenu. Provjerene rute, izračuni i rad bez vanjskih zahtjeva u tri preglednika, Svelte i Vite. Vidi gps-activity-overview-20261228.
-
-### 2026-12-28 | Sinkronizacija osobnih rekorda i ekonomije trčanja
-
-- `studio_analytics/mcp_profile_extra.py` sada razlikuje vrijeme uspješnog dohvata od promjene rezultata. Prihvaćeni djelomični odgovor zadržava oznaku nepotpune pokrivenosti i kad se sadržaj ne promijeni. Prazan djelomični odgovor, nestanak ranije zastupljene discipline ili manji broj zapisa za neki tip ne mogu isprazniti kartice. Potpuna snimka ostaje zaštićena. Potvrđena praznina i povijest ostaju zasebne.
-- `studio_analytics/mcp_running_economy.py` bilježi provjeru trodnevnog razdoblja bez upotrebljivih mjerenja odvojeno od neuspjelog dohvata. Zadržava razmak od 30 minuta za prazno razdoblje. Datum mjerenja dolazi samo iz provjerenog retka, a vrijeme dohvata iz MCP odgovora. Čuvaju se dosadašnje vrijednosti, provjere vlasnika i ograničenja poziva.
-- Aktivno GPS-20261228-records-economy-01. Prošlo je 160 testova, uključujući 1.008 simuliranih ciklusa s najviše jednim aktivnim zahtjevom, te 20 testova objave. Službeni postupak na obje adrese potvrdio je istih 221 datoteku i jednake zapise profila prije i nakon restarta. Nema promjene sučelja, ugovora instaliranog MCP-a ni sheme pohrane.
 
 ### Ranije metode i dokazi
 
@@ -81,6 +70,7 @@ Arhive u repozitoriju i privatnom Wikiju imaju jednake nazive i sadržaj.
 
 - [Povijest osobnih rekorda u trčanju i provjere od 26. prosinca](gps-metode-razvoja-rekordi-26.md)
 - [Prehrana, mirovanje prethodnog dana i Race Predictor od 27. prosinca](gps-metode-razvoja-prehrana-race-27.md)
+- [Osobni rekordi, Overview i sinkronizacija od 28. prosinca](gps-metode-razvoja-28.md)
 
 ## Provjere
 

@@ -45,4 +45,4 @@
  {#if !modelState.data.recipes.length}<a href="#nutrition-recipes">Dodaj prvi recept u Receptima</a>
  {:else}{#key modelState}<div use:show={modelState}></div>{/key}{/if}
 {:else}<p role="status">Učitavam recepte i dnevnik…</p>{/if}
-<style>.tools{display:flex;justify-content:end;margin-bottom:8px}.tools button{background:transparent;color:var(--cyan,#60d9ef);min-height:44px}</style>
+<style>.tools{display:flex;justify-content:end;margin-bottom:8px}.tools button{background:transparent;color:var(--cyan,var(--ui-blue));min-height:44px}</style>

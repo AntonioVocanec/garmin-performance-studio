@@ -1,6 +1,8 @@
 <script lang="ts">
  import {onMount} from 'svelte';
+ import {icon} from '../training/ui.js';
  import type {SourceRefreshStatus} from './api';
+ import {sourcePublicationFinished} from './toolFreshness';
 
  type Cycle={startedAt?:string;finishedAt?:string;complete?:boolean;eligible?:number;received?:number;empty?:number;deferred?:number;failed?:number;blocked?:number};
  type Progress={eligible:number|null;processed:number;startedAt?:string};
@@ -61,7 +63,10 @@
      const value=await r.json();
      if(!mounted||c.signal.aborted||version!==generation)return;
      if(typeof value?.enabled!=='boolean')throw Error('invalid status');
+     const previous=snapshot?.completedCycles;
      accept(value);
+     if(previous!=null && value.enabled && !value.running && !value.pending &&
+       Number.isSafeInteger(value.completedCycles) && value.completedCycles!==previous)sourcePublicationFinished();
    }catch{if(mounted&&!c.signal.aborted&&version===generation)failed=true}
    finally{if(controller===c)controller=undefined;if(mounted)schedule(version!==generation?0:active?5000:blocked?30000:15000)}
  }
@@ -83,27 +88,28 @@
 </script>
 <div class="refresh-indicator" data-state={mode} aria-label="Status osvježavanja">
  <div class="refresh-ring" class:spin style:--progress={progress??0} role={mode==="active"||mode==="scheduled"||mode==="complete"?"progressbar":"img"} aria-label={mode==='active'||mode==='complete'?'Napredak osvježavanja':'Vrijeme do osvježavanja'} aria-valuemin={mode==="active"||mode==="scheduled"||mode==="complete"?0:undefined} aria-valuemax={mode==="active"||mode==="scheduled"||mode==="complete"?100:undefined} aria-valuenow={progress??undefined}>
-   {#if (mode==='active'||mode==='complete')&&progress!==null}<span>{progress}%</span>{:else if mode==='blocked'}<span aria-hidden="true">!</span>{:else if mode==='paused'}<span aria-hidden="true">II</span>{:else if mode==='scheduled'}<span aria-hidden="true">↻</span>{:else}<span aria-hidden="true">·</span>{/if}
+   {#if (mode==='active'||mode==='complete')&&progress!==null}<span>{progress}%</span>{:else if mode==='blocked'}<span aria-hidden="true">!</span>{:else if mode==='paused'}<span aria-hidden="true">II</span>{:else if mode==='scheduled'}<span class="cycle" aria-hidden="true">{@html icon('refresh',16)}</span>{:else}<span aria-hidden="true">·</span>{/if}
  </div>
  <div class="refresh-copy"><strong aria-live="polite">{title}</strong><small>{detail}</small></div>
  {#if mode==='scheduled'}<span class="time-chip" aria-hidden="true">{remainingText}</span>{/if}
 </div>
 <style>
  .refresh-indicator{display:flex;align-items:center;gap:.7rem;min-height:56px;padding:.45rem .7rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:12px;min-width:0;max-width:28rem;margin-inline-start:auto}
- .refresh-ring{width:37px;height:37px;flex:0 0 37px;position:relative;display:grid;place-items:center;isolation:isolate;border-radius:50%;background:conic-gradient(var(--cyan) calc(var(--progress)*1%),rgba(140,167,174,.17) 0)}
+ .refresh-ring{width:37px;height:37px;flex:0 0 37px;position:relative;display:grid;place-items:center;isolation:isolate;border-radius:50%;background:conic-gradient(var(--cyan) calc(var(--progress)*1%),color-mix(in srgb,var(--ui-ink) 17%,transparent) 0)}
  .refresh-ring:before{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--surface);z-index:-1}
- .refresh-ring span{font-size:.77rem;font-weight:750;color:var(--cyan);font-variant-numeric:tabular-nums}
+ .refresh-ring .cycle{display:grid;place-items:center}
+ .refresh-ring span{font-size:.77rem;font-weight:650;color:var(--cyan);font-variant-numeric:tabular-nums}
  .refresh-ring.spin{background:conic-gradient(from 0deg,transparent 0 60%,var(--cyan) 90%,transparent);animation:refresh-spin 1.4s linear infinite}
  .refresh-ring.spin span{visibility:hidden}
  @keyframes refresh-spin{to{transform:rotate(360deg)}}
  .refresh-copy{min-width:0;flex:1;display:grid;line-height:1.28;gap:.12rem}
- .refresh-copy strong{font-size:.83rem;color:var(--text);font-weight:700}
+ .refresh-copy strong{font-size:.83rem;color:var(--text);font-weight:650}
  .refresh-copy small{color:var(--muted);font-size:.73rem;overflow-wrap:anywhere}
- .time-chip{font-size:.78rem;color:var(--cyan);font-variant-numeric:tabular-nums;font-weight:750;padding:.15rem .4rem;border-radius:6px;min-width:3.1rem;text-align:center;background:rgba(105,215,239,.08)}
+ .time-chip{font-size:.78rem;color:var(--cyan);font-variant-numeric:tabular-nums;font-weight:650;padding:.15rem .4rem;border-radius:6px;min-width:3.1rem;text-align:center;background:color-mix(in srgb,var(--ui-blue) 8%,transparent)}
  [data-state=complete] .refresh-ring{background:var(--mint)}
  [data-state=complete] .refresh-ring span{color:var(--mint)}
- [data-state=blocked] .refresh-ring{background:#e8a43a}
- [data-state=blocked] .refresh-ring span{color:#e8a43a}
+ [data-state=blocked] .refresh-ring{background:var(--ui-yellow)}
+ [data-state=blocked] .refresh-ring span{color:var(--ui-yellow)}
  [data-state=paused] .refresh-ring{background:var(--muted)}
  @media(prefers-reduced-motion:reduce){.refresh-ring.spin{animation:none}}
 </style>

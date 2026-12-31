@@ -224,7 +224,7 @@
  .versus b,.matrix th,b{color:var(--text)}
  .versus b:first-of-type{color:var(--cyan)}
  .versus,.meal,.matrix{border-bottom:1px solid var(--line)}
- .attention{color:#ffd394;font-size:.9rem}
+ .attention{color:var(--ui-yellow);font-size:.9rem}
  p{margin:.4rem 0}
  .method{border-top:1px solid var(--line);margin:.55rem 0 .35rem;font-size:.92rem}
  summary span::after{content:'+'}
