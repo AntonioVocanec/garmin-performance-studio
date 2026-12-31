@@ -7,7 +7,15 @@ for(const width of [320,390,1366])test('nutrition design contract at '+width+'px
  for(const [slug,title] of views){
   await page.evaluate(slug=>location.hash='nutrition-'+slug,slug);
   await expect(root.getByRole('heading',{name:title,level:2,exact:true})).toBeVisible();
-  await expect.poll(()=>root.evaluate(el=>{const c=getComputedStyle(el);return {touch:c.getPropertyValue('--nutrition-touch').trim(),radius:c.getPropertyValue('--nutrition-radius-control').trim(),panel:c.getPropertyValue('--nutrition-panel-padding').trim()}})).toEqual({touch:'44px',radius:'10px',panel:'16px'});
+  await expect.poll(()=>root.evaluate(el=>{
+    const c=getComputedStyle(el);
+    return {
+      touch:c.getPropertyValue('--nutrition-touch').trim(),
+      control:c.getPropertyValue('--studio-ui-radius-control').trim(),
+      radius:c.getPropertyValue('--nutrition-radius-control').trim(),
+      panel:c.getPropertyValue('--nutrition-panel-padding').trim(),
+    };
+  })).toEqual({touch:'44px',control:'9px',radius:'9px',panel:'16px'});
   await expect.poll(()=>page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   const nav=root.locator('.nutrition-subnav');if(await nav.count()){
     const links=nav.locator('a');for(const link of await links.all()){const box=await link.boundingBox();expect(box?.height).toBeGreaterThanOrEqual(44);expect(box?.width).toBeGreaterThanOrEqual(44)}

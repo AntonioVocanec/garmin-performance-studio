@@ -1,6 +1,173 @@
 import { expect, test } from '@playwright/test';
 import { mockDashboardApi } from './fixtures';
 
+// Keep the mocked AI endpoints on the intercepted page, including in WebKit.
+test.use({serviceWorkers:'block'});
+
+test('Razgovor pamti odabrane preferencije, šalje samo pregled i nastavlja povijest',async({page})=>{
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:390,height:844});
+  const failures:string[]=[];
+  page.on('pageerror',err=>failures.push(err.message));
+  const preferred='Preferiram češnjak u prahu',omit='Bez luka';
+  let tastes={revision:0,items:[] as string[]},sent=0,previews=0;
+  let latest:{notes:string;category:string;portions:string};
+  let unlock!:()=>void;
+  const waiting=new Promise<void>(resolve=>unlock=resolve);
+  const title='Mrkva s češnjakom';
+  const turns:{requestId:string;brief:typeof latest;drafts:unknown[]}[]=[];
+  const recipe={name:title,category:'lunch',portions:'2',steps:['Peci mrkvu.'],ingredients:[]};
+  await page.route('**/api/nutrition/ai/conversations',route=>route.fulfill({json:{ok:true,data:{tastes,
+    threads:turns.length?[{threadId:'r1',lastRequestId:turns.at(-1)?.requestId,updatedAt:'2026-12-27T11:22:00Z',count:turns.length,title}]:[]}}}));
+  await page.route('**/api/nutrition/ai/conversations/r1',route=>route.fulfill({json:{ok:true,data:{threadId:'r1',turns}}}));
+  await page.route('**/api/nutrition/ai/tastes',route=>{
+    expect(route.request().headers()['idempotency-key']).toBeTruthy();
+    const update=route.request().postDataJSON();
+    expect(update.revision).toBe(tastes.revision);
+    tastes={items:update.items,revision:update.revision+1};
+    return route.fulfill({json:{ok:true,data:{revision:tastes.revision}}});
+  });
+  await page.route('**/api/nutrition/ai/preview',route=>{
+    const {chat,...brief}=route.request().postDataJSON();
+    latest=brief;previews++;
+    const continuation=previews===2;
+    expect(chat).toEqual({items:[preferred],...(continuation?{threadId:'r1',lastRequestId:'r1',includeRecipe:true}:{})});
+    return route.fulfill({json:{ok:true,data:{previewId:'p'+previews,brief,staticInstructions:'Test',
+      context:{tastes:chat.items,...(continuation?{previousRecipe:recipe}:{})}}}});
+  });
+  await page.route('**/api/nutrition/ai/generate',async route=>{
+    sent++;
+    expect(route.request().postDataJSON()).toEqual({previewId:'p'+sent,confirmation:true});
+    const turn={requestId:'r'+sent,brief:latest,drafts:[{id:'d'+sent,recipe}]};
+    turns.push(turn);
+    await waiting;
+    return route.fulfill({json:{ok:true,data:turn}});
+  });
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  await page.goto('/#nutrition-ai-recipes');
+  const message=page.getByLabel('Naputci za AI');
+  await message.fill(preferred+'. Prilog za dvije osobe.');
+  await button('Zapamti za ubuduće · '+preferred).click();
+  await expect(page.getByLabel('Preferencija 1')).toHaveValue(preferred);
+  await button('+ Dodaj preferenciju').click();
+  await page.getByLabel('Preferencija 2').fill(omit);
+  await button('Spremi preferencije').click();
+  await page.getByRole('button',{name:omit,exact:true,pressed:true}).click();
+  await message.press('Shift+Enter');
+  expect(previews).toBe(0);
+  await message.press('Enter');
+  const preview=page.locator('.consent');
+  await expect(preview).toContainText(preferred);
+  await expect(preview).not.toContainText(omit);
+  await expect(preview).toContainText('2 porcije');
+  expect(sent).toBe(0);
+  await expect(button('Generiraj recept')).toBeDisabled();
+  await page.getByLabel(/Potvrđujem slanje/).check();
+  await button('Generiraj recept').click();
+  await expect(page.locator('.pending')).toBeVisible();
+  await expect(page.locator('.user-message')).toContainText('Prilog za dvije osobe.');
+  unlock();
+  await expect(page.locator('.assistant h3')).toHaveText(title);
+  await expect(message).toHaveValue('');
+  await page.reload();
+  await button('Povijest').click();
+  await expect(page.locator('.threads small').first()).toHaveText(/\d{1,2}:22/);
+  await page.getByLabel('Pretraži povijest').fill('pita');
+  await expect(page.getByText('Nema razgovora za ovu pretragu.')).toBeVisible();
+  await page.getByLabel('Pretraži povijest').fill('mrkva');
+  await page.locator('.threads button').first().click();
+  await expect(page.locator('.user-message')).toContainText('Prilog za dvije osobe.');
+  await page.getByRole('button',{name:omit,exact:true,pressed:true}).click();
+  await message.fill('Može krumpir?');
+  await message.press('Enter');
+  await expect(preview).toContainText('Prethodni recept · '+title);
+  await page.getByLabel(/Potvrđujem slanje/).check();
+  await button('Generiraj recept').click();
+  await expect(page.locator('.assistant')).toHaveCount(2);
+  await button('Novi razgovor').click();
+  await expect(page.locator('.assistant')).toHaveCount(0);
+  await button('Moje preferencije').click();
+  await button('Ukloni preferenciju 2').click();
+  await button('Spremi preferencije').click();
+  await expect(page.locator('.remembered button')).toHaveCount(1);
+  await message.fill('Jednostavno jelo.');
+  await message.press('Enter');
+  await expect(preview).not.toContainText('Prethodni recept');
+  await expect(preview).toContainText(preferred);
+  expect([previews,sent]).toEqual([3,2]);
+  expect(failures).toEqual([]);
+});
+
+test('Povratak na razgovor nakon učitavanja zadržava pročitani dio bez novog slanja',async({page})=>{
+  const failures:string[]=[];
+  let writes=0,reads=0;
+  page.on('pageerror',err=>failures.push(err.message));
+  page.on('request',req=>{
+    if(new URL(req.url()).pathname.includes('/nutrition/ai/')&&req.method()!=='GET')writes++;
+  });
+  await page.setViewportSize({width:390,height:844});
+  await mockDashboardApi(page);
+  const title='Ručak za poslije trčanja';
+  const turns=Array.from({length:5},(_,i)=>({
+    requestId:'r'+i,brief:{category:'lunch',portions:'2',notes:'Pripremi '+(i+1)+'. inačicu obroka.'},
+    drafts:[{id:'d'+i,recipe:{name:title,category:'lunch',portions:'2',steps:['Pripremi jelo.'],ingredients:[]}}]
+  }));
+  let resume!:()=>void;
+  const gate=new Promise<void>(r=>resume=r);
+  await page.route('**/api/nutrition/ai/conversations',route=>route.fulfill({json:{ok:true,data:{
+    tastes:{items:[],revision:0},threads:[{threadId:'r0',lastRequestId:'r4',updatedAt:'2026-12-27T11:22:00Z',count:turns.length,title}]
+  }}}));
+  await page.route('**/api/nutrition/ai/conversations/r0',async route=>{
+    if(++reads===2)await gate;
+    await route.fulfill({json:{ok:true,data:{threadId:'r0',turns}}});
+  });
+  const list=page.locator('.threads button');
+  const scroller=page.locator('#app-content');
+  const offset=()=>scroller.evaluate(el=>Math.round(el.scrollTop));
+  await page.goto('/#nutrition-ai-recipes');
+  await page.getByRole('button',{name:'Povijest',exact:true}).click();
+  await list.first().click();
+  const answers=page.locator('.recipe-chat .assistant');
+  await expect(answers).toHaveCount(5);
+  await expect(answers.last()).toBeFocused();
+  await page.evaluate(()=>document.fonts.ready);
+  await scroller.evaluate(el=>el.scrollTo({top:427,behavior:'instant'}));
+  await expect.poll(offset).toBe(427);
+  try{
+    await page.reload();
+    await expect(page.locator('.recipe-chat').getByText('Otvaram razgovor…',{exact:true})).toBeVisible();
+    await expect(answers).toHaveCount(0);
+  }finally{resume()}
+  await expect(answers).toHaveCount(5);
+  await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+  expect(await offset()).toBe(427);
+  await expect(answers.last()).not.toBeFocused();
+  expect([reads,writes]).toEqual([2,0]);
+  expect(failures).toEqual([]);
+});
+
+test('Prekid povijesti ne gubi poruku, dugi naslovi i pogreške ostaju čitljivi',async({page})=>{
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:320,height:740});
+  let offline=true;
+  const title='Tjestenina s povrćem '+('A'.repeat(120));
+  await page.route('**/api/nutrition/ai/conversations',r=>offline?r.abort('failed'):r.fulfill({json:{ok:true,data:{
+    threads:[{threadId:'one',title,count:3,updatedAt:'2026-12-24T11:00:00Z',lastRequestId:'abc'}],tastes:{revision:1,items:[]}
+  }}}));
+  await page.goto('/#nutrition-ai-recipes');
+  await page.getByLabel('Naputci za AI').fill('Pripremi doručak.');
+  await page.getByRole('button',{name:'Povijest',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Povijest razgovora'});
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  offline=false;
+  await dialog.getByRole('button',{name:'Ponovno učitaj povijest'}).click();
+  await expect(dialog.locator('li button')).toContainText(title);
+  expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Naputci za AI')).toHaveValue('Pripremi doručak.');
+  await expect(page.getByRole('button',{name:'Povijest',exact:true})).toBeFocused();
+});
+
 test('AI recipe accepts a budget in notes without a separate budget field',async({page})=>{
   await mockDashboardApi(page);
   await page.route('**/api/nutrition/ai/preview',route=>{
@@ -28,6 +195,7 @@ test('quick recipe preferences join the notes and prevent incompatible choices',
   });
   await page.goto('/#nutrition-ai-recipes');
   await page.getByLabel('Naputci za AI').fill('Iskoristi baby mrkvu.');
+  await page.getByRole('button',{name:'Postavke recepta'}).click();
   await page.getByText('Dodaj brze naputke',{exact:true}).click();
   await page.getByText('Vrijeme i priprema',{exact:true}).click();
   await page.getByRole('button',{name:'Do 20 min'}).click();
@@ -70,6 +238,7 @@ test('strict stock preview shows quantities and offers a smaller recipe after sh
       issues:[{name:'Mrkva',unit:'g',missing:'50',kind:'shortage'}]}},targets:{kcalPerPortion:null}
   }}]}}}));
   await page.goto('/#nutrition-ai-recipes');
+  await page.getByRole('button',{name:'Postavke recepta'}).click();
   await page.getByText('Dodaj brze naputke',{exact:true}).click();
   await page.getByText('Budžet i zalihe',{exact:true}).click();
   const stock=page.getByRole('checkbox',{name:'Samo iz mojih zaliha',exact:true});
@@ -157,6 +326,7 @@ for (const width of [390,1440]) {
       });
 
       await page.goto('/#nutrition-ai-recipes');
+      await page.getByRole('button',{name:'Postavke recepta'}).click();
       await page.getByLabel('Cilj kcal po porciji').fill('500');
       await page.getByLabel('Najdulje vrijeme pripreme · min').fill('30');
       await page.getByLabel('Način pripreme').selectOption('oven');

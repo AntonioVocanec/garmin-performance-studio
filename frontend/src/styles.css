@@ -595,6 +595,7 @@ html, body { height: 100%; overflow: hidden; }
 .app-frame { display:grid; grid-template-rows:minmax(0,1fr) auto; height:100vh; height:var(--editing-height,100dvh); }
 #app-content { min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scroll-padding-block:12px; }
 #app-content :is(section,details,[data-nav-group]) { scroll-margin-block:12px; }
+#app-content #nutrition-overview:target { scroll-margin-block-start:var(--tool-anchor,12px); }
 body:has(dialog:modal) #app-content { overflow:hidden; }
 main.shell { padding-bottom:24px; }
 .tool-group { min-width:0; display:flow-root; }

@@ -31,7 +31,14 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
-### 2026-12-31 | Studio P2
+### 2026-12-31 | AI recepti, Analiza, ikona i dnevnik
+
+- AiRecipeChat i nutrition/ai_chat.py vežu razgovore na potvrđene prijedloge. Dvije nove tablice čuvaju veze s pregledima i odabrane preferencije. Prije slanja bira se kontekst i provjerava revizija. Provjereni nastavak na drugom uređaju, sukob, prekid mreže i migracija na kopiji. Ugovor je u `AI_RECEPTI.md`. Pri obnovi kartice položaj se vraća jednom kad razgovor bude spreman. Fokus se premješta na zadnji odgovor samo pri izboru iz Povijesti.
+- Detail čuva visinu karte. Basemap zadržava podlogu iste aktivnosti pri prekidu i nudi ponovni pokušaj. RunPager daje tri načina listanja i izravan odabir. Pregled zadržava pokazatelje i prečace. run-insights.spec.ts provjerava prekid, oporavak, promjenu trčanja, dodir i tipkovnicu.
+- Četiri ikone nastaju iz public/icons/garmin-studio.svg. Provjereni nadogradnja, rad bez veze i povrat nakon svake djelomične zamjene datoteka.
+- U WebKitu se dnevnik vraćao na početak usred klika. dashboardViews i styles.css zadržavaju položaj gumba „Dodaj unos”, „Detalji unosa” i postavki. nutrition-quick-log i nutrition-planned-day simuliraju ponovni skok do sidra prije otpuštanja.
+- Na datum planiranog obroka app.py i nutrition/service.py koriste verziju plana i postojeće transakcije. test_nutrition_day_rollover.py provjerava manjak bez minusa, ispravak, poništavanje, istodobnu potvrdu i nastavak nakon prekida. Pripremljeni obrok skida samo gotove porcije. Za sva jela ignoreDiaryStockShortages upravlja upozorenjem, detaljima i najavom čitaču. Manjak ne sprečava potvrdu. MCP nije mijenjan.
+- Aktivirano 1. 1. 2027. kao GPS-20261231-ai-recipes-01. Ciklus 29 prošao je 2014/2014 i po 492 prikaza prije i poslije objave. Fizički mobitel i pravi AI poziv nisu provjereni. Pojedinosti u gps-ai-recepti-razgovori-20261231.### 2026-12-31 | Studio P2
 - Analiza trčanja učitava osnovni popis prije zahtjevnih filtara. Samo brojači potpune provjere ostaju u memoriji procesa. Potpis provjerava opseg, aktivnost, datoteke i profil. Usporediti sva polja prethodnog i novog odgovora, zatim provjeriti ponovnu izradu nakon promjene izvora. Izmjena druge aktivnosti ili nastavak dnevnog sažetka više ne ponavljaju dohvat uvjeta.
 - Otvoreni alati provjeravaju oznaku promjene nakon dovršenog ciklusa i čuvaju korisnikove unose. U testu promijeniti izvor dok stari odgovor još putuje, pa zasebno provjeriti naknadni Recovery Time. Dodatni izvori u REVISION_ONLY ne prijavljuju interes za novi dohvat. Nema izmjene ritma, ograničenja ni prioriteta radnika.
 - Obje teme koriste lokalni DM Sans, zasebne boje i zajedničku hijerarhiju. Provjeriti promjenu teme uz aktivan graf i kartu te dodir na izravnoj poveznici u mobilnom WebKitu. Poslije zadnjeg čistog ciklusa ponoviti snimanje svih odredišta uz provjere mrežnih odgovora, teksta i kontrasta. Usporediti slike i potvrditi stvarne interakcije u pregledniku.
@@ -57,12 +64,9 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 - GPS-20261230-watch-laps-01 objavljen. get_activity_splits, profil i zbrojevi. run_insights_api i Laps odvajaju neusklađene dionice od karte i izračuna. Cijeli katalog, usporedbe i 202 testa.
 - GPS-20261230-run-analysis-01 objavljen (eafd7915). RunAnalysis, OSM, grafovi i dionice. API provjerava profil, ID, datum i sport. 181 E2E i obje adrese. Vidi gps-activity-overview-20261228.
 
-### 2026-12-29 | Aktivnosti svih sportova | Privatne GPS putanje
+### 2026-12-29 | Privatne GPS putanje
 
-- Sažeci aktivnosti i intervali nisu sadržavali koordinate. Jednokratni posao koristio je potvrđeni račun i postojeći MCP nakon dovršenog ciklusa. Izvorni popis s oznakom `hasPolyline` pokrio je cijelu lokalnu bazu i starije aktivnosti. Potvrđena je cjelovitost punih putanja s vremenom svake točke te zasebno evidentiran izostanak GPS-a. Dopuna je završila unutar šest sati. Privremeni izvršni alat uklonjen je nakon provjere, bez promjene redovnih ograničenja.
-- `garmin_mcp_source.py` i `studio_analytics/mcp_gps_companion_contract.py` registriraju `get_studio_gps_catalogue` i `get_studio_activity_gps`. Ugovor vraća sažetak s dostupnošću bez koordinata. Preuzimanje pune rezolucije koristi jedan izvorni poziv i po potrebi lokalne nastavke. Potvrđena odsutnost ne troši zahtjev za putanju. Nepoznata dostupnost razlikuje se od potvrđenog izostanka i tehničke pogreške.
-- `studio_analytics/mcp_activity_refresh.py` koristi redovni posao recent_activity. Sažetak ima prednost, zatim GPS i detalji. Red traje preko restarta i granice dvaju dana. Svježe stranice imaju prednost pred provjerom naknadnih uvoza koja najviše jednom na sat koristi slobodan termin za jednu stariju stranicu. Zadržani su ograničenje od 256 rezervacija na dan UTC i razmak 337,5 sekundi. GPS nije obvezna dnevna mjera. `studio_analytics/gps_private.py` pohranjuje provjerene zapise u privatnu mapu activity-gps-v1 uz vezu računa i baze, kompresiju, kontrolni zbroj i atomsku zamjenu. Čitanje prije rezervacije sprečava dvostruki dohvat. Nema izlaganja koordinata kroz HTTP.
-- Aktivno GPS-20261229-activity-gps-01. Prošla su 462 testa MCP-a uključujući osam integracijskih za GPS, devet testova privatne pohrane i ugovora, 14 provjera svježine i 20 testova objave. Obje adrese potvrdile su svih 221 datoteku i isti API. Potvrđena su 43 alata, 29 redovnih poslova i sačuvane datoteke za povrat. Prvi redovni katalog nakon objave potvrđen je jednim pozivom bez ponovnog dohvata spremljenih putanja. Obrada nove aktivnosti provjerena je na sintetičkim primjerima. Detalji u gps-activity-gps-20261228.
+- GPS-20261229-activity-gps-01 razdvaja spremljenu putanju, potvrđen izostanak GPS-a i nedostupan zapis. Lokalni čitač provjerava pripadnost računu i bazi. Svježe aktivnosti obrađuje redovni radnik. [Metoda i provjere](gps-metode-razvoja-putanje-29.md).
 
 ### Ranije metode i dokazi
 

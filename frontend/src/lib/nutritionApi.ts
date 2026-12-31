@@ -134,6 +134,7 @@ export function substitutionMinutes(steps:string[],minutes:(number|null)[]|null|
 }
 export interface AiRecipeDraft {
   id:string;
+  saved?:boolean;
   recipe:{
     name:string;
     author:string;
@@ -157,6 +158,27 @@ export interface AiRecipeDraft {
     targets:{kcalPerPortion:number|null;budget:string|null};
   };
 }
+export interface AiPreview {
+  previewId:string;
+  brief:AiRecipeBrief;
+  staticInstructions:string;
+  quickInstructions?:string[];
+  stockItems?:{stockRef:number;name:string;quantity:string;unit:string;state:string}[];
+  context?:{
+    tastes?:string[];
+    previousRecipe?:{name:string;portions:string;ingredients:{name:string;quantity:string;unit:string}[];steps:string[]};
+  };
+}
+export interface AiHistory {
+  threads:{threadId:string;title:string;count:number;lastRequestId:string;updatedAt:string}[];
+  tastes:{revision:number;items:string[]};
+}
+export interface AiTurn {
+  requestId:string;
+  createdAt:string;
+  brief:AiRecipeBrief;
+  drafts:AiRecipeDraft[];
+}
 export interface RecentFood {foodId:string;quantity:string;unit:string;meals:Record<string,string>}
 export type RecipeDetailNutrient='sodium'|'transFat'|'monounsaturatedFat'|'polyunsaturatedFat';
 export interface RecipeNutrition {macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;additional?:Partial<Record<RecipeDetailNutrient,{value:string;partial:boolean}>>;nutrients:Nutrients;partial:Record<keyof Nutrients,boolean>;carbComparison:string;micronutrients:MicronutrientTotal[]}
@@ -173,7 +195,7 @@ export interface MicroGap {
   name:string; missing:string[]; fdcId?:string;
   referenceId?:number; estimates?:Record<string,string>;
 }
-export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;quantityInputUnit?:'g';provenance?:{nutritionData?:NutritionData;gramsPerUnit?:string};photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
+export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;quantityInputUnit?:'g';provenance?:{nutritionData?:NutritionData;gramsPerUnit?:string};photoEstimate?:boolean;automaticPlan?:boolean;inventoryOnDate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {usdaRefs?:number[];key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
   supplementMeals?:Record<string,{kcal?:string;fat?:string}>;

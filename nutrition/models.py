@@ -548,7 +548,35 @@ class FoodImport(Input):
     confirmed: Literal[True]
 
 
+class AITastes(Input):
+    items: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]] = Field(max_length=16)
+
+    @field_validator('items')
+    @classmethod
+    def distinct(cls, values):
+        if len({s.casefold() for s in values}) != len(values):
+            raise ValueError('Svaku preferenciju navedi samo jednom.')
+        return values
+
+
+class AITasteEdit(AITastes):
+    revision: int = Field(strict=True, ge=0)
+
+
+class AIChatContext(AITastes):
+    threadId: str | None = Field(default=None, min_length=1, max_length=64)
+    lastRequestId: str | None = Field(default=None, min_length=1, max_length=64)
+    includeRecipe: bool = Field(default=False, strict=True)
+
+    @model_validator(mode='after')
+    def validate_thread(self):
+        if bool(self.threadId) != bool(self.lastRequestId) or (self.includeRecipe and not self.threadId):
+            raise ValueError('Odaberi razgovor iz povijesti.')
+        return self
+
+
 class AICreativeBrief(Input):
+    chat: AIChatContext | None = Field(default=None, exclude_if=lambda value: value is None)
     portions: Positive | None = None
     portionMode: Literal['count','mass','ai'] | None = Field(default=None, exclude_if=lambda value: value is None)
     cookedMassGrams: Positive | None = Field(default=None, exclude_if=lambda value: value is None)

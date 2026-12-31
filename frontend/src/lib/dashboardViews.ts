@@ -680,7 +680,7 @@ export function initializeDashboardViews(): void {
     if (location.hash === hash) return;
     history[replace ? "replaceState" : "pushState"]({ dashboardView: viewId }, "", hash);
   };
-  let anchorObserver: ResizeObserver | undefined;
+  let anchorObserver: ResizeObserver | MutationObserver | undefined;
   let restoredViewport = false;
   let followingOverviewEnd = false;
   // Only wheel gestures that continue a previously owned end can reclaim it.
@@ -840,9 +840,10 @@ export function initializeDashboardViews(): void {
   document.getElementById("date")?.addEventListener("input", event => {
     if (event.isTrusted && activeView === "nutrition") noteUserScroll();
   });
+  const diaryButtons = ".nutrition-day button:is(.add,.entry), .nutrition-day .nutrition-toolbar-actions button";
   panels.get("nutrition")?.addEventListener("pointerdown", event => {
     if (event.isTrusted && event.target instanceof Element &&
-        event.target.closest(".nutrition-day .nutrition-toolbar-actions button, .nutrition-day button.add")) noteUserScroll();
+        event.target.closest(diaryButtons + ", .recipe-chat")) noteUserScroll();
   }, {passive:true});
   // The keyboard may have revealed a card without a wheel or touch gesture.
   // Stop a deferred dashboard reply from pulling a live control out of reach.
@@ -864,8 +865,10 @@ export function initializeDashboardViews(): void {
   const alignToolAnchor = (event: PointerEvent | FocusEvent) => {
     const control = event.target;
     if (!(control instanceof Element) || !control.closest("button,summary,input,label,a.analysis-link")) return;
-    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#running-comparison,#run-analysis,#activity-details):target");
+    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#running-comparison,#run-analysis,#activity-details,#nutrition-overview):target");
     if (!target) return;
+    // A previous entry's offset must not pull the toolbar out from under a press.
+    if (target.id === "nutrition-overview" && !control.closest(diaryButtons)) return;
     // Both the activity choice and the link below it can jump back to the fragment.
     if (target.id === "activity-details" && !control.closest("#activity-list button.activity-select,#activity-conditions-root a.analysis-link")) return;
     if (event.type === "pointerdown" || target.id === "activity-details") noteUserScroll();
@@ -880,8 +883,10 @@ export function initializeDashboardViews(): void {
     });
   };
   document.getElementById("activity-details")?.addEventListener("focusin", alignToolAnchor);
-  panels.get("performance")?.addEventListener("pointerover", alignToolAnchor, {passive:true});
-  panels.get("performance")?.addEventListener("pointerdown", alignToolAnchor, {passive:true});
+  for (const panel of [panels.get("performance"), panels.get("nutrition")]) {
+    panel?.addEventListener("pointerover", alignToolAnchor, {passive:true});
+    panel?.addEventListener("pointerdown", alignToolAnchor, {passive:true});
+  }
   // A late dashboard refresh must not pull the form away between press and release.
   for (const id of ["activity-list", "activity-conditions-root", "my-performance-root", "run-analysis-root", "run-records-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams", "blood-labs"]) {
     const report = document.getElementById(id);
@@ -1250,9 +1255,22 @@ export function initializeDashboardViews(): void {
       scrollRoot.scrollTo({top:saved.top,behavior:'instant'});
       if (Math.abs(scrollRoot.scrollTop-saved.top) <= 1) stopFollowingAnchor();
     };
-    anchorObserver = new ResizeObserver(restoreTop);
-    anchorObserver.observe(panel);
-    restoreTop();
+    if (saved.view === "nutrition" && savedSection === "nutrition-ai-recipes") {
+      // The chat loads its history in stages. WebKit can deliver two layout
+      // changes in one frame, before the saved offset is reachable.
+      const resumeChat = () => {
+        if (!panel.querySelector('.recipe-chat[aria-busy="false"]')) return;
+        stopFollowingAnchor();
+        restoreTop();
+      };
+      anchorObserver = new MutationObserver(resumeChat);
+      anchorObserver.observe(panel, {childList:true, subtree:true, attributes:true, attributeFilter:["aria-busy"]});
+      resumeChat();
+    } else {
+      anchorObserver = new ResizeObserver(restoreTop);
+      anchorObserver.observe(panel);
+      restoreTop();
+    }
   } else restoreLocation();
   captureOnBackground('navigation',captureView);
 }

@@ -1,7 +1,7 @@
 import json
 import unicodedata
 from contextlib import closing, nullcontext
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import allocated_recipe_units, cooking_plan
@@ -1034,7 +1034,7 @@ class NutritionService:
             return {'entries': results}
         return self.repo.operation('repeat_meal', key, data, save)
 
-    def edit_log_quantity(self, key, entry_id, data):
+    def edit_log_quantity(self, key, entry_id, data, *, automatic_day=None):
         def edit(db, op):
             entry = one(db, 'SELECT * FROM nutrition_food_log_entries WHERE id=?', (entry_id,))
             if entry['voided']:
@@ -1048,13 +1048,19 @@ class NutritionService:
                 'SELECT 1 FROM nutrition_inventory_transactions WHERE operation_id=? AND delta<0 LIMIT 1',
                 (original_operation,),
             ).fetchone())
-            consume_inventory = snapshot.get('consumeInventory',
+            if automatic_day is not None:
+                self._check_automatic_day(db, entry, automatic_day)
+                if has_consumption or not snapshot.get('inventoryOnDate'):
+                    raise DomainError('Zaliha je već obrađena.')
+            consume_inventory = snapshot.get('inventoryOnDate') or snapshot.get('consumeInventory',
                 has_consumption or bool(snapshot.get('stockShortages')))
             self.repo.record_operation(db, 'reverse', op, {'id':original_operation},
                 lambda connection, reversal:self._reverse_operation(connection, reversal, original_operation))
             # Missing prepared portions have no inventory debit. Keep their
             # shortage visible across edits without consuming raw ingredients.
             record = dict(data)
+            if automatic_day is not None or snapshot.get('automaticPlan'):
+                record['automaticPlan'] = True
             if snapshot.get('planId') and kind == 'recipe' and not consume_inventory:
                 shortage = {'name': entry['name'], 'unit': 'portion', 'quantity': text(data['quantity'])}
                 self._check_diary_shortages(db, [shortage], data)
@@ -1068,9 +1074,11 @@ class NutritionService:
     def _write_log(self, db, op, data, previous=None, *, plan_id=None):
         if previous is None and plan_id is None:
             self._require_enabled_meal(db, data['meal'])
+        inventory_on_date = False
         if str(data['date'])>str(self.today()):
             if data['kind']=='portion':
                 raise DomainError('Gotovu porciju možeš potrošiti na dan obroka.',422)
+            inventory_on_date = data['kind'] in ('food', 'recipe') and data.get('consumeInventory', True)
             data = {**data, 'consumeInventory': False}
         quantity=Decimal(str(data['quantity']))
         provenance={}
@@ -1170,6 +1178,10 @@ class NutritionService:
             data.get('quantityInputUnit') == 'g' or (previous is not None and original.get('quantityInputUnit') == 'g')
         ):
             snapshot['quantityInputUnit'] = 'g'
+        if inventory_on_date:
+            snapshot['inventoryOnDate'] = True
+        if data.get('automaticPlan'):
+            snapshot['automaticPlan'] = True
         if plan_id:
             snapshot['planId'] = plan_id
             if data.get('preparedShortage'):
@@ -1961,15 +1973,58 @@ class NutritionService:
             cur=db.execute('UPDATE nutrition_meal_plan_entries SET entry_date=?,meal=?,recipe_version_id=?,portions=?,status=?,version=version+1 WHERE id=? AND version=?',(str(data['date']),data['meal'],data['recipeVersionId'],fixed(data['portions']),data.get('status','planned'),plan_id,data['expectedVersion']))
             if cur.rowcount!=1:raise DomainError('Plana nema ili je promijenjen.')
             return {'id':plan_id, 'date':str(data['date'])}
-        if key is not None:
-            return self.repo.operation('create-plan', key, data, write)
-        with self.connection() as db:
-            db.execute('BEGIN IMMEDIATE')
-            return write(db)
+        # The existing operation timestamp distinguishes advance plans from a
+        # plan added or moved to today after midnight, even for keyless callers.
+        result = self.repo.operation('create-plan', key if key is not None else uid(), data, write)
+        if key is None:
+            result.pop('operationId')
+        return result
 
-    def consume_plan(self, key, plan_id, data):
+    def _check_automatic_day(self, db, entry, day):
+        # Inside the same write lock as realization, after any manual edit.
+        if (day != self.today() or entry['entry_date'] != str(day) or db.execute(
+                'SELECT 1 FROM nutrition_diary_days WHERE entry_date=? AND complete=1', (str(day),)).fetchone()):
+            raise DomainError('Dan je zaključen ili je datum promijenjen.')
+
+    def record_due_meals(self, day, local_tz):
+        """Post only this local day's advance plans. Replays never reopen old days."""
+        if day != self.today():
+            return 0
+        start = datetime.combine(day, datetime.min.time(), local_tz).astimezone(timezone.utc).isoformat(timespec='seconds')
+        with self.connection() as db:
+            if db.execute('SELECT 1 FROM nutrition_diary_days WHERE entry_date=? AND complete=1', (str(day),)).fetchone():
+                return 0
+            plans = rows(db, """SELECT p.id,p.version FROM nutrition_meal_plan_entries p
+                WHERE p.entry_date=? AND p.status IN ('planned','prepared')
+                AND NOT EXISTS (SELECT 1 FROM nutrition_operations o WHERE o.operation_type='create-plan'
+                    AND o.created_at>=? AND json_extract(o.result_json,'$.id')=p.id)
+                ORDER BY p.rowid""", (str(day), start))
+            deferred = rows(db, """SELECT id,quantity FROM nutrition_food_log_entries
+                WHERE entry_date=? AND voided=0 AND json_extract(snapshot_json,'$.inventoryOnDate')=1
+                ORDER BY rowid""", (str(day),))
+        skipped = 0
+        for plan in plans:
+            try:
+                self.consume_plan(f"due:{plan['id']}:{plan['version']}", plan['id'],
+                    {'expectedVersion': plan['version'], 'allowShortage': True}, automatic_day=day)
+            except DomainError:
+                # A concurrent manual action wins. Never block the other meals.
+                skipped += 1
+        for entry in deferred:
+            try:
+                # Replace the pending log through the normal correction path to
+                # preserve its nutrients and leave exactly one reversible entry.
+                self.edit_log_quantity('due:' + entry['id'], entry['id'],
+                    {'quantity': decimal(entry['quantity']), 'allowShortage': True}, automatic_day=day)
+            except DomainError:
+                skipped += 1
+        return skipped
+
+    def consume_plan(self, key, plan_id, data, *, automatic_day=None):
         def consume(db, operation):
             plan = one(db, 'SELECT * FROM nutrition_meal_plan_entries WHERE id=?', (plan_id,))
+            if automatic_day is not None:
+                self._check_automatic_day(db, plan, automatic_day)
             if plan['entry_date'] > str(self.today()):
                 raise DomainError('Obrok možeš evidentirati kao pojeden od dana koji si odabrao.', 422)
             if plan['version'] != data['expectedVersion'] or plan['status'] not in ('planned','prepared'):
@@ -1977,6 +2032,8 @@ class NutritionService:
             quantity = decimal(plan['portions'])
             record = {'date':plan['entry_date'], 'meal':plan['meal'], 'sourceId':plan['recipe_version_id'],
                       'kind':'recipe', 'quantity':quantity, 'allowShortage':data['allowShortage']}
+            if automatic_day is not None:
+                record['automaticPlan'] = True
             records = []
             if plan['status'] == 'planned':
                 records.append(record)

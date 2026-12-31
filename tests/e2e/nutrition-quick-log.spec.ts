@@ -262,7 +262,13 @@ test('repeats only the same meal from earlier this week and commits the whole me
   await page.goto('/#nutrition-overview');
   await page.locator('#date').fill(destination);
   await page.locator('#date').dispatchEvent('change');
-  await page.getByRole('button',{name:'Dodaj unos · Doručak'}).click();
+  const add=page.getByRole('button',{name:'Dodaj unos · Doručak'});
+  await expect(add).toBeEnabled();
+  await add.hover();
+  await page.mouse.down();
+  // Reproduce WebKit resolving the deep link again before the native mouseup.
+  await page.locator('#nutrition-overview').evaluate(root=>root.scrollIntoView({block:'start',behavior:'instant'}));
+  await page.mouse.up();
   await page.getByRole('tab',{name:'Prethodni obroci',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Prethodni obroci'});
   const list=dialog.getByRole('list',{name:'Prethodni obroci ovog tjedna'});

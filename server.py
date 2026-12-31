@@ -2600,10 +2600,11 @@ def initialize_archive() -> None:
         if had_database:
             with closing(sqlite3.connect(ARCHIVE_PATH, timeout=15)) as current:
                 current_version = int(current.execute("PRAGMA user_version").fetchone()[0])
-                needs_overview = not current.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='overview_plan_history'"
-                ).fetchone()
-            if current_version < _ARCHIVE_SCHEMA_VERSION or (current_version == _ARCHIVE_SCHEMA_VERSION and needs_overview):
+                needs_extensions = current.execute(
+                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN "
+                    "('overview_plan_history','nutrition_ai_chat_v1','nutrition_ai_tastes_v1')"
+                ).fetchone()[0] != 3
+            if current_version < _ARCHIVE_SCHEMA_VERSION or (current_version == _ARCHIVE_SCHEMA_VERSION and needs_extensions):
                 backup_archive()
 
         db = sqlite3.connect(ARCHIVE_PATH, timeout=15)
@@ -2615,7 +2616,7 @@ def initialize_archive() -> None:
                 raise RuntimeError("SQLite baza je novija od podržane verzije aplikacije.")
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=NORMAL")
-            from nutrition.migrations import MIGRATIONS
+            from nutrition.migrations import MIGRATIONS, install_ai_chat_v1
             from studio_analytics.migrations import migration_12, migration_20, migration_21
             migrations = {1: _migration_1, 2: _migration_2, 3: _migration_3, **MIGRATIONS, 12: migration_12, 20: migration_20, 21: migration_21}
             while version < _ARCHIVE_SCHEMA_VERSION:
@@ -2633,6 +2634,7 @@ def initialize_archive() -> None:
             from studio_analytics.overview_calendar import install as install_overview
             db.execute("BEGIN IMMEDIATE")
             install_overview(db)
+            install_ai_chat_v1(db)
             db.commit()
         except Exception:
             db.rollback()

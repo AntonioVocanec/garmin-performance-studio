@@ -6,10 +6,11 @@ test.use({ serviceWorkers: 'block' });
 async function chooseDate(page: Page, date: string) {
   await page.locator('#date').fill(date);
   await page.locator('#date').press('Tab');
-  if (new URL(page.url()).hash === '#nutrition-catalog') {
-    // The unified catalog uses the dashboard date and has no separate date badge.
+  if (['#nutrition-catalog','#nutrition-ai-recipes'].includes(new URL(page.url()).hash)) {
+    // The catalog and the chat share the dashboard date without a second date badge.
     await expect(page.locator('#date')).toHaveValue(date);
-    await expect(page.getByRole('heading', {name:'Zalihe namirnica',exact:true})).toBeVisible();
+    const name=new URL(page.url()).hash==='#nutrition-ai-recipes'?'AI recepti':'Zalihe namirnica';
+    await expect(page.getByRole('heading', {name,exact:true})).toBeVisible();
   } else {
     await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',date);
   }

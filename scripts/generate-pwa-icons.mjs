@@ -8,10 +8,10 @@ const svg = await readFile(path.join(root, "public/icons/garmin-studio.svg"), "u
 const browser = await chromium.launch({ headless: true });
 try {
   const variants = [
-    { size: 180, file: "icon-180.png", background: "#080e12" },
+    { size: 180, file: "icon-180.png", background: "#171716" },
     { size: 192, file: "icon-192.png" },
     { size: 512, file: "icon-512.png" },
-    { size: 512, file: "icon-512-maskable.png", background: "#080e12" },
+    { size: 512, file: "icon-512-maskable.png", background: "#171716" },
   ];
   for (const { size, file, background } of variants) {
     const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });

@@ -526,12 +526,14 @@ test("serves an installable PWA manifest and correctly sized icons", async ({ re
   expect(manifest.display).toBe("standalone");
   expect(manifest.start_url).toBe("/");
   expect(manifest.id).toBe("/");
+  expect(manifest.theme_color).toBe("#171716");
+  expect(manifest.background_color).toBe(manifest.theme_color);
   expect(manifest.icons.map((icon: { purpose: string }) => icon.purpose)).toEqual(["any", "any", "maskable"]);
   expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(["192x192", "512x512", "512x512"]);
 
   for (const { src: source, sizes } of manifest.icons) {
     const size = Number(sizes.split("x")[0]);
-    expect(new URL(source, "http://localhost").searchParams.get("v")).toBeTruthy();
+    expect(new URL(source, "http://localhost").searchParams.get("v")).toBe("6");
     const iconResponse = await request.get(source);
     expect(iconResponse.ok()).toBeTruthy();
     const png = await iconResponse.body();

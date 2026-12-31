@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from fastapi import Header
 from pydantic import ValidationError
-from . import models as m
+from . import ai_chat, models as m
 from .ai_preferences import preference_instructions
 from .repository import DomainError, digest, dumps, now, one, rows, uid
 from .engine import decimal, fixed, text
@@ -332,6 +332,8 @@ def request_recipes(key,model,items,*,creative=False,review=None):
         )
     if creative and items.get('stockItems'):
         instructions += STOCK_INSTRUCTIONS
+    if creative and items.get('context'):
+        instructions += ai_chat.INSTRUCTIONS
     definitions = [('AICreativeIngredient','quantity'), ('AICreativeProposal','portions')] if creative else [
         ('AIIngredient','quantity'), ('AIProposal','portions')]
     payload = {'brief': items, 'draft': review} if review is not None else items
@@ -457,6 +459,7 @@ def check_ai_budget(core, service, db, tokens):
 
 def attach_ai_routes(router,core,service,run):
     model=core.ENV.get('NUTRITION_AI_MODEL') or core.OPENAI_LAB_MODEL
+    ai_chat.attach(router, core, service, run)
 
     @router.get('/ai/status')
     def status():return {'ok':True,'data':{'configured':bool(core.OPENAI_API_KEY),'model':model,'message':'Ključ nije provjera kvote. Prvo postavi dnevni budžet i potvrdi pregled.'}}
@@ -466,11 +469,16 @@ def attach_ai_routes(router,core,service,run):
         def work():
             with core.archive_connection() as db:
                 if isinstance(body, m.AICreativeBrief):
-                    brief = body.model_dump(exclude_none=True)
+                    brief = body.model_dump(exclude_none=True, exclude={'chat'})
                     if not brief['preferences']:
                         del brief['preferences']
                     preview_id = uid()
                     payload = {'format':CREATIVE_FORMAT, 'brief':brief}
+                    context = {}
+                    if body.chat is not None:
+                        context = ai_chat.approved_context(db, body.chat)
+                        payload['chat'] = body.chat.model_dump(exclude_none=True)
+                        payload['contextHash'] = digest(context)
                     stock = strict_stock_preview(db,service) if body.stockOnly else None
                     if stock is not None:
                         payload['stock'] = stock
@@ -481,6 +489,9 @@ def attach_ai_routes(router,core,service,run):
                     if stock is not None:
                         preview['stockItems'] = [{k:v for k,v in item.items() if k != 'foodId'} for item in stock]
                         preview['staticInstructions'] += STOCK_INSTRUCTIONS
+                    if context:
+                        preview['context'] = context
+                        preview['staticInstructions'] += ai_chat.INSTRUCTIONS
                     return preview
                 inventory=service.inventory(db);items=[];mapping={};lot_ids={}
                 for lot_id in set(body.lotIds):
@@ -512,10 +523,20 @@ def attach_ai_routes(router,core,service,run):
                 check_ai_budget(core, service, db, 8000)
                 request_id=uid();payload=json.loads(p['result_json'])
                 creative = payload.get('format') == CREATIVE_FORMAT
+                context = {}
+                chat = None
+                if creative and 'chat' in payload:
+                    chat = m.AIChatContext.model_validate(payload['chat'])
+                    context = ai_chat.approved_context(db, chat)
+                    if digest(context) != payload['contextHash']:
+                        raise DomainError('Podaci za slanje su se promijenili. Pripremi novi pregled.')
                 if not creative and not payload.get('lotIds'):
                     raise DomainError('Osvježi pregled zalihe i potvrdi slanje.')
                 db.execute("UPDATE nutrition_ai_requests SET state='used' WHERE id=?",(body.previewId,))
                 db.execute('INSERT INTO nutrition_ai_requests VALUES (?,?,?,?,?,?,NULL,NULL)',(request_id,idempotency_key,digest(body.previewId),'running',now(),8000))
+                if chat is not None:
+                    db.execute('INSERT INTO nutrition_ai_chat_v1 VALUES (?,?,?)',
+                               (request_id, body.previewId, chat.threadId or request_id))
             try:
                 if creative:
                     brief = m.AICreativeBrief.model_validate(payload['brief'])
@@ -524,6 +545,8 @@ def attach_ai_routes(router,core,service,run):
                         provider_brief['stockItems'] = [{k:v for k,v in item.items() if k != 'foodId'} for item in payload['stock']]
                     if brief.preferences:
                         provider_brief['quickInstructions'] = preference_instructions(brief.preferences)
+                    if context:
+                        provider_brief['context'] = context
                     output = request_recipes(core.OPENAI_API_KEY, model, provider_brief, creative=True)
                     review_warning = None
                     try:

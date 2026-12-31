@@ -10,6 +10,7 @@
   import {type WatchData,watchFeelNames} from '../../WatchRating.svelte';
   import Graph from './Graph.svelte';
   import Route from './Route.svelte';
+  import RunPager from './RunPager.svelte';
   import {intensity,type Metric} from './intensity';
   import Laps from './Laps.svelte';
   import LapChart from './LapChart.svelte';
@@ -73,6 +74,7 @@
   const lapChoices=$derived((Object.keys(sources) as LapMode[]).filter(k=>
     k==='watch'?separate.length||run.laps.length:k==='km'?model.kmLaps.length:k==='work'?blocks.length:haveWind));
   const mode=$derived(lapMode&&lapChoices.includes(lapMode)?lapMode:lapChoices[0]);
+  const lapItems=$derived(lapChoices.map(id=>({id,name:sources[id]})));
   const unaligned=$derived(mode==='watch'&&!!separate.length);
   const rows=$derived(mode==='work'?workRows:mode==='km'?model.kmLaps:unaligned?separate:run.laps);
   const spans=$derived(mode==='work'?workRanges:mode==='km'?model.kmRanges:model.watchRanges);
@@ -104,6 +106,11 @@
     const target=body.querySelector<HTMLElement>('#tijek');
     target?.scrollIntoView({block:'start'});
     body.querySelector<HTMLElement>('#clear')?.focus({preventScroll:true});
+  }
+  function jumpTo(id:'tijek'|'karta'){
+    const target=body.querySelector<HTMLElement>('#'+id);
+    target?.scrollIntoView({block:'start'});
+    target?.querySelector<HTMLElement>('button[aria-pressed=true],button')?.focus({preventScroll:true});
   }
   function preview(i:number){
     const span=spans[i];
@@ -141,11 +148,19 @@
 </script>
 <div class="outer detail-body" bind:this={body} id="pregled">
   <div hidden={view!=='overview'}>
-    <ActivityOverview data={math.overview} {more}/>
-    <div class="summary-actions">
-      <button class="more" aria-expanded={more} onclick={()=>more=!more}>
+    <div class="overview-tools">
+      <button type="button" class="more" aria-expanded={more} onclick={()=>more=!more}>
         {more?'Manje pokazatelja':'Više pokazatelja'} <Icon name="right" size={16}/>
       </button>
+      {#if keys.length||run.path.length}
+        <div class="shortcuts" role="group" aria-label="Brzi skok u pregledu">
+          {#if keys.length}<button type="button" onclick={()=>jumpTo('tijek')}><Icon name="pace" size={17}/> Graf</button>{/if}
+          {#if run.path.length}<button type="button" onclick={()=>jumpTo('karta')}><Icon name="pin" size={17}/> Karta</button>{/if}
+        </div>
+      {/if}
+    </div>
+    <ActivityOverview data={math.overview} {more}/>
+    <div class="summary-actions">
       <button class="quick-review" aria-label="Napor i osjećaj" onclick={()=>review(model)}>
         Napor i osjećaj
         {#if rpe!=null}<strong>{rpe}/10</strong>{/if}
@@ -204,7 +219,9 @@
         {#if keys.some(k=>signals[k].points[0]?.lap!==undefined)}
           <p class="guide">Stupci prikazuju prosjek svake dionice sata. Promjene unutar dionice nisu poznate.</p>
         {/if}
-        {#if run.gps&&byTime}<p class="guide">Vrijeme od prve GPS točke uključuje pauze.</p>{/if}
+        {#if run.gps}
+          <p class="guide">{byTime?'Vrijeme od prve GPS točke uključuje pauze.':'Kilometri prate udaljenost zabilježenu na satu.'}</p>
+        {/if}
       {/if}
         {#if range}
           {@const d=(range[1]-range[0])*distance}
@@ -328,10 +345,9 @@
   {#if visitedLaps||view==='laps'}
     <div hidden={view!=='laps'}>
       {#if lapChoices.length}
-        <div class="tabs lap-modes" role="group" aria-label="Prikaz dionica">
-          {#each lapChoices as option}
-            <button type="button" aria-pressed={mode===option} onclick={()=>chooseMode(option)}>{sources[option]}</button>
-          {/each}
+        <div class="lap-modes">
+          <RunPager buttons items={lapItems} value={mode} label="Prikaz dionica" previous="Prethodni prikaz dionica" next="Sljedeći prikaz dionica"
+            select={id=>lapMode=id}/>
         </div>
         {#if mode!=='wind'}
           <article class="card lap-card" id="dionice">
@@ -375,11 +391,8 @@
   {#if view==='metrics'}
     {#if categories.length}
       <div class="line view-options">
-        <select aria-label="Skupina pokazatelja" value={activeGroup} onchange={event=>{group=event.currentTarget.value;together=false}}>
-          {#each categories as c}
-            <option value={c.id}>{c.name}</option>
-          {/each}
-        </select>
+        <RunPager items={categories} value={activeGroup} label="Skupina pokazatelja" previous="Prethodna skupina pokazatelja"
+          next="Sljedeća skupina pokazatelja" select={id=>{group=id;together=false}}/>
         {#if Object.keys(signals).length}
           <button class="jump" aria-pressed={together} onclick={()=>{together=!together;if(together&&activeGroup==='recovery')group=available[0].id}}>
             {together?'Prikaži odabranu skupinu':'Prikaži sve grafove'}
@@ -455,7 +468,14 @@
   .unavailable-zones{padding-bottom:14px}
   .summary-actions,.range-bar{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;margin:7px 0 12px}
   .summary-actions button,.range-bar button{min-height:40px;font-size:13px;font-weight:600;color:var(--accent);line-height:1.35}
-  .summary-actions .more[aria-expanded=true] :global(svg){transform:rotate(90deg)}
+  .overview-tools,.shortcuts{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+  .overview-tools{justify-content:space-between;margin:4px 0 11px;gap:0 10px}
+  .overview-tools button{border-radius:10px;min-height:44px;font-size:13px;font-weight:600;line-height:1.3}
+  .shortcuts button{background:var(--ui-panel);border:1px solid var(--ui-edge);padding:0 14px}
+  .overview-tools .more{color:var(--ui-action)}
+  .shortcuts button:hover{background:var(--ui-raised)}
+  .overview-tools .more[aria-expanded=true] :global(svg){transform:rotate(-90deg)}
+  .overview-tools .more[aria-expanded=false] :global(svg){transform:rotate(90deg)}
   :global(#run-analysis-panel .new-insights) .summary-actions button.quick-review{
     position:static;margin:0;padding:0 12px;background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:10px;
     color:var(--ui-action);flex-wrap:wrap;gap:4px 8px
@@ -464,25 +484,23 @@
   .summary-actions button:hover,.range-bar button:hover{color:var(--ui-ink)}
   .range-bar{background:var(--ui-raised);border:1px solid var(--ui-edge);border-radius:12px;padding:3px 14px;justify-content:space-between}
   .lead.solo{grid-template-columns:100%}
-  .detail-body .view-options{margin:8px 0 16px}
-  .view-options select{max-width:100%;min-width:0;background:var(--ui-raised);border:1px solid var(--ui-edge);color:var(--ui-ink);
-    font-weight:600;font-size:15px;min-height:44px;border-radius:10px;padding:0 12px}
-  .view-options select:focus-visible{outline:2px solid var(--ui-teal);outline-offset:3px}
-  .detail-body .lap-modes{--tone:var(--ui-teal);margin:6px 0 14px}
+  .detail-body .view-options,.detail-body .lap-modes{margin:4px 0 14px;display:flex;flex-wrap:wrap;gap:0 14px;align-items:flex-end}
   .archived-wind{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:0 20px;list-style:none;padding:0;margin:12px 0 0;scroll-margin-block-start:var(--analysis-offset,150px)}
   .archived-wind li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;border-bottom:1px solid var(--ui-edge);font-size:14px;padding-block:10px}
   .archived-wind b{color:var(--muted)}
   .archived-wind:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-  .lap-modes button,.view-options .jump,.group .jump{min-height:42px}
+  .view-options .jump,.group .jump{min-height:44px}
+  .view-options .jump{margin-left:auto}
   .detail-body .group:only-child{grid-column:span 2}
   .detail-body .group:only-child .facts{border-top:none}
   .detail-body #tijek{scroll-margin-block-start:var(--analysis-offset,150px)}
   @media(max-width:680px){
     .summary-actions{gap:4px 12px;justify-content:space-between}
     .summary-actions button,.range-bar button{font-size:12px;min-height:44px}
-    .view-options select{flex:auto}
+    .shortcuts button{padding:0 8px;gap:4px}
     .range-bar{gap:0 10px}
   }
+  @media(max-width:370px){.shortcuts button :global(svg){display:none}}
   .map-card{container-type:inline-size}
   .map-bar,.key-title,.mode-group{display:flex;align-items:center}
   .map-bar,.key-title{justify-content:space-between;gap:6px;flex-wrap:wrap}

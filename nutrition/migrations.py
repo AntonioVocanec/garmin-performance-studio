@@ -189,4 +189,32 @@ def migration_22(db: sqlite3.Connection) -> None:
         bottle_id TEXT PRIMARY KEY NOT NULL REFERENCES supplement_bottles(id), archived_at TEXT NOT NULL)""")
 
 
+def install_ai_chat_v1(db: sqlite3.Connection) -> None:
+    """Additive extension, safe for the previous Studio to open after rollback."""
+    from .repository import digest
+
+    db.execute("""CREATE TABLE IF NOT EXISTS nutrition_ai_tastes_v1 (
+        id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, items_json TEXT NOT NULL)""")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='nutrition_ai_chat_v1'").fetchone():
+        return
+    db.execute("""CREATE TABLE nutrition_ai_chat_v1 (
+        request_id TEXT PRIMARY KEY NOT NULL REFERENCES nutrition_ai_requests(id),
+        preview_id TEXT NOT NULL UNIQUE REFERENCES nutrition_ai_requests(id),
+        thread_id TEXT NOT NULL REFERENCES nutrition_ai_requests(id))""")
+    db.execute("CREATE INDEX nutrition_ai_chat_thread_v1 ON nutrition_ai_chat_v1(thread_id)")
+    # Older creative requests fingerprint their own preview ID. Never pair by
+    # timestamp or include unrelated AI tools, pending previews or failed calls.
+    previews = {digest(pid): pid for (pid,) in db.execute("""
+        SELECT id FROM nutrition_ai_requests WHERE state='used' AND idempotency_key='preview:'||id
+        AND json_extract(CASE WHEN json_valid(result_json) THEN result_json END,'$.format')='creative-brief-v1'""")}
+    for rid, ref in db.execute("""
+        SELECT min(r.id),r.payload_hash FROM nutrition_ai_requests r
+        JOIN nutrition_ai_drafts d ON d.request_id=r.id
+        WHERE r.state='success' AND json_extract(CASE WHEN json_valid(d.proposal_json)
+            THEN d.proposal_json END,'$.format')='creative-brief-v1'
+        GROUP BY r.payload_hash HAVING count(*)=1"""):
+        if ref in previews:
+            db.execute("INSERT INTO nutrition_ai_chat_v1 VALUES (?,?,?)", (rid, previews[ref], rid))
+
+
 MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16, 17:migration_17, 18:migration_18, 19:migration_19, 22:migration_22}

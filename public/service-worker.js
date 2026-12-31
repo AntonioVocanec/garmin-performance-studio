@@ -10,10 +10,10 @@ const APP_SHELL = [
   "/training-outbox.js",
   "/training-offline.html",
   "/manifest.webmanifest",
-  "/icons/icon-180.png?v=5",
-  "/icons/icon-192.png?v=5",
-  "/icons/icon-512.png?v=5",
-  "/icons/icon-512-maskable.png?v=5",
+  "/icons/icon-180.png?v=6",
+  "/icons/icon-192.png?v=6",
+  "/icons/icon-512.png?v=6",
+  "/icons/icon-512-maskable.png?v=6",
 ];
 
 self.addEventListener("install", (event) => {

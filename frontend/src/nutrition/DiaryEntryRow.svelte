@@ -13,6 +13,10 @@
     ? pieceQuantityInGrams(entry.quantity,entry.nutrients.provenance.gramsPerUnit):null);
   const units:Record<string,string> = {piece:'kom', portion:'porc.'};
   const icons:Record<string,string> = {recipe:'🥣', portion:'🍽️'};
+  const statusId=$props.id();
+  const hasShortage=$derived(showStockShortages && !!entry.nutrients.stockShortages?.length);
+  const description=$derived([entry.nutrients.automaticPlan && statusId, hasShortage && statusId+'-missing']
+    .filter(Boolean).join(' ') || undefined);
   const holdDelay=550;
   const movementLimit=10;
   let timer:ReturnType<typeof setTimeout>|undefined;
@@ -73,6 +77,7 @@
 
 <li>
   <button type="button" class="entry" aria-haspopup="dialog" aria-label={'Detalji unosa · '+entry.name}
+    aria-describedby={description}
     {disabled} onclick={open} onpointerdown={startPress} onpointermove={movePress}
     onpointerup={clearPress} onpointercancel={cancelPress} onpointerleave={cancelPress}
     oncontextmenu={contextMenu}>
@@ -84,9 +89,11 @@
       {/if}
     </span>
     <span class="item"><strong>{entry.name}</strong><small>{shownGrams ? shownGrams.replace('.',',')+' g' : fmt(entry.quantity,3)+' '+(units[entry.unit]??entry.unit)}</small>
-      {#if entry.plan}<small>{entry.plan.status==='prepared'?'Pripremljeno':'Planirano'}</small>{/if}
+      {#if entry.plan}<small>{entry.plan.status==='prepared'?'Pripremljeno':'Planirano'}</small>
+      {:else if entry.nutrients.automaticPlan}<small class="from-plan" id={statusId}>Automatski iz plana</small>
+      {:else if entry.nutrients.inventoryOnDate}<small>Zalihe se skidaju na datum obroka</small>{/if}
       {#if entry.nutrients.photoEstimate}<small>{entry.nutrients.sourceKind==='estimate'?'Procjena sa slike':'Količina procijenjena sa slike'}</small>{/if}
-      {#if showStockShortages && entry.nutrients.stockShortages?.length}<small>Zalihe su bile preniske</small>{/if}
+      {#if hasShortage}<small class="missing" id={statusId+'-missing'}>Zalihe su bile preniske</small>{/if}
     </span>
     <span class="energy">{fmt(entry.nutrients.kcal,0)} <small>kcal</small></span>
   </button>
@@ -102,6 +109,8 @@
  .entry:disabled {opacity:.55;cursor:default}
  .item-icon {display:grid;place-items:center;--food-icon-size:26px;pointer-events:none;font-size:1.3rem;text-align:center}
  .item {display:grid;overflow-wrap:anywhere}
+ .from-plan {color:var(--ui-ink);font-weight:600}
+ .missing {color:var(--ui-yellow);font-weight:600}
  .energy {text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
  small {color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail))}
 </style>

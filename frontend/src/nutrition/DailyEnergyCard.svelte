@@ -6,8 +6,8 @@
   import EnergySummary from './EnergySummary.svelte';
   import {amount,macroRows,goalPercentage} from '../lib/energyBalance';
 
-  let {diary:original, mealLabels, energy, energyPending, busy, actions, unavailable, notice, holdHeight, loading, oncomplete}: {
-    diary: Diary | null; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean;
+  let {diary:original, future=false, mealLabels, energy, energyPending, busy, actions, unavailable, notice, holdHeight, loading, oncomplete}: {
+    diary: Diary | null; future?:boolean; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean;
     actions: Snippet; unavailable: Snippet; notice?: Snippet; holdHeight?: number; loading: boolean; oncomplete: (trigger:HTMLButtonElement) => void;
   } = $props();
   const diary = $derived(original?.recorded ? {...original,...original.recorded,entries:original.entries.filter(entry=>!entry.plan)} : original);
@@ -37,7 +37,7 @@
   {#if diary && original}{#key diary.date}
   {@const showFiber=openFiberDay===diary.date}
   <EnergySummary {diary} energy={garmin} pending={energyPending}/>
-  {#if original.recorded}<small class="note">Bez planiranih porcija.</small>{/if}
+  {#if original.recorded}<small class="note">{future?'Planirane porcije uračunat će se na datum obroka.':'Bez planiranih porcija.'}</small>{/if}
   {#if energyPending || workoutEnergy?.workoutStatus}
     <section class="workouts" aria-label="Kalorije po aktivnosti">
       <h4>Kalorije po aktivnosti</h4>

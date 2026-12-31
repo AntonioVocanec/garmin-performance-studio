@@ -13,7 +13,7 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
     'catalog-supplements':['supplements/catalogue'],
     'inventory-history':['inventory/history'],
     recipes:['foods','recipes','inventory','profile'],
-    'ai-recipes':['profile'],
+    'ai-recipes':['profile','ai/conversations'],
     prep:['foods','recipes','profile','prep/schedule'],
     portions:['inventory','profile'],
   };
@@ -27,12 +27,14 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
       return route.fulfill({json:{ok:true,data:{start:end,end,items:[]}}});
     }
     if(!allowed.includes(path))return route.fulfill({status:503,json:{detail:'Nedostupan izvor'}});
+    if(path==='ai/conversations')return route.fulfill({json:{ok:true,data:{threads:[],tastes:{items:[],revision:0}}}});
     return route.fulfill({json:{ok:true,data:path==='profile'?{version:1}:[]}});
   });
   for(const [section,expected] of Object.entries(resources)){
     calls.length=0;
     allowed=expected;
     await page.goto('/?entry='+section+'#nutrition-'+section);
+    if(section==='ai-recipes')await expect(page.getByRole('button',{name:'Moje preferencije'})).toBeEnabled();
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
     if(section==='shopping')await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
     if(section==='catalog-supplements')await expect(page.getByText('Nema spremljenih dodataka.')).toBeVisible();

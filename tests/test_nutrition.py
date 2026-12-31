@@ -2991,6 +2991,131 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(recipe['constraintIssues'],[])
             self.assertEqual(provider.call_count,2)
 
+    def chat_fixture(self, *, upgrade=True):
+        from nutrition.migrations import install_ai_chat_v1
+        endpoints, _ = self.ai_preview_for_oats()
+        if upgrade:
+            with self.connection() as db:
+                install_ai_chat_v1(db)
+        proposal = {
+            'name':'Pečena mrkva','portions':2,'minutes':24,'method':'oven','category':'lunch',
+            'tags':['vegetarijansko'],'iconId':'carrot',
+            'ingredients':[{'name':'Mrkva','searchName':'baby carrots raw','quantity':200,'unit':'g','state':'raw'}],
+            'steps':[{'action':'bake','ingredientRefs':[1],'instruction':'Peci mrkvu 24 minute.'}],
+        }
+        wire = json.dumps({'output_text':json.dumps({'recipes':[proposal]})}).encode()
+        provider = patch('nutrition.ai.urlopen', side_effect=lambda *a, **k: BytesIO(wire))
+        mock = provider.start()
+        self.addCleanup(provider.stop)
+        lookup = patch('nutrition.ai.automatic_usda_foods', return_value={})
+        lookup.start()
+        self.addCleanup(lookup.stop)
+        return endpoints, mock
+
+    def test_ai_chat_context_is_approved_scoped_and_replayed_once(self):
+        from fastapi import Response
+        from nutrition.models import AICreativeBrief, AITasteEdit
+        routes, provider = self.chat_fixture()
+        selected, private = 'Radije koristim češnjak u prahu.', 'Samo moj drugi ukus'
+        edit = AITasteEdit(items=[selected, private], revision=0)
+        updated=routes['/ai/tastes'](edit,'taste-1')['data']
+        self.assertEqual(updated['revision'],1)
+        self.assertEqual(routes['/ai/tastes'](edit,'taste-1')['data'],updated)
+        with self.assertRaises(HTTPException):
+            routes['/ai/tastes'](edit,'taste-stale')
+        prepare = lambda **params: routes['/ai/preview'](AICreativeBrief(category='lunch',portions=2,**params))['data']
+        send = lambda p, k: routes['/ai/generate'](AIGenerate(previewId=p['previewId'],confirmation=True), k)['data']
+        previous = 'Poruka koja pripada samo prvom odgovoru.'
+        p = prepare(chat={'items':[]}, notes=previous)
+        self.assertNotIn('chat',p['brief'])
+        self.assertNotIn('context',p)
+        self.assertFalse(routes['/ai/conversations'](Response())['data']['threads'])
+        first = send(p,'turn-1')
+        root = first['requestId']
+        self.assertEqual(first,send(p,'turn-1'))
+        self.assertEqual(provider.call_count,2)
+        chat = dict(threadId=root,lastRequestId=root,items=[selected],includeRecipe=True)
+        for invalid in [dict(chat,threadId='other'),dict(chat,lastRequestId='wrong'),dict(chat,items=['unknown'])]:
+            with self.assertRaises(HTTPException):
+                prepare(chat=invalid)
+        follow = prepare(chat=chat,notes='Promijeni prilog.')
+        self.assertEqual(follow['context']['tastes'],[selected])
+        recipe=follow['context']['previousRecipe']
+        self.assertEqual(set(recipe),{'name','portions','ingredients','steps'})
+        self.assertEqual(set(recipe['ingredients'][0]),{'name','quantity','unit'})
+        self.assertEqual(recipe['steps'],['Peci mrkvu 24 minute.'])
+        stale = prepare(chat=chat)
+        second = send(follow,'turn-2')
+        with self.assertRaises(HTTPException):
+            send(stale,'stale')
+        self.assertEqual(provider.call_count,4)
+        transmitted = json.loads(provider.call_args_list[2].args[0].data)
+        self.assertEqual(json.loads(transmitted['input'])['context'],follow['context'])
+        for hidden in [private,previous,root,'foodId','threadId','lastRequestId']:
+            self.assertNotIn(hidden,transmitted['input'])
+        self.assertFalse(transmitted['store'])
+        response=Response()
+        info=routes['/ai/conversations'](response)['data']
+        self.assertIn('no-store',response.headers['cache-control'])
+        self.assertEqual(info['tastes'],{'revision':1,'items':edit.items})
+        self.assertEqual(len(info['threads']),1)
+        self.assertEqual(info['threads'][0]['count'],2)
+        self.assertEqual(info['threads'][0]['lastRequestId'],second['requestId'])
+        turns=routes['/ai/conversations/{thread_id}'](root,Response())['data']['turns']
+        self.assertEqual([t['brief']['notes'] for t in turns],[previous,'Promijeni prilog.'])
+        self.assertEqual(turns[-1]['drafts'][0]['recipe']['name'],recipe['name'])
+        omitted=prepare(chat=dict(chat,lastRequestId=second['requestId'],items=[],includeRecipe=False))
+        self.assertNotIn('context',omitted)
+        with self.assertRaises(HTTPException) as missing:
+            routes['/ai/conversations/{thread_id}']('unknown',Response())
+        self.assertEqual(missing.exception.status_code,404)
+
+    def test_ai_chat_revoked_tastes_prevent_send_and_failed_run_is_not_history(self):
+        from fastapi import Response
+        from nutrition.models import AICreativeBrief, AITasteEdit
+        routes, provider=self.chat_fixture()
+        edit=AITasteEdit(items=['Bez rajčice'],revision=0)
+        routes['/ai/tastes'](edit,'save-taste')
+        def prepare(items):
+            brief=AICreativeBrief(portions=2,category='lunch',chat={'items':items})
+            return AIGenerate(previewId=routes['/ai/preview'](brief)['data']['previewId'],confirmation=True)
+        stale=prepare(edit.items)
+        routes['/ai/tastes'](AITasteEdit(items=[],revision=1),'remove-taste')
+        with self.assertRaises(HTTPException):
+            routes['/ai/generate'](stale,'stale')
+        provider.assert_not_called()
+        provider.side_effect=TimeoutError()
+        with self.assertRaises(HTTPException):
+            routes['/ai/generate'](prepare([]),'failure')
+        self.assertEqual(routes['/ai/conversations'](Response())['data']['threads'],[])
+
+    def test_ai_chat_legacy_backfill_is_additive_and_idempotent(self):
+        from nutrition.migrations import install_ai_chat_v1
+        from nutrition.models import AICreativeBrief
+        from fastapi import Response
+        routes, provider=self.chat_fixture(upgrade=False)
+        p=routes['/ai/preview'](AICreativeBrief(portions=2,category='lunch',notes='Stari upit'))['data']
+        rid=routes['/ai/generate'](AIGenerate(previewId=p['previewId'],confirmation=True),'creative-old')['data']['requestId']
+        with self.connection() as db:
+            before=list(db.execute('SELECT * FROM nutrition_ai_requests'))
+            install_ai_chat_v1(db)
+            install_ai_chat_v1(db)
+            self.assertEqual(before,list(db.execute('SELECT * FROM nutrition_ai_requests')))
+            self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+        self.assertEqual([t['threadId'] for t in routes['/ai/conversations'](Response())['data']['threads']],[rid])
+        self.assertEqual(routes['/ai/conversations/{thread_id}'](rid,Response())['data']['turns'][0]['brief']['notes'],'Stari upit')
+        self.assertEqual(provider.call_count,2)
+
+    def test_ai_chat_rejects_malformed_preferences_and_links(self):
+        from nutrition.models import AITasteEdit, AIChatContext
+        from pydantic import ValidationError
+        for items in [[' '],['Češnjak','ČEŠNJAK'],['x'*181],[str(n) for n in range(17)]]:
+            with self.assertRaises(ValidationError):
+                AITasteEdit(items=items,revision=0)
+        for partial in [dict(threadId='example'),dict(lastRequestId='missing'),dict(includeRecipe=True)]:
+            with self.assertRaises(ValidationError):
+                AIChatContext(items=[],**partial)
+
     def test_ai_creative_brief_uses_only_confirmed_parameters_and_replays_draft(self):
         from nutrition.models import AICreativeBrief
         endpoints, _ = self.ai_preview_for_oats()

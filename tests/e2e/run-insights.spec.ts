@@ -77,6 +77,160 @@ async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=
   return {panel,detail,calls,errors,external};
 }
 
+test('Podloga se vraća nakon ponovne veze sa Studijem bez učitavanja stranice',async({page})=>{
+  let hits=0,available=false;
+  const {detail,errors,external}=await openAnalysis(page,390,false,async()=>{
+    await page.route('**/api/analytics/run-map/105?**',r=>{
+      hits++;
+      return available?r.fulfill({json:background}):r.abort('failed');
+    });
+  });
+  const map=detail.locator('.map-card');
+  await expect(map.getByRole('button',{name:'Ponovno učitaj kartu'})).toBeVisible();
+  available=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await expect(map.locator('.osm-credit')).toBeVisible();
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.waitForTimeout(170);
+  expect(hits).toBe(2);
+  expect([...errors,...external]).toEqual([]);
+});
+
+test('Nedostupan izvadak ne skriva trag ni traži beskonačne pokušaje',async({page})=>{
+  let hits=0;
+  const {detail,errors,external}=await openAnalysis(page,390,false,async()=>{
+    await page.route('**/api/analytics/run-map/105?**',r=>{
+      hits++;
+      return r.fulfill({json:{ok:true,available:false}});
+    });
+  });
+  const map=detail.locator('.map-card');
+  await expect(map.getByText('Za ovo područje nema lokalne podloge.')).toBeVisible();
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.waitForTimeout(210);
+  await expect(map.locator('.route-track')).toBeVisible();
+  expect(hits).toBe(1);
+  expect([...errors,...external]).toEqual([]);
+});
+
+test('Veći okvir zadržava zadnju podlogu pri pogrešci i nudi ponovni pokušaj',async({page})=>{
+  let offline=false,failed=0;
+  const {detail,errors,external}=await openAnalysis(page,1440,false,async()=>{
+    await page.route('**/api/analytics/run-map/105?**',r=>{
+      if(!offline)return r.fulfill({json:background});
+      failed++;
+      return r.abort('failed');
+    });
+  });
+  const map=detail.locator('.map-card'),area=map.locator('.route-map');
+  await expect(map.locator('.osm-credit')).toBeVisible();
+  offline=true;
+  await area.evaluate(node=>{node.style.width='1040px';node.style.height='302px'});
+  const retry=map.getByRole('button',{name:'Ponovno učitaj kartu'});
+  await expect(retry).toBeVisible();
+  await expect(map.locator('.osm-credit')).toBeVisible();
+  await expect(map.locator('.osm-base')).toHaveCSS('opacity','1');
+  await area.evaluate(node=>{node.style.width='';node.style.height=''});
+  await expect(retry).toHaveCount(0);
+  expect(failed).toBe(1);
+  await expect(map.locator('.osm-credit')).toBeVisible();
+  expect([...errors,...external]).toEqual([]);
+});
+
+for(const width of [320,1440])test('Listanje trčanja strelicama, gestom i tipkovnicom na '+width,async({page})=>{
+  const {panel,detail,errors,external}=await openAnalysis(page,width,true);
+  await expect(detail.locator('.metric-item:visible')).toHaveCount(11);
+  await expect(detail.locator('.run-pager:visible')).toHaveCount(0);
+  await detail.getByRole('button',{name:'Karta',exact:true}).click();
+  await expect(detail.locator('.map-card button').first()).toBeFocused();
+  await detail.getByRole('button',{name:'Graf',exact:true}).click();
+  await expect(detail.getByRole('button',{name:'Udaljenost',exact:true})).toBeFocused();
+  await runTab(panel,'Pokazatelji');
+  const current=panel.locator('.run-pager:visible'),picker=current.locator('select');
+  await expect(current.locator('.step[aria-pressed=true] span')).toBeVisible();
+  const ids=await picker.locator('option').evaluateAll(nodes=>nodes.map(n=>(n as HTMLOptionElement).value));
+  expect(ids.length).toBeGreaterThan(2);
+  const next=panel.getByRole('button',{name:'Sljedeća skupina pokazatelja'});
+  await next.click();
+  await expect(picker).toHaveValue(ids[1]);
+  await next.press('ArrowLeft');
+  await expect(picker).toHaveValue(ids[0]);
+  await next.press('ArrowLeft');
+  await expect(picker).toHaveValue(ids.at(-1)!);
+  await next.press('ArrowRight');
+  await expect(picker).toHaveValue(ids[0]);
+  await current.evaluate(node=>{
+    for(const [name,x] of [['touchstart',179],['touchend',53]] as const){
+      const e=new Event(name,{bubbles:true}),point={clientX:x,clientY:75,identifier:1};
+      Object.assign(e,{touches:name==='touchstart'?[point]:[],changedTouches:[point]});
+      node.dispatchEvent(e);
+    }
+  });
+  await expect(picker).toHaveValue(ids[1]);
+  await picker.selectOption('puls');
+  await expect(detail.locator('#puls')).toBeVisible();
+  await runTab(panel,'Usporedba');
+  await panel.getByRole('button',{name:'Sljedeća usporedba'}).click();
+  await expect(picker).toHaveValue('direct');
+  await expect(panel.getByRole('heading',{name:'Usporedi dva trčanja'})).toBeVisible();
+  await panel.getByRole('button',{name:'Prethodna usporedba'}).click();
+  await expect(picker).toHaveValue('similar');
+  await panel.locator('#activity-chooser').selectOption('104');
+  await expect(detail).toHaveAttribute('data-activity','104');
+  await runTab(panel,'Dionice');
+  await expect(picker).toHaveValue('watch');
+  await panel.getByRole('button',{name:'Sljedeći prikaz dionica'}).click();
+  await expect(picker).toHaveValue('km');
+  await panel.getByRole('button',{name:'Prethodni prikaz dionica'}).click();
+  await expect(picker).toHaveValue('watch');
+  await expect(detail.locator('.lap-card')).toContainText('Dionice sata');
+  expect(await current.evaluate(n=>n.scrollWidth<=n.clientWidth+1)).toBe(true);
+  expect([...errors,...external]).toEqual([]);
+});
+
+test('Vrijeme ne briše spremljenu podlogu pri prekidu i povratku veze',async({page})=>{
+  const requests:string[]=[];
+  let offline=false;
+  const {detail,errors,external}=await openAnalysis(page,1920,false,async()=>{
+    await page.route('**/api/analytics/run-map/105?**', r=>{
+      requests.push(new URL(r.request().url()).search);
+      return offline?r.abort('failed'):r.fulfill({json:background});
+    });
+  });
+  const map=detail.locator('.map-card');
+  await expect(map.locator('.osm-credit')).toBeVisible();
+  await map.getByRole('button',{name:'Ruta',exact:true}).click();
+  await page.waitForTimeout(280);
+  offline=true;
+  const start=requests.length;
+  for(const name of ['Vrijeme','Udaljenost','Vrijeme']){
+    await detail.getByRole('button',{name,exact:true}).click();
+    await expect(detail.getByRole('button',{name,exact:true})).toHaveAttribute('aria-pressed','true');
+    await page.waitForTimeout(300);
+    expect(requests.slice(start)).toEqual([]);
+    await expect(map.locator('.osm-credit')).toBeVisible();
+  }
+  await map.locator('[data-theme=light]').click();
+  await expect(map.locator('.osm-credit')).toBeVisible();
+  expect([...errors,...external]).toEqual([]);
+});
+test('Nakon prekida ponavlja se samo dohvat lokalne karte, a trag ostaje',async({page})=>{
+  let hits=0;
+  const {detail,errors,external}=await openAnalysis(page,390,false,async()=>{
+    await page.route('**/api/analytics/run-map/105?**',r=>++hits===1?r.abort('failed'):r.fulfill({json:background}));
+  });
+  const map=detail.locator('.map-card');
+  await expect(map.locator('.route-track')).toBeVisible();
+  const retry=map.getByRole('button',{name:'Ponovno učitaj kartu'});
+  await expect(retry).toBeVisible({timeout:2600});
+  await retry.press('Enter');
+  await expect(map.locator('.osm-credit')).toBeVisible();
+  await expect(map.locator('.route-track')).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  expect(hits).toBe(2);
+  expect([...errors,...external]).toEqual([]);
+});
+
 function conditions(){
   return {
     ok:true,activityId:'105',reason:null,

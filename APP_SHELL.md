@@ -1,5 +1,17 @@
 # App Shell i navigacija
 
+## Ikona Studija
+
+Izvornik je `public/icons/garmin-studio.svg`. Nakon izmjene pokreni `pnpm icons:pwa` za veličine 180, 192, 512 i izrezivu inačicu 512. Uskladi verzije izvornika u HTML-u, manifestu i oba service workera. Za ovu inačicu vrijedi `?v=6`. Provjeri prikaz u kartici, puni i kružni izrez, postojeću instalaciju, novu instalaciju i ponovno otvaranje izvan mreže. Operacijski sustav upravlja trenutkom osvježavanja prečaca.
+
+## Dnevnik prehrane na prijelazu dana
+
+Za unaprijed planirane recepte na budućem datumu prikazuju se porcije. Na njihov datum prema vremenu u Zagrebu Studio ih u otvorenom dnevniku evidentira kao pojedene. Postupak se pokreće pri pokretanju Studija i na prijelazu dana, čak i kad je preglednik zatvoren. Ako je računalo bilo ugašeno više dana, obrađuje samo tekući dan. Naknadno dodani ili premješteni planovi za danas ostaju za ručnu odluku. Automatski postupak ne zaključava dnevnik i ne potvrđuje dodatke prehrani.
+
+Svaki obrok koristi postojeću transakciju s provjerom verzije. Evidentira se puna planirana količina. Iz zaliha se skida raspoloživa količina. Za pripremljeni obrok skidaju se samo gotove porcije. Oznaka „Automatski iz plana” razlikuje te unose u dnevniku. Za sve unose hrane vrijedi postavka „Zanemari upozorenje o preniskim zalihama”. Kada je uključena, izostaju upozorenje, najava čitaču zaslona i zahtjev za dodatnu potvrdu. Kada je isključena, redak označava manjak, detalji prikazuju količine, a ručni unos može se spremiti unatoč manjku. Automatski obrok sprema se u oba slučaja. Ispravak i poništavanje koriste stvarne promjene zaliha. Ponovno pokretanje ne vraća poništeni obrok. Kod novih izravnih unosa namirnice za budući datum Studio čuva namjeru skidanja zaliha i izvorni nutritivni zapis.
+
+Otvoreni dnevnik osvježava se na promjenu dana. Ako je čitanje prethodilo upisu, kratko ponovi čitanje samo za odabrani dan s neriješenim planom. Nakon promjene datuma gumbi „Dodaj unos” i „Detalji unosa” ostaju na mjestu od pritiska do otpuštanja i u WebKitu. Povratak u postavke upozorenja koristi trenutačni položaj gumba.
+
 ## Teme i osvježavanje u Studiju P2
 
 `studioPalette.css` sadrži obje palete i lokalni DM Sans. `studioDesign.css` uređuje zajednički raspored, navigaciju i fokus. Pri promjeni teme grafovi mijenjaju boje uz očuvanje korisnikova odabira. Podloga karte ima vlastiti izbor. Na manjim zaslonima upravljanje ostaje dostupno tipkovnicom i dodirom.
@@ -73,7 +85,7 @@ ID u zadnjem stupcu može se dodati adresi iza znaka `#`. Poveznice na cijeli mo
 | Laboratorij · ECG pretrage | Garminova ECG očitanja, odabir zapisa i prikaz signala | `ecg-exams` |
 | Prehrana · Moj dan | Energija, makronutrijenti, vitamini i minerali, dnevnik, unos obroka, fotografije, potvrda potpunosti, trendovi i zajednička analiza prehrane, oporavka i izvedbe | `nutrition-overview`, `nutrition-diary`, `nutrition-trends` |
 | Prehrana · Potrošnja | Dnevna potrošnja, Garminovi energetski podaci, lokalni trendovi i kontekst ciljeva | `nutrition-consumption`, `nutrition-planner` |
-| Prehrana · Kuhinja | Recepti, uređivanje i odabir ikone, priprema, porcije, kuhanje i AI recepti | `nutrition-recipes`, `nutrition-prep`, `nutrition-portions`, `nutrition-ai-recipes` |
+| Prehrana · Kuhinja | Recepti, uređivanje i odabir ikone, priprema, porcije, kuhanje i [AI recepti](AI_RECEPTI.md) | `nutrition-recipes`, `nutrition-prep`, `nutrition-portions`, `nutrition-ai-recipes` |
 | Prehrana · Zalihe | Stanje, kupovina, katalog i povijest kretanja zaliha | `nutrition-inventory`, `nutrition-shopping`, `nutrition-catalog`, `nutrition-inventory-history` |
 
 ### Povijest rekorda u trčanju

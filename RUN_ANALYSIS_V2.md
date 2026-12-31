@@ -13,7 +13,11 @@ Birač prikazuje naziv, datum i početak odabranog trčanja. Strelice uz birač 
 
 **Postavke alata** čuvaju izvoz i uvoz uz potvrdu obnove. Odavde se izravno otvaraju povijest namjena i automatske provjere u Mojoj izvedbi te obrasci prehrane u Trendovima prehrane. Povratak čuva kontekst istog treninga. Promjena treninga čisti odabir raspona.
 
+Strelice unutar **Pokazatelja**, **Dionica** i **Usporedbe** mijenjaju prikaz istog trčanja. Možeš dodirnuti oznaku iznad naslova, odabrati naslov za izravan skok ili prijeći prstom po zaglavlju. Na tipkovnici koristi ←, →, Home i End. Gesta je ograničena na zaglavlje kako bi povlačenje po grafu, karti ili tablici zadržalo svoju funkciju. **Pregled** zadržava sažetak i prikazuje prečace **Graf** i **Karta** kad su dostupni.
+
 ## Pregled i karta odabranog trčanja
+
+Pri prelasku između udaljenosti i vremena zadržava se podloga istog trčanja. Promjena osi više ne mijenja visinu karte. Ako se veza sa Studijem prekine, podloga koju je preglednik već primio ostaje prikazana za pokriveni dio iste rute. Pokušaj ponovo izravno u karti ili se vrati u prozor nakon uspostave veze. Nova aktivnost nikad ne preuzima podlogu prethodne. Područje bez lokalnog pokrića ima zasebnu poruku.
 
 Pretraži arhivu po datumu, nazivu ili udaljenosti. **Vrsta zapisa** filtrira treninge na otvorenom, traku, intervale, dionice sata, kilometre, sažetke, visinske profile i GPS rute. Odabir iz Pregleda otvara isto trčanje u Analizi. **Napor i osjećaj** sprema korisnikove izmjene kroz pregled aktivnosti u Studiju. Podaci sata ostaju sačuvani.
 

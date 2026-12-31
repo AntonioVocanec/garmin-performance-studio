@@ -4,6 +4,7 @@
  import './insights/insights.css';
  import RunCatalog from './insights/RunCatalog.svelte';
  import RunInsights from './insights/RunInsights.svelte';
+ import RunPager from './insights/studio/RunPager.svelte';
  import {showMonitor,showNutrition,showPurposes} from '../lib/runTools';
  import {guardPress} from '../lib/runEvidence';
  import {viewIsActive} from '../lib/dashboardViews';
@@ -282,6 +283,13 @@
  let toolbar=$state<HTMLElement>(),frame=$state<HTMLElement>();
  const outdoor=$derived(['running','track_running','trail_running'].includes(runType??''));
  const hasJourney=$derived(outdoor&&(selected?.run.distanceMeters??0)>=1000);
+ const comparisons:Record<Mode,string>={
+   similar:'Slična trčanja · tempo i puls',direct:'S drugim trčanjem',journey:'Ista dionica ranijih trčanja',
+   interval:'Dionice i spremljena pitanja',questions:'Osobni čimbenici',expected:'Očekivana izvedba'
+ };
+ const compareItems=$derived((Object.keys(comparisons) as Mode[]).filter(id=>
+   id==='journey'?hasJourney:id==='questions'||id==='expected'?outdoor:true
+ ).map(id=>({id,name:comparisons[id]})));
  const summary=$derived(notes.summary?.id===runId&&notes.summary.day===reportDay?notes.summary:null);
  const work=$derived(summary?.work??[]);
  const hasRecovery=$derived(!!(selected?.sauna&&selected.fuel||report?.food.entryCount||report?.runDayFood?.entryCount||Object.values(report?.context.metrics??{}).some(m=>!m.retained&&m.reference.current!=null)||report?.context.previousTraining.load!=null));
@@ -495,18 +503,8 @@
      {/if}
      {#if !beltOff}
       <div class="comparison-bar">
-       <label>Način usporedbe
-        <select bind:value={mode} aria-label="Način usporedbe">
-         <option value="similar">Slična trčanja · tempo i puls</option>
-         <option value="direct">S drugim trčanjem</option>
-         {#if hasJourney}<option value="journey">Ista dionica ranijih trčanja</option>{/if}
-         <option value="interval">Dionice i spremljena pitanja</option>
-         {#if outdoor}
-          <option value="questions">Osobni čimbenici</option>
-          <option value="expected">Očekivana izvedba</option>
-         {/if}
-        </select>
-       </label>
+       <RunPager items={compareItems} value={mode} label="Način usporedbe" previous="Prethodna usporedba"
+        next="Sljedeća usporedba" select={id=>mode=id}/>
        {#if part}
         <button class="btn" onclick={()=>inspect(part!.start,part!.length)}>Usporedi odabir · {fmt(part.start/1000,2)} – {fmt((part.start+part.length)/1000,2)} km</button>
        {/if}
@@ -750,9 +748,7 @@
  .summary-notes b{font-size:15px;color:var(--mint)}
  .summary-notes span{margin-left:4px}
  .meta-line,.comparison-bar{justify-content:space-between;margin-block:8px}
- .comparison-bar label{flex:1 1 270px;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;font-weight:600}
- .comparison-bar select{flex:1 1 230px;font-weight:500;max-width:100%}
- .comparison-bar{margin-bottom:16px}
+ .comparison-bar{align-items:flex-end;margin:4px 0 14px}
  .prep{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
  .prep dt{color:var(--muted);font-size:14px}
  .prep dd{font-weight:620}

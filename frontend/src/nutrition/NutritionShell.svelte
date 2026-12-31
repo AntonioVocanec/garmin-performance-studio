@@ -5,7 +5,7 @@
  import {syncDashboardDay} from '../lib/dashboardDate';
  import {captureOnBackground,captureToday,takeCheckpoint,takeToday,checkpointTab} from '../lib/tabResume';
  import {onMount,tick} from 'svelte';
- import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
+ import {foodEnergyForQuantity,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
  import PanelNotice from '../lib/PanelNotice.svelte';
  import AddLabel from './AddLabel.svelte';
  import DaySkeleton from './DaySkeleton.svelte';
@@ -16,8 +16,8 @@
  import SupplementDialog from './SupplementDialog.svelte';
  import {icon as toolIcon} from '../training/ui.js';
  import {recipeIcon} from './recipeIcons';
- import {massPortions} from '../lib/recipePortions';
- import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type FoodSearchDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
+ import {newRecipeChat} from './recipeChat';
+ import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type FoodSearchDraft,type RecentFood,type AiRecipeDraft} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
@@ -33,7 +33,6 @@
  import PreviousMeals from './PreviousMeals.svelte';
  import {recipeIngredientName} from '../lib/nutritionApi';
  import RecipeProgress from './RecipeProgress.svelte';
- import aiPreferenceCatalog from '../../../nutrition/ai-recipe-preferences.json';
  import FoodSearchPicker from './UsdaFoodPicker.svelte';
  import CatalogEditor from './LazyCatalogEditor.svelte';
  import BarcodePicker from './BarcodePicker.svelte';
@@ -186,20 +185,7 @@
  let consumptionError=$state('');
  let consumptionList=$state<{id:string;focus:boolean}|null>(null);
  let scheduleId=$state<string|null>(null),plannedPrepDate=$state('');
- let aiRetry=$state(false);
- let aiPortionMode=$state<'count'|'mass'|'ai'>('count');
- let aiCookedMass=$state(''),aiServingMass=$state('');
- const aiMassResult=$derived(massPortions(aiCookedMass,aiServingMass));
- let aiPortions=$state('2'),aiMeal=$state('lunch'),aiNotes=$state('');
- let aiPreferences=$state<string[]>([]),aiStockOnly=$state(false);
- const aiPreferenceConflict=$derived(aiPreferenceCatalog.conflicts.find(pair=>pair.every(id=>aiPreferences.includes(id))));
- const aiPreferenceLabel=(id:string)=>aiPreferenceCatalog.groups.flatMap(group=>group.items).find(item=>item.id===id)?.label??id;
- let aiCalories=$state<number>(),aiMinutes=$state<number>(),aiMethod=$state<''|keyof typeof recipeMethodLabels>('');
- const aiHeatingConflict=$derived(aiPreferences.includes('no-cook')&&aiPreferenceCatalog.heatingMethods.includes(aiMethod));
- let aiPreview=$state<{previewId:string;brief:AiRecipeBrief;staticInstructions:string;quickInstructions?:string[];stockItems?:{stockRef:number;name:string;quantity:string;unit:string;state:string}[]}|null>(null),aiConfirmed=$state(false);
- let aiDrafts=$state<AiRecipeDraft[]>([]);
- let aiUndo=$state<{id:string;recipe:AiRecipeDraft['recipe']}|null>(null);
- let aiRevision=0;
+ let aiSession=$state(newRecipeChat());
  let controller:AbortController|undefined,energyController:AbortController|undefined;
  const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Moji recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',catalog:'Zalihe namirnica','catalog-supplements':'Zalihe dodataka prehrani','inventory-history':'Povijest zaliha'};
  const stockDescriptions:Partial<Record<string,string>>={
@@ -250,6 +236,7 @@
  let mealPortions=$state<Lot[]>([]);
  let catalogueFailed=$state(false);
  let mealSourcesLoading=$state(false), profileReady=$state(false);
+ const showStockShortages=$derived(profileReady && !profile.ignoreDiaryStockShortages);
  let mealSourceController:AbortController|undefined;
  let logSourceField=$state<HTMLSelectElement>();
  let logFoodSearch=$state<HTMLInputElement>();
@@ -635,7 +622,6 @@
   recipeDialog?.close();
   profileEditor?.closeSettings();
   prepPreview=null;preparedDate='';scheduleSelection++;
-  aiPreview=null;aiConfirmed=false;aiRetry=false;
  }
  async function pickRecipeIngredient(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft:FoodSearchDraft|null=null){
    ingredientDraft=draft;
@@ -820,7 +806,7 @@
    const captureNutrition = () => active ? {
      view, nutrientTab, search, recipeFilter, recipeOpen:newRecipeDetails?.open??recipeOpen,
      recipeDraft:view==='recipes' && !savingRecipe ? recipeDraft : null,
-     ai:view==='ai-recipes' ? {aiPortions,aiPortionMode,aiCookedMass,aiServingMass,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
+     ai:view==='ai-recipes'?{threadId:aiSession.threadId,form:aiSession.form}:null,
      edit:view==='recipes' && recipeDialog?.open && !savingRecipe ? recipeEdit : null,
    } : null;
    const captureMeal = () => active && isDailyView && date===input.value ? {
@@ -834,10 +820,7 @@
    if (saved && saved.view===view) {
      nutrientTab=saved.nutrientTab;
      if(dailyDraft?.gallery&&isDailyView){photoMeal=dailyDraft.gallery.meal;selectedPhoto=dailyDraft.gallery.selected;}
-     if(saved.ai){
-       ({aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo}=saved.ai);
-       aiPortionMode=saved.ai.aiPortionMode??'count';aiCookedMass=saved.ai.aiCookedMass??'';aiServingMass=saved.ai.aiServingMass??'';
-     }
+     if(saved.ai?.form)aiSession={...saved.ai,turns:[]};
      if(view==='recipes'){
        search=saved.search;recipeFilter=saved.recipeFilter;recipeDraft=saved.recipeDraft;recipeOpen=saved.recipeOpen;
        void tick().then(async()=>{
@@ -892,9 +875,12 @@
    updateMealViewport();
    viewport?.addEventListener('resize',updateMealViewport);
    viewport?.addEventListener('scroll',updateMealViewport);
+   let rolloverChecks:number[]=[];
    const changed=(event:Event)=>{
      const today=receiptToday();
      if(input.value===date&&calendarDay===today)return;
+     const rolledOver=calendarDay!==today;
+     rolloverChecks.forEach(id=>window.clearTimeout(id));
      calendarDay=today;
      const next=input.value;
      // A rollover replaces the entire meal list, including the dialog's opener.
@@ -919,6 +905,17 @@
      stockDate='';
      if(!active || document.querySelector('main.shell')?.getAttribute('data-active-view')!=='nutrition')return;
      const loadingDay=reloadSection(event instanceof CustomEvent && event.detail?.forceRefresh===true);
+     // The first read at midnight can race the local posting transaction.
+     // Recheck only a pending diary, including one retry after a busy minute.
+     if(rolledOver && next===today && isDailyView){
+       rolloverChecks=[1500,65000].map(delay=>window.setTimeout(async()=>{
+         await loadingDay;
+         if(active && isDailyView && date===today && diary?.date===today &&
+             diary.entries.some(entry=>entry.plan || entry.nutrients.inventoryOnDate)){
+           reloadConfirmedServerData(view);
+         }
+       },delay));
+     }
      if(restoreFocus)void loadingDay.then(tick).then(()=>{
        if(active && isDailyView && date===next && document.activeElement===document.body){
          const target=document.getElementById('nutrition-diary-heading') ??
@@ -976,6 +973,7 @@
      window.removeEventListener('online',resumeEnergy);
      document.removeEventListener('visibilitychange',resumeEnergy);
      document.removeEventListener('close',afterClose,true);
+     rolloverChecks.forEach(id=>window.clearTimeout(id));
      input.removeEventListener('change',changed);
      document.getElementById('refresh')?.removeEventListener('click',refreshDashboard);
    };
@@ -992,7 +990,7 @@
  function focusDialogOpener(event:MouseEvent){
    // WebKit can leave the search field focused when a dialog button is tapped.
    if(!(event.target instanceof Element))return;
-   if(view==='catalog'||view==='catalog-supplements'||event.target.closest('.meal-supplements,.new-product')){
+   if(view==='catalog'||view==='catalog-supplements'||view==='ai-recipes'||event.target.closest('.meal-supplements,.new-product')){
      event.target.closest<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.focus({preventScroll:true});
    }
  }
@@ -1441,44 +1439,6 @@
     onError:e=>{if(e instanceof DashboardApiError&&(e.status===409||e.status===422))prepPreview=null},
    });
  }
- function resetAi(){aiRevision++;aiPreview=null;aiConfirmed=false;aiRetry=false;aiDrafts=[];aiUndo=null}
- function applyDraftSubstitution(draft:AiRecipeDraft,index:number,option:AiSubstitutionOption){
-   const original=draft.recipe;
-   aiUndo={id:draft.id,recipe:original};
-   draft.recipe={...original,ingredients:[
-     ...original.ingredients.slice(0,index),...option.replacements,...original.ingredients.slice(index+1),
-   ],steps:substitutionSteps(original.steps,option),stepIngredients:undefined,
-     stepMinutes:substitutionMinutes(original.steps,original.stepMinutes,option),review:option.review};
- }
- function undoDraftSubstitution(draft:AiRecipeDraft){
-   if(aiUndo?.id!==draft.id)return;
-   draft.recipe=aiUndo.recipe;
-   aiUndo=null;
- }
- async function previewAi(event:SubmitEvent){
-  event.preventDefault();
-  if(busy||aiPreferenceConflict||aiHeatingConflict||(aiPortionMode==='mass'&&!aiMassResult))return;
-  resetAi();
-  const revision=aiRevision;
-  const brief:AiRecipeBrief={...(aiPortionMode==='count'?{portions:aiPortions.trim()}:aiPortionMode==='mass'?{portionMode:'mass' as const,portions:aiMassResult!.count,cookedMassGrams:aiCookedMass.trim().replace(',','.'),portionMassGrams:aiServingMass.trim().replace(',','.') }:{portionMode:'ai' as const}),kcalPerPortion:aiCalories,maxMinutes:aiMinutes,
-    method:aiMethod||undefined,category:aiMeal,
-    notes:aiNotes.trim(),
-    preferences:aiPreferences.length?aiPreferences:undefined,stockOnly:aiStockOnly?true:undefined};
-  await action(()=>api<NonNullable<typeof aiPreview>>('/ai/preview','POST',brief),{
-    status:'Pripremam naputke…',reloadAfterSuccess:false,isCurrent:()=>aiRevision===revision,
-    apply:result=>{aiPreview=result},
-   });
- }
- async function generateAi(){
-  if(!aiPreview||!aiConfirmed)return;
-  const previewId=aiPreview.previewId,revision=aiRevision;
-  aiDrafts=[];
-  await action(()=>api<{drafts:typeof aiDrafts}>('/ai/generate','POST',{previewId,confirmation:true}),{
-    status:'AI sastavlja recept…',reloadAfterSuccess:false,isCurrent:()=>aiConfirmed&&aiPreview?.previewId===previewId&&aiRevision===revision,
-    onError:()=>{resetAi();aiRetry=true},
-    apply:result=>{aiDrafts=result.drafts;aiPreview=null;aiConfirmed=false},
-   });
- }
  function setPrepRecipe(recipe:Recipe){
    scheduleId=null;
    scheduleSelection++;
@@ -1561,6 +1521,7 @@
    {/each}
  </nav>
  {/if}
+ {#if view!=='ai-recipes'}
  <div class="nutrition-toolbar" class:daily-toolbar={isDailyView}>
    <div class="nutrition-heading">
      <h2>{titles[view]}</h2>
@@ -1579,10 +1540,11 @@
      <p class="catalog-description">{stockDescriptions[view]}</p>
    {/if}
  </div>
- {#if error && !isDailyView}<div class="nutrition-notice error" role="alert">{error}
+ {/if}
+ {#if error && !isDailyView && view!=='ai-recipes'}<div class="nutrition-notice error" role="alert">{error}
    {#if view==='catalog'}<button type="button" class="btn" onclick={()=>void load()}>Pokušaj ponovno</button>{/if}
  </div>{/if}
- {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
+ {#if busy&&view==='recipes'}<RecipeProgress status={recipeAction}/>{/if}
  {#if active}
  {#if isDailyView}
  <div class="nutrition-day" class:day-arrived={dayArrived}>
@@ -1604,7 +1566,7 @@
              <DaySkeleton kind="energy" visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
            {/if}
          {/snippet}
-         <DailyEnergyCard {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay}
+         <DailyEnergyCard {diary} future={date>calendarDay} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay}
            busy={busy||loading||date>calendarDay} {actions} {unavailable} notice={error ? dailyLoadNotice : undefined}
            holdHeight={!diary && (loading || dayLoadFailed) ? panelHeight : undefined} {loading} oncomplete={confirmDiary}/>
        </div>
@@ -1629,9 +1591,9 @@
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
      </div>
      {#if date<=calendarDay}<a class="nutrition-link meal-finder" style="display:inline-flex;align-items:center;min-height:44px" href="#nutrition-intelligence">Pronađi obrok prema ciljevima {@html toolIcon('arrow',16)}</a>{/if}
-     {#if date>calendarDay}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
+     {#if date>calendarDay}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha. Na datum obroka Studio će evidentirati porcije i skinuti raspoložive zalihe.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
-       <DiaryMealCard {meal} {busy} {loading} hasSupplements={diary.supplements?.some(item=>item.meal===meal.key)} showStockShortages={!profile.ignoreDiaryStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
+       <DiaryMealCard {meal} {busy} {loading} hasSupplements={diary.supplements?.some(item=>item.meal===meal.key)} {showStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
          onphoto={id=>{selectedPhoto=id;photoMeal=meal.key}} onquick={(kind,trigger)=>quickMeal(kind,meal.key,trigger)} onclear={entries=>clearMeal(meal.key,entries)}
          onadd={(trigger,keyboardAdd)=>openMeal({meal:meal.key,trigger,resumeSearch:true,keyboardAdd})}
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
@@ -1656,126 +1618,14 @@
  {/await}
 
  {:else if view==='ai-recipes'}
- <article class="panel">
-   <h3>AI recepti</h3>
-   <form class="nutrition-form" onsubmit={previewAi} oninput={resetAi}>
-     <div class="nutrition-fields">
-       <label>Način određivanja porcija<select bind:value={aiPortionMode}><option value="count">Zadani broj porcija</option><option value="mass">Prema masi gotovog jela</option><option value="ai">AI prijedlog</option></select></label>
-       {#if aiPortionMode==='count'}<label>Broj porcija<input required inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} bind:value={aiPortions}/></label>{:else if aiPortionMode==='mass'}<label>Masa gotovog jela (g)<input required inputmode="decimal" bind:value={aiCookedMass}/></label><label>Masa jedne porcije (g)<input required inputmode="decimal" bind:value={aiServingMass}/></label>{#if aiMassResult}<p>{aiMassResult.whole} punih porcija{#if aiMassResult.remainder} + {fmt(aiMassResult.remainder,3)} g ostatka{/if}</p>{/if}{:else}<p class="quiet">AI predlaže porcije prema sastojcima i vrsti jela. Nakon pripreme možeš ih izračunati iz stvarne mase.</p>{/if}
-       <label>Cilj kcal po porciji<input type="number" min="1" max="10000" bind:value={aiCalories}/></label>
-       <label>Najdulje vrijeme pripreme · min<input type="number" min="0" max="2880" bind:value={aiMinutes}/></label>
-       <label>Način pripreme<select bind:value={aiMethod}><option value="">Svejedno</option>
-         {#each Object.entries(recipeMethodLabels) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
-       <label>Obrok<select bind:value={aiMeal}>
-         {#each Object.entries(recipeCategories) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
-     </div>
-     {#await import('./AiRecipePreferences.svelte')}
+   {#await import('./AiRecipeChat.svelte')}
      <PanelNotice/>
-     {:then tool}<tool.default selected={aiPreferences} minutes={aiMinutes} stockOnly={aiStockOnly}
-       onselect={values=>{aiPreferences=values;resetAi()}} ontime={value=>{aiMinutes=value;resetAi()}}
-       onstock={value=>{aiStockOnly=value;resetAi()}}/>
-     {:catch}<PanelNotice failed/>{/await}
-     {#if aiPreferenceConflict}
-       <p class="error" role="alert">Odaberi jedan naputak · {aiPreferenceConflict.map(aiPreferenceLabel).join(' ili ')}.</p>
-     {:else if aiHeatingConflict}
-       <p class="error" role="alert">Za pripremu bez kuhanja promijeni način pripreme ili ukloni naputak „Bez kuhanja”.</p>
-     {/if}
-     <label>Naputci za AI<textarea rows="3" maxlength="1500" bind:value={aiNotes}
-       placeholder="Iskoristi baby mrkvu za ručak. Potroši najviše 10 EUR za cijeli recept."></textarea></label>
-     <div class="nutrition-actions"><button class="btn" disabled={busy||Boolean(aiPreferenceConflict)||aiHeatingConflict||(aiPortionMode==='mass'&&!aiMassResult)}>{aiRetry?'Novi pregled za slanje':'Prikaži sadržaj za slanje'}</button></div>
-   </form>
-   {#if aiPreview}
-     {@const brief=aiPreview.brief}
-     <div class="nutrition-notice">
-       <h4>OpenAI-ju se šalje</h4>
-       <p>{mealLabels[brief.category]??brief.category} · {brief.portionMode==='ai'?'AI prijedlog porcija':fmt(brief.portions??'',3)+' porcija'}
-         {#if brief.portionMode==='mass'} · {fmt(brief.cookedMassGrams??'',3)} g ukupno / {fmt(brief.portionMassGrams??'',3)} g po porciji{/if}
-         {#if brief.kcalPerPortion!=null} · {fmt(brief.kcalPerPortion)} kcal po porciji{/if}
-         {#if brief.maxMinutes!=null} · do {brief.maxMinutes} min{/if}
-         {#if brief.method} · {recipeMethodLabels[brief.method]}{/if}</p>
-       {#if aiPreview.quickInstructions?.length}
-         <ul aria-label="Brzi naputci za slanje">{#each aiPreview.quickInstructions as instruction}<li>{instruction}</li>{/each}</ul>
-       {/if}
-       {#if brief.notes}<p>{brief.notes}</p>{/if}
-       {#if aiPreview.stockItems}
-         <details open>
-           <summary>Samo iz mojih zaliha · {aiPreview.stockItems.length} namirnica za slanje</summary>
-           <ul class="ai-stock-preview" aria-label="Zalihe za slanje">
-             {#each aiPreview.stockItems as item (item.stockRef)}
-               <li>{item.name} · {fmt(item.quantity,3)} {item.unit==='piece'?'kom':item.unit}
-                 · {foodStateLabels[item.state]??item.state}</li>
-             {/each}
-           </ul>
-         </details>
-       {/if}
-       <details><summary>Upute za generiranje</summary><p>{aiPreview.staticInstructions}</p></details>
-       <label class="nutrition-check"><input type="checkbox" bind:checked={aiConfirmed}/>Potvrđujem slanje prikazanih podataka OpenAI-ju</label>
-       <button class="btn nutrition-primary" disabled={busy||!aiConfirmed} onclick={generateAi}>Generiraj recept</button>
-     </div>
-   {/if}
-   {#each aiDrafts as draft (draft.id)}
-     <article class="nutrition-notice">
-       <h4>{draft.recipe.name}</h4>
-       <p class="quiet">AI prijedlog prema potvrđenim podacima za recept. Provjeri sastojke i deklaracije prije spremanja.</p>
-       <p>{draft.recipe.portionMode==='ai'?'AI prijedlog: ':''}{fmt(draft.recipe.portions,3)} porcija</p>
-       {#if draft.recipe.reviewWarning}<p class="error" role="status">AI provjera: {draft.recipe.reviewWarning}. Prvi valjani prijedlog je sačuvan.</p>{/if}
-       {#if draft.recipe.constraintIssues?.length}<p class="error" role="status">Prijedlog ima odstupanja od naputaka. Otvori ga za ispravak bez novog AI poziva.</p>{/if}
-       {#if draft.recipe.review}
-         {@const review=draft.recipe.review}
-         <p>{review.linkedCount} od {draft.recipe.ingredients.length} sastojaka povezano s deklaracijom.</p>
-         {#if review.stock}
-           {#if review.stock.issues.length}
-             <div class="nutrition-notice">
-               <strong>Neke količine nisu dostupne u zalihama</strong>
-               <ul>{#each review.stock.issues as item}
-                 <li>{item.name} · {item.kind==='unmatched'?'Nema povezane zalihe':'Nedostaje '+fmt(item.missing,3)+' '+(item.unit==='piece'?'kom':item.unit)}</li>
-               {/each}</ul>
-               <div class="nutrition-actions">
-                 {#if review.stock.maxPortions}
-                   <button type="button" class="btn" onclick={()=>{
-                     aiPortionMode='count';aiPortions=review.stock?.maxPortions??aiPortions;resetAi();
-                   }}>Pripremi novi upit za {fmt(review.stock.maxPortions,3)} porcija</button>
-                 {/if}
-                 <button type="button" class="btn" onclick={()=>{aiStockOnly=false;resetAi()}}>Ukloni ograničenje zaliha</button>
-               </div>
-             </div>
-           {:else}<p>Sve količine dostupne na zalihi.</p>{/if}
-         {/if}
-         <p>{review.kcalPerPortion==null?'Kalorije još nisu dostupne.':
-           (review.kcalPartial?'Najmanje ':'')+fmt(review.kcalPerPortion)+' kcal po porciji.'}
-           {#if draft.recipe.targets.kcalPerPortion!=null} Cilj · {fmt(draft.recipe.targets.kcalPerPortion)} kcal po porciji.{/if}</p>
-       {/if}
-       {#if !adoptedDrafts[draft.id]&&draft.recipe.ingredients.length}
-         <p class="quiet">Traženje zamjene šalje AI-ju sastojke, količine i upute ovog recepta.</p>
-       {/if}
-       <ul>{#each draft.recipe.ingredients as item,index (item)}
-         <li class="ai-draft-ingredient">
-           <span>{recipeIngredientName(item.searchName,item.name)} · {fmt(item.quantity,3)} {item.unit==='piece'?'kom':item.unit}
-             {#if item.match==='ambiguous'} · Više mogućih deklaracija
-             {:else if item.match==='restricted'} · Provjeri ograničenja iz profila
-             {:else if item.match==='automatic'} · USDA deklaracija odabrana
-             {:else if item.match==='unmatched'} · Odaberi deklaraciju{/if}
-           </span>
-         </li>
-       {/each}</ul>
-       {#if !adoptedDrafts[draft.id]}
-         {#await import('./AiIngredientSubstitution.svelte')}
-     <PanelNotice/>
-     {:then tool}<tool.default source={{draftId:draft.id}} recipe={draft.recipe} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
-     {:catch}<PanelNotice failed/>{/await}
-       {/if}
-       {#if aiUndo?.id===draft.id&&!adoptedDrafts[draft.id]}
-         <button type="button" class="btn" onclick={()=>undoDraftSubstitution(draft)}>Poništi zamjenu</button>
-       {/if}
-       <ol>{#each draft.recipe.steps as step,index}<li>{step}{#if draft.recipe.stepMinutes?.[index]} <small class="quiet">· {draft.recipe.stepMinutes[index]} min</small>{/if}</li>{/each}</ol>
-       {#if adoptedDrafts[draft.id]}
-         <a class="btn" href="#nutrition-recipes">Idi na spremljene recepte</a>
-       {:else}
-         <a class="btn nutrition-primary" href="#nutrition-recipes" onclick={()=>{recipeDraft=draft}}>Otvori kao novi recept</a>
-       {/if}
-     </article>
-   {/each}
- </article>
+   {:then chat}
+     <chat.default bind:session={aiSession} {recipeCategories} {busy} {action} {adoptedDrafts} {error}
+       onadopt={draft=>recipeDraft=draft} clearError={()=>error=''}/>
+   {:catch}
+     <PanelNotice failed/>
+   {/await}
  {:else if view==='catalog-supplements'}
  {#await import('./SupplementStock.svelte')}
    <p role="status">Učitavam dodatke…</p>
@@ -2248,6 +2098,15 @@
          <p>Količina · {fmt(editingEntry.quantity,3)} {editingEntry.unit==='piece'?'kom':editingEntry.unit==='portion'?'porcija':editingEntry.unit}</p>
        {/if}
        <DiaryEntryNutrients entry={editingEntry} quantity={editCanonical} compact={compactEntry}/>
+       {#if showStockShortages && editingEntry.nutrients.stockShortages?.length}
+         <section class="plan-shortage" aria-label="Manjak zaliha pri unosu">
+           <strong>Što je nedostajalo pri unosu</strong>
+           <p>Unos je uračunat u cijelosti. Skinuta je samo raspoloživa količina.</p>
+           <ul>{#each editingEntry.nutrients.stockShortages as item}
+             <li>{item.name} · {fmt(item.quantity,3)} {item.unit==='piece'?'kom':item.unit==='portion'?'porc.':item.unit}</li>
+           {/each}</ul>
+         </section>
+       {/if}
      {:else}
      {#if logKind==='portion'}
        <p>Gotova porcija</p>
@@ -2446,9 +2305,6 @@
  .refresh-caption {display:inline-grid}
  .refresh-caption > span {grid-area:1 / 1}
  .refresh-caption .concealed {visibility:hidden}
- .ai-stock-preview {max-height:14rem;overflow:auto}
- .ai-draft-ingredient {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;margin:.35rem 0}
- .ai-draft-ingredient span {overflow-wrap:anywhere;min-width:0}
  .daily-toolbar {justify-content:center}
  .daily-toolbar .nutrition-heading {flex-basis:100%;text-align:center}
  .daily-calendar {margin-top:.35rem}
@@ -2497,5 +2353,8 @@
  .recipe-edit-header {position:sticky;top:0;z-index:1;background:var(--surface);padding-block:.25rem .65rem;margin-bottom:.55rem;border-bottom:1px solid var(--line)}
  .nutrition-fields.entry-fields {grid-template-columns:minmax(0,1fr);align-items:start;gap:.75rem}
  .entry-fields > h4 {margin:0}
+ .plan-shortage {min-width:0;padding:12px 0 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+ .plan-shortage p {margin:4px 0;color:var(--muted)}
+ .plan-shortage ul {margin:8px 0 0;padding-inline-start:1.2rem;font-variant-numeric:tabular-nums}
  .nutrition-delete-entry {border-color:var(--ui-soft);color:var(--ui-rose)}
 </style>

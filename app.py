@@ -48,6 +48,31 @@ def _read_lab_ai_status() -> dict[str, object]:
         return dict(_lab_ai_last_status)
 
 
+async def _record_planned_meals() -> date | None:
+    from nutrition.service import NutritionService
+
+    day = core.iso_today()
+    service = NutritionService(core.archive_connection, core.iso_today)
+    try:
+        skipped = await finish_local_thread(service.record_due_meals, day, core.LOCAL_TZ)
+    except Exception as error:
+        # A temporary database error must not stop Studio or expose the diary.
+        logger.warning("Local meal posting deferred (%s)", type(error).__name__)
+        return None
+    if skipped:
+        logger.warning("Changed or unavailable meal entries left untouched: %d", skipped)
+    return day
+
+
+async def _watch_meal_day(posted: date | None) -> None:
+    # Observe the civil day, including after sleep and DST changes. No database
+    # polling on a completed day and no connection to the Garmin scheduler.
+    while True:
+        await asyncio.sleep(60 - core.time.time() % 60)
+        if posted != core.iso_today():
+            posted = await _record_planned_meals()
+
+
 async def _periodic_backups() -> None:
     while True:
         await asyncio.sleep(24 * 60 * 60)
@@ -137,6 +162,7 @@ async def lifespan(_app: FastAPI):
         logger.info("SQLite backup completed: %s", path.name)
     except (OSError, sqlite3.Error):
         logger.exception("Startup SQLite backup failed")
+    posted_day = await _record_planned_meals()
     history = _analytics_router.run_history
     # Retired activity-sync ledger is read only. A refusal must survive removal
     # of the old worker; the legacy/ordinary history keep their own owner.
@@ -149,6 +175,7 @@ async def lifespan(_app: FastAPI):
     _app.state.mcp_refresh = create_mcp_refresh(core, mcp, enabled=bool(core.GARMIN_MCP_EXECUTABLE), history=history,
                                                ratio_service=_app.state.load_ratio_history if extended else None)
     tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
+             asyncio.create_task(_watch_meal_day(posted_day), name="studio-meal-day"),
              history_task,
              asyncio.create_task(_app.state.readiness.serve()),
              asyncio.create_task(_app.state.hill.serve())]
