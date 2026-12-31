@@ -6,7 +6,8 @@
     const {run,duration,convert,display}=model;
     if(metric==='hr'){
       const total=run.zones.reduce((a,b)=>a+b,0);
-      return {total,rows:run.zones.map((v,i)=>({label:'Z'+(i+1),v})),caption:'Garmin · cijelo trčanje',base:duration};
+      const source=run.zoneSource==='fit'?'Izračun iz FIT pulsa · pragovi profila':'Garmin';
+      return {total,rows:run.zones.map((v,i)=>({label:'Z'+(i+1),v})),caption:source+' · cijelo trčanje',base:duration};
     }
     const [a,b]=range??[0,1];
     let entries:{sec:number;v:number}[]=[];

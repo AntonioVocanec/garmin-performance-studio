@@ -1,6 +1,6 @@
 import {runTab} from './run-navigation';
 import {expect, test, type Page} from '@playwright/test';
-import {mockOutdoorPair} from './run-conditions-fixture';
+import {mockOutdoorPair,selectOutdoorRun} from './run-conditions-fixture';
 import {mockDashboardApi} from './fixtures';
 
 test.use({serviceWorkers:'block',reducedMotion:'reduce'});
@@ -36,8 +36,7 @@ async function open(page:Page,partial=false){
     }});
   });
   await page.goto('/#activity-details');
-  await page.locator('.activity-select[data-activity-id="1001"]').press('Enter');
-  await expect(page.locator('#activity-name')).toHaveText('Easy run');
+  await selectOutdoorRun(page);
   await page.locator('#activity-conditions-root').getByRole('link',{name:'Otvori analizu trčanja'}).click();
   await runTab(page.locator('#run-analysis-panel'),'Pokazatelji');
   const region=page.locator('#run-analysis-panel').getByRole('region',{name:'Vrijeme i vjetar na ruti'});
@@ -118,6 +117,21 @@ test('short and uncovered splits retain measured zeroes, missing metrics and usa
   }
   await swap.press('Escape');
   await expect(compare).toBeFocused();
+});
+
+test('a stationary press survives a scroll jump that expands the run selector',async({page})=>{
+  await page.setViewportSize({width:320,height:820});
+  const {compare,first,second}=await open(page,true);
+  const selector=page.locator('#run-analysis-panel #izbor');
+  await compare.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
+  await expect(selector).toHaveClass(/compact/);
+  await compare.hover();
+  await page.mouse.down();
+  await page.locator('#app-content').evaluate(root=>root.scrollTo({top:0,behavior:'instant'}));
+  await expect(selector).not.toHaveClass(/compact/);
+  await page.mouse.up();
+  await expect(first).toHaveValue('1');
+  await expect(second).toHaveValue('3');
 });
 
 test('a new activity cannot inherit a split comparison and one kilometre cannot compare with itself',async({page})=>{

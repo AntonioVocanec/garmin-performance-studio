@@ -1,5 +1,5 @@
 <script lang="ts">
- import {onMount,untrack,tick} from 'svelte';
+ import {onMount,untrack,tick,flushSync} from 'svelte';
  import './run-analysis.css';
  import './insights/insights.css';
  import RunCatalog from './insights/RunCatalog.svelte';
@@ -159,7 +159,8 @@
    input.addEventListener('change',sync,{signal});
    window.addEventListener('dashboard:navigation',sync,{signal});
    window.addEventListener('analytics:dashboard',sync,{signal});
-   const stopGuard=guardPress(panel);
+   // Restore the compact selector's height before checking the pointer target.
+   const stopGuard=guardPress(panel,5,()=>flushSync(checkScroll));
    const stop=onRemoteNutritionChange(sync);
    sync();
    window.addEventListener('run:purpose-changed',()=>sourceRefresh++,{signal});
@@ -278,7 +279,7 @@
  ]);
  const currentWeather=$derived(runSources?.current);
  const weather=$derived(currentWeather?.showKilometers?{...currentWeather,showKilometers:openWind}:currentWeather);
- const windSection=$derived(view==='laps'&&lapMode==='wind');
+ const windSection=$derived(view==='laps'&&lapMode==='wind'&&!!currentWeather?.showKilometers);
  const half=$derived(insight?.activityId===runId?insight:null);
  const part=$derived.by(()=>{
    if(!range||!selected?.run.distanceMeters||!hasJourney)return;

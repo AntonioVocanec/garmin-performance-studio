@@ -8,7 +8,7 @@ import sqlite3
 from fastapi import HTTPException
 
 from . import activity_review, mcp_overview_settings as zones, mcp_profile_refresh
-from . import osm_local, period_archive_retention as retention, run_gps_view, run_insights_fit, user_profile
+from . import osm_local, period_archive_retention as retention, run_gps_view, run_insights_fit, run_recovery_time, user_profile
 from .mcp_activity_details import num
 from .mcp_activity_refresh import bound_record
 from .run_archive import LocalRuns
@@ -139,6 +139,11 @@ def laps_for(rows,s):
                 if 0<=steps<=300:lap['cadenceSpm']=steps
     return laps
 
+def _ordered(rows):
+    first=rows[0].get('lap')
+    return first in (0,1) and all(type(r.get('lap')) is int and r['lap']==first+i for i,r in enumerate(rows))
+
+
 def _unaligned_laps(mcp):
     """Keep ordered watch measurements separate from the activity's time/distance axes."""
     attempts=mcp.get('attempts')
@@ -147,14 +152,110 @@ def _unaligned_laps(mcp):
     rows=mcp.get('splits')
     laps=_lap_values(rows)
     if not laps or len(laps)>1000:return []
-    first=rows[0].get('lap')
-    if first not in (0,1) or any(type(r.get('lap')) is not int or r['lap']!=first+i for i,r in enumerate(rows)):return []
+    if not _ordered(rows):return []
     for key in ('distanceMeters','durationSeconds'):
         values=[l[key] for l in laps]
         if any(v is None or v<0 for v in values) or sum(values)<=0:return []
     return laps
 
-def one(row,store,scope,hill):
+
+def _watch_phases(rows, kinds, measured, work):
+    """Return end-exclusive lap groups. A recorded step may span several auto-laps."""
+    from .run_flexible_comparison import _exact, _read
+    groups=[]
+    if measured:
+        # Match the entire measured sequence, including rests and warm-up. Never use planned blocks.
+        index=0
+        for phase in _read({'actualBlocks':measured}):
+            start=index
+            meters=seconds=0
+            while index<len(rows):
+                if kinds[index] not in (None,phase['kind']):return []
+                meters+=rows[index]['distanceMeters']
+                seconds+=rows[index]['durationSeconds']
+                index+=1
+                if _exact(phase,meters,seconds):break
+            else:return []
+            groups.append((phase['kind'],start,index))
+        return groups if index==len(rows) else []
+    # A saved series can identify consecutive active laps without a step index.
+    # Its numbers, individual durations and distances are all checked below.
+    individual=isinstance(work,list) and len(work)==kinds.count('active')
+    for i,kind in enumerate(kinds):
+        if not kind:return []
+        if not individual and kind=='active' and i and kinds[i-1]=='active':
+            step=rows[i].get('workoutStep')
+            previous=rows[i-1].get('workoutStep')
+            if any(type(n) is not int or not 0<=n<=1000 for n in (step,previous)):return []
+            if step==previous:
+                groups[-1]=(kind,groups[-1][1],i+1)
+                continue
+        groups.append((kind,i,i+1))
+    return groups
+
+
+def _watch_work(record, mcp, rows, laps, aligned, distance):
+    """Add only verified roles. Nonmatching totals never produce chart coordinates."""
+    from .run_flexible_comparison import WATCH_KINDS, _exact
+    if not laps or len(laps)>1000 or not _ordered(rows):return []
+    attempts=mcp.get('attempts')
+    def verified(key):
+        item=attempts.get(key) if isinstance(attempts,dict) else None
+        return isinstance(item,dict) and item.get('state')=='verified'
+    watch=rows is mcp.get('splits')
+    if aligned and watch and not verified('splits'):return []
+    kinds=[]
+    for row,lap in zip(rows,laps):
+        raw=row.get('intensity') if watch else None
+        kind=WATCH_KINDS.get(raw) if isinstance(raw,str) else None
+        step=row.get('workoutStep')
+        if raw=='INTERVAL' and type(step) is int and 0<=step<=1000:
+            kind='active'
+        if kind in ('warmup','cooldown','recovery'):
+            lap['kind']='rest' if raw in ('REST','INTERVAL_REST') else kind
+        kinds.append(kind)
+    if not aligned:return []
+    typed=mcp.get('actualBlocks') if verified('typed') else None
+    work=record.get('work') if record.get('protocol') else None
+    groups=_watch_phases(rows,kinds,typed or record.get('actualBlocks'),work)
+    for kind,i,j in groups:
+        if kind!='active':
+            for lap in laps[i:j]:lap.setdefault('kind',kind)
+    active=[(i,j) for kind,i,j in groups if kind=='active']
+    if len(active)<2:return []
+    # Ordinary auto-laps can all carry ACTIVE. A series or intervening recoveries
+    # must independently establish that these are work intervals.
+    if not work and not any(k=='recovery' and active[0][1]<=i<active[-1][0] for k,i,j in groups):return []
+    if work and (not isinstance(work,list) or len(work)!=len(active)):return []
+    easy=record.get('easy') if work else None
+    if easy and (not isinstance(easy,list) or any(type(n) is not int or not 1<=n<=len(active) for n in easy)):return []
+    edges=[0]
+    for lap in laps:edges.append(edges[-1]+lap['distanceMeters'])
+    result=[]
+    for n,(i,j) in enumerate(active,1):
+        meters=edges[j]-edges[i]
+        seconds=sum(l['durationSeconds'] for l in laps[i:j])
+        if meters<=0:return []
+        target=None
+        if work:
+            saved=work[n-1]
+            if (not isinstance(saved,dict) or type(saved.get('number')) is not int or saved['number']!=n
+                or not _exact({'meters':meters,'seconds':seconds},saved.get('meters'),saved.get('seconds'))):return []
+            target=num(saved.get('target'),60,1800)
+        if easy and n in easy:continue
+        if edges[j]>distance+1e-6:return []
+        pulse=None
+        if all(num(l.get('avgHeartRate'),40,240) is not None for l in laps[i:j]):
+            pulse=sum(l['avgHeartRate']*l['durationSeconds'] for l in laps[i:j])/seconds
+        result.append(dict(startMeters=edges[i],endMeters=min(edges[j],distance),seconds=seconds,
+                           pulse=pulse,pace=seconds*1000/meters,target=target))
+    if len(result)<2:return []
+    for n,(i,j) in enumerate(active,1):
+        for lap in laps[i:j]:lap['kind']='recovery' if easy and n in easy else 'work'
+    return result
+
+
+def one(row,store,scope,hill,*,profile_floors=None,recovery_core=None):
     try:
         snap=json.loads(row['data_json'] or '{}')
     except (ValueError,TypeError):
@@ -188,6 +289,12 @@ def one(row,store,scope,hill):
         if number(v) is not None:summary[k]=v
     summary.update(distanceMeters=distance,durationSeconds=timer)
     dto=run_insights_fit.summary_for(run,mcp)
+    if recovery_core is not None:
+        # The verified source start and elapsed time stay on the server.
+        hours = run_recovery_time.archived_hours(recovery_core, scope,
+            dict(run, day=date, s=summary, summaryDTO=dto))
+        if hours is not None:
+            summary['recoveryHours'] = hours
     # Garmin activity summaries use cm for stride length. Preserve already
     # normalized activity measurements, including zero where recorded.
     for key,source,lo,hi in (
@@ -200,8 +307,13 @@ def one(row,store,scope,hill):
     if not isinstance(zone_seconds,list) or len(zone_seconds)!=5 or not all(number(v)!=None and v>=0 for v in zone_seconds) or not sum(zone_seconds):zone_seconds=[]
     track=details.get('track') or {}
     bins=samples(track,run)
-    laps=laps_for(mcp.get('splits'),summary) or laps_for(details.get('splits'),summary)
+    source=mcp.get('splits')
+    laps=laps_for(source,summary)
+    if not laps:
+        source=details.get('splits')
+        laps=laps_for(source,summary)
     unaligned=[] if laps else _unaligned_laps(mcp)
+    watch_work=_watch_work(record,mcp,source if laps else mcp.get('splits'),laps or unaligned,bool(laps),distance)
     checked=_measurements(run,record)[1]
     measured=[v[6] for v in bins if v[6] and v[6]>0]
     unit=_cadence_unit(sum(measured)/len(measured),summary.get('averageCadence')) if measured else None
@@ -248,8 +360,14 @@ def one(row,store,scope,hill):
         if obs.get('status') in ('available','partial'):
             weather.update(numeric(obs,'humidity wind gust direction rain'))
             if number(obs.get('temp'))!=None:weather['temperature']=obs['temp']
+    derived_zones = {}
+    if not zone_seconds and profile_floors and mcp.get('fitTrace'):
+        zone_seconds = run_insights_fit.pulse_zones(run, mcp, profile_floors)
+        if zone_seconds:
+            derived_zones['zoneSource'] = 'fit'
     return dict(id=aid,type=run['type'],day=date,cadenceUnit=unit,date=run['date'],name=str(row['name'] or 'Trčanje')[:150],indoor=run['type']=='treadmill_running',
-                s=summary, zones=zone_seconds, km=km, laps=laps, unalignedLaps=unaligned,
+                **derived_zones,
+                s=summary, zones=zone_seconds, km=km, laps=laps, unalignedLaps=unaligned, watchWork=watch_work,
                 bins=bins, period=period, hill=profile,weather=weather,path=[])
 
 def detail(core, request, key, day, sport, route):
@@ -260,10 +378,11 @@ def detail(core, request, key, day, sport, route):
         row = _selected(db, key, day, sport)
         review = activity_review.read(db, key, day)
     review.pop("ok", None)
-    run = one(row, LocalRuns(core.ARCHIVE_PATH), scope, request.app.state.hill.data)
+    weights, profile = config(core, scope)
+    run = one(row, LocalRuns(core.ARCHIVE_PATH), scope, request.app.state.hill.data,
+              profile_floors=profile.get('floors'), recovery_core=core)
     if run is None:
         raise HTTPException(404, "Trčanje nema valjane podatke.", headers=PRIVATE)
-    weights, profile = config(core, scope)
     weight = weights.get(str(day))
     if weight and run["s"].get("power") is not None:
         run["s"]["powerPerKg"] = round(run["s"]["power"] / weight, 5)

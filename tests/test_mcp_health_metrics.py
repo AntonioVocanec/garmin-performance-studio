@@ -102,6 +102,42 @@ class HealthArchiveTests(unittest.TestCase):
   with self.assertRaises(ValueError):self.cap(TOOL,{**PULSE,'latest_spo2_percent':98},offset=20)
   self.assertEqual(self.read('pulseOxDaily'),prior)
 
+ def test_post_exercise_hours_zero_absence_and_same_timestamp_conflict(self):
+  self.cap(READY,READINESS)
+  self.assertEqual(self.read('postExerciseRecovery'),{})
+  example=dict(READINESS[1],recovery_time_hours=0)
+  self.cap(READY,[example],10)
+  self.cap(READY,[dict(example,recovery_time_hours=2.3)],20)
+  self.cap(READY,[example],30)
+  samples=self.read('postExerciseRecovery')['mcp']['readings']['value']
+  self.assertEqual([x['recoveryHours'] for x in samples],[0,2.3])
+  self.assertTrue(all(x['context']=='AFTER_POST_EXERCISE_RESET' for x in samples))
+  self.assertNotIn('recoveryHours',str(self.read('readinessScores')))
+  # Wake-up, realtime and invalid hour values do not erase the observations.
+  self.cap(READY,[dict(example,context='UPDATE_REALTIME_VARIABLES'),READINESS[0]],40)
+  for index,invalid in enumerate((True,-1,None,200,'8')):
+   self.cap(READY,[dict(example,recovery_time_hours=invalid)],50+index)
+  self.assertEqual(self.read('postExerciseRecovery')['mcp']['readings']['value'],samples)
+  with self.assertRaises(ValueError):
+   self.cap(READY,[dict(example,score=99,recovery_time_hours=4)],70)
+  self.assertEqual([x['recoveryHours'] for x in self.read('postExerciseRecovery')['mcp']['readings']['value']],[0,2.3,4])
+
+ def test_recovery_separate_pack_is_owner_bound_and_restorable(self):
+  self.cap(READY,[dict(READINESS[1],recovery_time_hours=7.5)])
+  zpath=self.folder/'recovery.zip'
+  with ZipFile(zpath,'w') as bundle:
+   for name,data in archive.iter_backup_entries(self.folder,self.db,self.scope,zone=TZ,
+           namespace=archive.RECOVERY_FOLDER):bundle.writestr(name,data)
+  dest=self.folder/'restored';dest.mkdir();db2=dest/'new.sqlite3'
+  with closing(sqlite3.connect(db2)) as db:db.execute('CREATE TABLE fixture (value INT)');db.commit()
+  scope2=(retention._ref(db2),self.scope[1])
+  (dest/retention.BIND).write_bytes(retention._binding(db2,scope2[1]))
+  self.assertEqual(archive.restore_recovery_entries(zpath,dest,db2,scope2,zone=TZ),1)
+  self.assertEqual(archive.read_day(dest,db2,scope2,day=DAY,source='postExerciseRecovery',zone=TZ),
+                   self.read('postExerciseRecovery'))
+  with self.assertRaises(ValueError):
+   archive.read_day(dest,db2,self.scope,day=DAY,source='postExerciseRecovery',zone=TZ)
+
  def test_readiness_scores_only_preserve_context_and_local_time(self):
   self.assertEqual(self.cap(READY,READINESS)['saved'],1)
   value=self.local_readiness();self.assertTrue(value['partial']);self.assertFalse(value['primaryTrackerKnown']);self.assertFalse(value['utcTimestampsKnown']);self.assertFalse(value['fullFactorsAvailable'])

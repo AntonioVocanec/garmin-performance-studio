@@ -88,6 +88,41 @@ class RunInsightsAPI(unittest.TestCase):
         self.assertNotIn("do-not-export", reply.text)
         self.assertNotIn(self.scope[1], reply.text)
 
+    def test_recovery_is_local_and_rechecked_against_other_sports(self):
+        snapshot = dict(RUN, date=DAY + "T01:00:00", elapsedSeconds=300, isRun=True)
+        reading = dict(timestampLocal=DAY + "T01:05:45", context="AFTER_POST_EXERCISE_RESET",
+                       recoveryHours=0)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("DELETE FROM activities WHERE activity_id <> ?", (KEY,))
+            db.execute("UPDATE analytics_activity_snapshots SET data_json=?", (json.dumps(snapshot),))
+            db.commit()
+        with patch.object(api.run_recovery_time.archive, "read_day",
+                          return_value={"mcp": {"readings": {"value": [reading]}}}) as source:
+            self.assertEqual(self.get().json()["run"]["s"]["recoveryHours"], 0)
+            self.assertEqual(source.call_args.kwargs["source"], "postExerciseRecovery")
+            with closing(sqlite3.connect(self.db)) as db:
+                db.execute("INSERT INTO activities VALUES('44',?,'cycling',0,'Test C',2000,300,130,80,10)", (DAY,))
+                db.execute("INSERT INTO analytics_activity_snapshots VALUES('44',?)",
+                           (json.dumps(dict(snapshot, id="44", type="cycling", isRun=False)),))
+                db.commit()
+            self.assertNotIn("recoveryHours", self.get().json()["run"]["s"])
+            with closing(sqlite3.connect(self.db)) as db:
+                db.execute("DELETE FROM analytics_activity_snapshots WHERE activity_id='44'")
+                db.execute("UPDATE analytics_activity_snapshots SET data_json=?", (json.dumps(RUN),))
+                db.commit()
+            def bound(start, meters):
+                dto = dict(startTimeLocal=DAY+"T"+start, startTimeGMT=DAY+"T00:00:00",
+                           duration=300, elapsedDuration=300, distance=meters)
+                return dict(scope=list(self.scope), schema=1, attempts={"summary":{"state":"verified"}},
+                            summaryDTO=dto)
+            self.store.update(RUN, mcpActivity=bound("01:00:00",1000))
+            self.assertNotIn("recoveryHours", self.get().json()["run"]["s"])
+            other = dict(RUN, id="44", type="cycling", distanceMeters=2000)
+            self.store.update(other, mcpActivity=bound("00:20:00",2000))
+            response = self.get()
+            self.assertEqual(response.json()["run"]["s"]["recoveryHours"], 0)
+            self.assertNotIn("summaryDTO", response.text)
+
     def test_unaligned_watch_measurements_are_separate_and_only_for_this_run(self):
         rows=[dict(lap=i, distanceMeters=520, durationSeconds=150, power=0, private='hidden') for i in [1,2]]
         entry=dict(scope=list(self.scope),schema=1,attempts={'splits':{'state':'partial'}},splits=rows)
@@ -122,6 +157,108 @@ class RunInsightsAPI(unittest.TestCase):
         self.assertEqual(len(api._unaligned_laps(entry)),2)
         for bad in [dict(lap=0),dict(lap=3),dict(durationSeconds=-1),dict(distanceMeters=None)]:
             self.assertFalse(api._unaligned_laps({**entry,'splits':[first,{**last,**bad}]}))
+
+    def watch(self, roles, **extra):
+        rows=[dict(lap=i, intensity=role, distanceMeters=1000/len(roles),
+                   durationSeconds=300/len(roles), avgHeartRate=100+10*i)
+              for i,role in enumerate(roles,1)]
+        return dict(scope=list(self.scope),schema=1,attempts={'splits':{'state':'verified'}},
+                    splits=rows,**extra)
+
+    def test_watch_interval_roles_and_measured_boundaries_on_treadmill(self):
+        sport='treadmill_running'
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("UPDATE activities SET sport=? WHERE activity_id=?", (sport,KEY))
+            db.commit()
+        entry=self.watch(['WARMUP','ACTIVE','REST','ACTIVE','RECOVERY','COOLDOWN'])
+        self.store.update({**RUN,'type':sport},mcpActivity=entry)
+        result=self.get(type=sport).json()['run']
+        self.assertTrue(result['indoor'])
+        self.assertEqual([x['kind'] for x in result['laps']],
+                         ['warmup','work','rest','work','recovery','cooldown'])
+        a,b=result['watchWork']
+        self.assertAlmostEqual(a['startMeters'],1000/6)
+        self.assertAlmostEqual(b['endMeters'],4000/6)
+        self.assertAlmostEqual(b['pace'],300)
+        self.assertEqual((a['pulse'],b['pulse']),(120,140))
+        self.assertIsNone(a['target'])
+
+    def test_watch_actual_blocks_can_join_auto_laps_but_never_shift_a_phase(self):
+        entry=self.watch(['WARMUP','ACTIVE','ACTIVE','RECOVERY','ACTIVE','COOLDOWN'])
+        entry['splits'][1].update(durationSeconds=30)
+        entry['splits'][2].update(durationSeconds=70)
+        phases=[dict(kind=k,startMeters=round(a*1000/6,3),endMeters=round(b*1000/6,3),seconds=(b-a)*50)
+                for k,a,b in [('warmup',0,1),('active',1,3),('recovery',3,4),('active',4,5),('cooldown',5,6)]]
+        self.store.update(RUN,mcpActivity=entry,actualBlocks=phases)
+        run=self.get().json()['run']
+        self.assertEqual(len(run['laps']),6)
+        a,b=run['watchWork']
+        self.assertEqual((a['pulse'],a['seconds'],a['endMeters']),(127,100,500))
+        self.assertAlmostEqual(b['startMeters'],4000/6)
+        for bad in (dict(seconds=97),dict(endMeters=499),dict(kind='recovery'),dict(startMeters=10)):
+            self.store.update(RUN,actualBlocks=[phases[0],{**phases[1],**bad},*phases[2:]])
+            self.assertEqual(self.get().json()['run']['watchWork'],[])
+        entry['attempts']['typed']={'state':'verified'}
+        entry['actualBlocks']=phases
+        self.store.update(RUN,mcpActivity=entry)
+        self.assertEqual(self.get().json()['run']['watchWork'],[a,b])
+
+    def test_watch_saved_series_requires_all_work_laps_in_order(self):
+        entry=self.watch(['ACTIVE','RECOVERY','ACTIVE','REST','ACTIVE'])
+        work=[dict(number=i,seconds=60,meters=200,target=260+i) for i in [1,2,3]]
+        self.store.update(RUN,mcpActivity=entry,protocol='saved',work=work,easy=[2])
+        run=self.get().json()['run']
+        self.assertEqual([r['target'] for r in run['watchWork']],[261,263])
+        self.assertEqual(run['laps'][2]['kind'],'recovery')
+        for bad in (dict(number=1),dict(seconds=65),dict(meters=215)):
+            self.store.update(RUN,work=[work[0],{**work[1],**bad},work[2]])
+            self.assertFalse(self.get().json()['run']['watchWork'])
+
+    def test_watch_saved_series_can_identify_consecutive_active_laps_without_steps(self):
+        entry=self.watch(['WARMUP','ACTIVE','ACTIVE','ACTIVE','COOLDOWN'])
+        self.store.update(RUN,mcpActivity=entry)
+        self.assertFalse(self.get().json()['run']['watchWork'])
+        work=[dict(number=i,seconds=60,meters=200) for i in [1,2,3]]
+        self.store.update(RUN,protocol='saved',work=work)
+        self.assertEqual(len(self.get().json()['run']['watchWork']),3)
+        entry['attempts']['splits']['state']='partial'
+        self.store.update(RUN,mcpActivity=entry)
+        run=self.get().json()['run']
+        self.assertFalse(run['watchWork'])
+        self.assertTrue(all('kind' not in row for row in run['laps']))
+
+    def test_watch_interval_type_needs_structured_steps_and_pulse_needs_complete_coverage(self):
+        entry=self.watch(['INTERVAL','INTERVAL','RECOVERY','INTERVAL'])
+        self.store.update(RUN,mcpActivity=entry)
+        self.assertFalse(self.get().json()['run']['watchWork'])
+        for i in [0,1,3]:entry['splits'][i]['workoutStep']=0
+        entry['splits'][1].pop('avgHeartRate')
+        self.store.update(RUN,mcpActivity=entry)
+        a,b=self.get().json()['run']['watchWork']
+        self.assertEqual([a['seconds'],b['seconds']],[150,75])
+        self.assertEqual([a['pulse'],b['pulse']],[None,140])
+
+    def test_watch_ambiguous_or_unaligned_laps_do_not_imply_work(self):
+        for roles in (['ACTIVE']*4,['INTERVAL']*4,['ACTIVE','REST','UNKNOWN','ACTIVE'],
+                      ['ACTIVE','ACTIVE','REST','ACTIVE']):
+            self.store.update(RUN,mcpActivity=self.watch(roles))
+            self.assertFalse(self.get().json()['run']['watchWork'])
+        entry=self.watch(['ACTIVE','ACTIVE','REST','ACTIVE'])
+        for i in [0,1]:entry['splits'][i]['workoutStep']=1
+        self.store.update(RUN,mcpActivity=entry)
+        self.assertEqual([r['seconds'] for r in self.get().json()['run']['watchWork']],[150,75])
+        entry['splits'][2]['lap']=5
+        self.store.update(RUN,mcpActivity=entry)
+        self.assertFalse(self.get().json()['run']['watchWork'])
+        entry['splits'][2].update(lap=3,distanceMeters=300)
+        self.store.update(RUN,mcpActivity=entry)
+        run=self.get().json()['run']
+        self.assertEqual(run['unalignedLaps'][2]['kind'],'rest')
+        self.assertFalse(run['watchWork'])
+        entry['scope']=[self.scope[0],'b'*64]
+        self.store.update(RUN,mcpActivity=entry)
+        run=self.get().json()['run']
+        self.assertFalse(run['watchWork'] or run['laps'] or run['unalignedLaps'])
         self.assertFalse(api._unaligned_laps({**entry,'attempts':{}}))
 
     def test_mismatch_and_nonrun_rejected_before_private_reads(self):

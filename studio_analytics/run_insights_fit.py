@@ -1,4 +1,5 @@
 """Read-only, non-location projections of the selected run's bound FIT record."""
+from bisect import bisect_right
 from itertools import groupby, pairwise
 from math import ceil
 from statistics import median
@@ -182,6 +183,38 @@ def verified_chart(run, mcp):
                 or not _near(sessions[0]['timerSeconds'], timer, 1)):
             return None
     return chart
+
+
+def pulse_zones(run, mcp, floors):
+    """Derive a fallback only from verified samples on a continuous timer.
+
+    Unmeasured gaps and readings below the first threshold remain uncovered.
+    No scaling to the full duration, interpolation over pauses or lap averages.
+    """
+    if (not isinstance(floors, list) or len(floors) != 5
+            or any(num(x, 25, 240) is None for x in floors)
+            or any(a >= b for a, b in pairwise(floors))):
+        return []
+    chart = verified_chart(run, mcp)
+    if not chart:
+        return []
+    trace = mcp['fitTrace']
+    start, end = trace['startGmt'], trace['endGmt']
+    duration = run['durationSeconds']
+    if abs(end - start - duration) >= 1:
+        return []
+    points = _points(chart, start, end, run['distanceMeters'])
+    seconds = [0.] * 5
+    coverage = 0.
+    for left, right in pairwise(points):
+        dt = min(right[0], duration) - left[0]
+        if not 0 < dt <= 5 or left[2] is None or right[2] is None:
+            continue
+        coverage += dt
+        zone = bisect_right(floors, right[2]) - 1
+        if zone >= 0:
+            seconds[zone] += dt
+    return seconds if coverage >= MIN_COVERAGE * duration and sum(seconds) else []
 
 
 def projection(run, mcp, *, need_bins, need_km, need_hill):

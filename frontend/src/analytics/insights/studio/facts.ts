@@ -1,5 +1,5 @@
 import {clock,stepFlight,validCadence,type Model} from './data.ts';
-import {num} from '../overview/metrics.ts';
+import {num,recoveryValue} from '../overview/metrics.ts';
 export function factsFor(m:Model){
   const {s,weather:w}=m.run,{distance,duration,profile,math}=m;
   type Field=[string,string];
@@ -12,7 +12,7 @@ export function factsFor(m:Model){
     puls:[['Prosječni puls',v('avgHeartRate','bpm')],['Najviši puls',v('maxHeartRate','bpm')],
       ['Prosjek / HRmax',value(s.avgHeartRate&&profile.max?s.avgHeartRate*100/profile.max:null,'%',1)],
       ['Energija',v('calories','kcal')],['Aerobni učinak',v('trainingEffect','',1)],['Anaerobni učinak',v('anaerobicEffect','',1)],
-      ['Garminovo opterećenje',v('trainingLoad')],['TRIMP · procjena',value(math.overview.trimp)],['Pa:Hr · procjena',value(m.paceDrift,'%',1)],['Pw:Hr · procjena',value(m.powerDrift,'%',1)]],
+      ['Garminovo opterećenje',v('trainingLoad')],['Oporavak nakon vježbe',math.overview.recoveryHours===null?'—':recoveryValue(math.overview.recoveryHours)+' h'],['Pa:Hr · procjena',value(m.paceDrift,'%',1)],['Pw:Hr · procjena',value(m.powerDrift,'%',1)]],
     tempo:[['Prosječni tempo',clock(m.pace)+' /km'],['Prosječna brzina',value(distance*3600/duration,'km/h',1)],
       ['Najviša brzina',value(s.maxSpeedMps&&3.6*s.maxSpeedMps,'km/h',1)],['Najbrži tempo',s.maxSpeedMps?clock(1000/s.maxSpeedMps)+' /km':'—'],
       ['Efektivni VO₂max',value(math.overview.vo2,'',2)],['Metri po otkucaju',value(s.avgHeartRate?distance*60000/duration/s.avgHeartRate:null,'m',2)],

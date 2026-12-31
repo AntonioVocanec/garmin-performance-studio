@@ -1,5 +1,4 @@
-/* Shared visual language for Overview, Training & Load, Nutrition and Laboratory.
-   Metric colours, chart shapes, layout-specific geometry and accessibility roles stay local. */
+/* Shared neutral surfaces. Chart scales and status colours keep their own palettes. */
 :root {
  --studio-ui-space-2:8px;
  --studio-ui-space-tight:10px;
@@ -8,73 +7,165 @@
  --studio-ui-space-4:16px;
  --studio-ui-space-5:20px;
  --studio-ui-space-6:24px;
- --studio-ui-radius-control:10px;
+ --studio-ui-radius-control:9px;
  --studio-ui-radius-card:14px;
  --studio-ui-radius-dialog:16px;
  --studio-ui-touch:44px;
  --studio-ui-panel-padding:16px;
  --studio-ui-dialog-width:40rem;
  --studio-ui-text-detail:var(--text-detail);
+ --bg:#0a0a0a;
+ --surface:#141414;
+ --surface-hi:#202020;
+ --line:#343434;
+ --text:#fafafa;
+ --muted:#b8b8b8;
+ --shadow:none;
+ --studio-stroke:#484848;
+ --studio-font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
 }
-.shell[data-active-view] :where(.panel){border-radius:var(--studio-ui-radius-card)}
-.shell[data-active-view] :where(.btn,.ps-menu button){min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)}
-.shell[data-active-view] :where(.quick-nav a){min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)}
+body {font-family:var(--studio-font);background:var(--bg);accent-color:var(--text)}
+.app-frame {background:var(--bg);color:var(--text)}
+.app-frame :is(button,input,textarea,select){font-family:var(--studio-font)}
+.shell[data-active-view] :where(.btn,.ps-menu button,.quick-nav a,.blood-lab-file-row button,.blood-lab-file input::file-selector-button,.blood-lab-comparisons>summary){
+ min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)
+}
 .shell[data-active-view] :where(.panel-title,.section-head){gap:var(--studio-ui-space-3)}
-.shell[data-active-view] :where(.blood-lab-file-row button,.blood-lab-file input::file-selector-button,.blood-lab-comparisons>summary){min-height:var(--studio-ui-touch);border-radius:var(--studio-ui-radius-control)}
-
-/* Navigation, surfaces and controls shared by all five views. */
-body {
- background:radial-gradient(ellipse at 10% 0%,rgba(59,130,148,.22),transparent 42%),var(--bg);
- accent-color:var(--cyan);
+#app-content :is(.panel,.hero-main,.hero-side,.metric,.snapshot-card,.person-card,.dashboard-view-heading),
+.shell .v1 .v1-card,.shell .ov .ov-card,.shell #ps-summary,
+#dashboard-view-performance :is(.ps-menu,.gear-card,.vo-layout,.vo-head,.load-focus-band,.ecg-latest,.ox-daily-archive),
+#dashboard-view-performance #running-economy :is(article,aside),.shell #pulse-ox-acclimation .card {
+ background:var(--surface);border-color:var(--line);border-radius:var(--studio-ui-radius-card);box-shadow:none;
 }
-:where(.shell) :is(.panel,.hero-main,.hero-side,.metric,.snapshot-card) {
- background:linear-gradient(148deg,var(--surface),color-mix(in srgb,var(--surface) 78%,var(--bg)));
- border-radius:var(--studio-ui-radius-card);
+.shell :is(.section-head,.panel-title,.person-head) :is(h1,h2,h3),.shell .v1 .v1-heading,.shell .nutrition :is(h2,h3) {
+ font-weight:600;letter-spacing:-.025em;color:var(--text)
 }
-.topbar .toolbar input,.shell .btn:not(:disabled,:hover,[aria-pressed=true],[aria-selected=true]) {
- background-color:var(--surface);
+.shell :is(.eyebrow,.v1-kicker,.focus-label) {
+ color:var(--muted);font-weight:550;letter-spacing:.105em
 }
-.topbar .toolbar input:focus-visible,#studio-theme:focus-visible {
- outline:3px solid var(--cyan);outline-offset:3px;
+.shell .hero-main::after {display:none}
+.shell .topbar {padding-bottom:14px;border-bottom:1px solid var(--line)}
+.topbar .brand {min-width:0;overflow-wrap:anywhere;letter-spacing:-.025em;font-weight:600}
+.topbar .brand-lockup {position:relative}
+.topbar .brand-lockup::after {
+ content:"";position:absolute;inset:-10px -100px -10px 100%;pointer-events:none;
+ background:radial-gradient(circle,var(--muted) .7px,transparent 1px) center/7px 7px;
+ mask-image:radial-gradient(ellipse,#0005,transparent 68%);
+}
+.shell .btn:not(:disabled,:hover,[aria-pressed=true],[aria-selected=true]),
+.shell .toolbar input,.shell .nutrition :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea),
+.shell .person-edit :is(input,select),.shell #blood-labs :is(select,input[type=search]),
+.shell #ps-summary .load-summary-actions .btn:not([aria-expanded=true]),.app-frame .toolbar #date {
+ color:var(--text);background:var(--surface-hi);border-color:var(--studio-stroke);border-radius:var(--studio-ui-radius-control)
 }
 #studio-theme {
  flex:none;width:var(--studio-ui-touch);height:var(--studio-ui-touch);padding:0;
- background:var(--surface-hi);border-color:var(--line);color:var(--amber);
+ background:var(--surface);border-color:var(--line);color:var(--text);border-radius:var(--studio-ui-radius-control)
 }
-#studio-theme:hover {border-color:currentColor}
-#studio-theme[aria-pressed=true] {color:var(--violet)}
+#studio-theme:hover,.shell .toolbar :is(.btn,input):hover {border-color:var(--muted);color:var(--text)}
 #studio-theme[aria-pressed=false] .moon,#studio-theme[aria-pressed=true] .sun {display:none}
-.topbar .brand {min-width:0;overflow-wrap:anywhere}
-@media(max-width:370px) {
+.topbar .toolbar input:focus-visible,#studio-theme:focus-visible,.app-frame .btn:focus-visible {
+ outline:2px solid var(--text);outline-offset:3px
+}
+@media(min-width:1000px){
+ main.shell {padding-top:30px}
+ .shell .topbar {padding-bottom:20px;margin-bottom:24px}
+ .shell .section-head {margin-bottom:14px}
+}
+@media(max-width:850px){.topbar .brand-lockup::after{display:none}}
+@media(max-width:370px){
  main.shell[data-active-view=overview]:has(.v1) .topbar .brand-lockup {display:flex}
 }
-.app-frame .navigation-dock {
- background:color-mix(in srgb,var(--surface) 56%,var(--bg));
- box-shadow:0 -4px 16px rgba(2,10,16,.09);
+
+/* Keep navigation dimensions stable between normal, selected and focused states. */
+.app-frame .navigation-dock {background:var(--bg);box-shadow:none}
+.app-frame :is(.navigation-dock,.nutrition-subnav) :is(.dashboard-tab,.quick-nav a,.nutrition-subnav a),
+#run-analysis-panel .view-tabs button {
+ color:var(--muted);font-weight:550;border-radius:0;border-color:transparent;background:transparent;box-shadow:none
 }
-.navigation-dock .dashboard-tabs .dashboard-tab {
- border-radius:var(--studio-ui-radius-control);
+.app-frame .navigation-dock .dashboard-tabs .dashboard-tab[aria-selected=true],
+.app-frame .navigation-dock .quick-nav a[aria-current=location],
+.app-frame .nutrition-subnav a[aria-current=page],
+#run-analysis-panel .view-tabs button[aria-selected=true] {
+ color:var(--text);background:transparent;box-shadow:inset 0 -2px currentColor
 }
-.navigation-dock .dashboard-tabs .dashboard-tab[aria-selected=true] {
- color:var(--mint);background:color-mix(in srgb,var(--mint) 10%,var(--surface));
- border-color:color-mix(in srgb,var(--mint) 27%,var(--surface));box-shadow:inset 0 -2px var(--mint);
+.app-frame .navigation-dock :is(.dashboard-tab,.quick-nav a):hover,
+#run-analysis-panel .view-tabs button:hover {color:var(--text);background:var(--surface-hi)}
+.navigation-dock .quick-nav[data-v1] button {color:var(--muted)}
+.app-frame :is(#ps-rail,#ps-tools) h3 {color:var(--muted);font-weight:550;letter-spacing:.105em}
+.app-frame :is(#ps-rail,#ps-tools,#ps-mobile) :is(a,button) {
+ color:var(--muted);background:transparent;border-color:transparent
+}
+.app-frame :is(#ps-rail,#ps-tools) a:hover {color:var(--text);background:var(--surface-hi)}
+.app-frame :is(#ps-rail,#ps-tools) a[aria-current] {
+ color:var(--text);background:var(--surface);border-color:transparent;box-shadow:inset 2px 0 currentColor;border-radius:0;font-weight:600
+}
+.app-frame #ps-mobile :is(a[aria-current],button.selected) {
+ color:var(--text);background:transparent;border-color:transparent;box-shadow:inset 0 -2px currentColor;border-radius:0
 }
 
-/* Series colours also occur in inline SVG, canvas and late-loaded reports.
-   Adapt their lightness together, keeping plots and their keys in sync without
-   redrawing them. A modal lives in the browser's top layer, outside the frame. */
+/* Views that also ship their own local surface tokens. */
+.app-frame,.shell #ps-summary {
+ --ps-muted:var(--muted);--ps-card:var(--surface);--ps-line:var(--line);--ps-bg:var(--bg);
+ --summary-rule:var(--line);--summary-muted:var(--muted)
+}
+.shell #ps-summary .load-summary-heading h2 {font-weight:600;letter-spacing:-.025em}
+.shell #ps-summary .load-summary-heading p {color:var(--muted);font-weight:550;letter-spacing:.105em}
+#dashboard-view-performance :is(.vo-switch,.lf-tabs,.ps-options,.native-performance-periods),
+#running-economy .switch {background:var(--surface-hi);border-color:var(--line)}
+.shell #training-readiness-panel[open],.shell .tr-preview,.shell .night-report {
+ --ink:var(--text);--dim:var(--muted);--line-hs:var(--line);--card:var(--surface);
+ --rd-card:var(--surface);--rd-edge:var(--line);--rd-soft:var(--muted);--rd-radius:var(--studio-ui-radius-card);
+ color:var(--text);background:var(--bg);border-color:var(--line);font-family:var(--studio-font)
+}
+.shell .v1,.shell #run-analysis-panel,.shell .ov {
+ --bg:inherit;--surface:inherit;--surface-hi:inherit;--line:inherit;--muted:inherit;--text:inherit;
+ --panel:var(--surface);--radius:var(--studio-ui-radius-card);--ra-card:var(--surface);
+ --ov-surface:var(--surface);--ov-line:var(--line);--ov-muted:var(--muted);
+ color:var(--text)
+}
+.shell .v1 .v1-card .v1-tools {background:transparent;border-bottom:1px solid var(--line)}
+.shell .v1 .v1-metrics,.shell #ps-summary .gp-energy dl div {background:var(--surface-hi);border-color:var(--line)}
+.shell .v1 :is(.v1-icon,.v1-fold,.v1-expand,.v1-link){color:var(--muted);border-color:transparent;background:transparent}
+.shell .v1 .v1-section:not(.closed) .v1-fold {background:var(--surface-hi)}
+.shell .v1 :is(.v1-icon,.v1-fold,.v1-expand,.v1-link):hover {background:var(--surface-hi);color:var(--text)}
+.shell #run-analysis-panel {background:var(--bg);border-radius:0}
+#run-analysis-panel .view-tabs {background:var(--bg);border-width:0 0 1px;border-radius:0;padding:0}
+#run-analysis-panel > summary strong {font-weight:600}
+#run-analysis-panel .run-bar {--mint:var(--text)}
+#run-analysis-panel .new-insights .mobile-laps details[open] {background:var(--surface-hi)}
+#run-analysis-panel .new-insights {
+ --text:inherit;--muted:inherit;--accent:var(--text);font-family:var(--studio-font)
+}
+#run-analysis-panel .new-insights :is(.card,.metric-item,.report,.ra-card,.comparison),
+#run-analysis-panel .analysis :is(.ra-card,aside[aria-label="Zajedničko tumačenje"]) {
+ background:var(--surface);border-color:var(--line);border-radius:var(--studio-ui-radius-card);box-shadow:none
+}
+#run-analysis-panel .new-insights .metric-item.important {background:var(--surface-hi)}
+#run-analysis-panel .new-insights .metric-item:is(:hover,:focus-visible){border-color:var(--tone)}
+#run-analysis-panel .new-insights :is(.reading strong,h2,h3) {font-weight:600}
+#run-analysis-panel .new-insights :is(.metric-item .caption,.reading small,.reading .recovery-source,.facts dt,.jump,.guide,.origin) {color:var(--muted)}
+#run-analysis-panel .new-insights :is(.metric-item .jump,.metric-item .caption svg){color:var(--muted)}
+#run-analysis-panel .new-insights :is(.detail-charts,.facts,.lap-chart,.zone-row,.archived-wind li,th,td,tr) {border-color:var(--line)}
+#run-analysis-panel .new-insights :is(.seg,.mode-group,.range-bar,.summary-actions button.quick-review,.meter) {background:var(--surface-hi);border-color:var(--line)}
+#run-analysis-panel .new-insights :is(.tabs button:not([aria-pressed=true]),.compare,.swap,select) {background:var(--surface);color:var(--text);border-color:var(--studio-stroke)}
+#run-analysis-panel .new-insights :is(.seg,.mode-group) button[aria-pressed=true] {background:var(--studio-stroke);color:var(--text)}
+#run-analysis-panel .new-insights .lap-modes {--tone:var(--text)}
+#run-analysis-panel .new-insights .laps tr:is(:hover,.selected) {background:var(--surface-hi)}
+#run-analysis-panel .new-insights dialog,#run-analysis-panel .new-insights dialog .top {background:var(--surface);border-color:var(--line);box-shadow:none}
+
+/* The existing light layer covers dynamically drawn charts and dialogs. Neutral
+   source values invert to #f9f9f9, white and #ededed without tinting the page. */
 @media (forced-colors:none) {
  :root[data-studio-theme=light] {color-scheme:light}
- :root[data-studio-theme=light] body {background:#f2f7fa;color:#142c39}
+ :root[data-studio-theme=light] body {background:#f9f9f9;color:#151515}
  :root[data-studio-theme=light] :is(.app-frame,dialog:modal) {
   color-scheme:dark;
-  --surface:#080e11;--surface-hi:#11222b;--line:#506270;--muted:#a6bbc5;
+  --bg:#060606;--surface:#000;--surface-hi:#121212;--line:#232323;
+  --text:#eaeaea;--muted:#a1a1a1;--studio-stroke:#444;
   --cyan:#80dff8;--mint:#79e3cc;--violet:#d2c2ff;
-  --shadow:0 2px 8px rgba(145,163,175,.13);
   filter:invert(1) hue-rotate(180deg);
  }
- :root[data-studio-theme=light] .app-frame {background:#11191e;color:var(--text)}
- /* Photographs, camera feeds and the independently themed GPS cartography. */
  :root[data-studio-theme=light] :is(img,video,picture>img,.map-card .map-space) {
   filter:hue-rotate(180deg) invert(1);
  }

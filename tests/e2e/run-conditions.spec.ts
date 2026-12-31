@@ -1,6 +1,6 @@
 import {compareRuns,runTab} from './run-navigation';
 import {expect, test, type Page, type Route} from '@playwright/test';
-import {mockOutdoorPair} from './run-conditions-fixture';
+import {mockOutdoorPair,selectOutdoorRun} from './run-conditions-fixture';
 import {mockDashboardApi} from './fixtures';
 
 test.use({serviceWorkers:'block'});
@@ -61,8 +61,7 @@ test('activity links to the only conditions panel in analysis',async({page})=>{
   });
   await page.goto('/#activity-details');
   const region=page.locator('#activity-conditions-root');
-  await page.locator('.activity-select[data-activity-id="1001"]').press('Enter');
-  await expect(page.locator('#activity-name')).toHaveText('Easy run');
+  await selectOutdoorRun(page);
   const link=region.getByRole('link',{name:'Otvori analizu trčanja'});
   await expect(link).toBeVisible();
   await expect(region.locator('section')).toHaveCount(0);

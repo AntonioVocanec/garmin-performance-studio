@@ -1,4 +1,13 @@
-import type {Page} from '@playwright/test';
+import {expect, type Page} from '@playwright/test';
+
+export async function selectOutdoorRun(page:Page){
+  // Settle the initial fragment scroll before WebKit moves keyboard focus.
+  const activity=page.locator('.activity-select[data-activity-id="1001"]');
+  await activity.scrollIntoViewIfNeeded();
+  await expect(activity).toBeInViewport();
+  await activity.press('Enter');
+  await expect(page.locator('#activity-name')).toHaveText('Easy run');
+}
 
 export async function mockOutdoorPair(page:Page,days:string[]=[]){
   await page.route('**/api/analytics/training-nutrition?**',route=>{

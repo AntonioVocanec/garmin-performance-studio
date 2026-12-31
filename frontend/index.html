@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0c161e" />
+  <meta name="theme-color" content="#0a0a0a" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icons/icon-192.png?v=5" type="image/png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png?v=5" />
@@ -18,7 +18,7 @@
       const chrome = document.querySelector('meta[name="theme-color"]');
       function setTheme(light) {
         root.dataset.studioTheme = light ? 'light' : 'dark';
-        chrome.content = light ? '#f2f7fa' : '#0c161e';
+        chrome.content = light ? '#f9f9f9' : '#0a0a0a';
       }
       let light = false;
       try { light = localStorage.getItem('gps-studio-theme') === 'light'; } catch { /* No storage. */ }
@@ -64,8 +64,8 @@
   </script>
   <style>
     :root[data-studio-theme=light] #startup-status {
-      --bg:#f2f7fa; --text:#142c39; --muted:#415d6b; --line:#c8dce6;
-      --cyan:#076b8a; --mint:#08735f; --violet:#684ca4;
+      --bg:#f9f9f9; --text:#151515; --muted:#5e5e5e; --line:#dcdcdc;
+      --cyan:#181818; --mint:#525252; --violet:#777;
       color-scheme:light;
     }
     :root[data-studio-theme=light] #startup-status button { background:white; }
@@ -73,6 +73,8 @@
     /* Skip layout of the full document until navigation has hidden inactive panels. */
     main.shell[aria-busy="true"]:not([data-active-view]) { display: none; }
     #startup-status {
+      --bg:#0a0a0a; --text:#fafafa; --muted:#b8b8b8; --line:#343434;
+      --cyan:#fafafa; --mint:#ccc; --violet:#aaa;
       position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; contain: layout paint style;
       padding: 1.5rem; overflow: auto; text-align: center;
       background: var(--bg, #080e12); color: var(--text, #edf5f4);

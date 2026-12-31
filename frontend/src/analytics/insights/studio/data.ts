@@ -1,18 +1,20 @@
-import {num,fromArchive,trimpRaw,type Interval,type PulseProfile} from '../overview/metrics.ts';
+import {num,fromArchive} from '../overview/metrics.ts';
 export type Range=[number,number];
 export type AnalysisView='overview'|'laps'|'metrics'|'compare';
 export type LapMode='watch'|'km'|'work'|'wind';
 export type WorkBlock={startMeters:number;endMeters:number;seconds:number;pulse:number|null;pace:number|null;target?:number|null};
-type Lap={distanceMeters:number;durationSeconds:number;avgHeartRate:number|null;power:number|null;elevationGain:number|null;cadenceSpm?:number|null};
+export type Lap={distanceMeters:number;durationSeconds:number;avgHeartRate:number|null;power:number|null;elevationGain:number|null;
+  cadenceSpm?:number|null;kind?:'warmup'|'work'|'recovery'|'rest'|'cooldown'};
 type Summary={distanceMeters:number;durationSeconds:number}&Record<string,number|null|undefined>;
 type Point={fraction:number;v:number|null;breakBefore?:boolean;lap?:number};
 type Signal={title:string;unit:string;accent:string;digits:number;points:Point[];origin:string;inverted:boolean};
-type Profile={max:number|null;rest:number|null;coefficients:PulseProfile['coefficients']|null;date:string;floors:(number|null)[]};
+type Profile={max:number|null;rest:number|null;date:string;floors:(number|null)[]};
 type Km={km:number;pace:number;cadenceSpm:number|null;verticalOscillation?:number|null;verticalRatio?:number|null}&Record<string,number|null|undefined>;
 type Bin=[number,number,number|null,number|null,number|null,number|null,number|null];
 export type Run={id:string;type:string;day:string;name:string;date:string;indoor:boolean;s:Summary;path:Range[];gpsState?:'recorded'|'no_gps'|'unavailable';
   gps?:{offset?:number|null;times:number[];fractions:number[];breaks:number[];meters:number};zones:number[];period:number|null;bins:Bin[];cadenceUnit?:'rpm'|'spm';km:Km[];laps:Lap[];
-  unalignedLaps?:Lap[];hill:{points?:Array<number|null>;gaps?:number[]};weather:Record<string,number|undefined>};
+  unalignedLaps?:Lap[];watchWork?:WorkBlock[];zoneSource?:'fit';
+  hill:{points?:Array<number|null>;gaps?:number[]};weather:Record<string,number|undefined>};
 export type Archive={runs:Run[];profile:Profile;created:string;skipped:number};
 export const zoneColors=['#7792b0','#66bafb','#9ede84','#ffb667','#f77682'];
 export const clamp=(n:number,min=0,max=1)=>Math.min(max,Math.max(min,n));
@@ -26,7 +28,6 @@ export function clock(n:number){
 const ok=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 const good=(n:unknown):n is number=>ok(n)&&n>0;
 const sum=(values:number[])=>values.reduce((a,b)=>a+b,0);
-const qualify=(total:number,v:number)=>Math.abs(total-v)<.002;
 export const quality=(r:Run)=>r.bins.length?'Intervali':r.laps.length||r.unalignedLaps?.length?'Dionice':r.km.length?'Kilometri':'Sažetak';
 
 // Use the same boundaries as route colouring. The archive keeps unaligned laps separate.
@@ -43,38 +44,10 @@ export function lapRanges({s,laps}:Run):Range[]{
   });
 }
 
-// Interval duration must belong to timer time. Distinguish an approximation from timed samples.
-export function loadFrom(run:Run){
-  const {s,bins,period,laps,km}=run,T=s.durationSeconds;
-  const noPause=ok(s.elapsedSeconds)&&Math.abs(s.elapsedSeconds-T)<1;
-  if(period&&noPause&&bins.length&&bins.every((b,i)=>b[0]===i*period&&good(b[2]))){
-    const spans=bins.filter(b=>b[0]<T).map(b=>({seconds:Math.min(period,T-b[0]),bpm:b[2]!}));
-    if(qualify(T,sum(spans.map(x=>x.seconds))))return {method:period+' s',spans};
-  }
-  if(laps.length&&laps.every(l=>good(l.avgHeartRate))&&qualify(T,sum(laps.map(l=>l.durationSeconds)))){
-    return {method:'Dionice sata',spans:laps.map(l=>({seconds:l.durationSeconds,bpm:l.avgHeartRate!}))};
-  }
-  if(noPause&&km.length&&km.every((k,i)=>k.km===i+1&&good(k.pulse)&&good(k.pace))&&good(s.avgHeartRate)){
-    const spans=km.map(k=>({seconds:k.pace,bpm:k.pulse!}));
-    const tail=T-sum(spans.map(x=>x.seconds));
-    if(tail>=0&&tail<=T*.2&&s.distanceMeters-km.length*1000<1000){
-      if(tail>0)spans.push({seconds:tail,bpm:s.avgHeartRate});
-      return {method:tail>0?'Kilometri i prosjek za ostatak':'Kilometri',spans};
-    }
-  }
-  const spans:Interval[]=good(s.avgHeartRate)?[{seconds:T,bpm:s.avgHeartRate}]:[];
-  return {method:spans.length?'Prosjek cijelog trčanja':'Nedostaje puls',spans};
-}
 export function calculations(run:Run,profile:Profile){
-  const {max,rest,coefficients}=profile,{s}=run;
-  const {method,spans}=loadFrom(run);
-  const known=max&&rest&&coefficients&&(!s.maxHeartRate||s.maxHeartRate<=max)&&spans.every(x=>x.bpm<=max);
-  const pulse=known?{max,rest,coefficients}:null;
+  const max=profile.max;
   const effort=max?{max,correction:1,elevation:false as const}:undefined;
-  const overview=fromArchive(s,{effort,load:pulse?{profile:pulse,intervals:spans}:undefined});
-  const raw=pulse?trimpRaw(spans,s.durationSeconds,pulse):null;
-  const mean=pulse&&s.avgHeartRate?trimpRaw([{bpm:s.avgHeartRate,seconds:s.durationSeconds}],s.durationSeconds,pulse):null;
-  return {overview,method,raw,mean,parts:spans.length};
+  return {overview:fromArchive(run.s,{effort})};
 }
 // RunDuel has already verified the full-kilometre cadence in steps/min.
 export const validCadence=(v:unknown):v is number=>ok(v)&&v>=120&&v<=300;
@@ -181,7 +154,7 @@ export function makeModel(run:Run,profile:Profile,wind?:{km:number;head:number|n
   add('flight','Vrijeme leta','ms',lime,'Iz kadence i dodira · '+kilometer,perKm(b=>flight(b).ms));
   add('flightRatio','Udio leta','%',orange,'Iz kadence i dodira · '+kilometer,perKm(b=>flight(b).fraction),1);
   const head=wind?.filter(b=>Number.isInteger(b.km)&&b.km>=1&&b.km<=distance);
-  add('head','Čeoni vjetar','km/h',blue,kilometer,head?head.map((b,i)=>({
+  add('head','Čeoni vjetar','km/h',blue,head?kilometer:'Arhiva · '+kilometer,head?head.map((b,i)=>({
     fraction:(b.km-.5)/distance,v:ok(b.head)?b.head:null,breakBefore:i>0&&head[i-1].km!==b.km-1
   })):perKm(b=>b.head),1);
   add('ascent','Uspon','m',orange,kilometer,perKm(b=>b.ascent),1);

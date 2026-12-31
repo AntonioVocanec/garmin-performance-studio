@@ -344,12 +344,12 @@ export function evidenceFor(report:EvidenceReport,f:EvidenceFilters,weather:Reco
 
  // WebKit can move the scroll container back to the initial fragment while
  // a mouse button is down. Only recover a stationary press lost to that jump.
-export function guardPress(panel:HTMLElement, minimumScroll?:number){
+export function guardPress(panel:HTMLElement, minimumScroll?:number, afterRestore?:()=>void){
   let pending:AbortController|undefined;
   function down(e:PointerEvent){
    pending?.abort();
    if(!(e.target instanceof Element))return;
-   const button=e.target.closest<HTMLElement>('button:enabled,summary,.personal-questions a[href="#nutrition-diary"]');
+   const button=e.target.closest<HTMLElement>('button:enabled,summary,.personal-questions a[href="#nutrition-diary"],#run-analysis-root a.diary-check[href="#nutrition-diary"]');
    if(button?.tagName==='A'&&(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey))return;
    if(!button||!panel.contains(button))return;
    const root=button.closest<HTMLElement>('#app-content');
@@ -370,6 +370,11 @@ export function guardPress(panel:HTMLElement, minimumScroll?:number){
         Math.abs(root.scrollTop-top)<(minimumScroll ?? button.offsetHeight))return;
      // A genuine wheel or drag has already cancelled this listener.
      root.scrollTo({top,behavior:'instant'});
+     if(afterRestore){
+       afterRestore();
+       // Scroll anchoring may compensate for the selector's height change.
+       if(root.scrollTop!==top)root.scrollTo({top,behavior:'instant'});
+     }
      const hit=document.elementFromPoint(end.clientX,end.clientY);
      if(hit&&button.contains(hit))button.click();
    },options);

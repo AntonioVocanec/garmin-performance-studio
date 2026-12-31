@@ -1,10 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { elapsedLabel } from '../../../lib/sessionPacePulse';
-  import { fields, directionText, num, type Overview, type MetricKey } from './metrics';
+  import { fields, directionText, num, recoveryValue, type Overview, type MetricKey } from './metrics';
   import Formula from '../studio/Formula.svelte';
   import Icon from './Icon.svelte';
-  let {data,more=false}:{data:Overview;more?:boolean}=$props();
+  let {data,more=true}:{data:Overview;more?:boolean}=$props();
+  const recoverySource=$derived(data.recoveryHours===null?'Nedostupno':'Garmin · nakon vježbe');
   const primary:MetricKey[]=['distance','timer','pace','avg'];
   const ordered=[...fields.filter(([k])=>primary.includes(k)),...fields.filter(([k])=>!primary.includes(k))];
   const id=$props.id();
@@ -15,6 +16,7 @@
   function value(k:MetricKey){
     const n=data[k];
     if(n===null||!Number.isFinite(n))return '—';
+    if(k==='recoveryHours')return recoveryValue(n);
     if(k==='timer'||k==='elapsed'||k==='pace')return clock(n);
     return num(n,k==='distance'||k==='vo2'?2:0);
   }
@@ -50,18 +52,19 @@
     {#each (more?ordered:ordered.slice(0,4)) as [k,hr,,unit,icon,accent],i (k)}
       {@const trend=k==='vo2'&&data.vo2!==null?data.direction:null}
       <button type="button" class="metric-item" class:important={i<4} class:bottom={i>=8} style:--tone={accent} data-field={k}
-        aria-haspopup="dialog" aria-label={hr+' '+(data[k]===null?'nema podatka':value(k)+' '+unit)+(trend?' · '+directionText[trend]:'')}
+        aria-haspopup="dialog" aria-label={hr+' '+(data[k]===null?'nema podatka':value(k)+' '+unit)+(trend?' · '+directionText[trend]:'')+(k==='recoveryHours'&&data.recoveryHours!==null?' · '+recoverySource:'')}
         onclick={()=>show(i)}>
         <span class="symbol" aria-hidden="true">
           <Icon name={icon} size={20}/>
         </span>
         <span class="caption">
           {hr}
-          {#if k==='trimp'||k==='vo2'}<Icon name="question" size={16} stroke={2}/>{/if}
+          {#if k==='recoveryHours'||k==='vo2'}<Icon name="question" size={16} stroke={2}/>{/if}
         </span>
         <span class="reading">
           <strong>{value(k)}</strong>
           {#if unit&&data[k]!==null}<small>{unit}</small>{/if}
+          {#if k==='recoveryHours'}<small class="recovery-source">{recoverySource}</small>{/if}
           {#if trend}
             <span class="trend" class:down={trend==='lower'||trend==='low'} title={directionText[trend]}
               style:transform={'rotate('+angles[trend]+'deg)'}><Icon name="arrow" size={20} stroke={2.4}/></span>
@@ -77,7 +80,7 @@
     {@const k=field[0]}
     <div class="modal" style:--tone={field[5]}>
       <div class="top">
-        <div><Icon name={field[4]} size={21}/><h3 id="{id}-title">{k==='vo2'?'Efektivni VO₂max':field[1]}</h3></div>
+        <div><Icon name={field[4]} size={21}/><h3 id="{id}-title">{k==='vo2'?'Efektivni VO₂max':k==='recoveryHours'?'Vrijeme oporavka':field[1]}</h3></div>
         <button type="button" aria-label="Zatvori" onclick={()=>dialog.close()}><Icon name="x" size={21}/></button>
       </div>
       <div aria-live="polite">
@@ -88,14 +91,12 @@
             {#if k==='vo2'&&data.direction}<small>{directionText[data.direction]}</small>{/if}
           {/if}
         </div>
-        <div class="source">{data[k]===null?'Podatak nije dostupan':k==='trimp'||k==='vo2'?'Procjena prema javnoj verziji 4.3.x':k==='pace'?'Izračun iz vremena i udaljenosti':'Sažetak aktivnosti'}</div>
+        <div class="source">{data[k]===null?'Podatak nije dostupan':k==='recoveryHours'?recoverySource:k==='vo2'?'Procjena prema javnoj verziji 4.3.x':k==='pace'?'Izračun iz vremena i udaljenosti':'Sažetak aktivnosti'}</div>
       </div>
       <p>{field[6]}</p>
-      {#if k==='trimp'||k==='vo2'}
-        {#key k}
-          <Formula {data} kind={k}/>
-        {/key}
-      {:else}
+      {#if k==='vo2'}
+        <Formula {data}/>
+      {:else if k!=='recoveryHours'}
         <dl>
           {#each related(k) as row}
             <div><dt>{row[0]}</dt><dd>{row[1]}</dd></div>
@@ -128,6 +129,7 @@
   .reading{grid-area:reading;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 7px;line-height:1.12}
   .reading strong,.main-value strong{font-size:clamp(28px,2.7cqw,35px);font-weight:655;letter-spacing:-.045em;line-height:1.2}
   .reading small,.main-value span{color:#a1b4bf;font-size:16px;font-weight:500;letter-spacing:-.02em}
+  .reading .recovery-source{font-size:12px;line-height:1.3;letter-spacing:normal;color:#bccdd3}
   .trend{display:flex;color:#71dba9;align-self:center}
   .trend.down{color:#ff828c}
   .important{background:linear-gradient(110deg,#172932,#12212a);border-color:#2b3f49}

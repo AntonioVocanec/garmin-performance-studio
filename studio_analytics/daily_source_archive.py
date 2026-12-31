@@ -96,6 +96,10 @@ HEALTH_EXTENDED_FIELDS = {'pulseOxHourly': {'oxygen': ('series',(1,100))},
                                     'baselineLowUpper': (1,1000), 'status': 'hrvStatus'}}
 
 
+RECOVERY_FOLDER = 'daily-source-post-exercise-v1'
+RECOVERY_PREFIX = 'daily-source-post-exercise/'
+RECOVERY_FIELDS = {'postExerciseRecovery': {'readings': 'localRecoveryHours'}}
+
 ECG_FOLDER = 'daily-source-ecg-v1'
 ECG_PREFIX = 'daily-source-ecg/'
 ECG_SIGNAL_PREFIX = 'daily-source-ecg-signals/'
@@ -104,6 +108,8 @@ ECG_FIELDS = {'ecgReadings': {'summaries':'ecgSummaries','details':'ecgDetails'}
 
 
 def _contract(source):
+    if source in RECOVERY_FIELDS:
+        return RECOVERY_FOLDER, RECOVERY_FIELDS
     if source in FIELDS:
         return FOLDER, FIELDS
     if source in WEIGHT_FIELDS:
@@ -204,6 +210,28 @@ def _local_scores(value, day, zone, fetched):
             for (stamp, context), score in sorted(entries.items())]
 
 
+def _local_recovery(value, day, zone, fetched):
+    """Keep distinct post-exercise snapshots, including conflicting values.
+
+    There is no activity ID. A later write must never make an ambiguous
+    timestamp appear unique. Identical repeated samples are idempotent.
+    """
+    if not isinstance(value, list) or not 1 <= len(value) <= 2880:
+        raise ValueError('Invalid recovery readings')
+    entries = set()
+    for row in value:
+        if (not isinstance(row, dict) or set(row) != {'timestampLocal', 'context', 'recoveryHours'}
+                or row['context'] != 'AFTER_POST_EXERCISE_RESET'
+                or not _number(row['recoveryHours'], (0, 168))):
+            raise ValueError('Invalid post-exercise sample')
+        stamp = _local_source_stamp(row['timestampLocal'], day, zone, fetched)
+        entries.add((stamp, row['recoveryHours']))
+    if len(entries) > 1440:
+        raise ValueError('Too many post-exercise samples')
+    return [dict(timestampLocal=stamp, context='AFTER_POST_EXERCISE_RESET', recoveryHours=hours)
+            for stamp, hours in sorted(entries)]
+
+
 def _field(value, spec, day, zone, fetched):
     if value is None:
         return None
@@ -254,6 +282,8 @@ def _field(value, spec, day, zone, fetched):
         return {'timestampLocal': _local_source_stamp(value['timestampLocal'], day, zone, fetched), 'value': value['value']}
     if spec == 'localReadinessScores':
         return _local_scores(value, day, zone, fetched)
+    if spec == 'localRecoveryHours':
+        return _local_recovery(value, day, zone, fetched)
     if spec == 'sleepInterval':
         if not isinstance(value, dict) or set(value) != {'startAt', 'endAt'}:
             raise ValueError('Invalid sleep interval')
@@ -454,6 +484,8 @@ def save_day(directory, db, scope, *, day, source_date, source, producer,
                 value = _combine_weights(previous['value'], value)
             if previous and spec == 'localReadinessScores':
                 value = _local_scores(previous['value'] + value, target, zone, fetched)
+            if previous and spec == 'localRecoveryHours':
+                value = _local_recovery(previous['value'] + value, target, zone, fetched)
             if previous and spec == 'localOxygenReading':
                 old, new = (datetime.fromisoformat(row['timestampLocal']) for row in (previous['value'], value))
                 if (old.tzinfo is None) != (new.tzinfo is None):
@@ -686,7 +718,8 @@ def _iter_pack(directory, db, scope, *, zone, namespace, prefix, fields_map):
 
 
 def backup_namespaces():
-    return (FOLDER, WEIGHT_FOLDER, SPECIAL_FOLDER, TOLERANCE_FOLDER, ENDURANCE_FOLDER, ECONOMY_FOLDER, HEALTH_EXTENDED_FOLDER, ECG_FOLDER)
+    return (FOLDER, WEIGHT_FOLDER, SPECIAL_FOLDER, TOLERANCE_FOLDER, ENDURANCE_FOLDER, ECONOMY_FOLDER,
+            HEALTH_EXTENDED_FOLDER, RECOVERY_FOLDER, ECG_FOLDER)
 
 
 def iter_backup_entries(directory, db, scope, *, zone, namespace=None):
@@ -697,6 +730,7 @@ def iter_backup_entries(directory, db, scope, *, zone, namespace=None):
              (ENDURANCE_FOLDER,ENDURANCE_PREFIX,ENDURANCE_FIELDS),
              (ECONOMY_FOLDER,ECONOMY_PREFIX,ECONOMY_FIELDS),
              (HEALTH_EXTENDED_FOLDER,HEALTH_EXTENDED_PREFIX,HEALTH_EXTENDED_FIELDS),
+             (RECOVERY_FOLDER,RECOVERY_PREFIX,RECOVERY_FIELDS),
              (ECG_FOLDER,ECG_PREFIX,ECG_FIELDS))
     if namespace is not None and namespace not in backup_namespaces():
         raise ValueError('Unsupported source namespace')
@@ -826,6 +860,11 @@ def restore_economy_entries(zippath, directory, db, scope, *, zone):
 def restore_health_extended_entries(zippath, directory, db, scope, *, zone):
     return _restore_pack(zippath, directory, db, scope, zone=zone,
                          namespace=HEALTH_EXTENDED_FOLDER, prefix=HEALTH_EXTENDED_PREFIX, fields_map=HEALTH_EXTENDED_FIELDS)
+
+
+def restore_recovery_entries(zippath, directory, db, scope, *, zone):
+    return _restore_pack(zippath, directory, db, scope, zone=zone, namespace=RECOVERY_FOLDER,
+                         prefix=RECOVERY_PREFIX, fields_map=RECOVERY_FIELDS)
 
 
 def restore_ecg_entries(zippath, directory, db, scope, *, zone):

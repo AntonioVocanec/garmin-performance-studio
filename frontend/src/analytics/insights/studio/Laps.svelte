@@ -1,12 +1,9 @@
 <script lang="ts">
   import { elapsedLabel } from '../../../lib/sessionPacePulse'
+  import type { Lap as WatchLap } from './data'
 
-  type Lap = {
-    distanceMeters: number
-    durationSeconds: number
-    avgHeartRate: number | null
-    power: number | null
-    elevationGain: number | null
+  const kinds = {warmup:'Zagrijavanje', work:'Rad', recovery:'Oporavak', rest:'Odmor', cooldown:'Rastrčavanje'}
+  type Lap = WatchLap & {
     km?: number
     end?: number
     measuredPace?: number | null
@@ -49,7 +46,8 @@
       const speedPace = r.measuredPace!==undefined ? r.measuredPace : r.distanceMeters > 0 && r.durationSeconds > 0
         ? r.durationSeconds * 1000 / r.distanceMeters : null
       const difference = known(speedPace) && known(pace) && pace > 0 ? speedPace - pace : null
-      return { ...r, pace: speedPace, difference, total, short: !work && i === rows.length - 1 && r.distanceMeters < median / 2 }
+      const kindName = r.kind ? kinds[r.kind] : undefined
+      return { ...r, kindName, pace: speedPace, difference, total, short: !work && i === rows.length - 1 && r.distanceMeters < median / 2 }
     })
   })
   // The incomplete last lap must not change the chart scale for full laps.
@@ -84,6 +82,7 @@
   {@const diff = lap.difference}
   {@const d = Math.round(diff ?? 0)}
   <span class="gap" class:fast={d < 0} class:slow={d > 0}>
+    {#if lap.kindName}<span class="kind" data-kind={lap.kind}>{lap.kindName}</span>{/if}
     {#if diff !== null && !lap.short}
       <span class="bar" aria-hidden="true">
         <i class:left={d < 0} style:width={d === 0 ? '0%' : 50 * Math.abs(diff) / extent + '%'}></i>
@@ -120,7 +119,7 @@
           <label>A
             <select value={a} onchange={event=>changeA(Number(event.currentTarget.value))} aria-label="Dionica A">
               {#each laps as lap, i}
-                <option value={i} disabled={i === b}>{numberOf(i)}. · {distance(lap.distanceMeters)}</option>
+                <option value={i} disabled={i === b}>{numberOf(i)}. {lap.kindName??''} · {distance(lap.distanceMeters)}</option>
               {/each}
             </select>
           </label>
@@ -128,7 +127,7 @@
           <label>B
             <select bind:value={b} aria-label="Dionica B">
               {#each laps as lap, i}
-                <option value={i} disabled={i === a}>{numberOf(i)}. · {distance(lap.distanceMeters)}</option>
+                <option value={i} disabled={i === a}>{numberOf(i)}. {lap.kindName??''} · {distance(lap.distanceMeters)}</option>
               {/each}
             </select>
           </label>
@@ -159,7 +158,7 @@
           {#each laps as lap, i}
             <li class:selected={active === i}>
               <details>
-                <summary aria-label={'Dionica ' + numberOf(i) + ', ' + distance(lap.distanceMeters) +
+                <summary aria-label={'Dionica ' + numberOf(i) + (lap.kindName?', '+lap.kindName:'') + ', ' + distance(lap.distanceMeters) +
                   ', vrijeme ' + time(lap.durationSeconds) + ', tempo ' + time(lap.pace) +
                   ' po kilometru, razlika ' + delta(lap.difference,0,'s')}>
                   <span class="lap-number">{numberOf(i)}</span>
@@ -202,7 +201,7 @@
           <tr class:selected={active === i} class:short={lap.short}>
             <th scope="row">
               {#if pick}
-                <button type="button" aria-pressed={active === i} aria-label={'Dionica ' + numberOf(i) + ', ' + distance(lap.distanceMeters)}
+                <button type="button" aria-pressed={active === i} aria-label={'Dionica ' + numberOf(i) + (lap.kindName?', '+lap.kindName:'') + ', ' + distance(lap.distanceMeters)}
                   onclick={() => choose(i)}>{numberOf(i)}</button>
               {:else}
                 {numberOf(i)}
@@ -266,6 +265,10 @@
   .selected button { color:#79e3cc; box-shadow:inset 3px 0 #79e3cc }
   .diff { width:25% }
   .gap { justify-content:flex-end; gap:6px }
+  .kind { color:#91caff; font-size:11px; font-weight:600; margin-right:auto }
+  .kind[data-kind=work] { color:#79e3cc }
+  .kind[data-kind=recovery] { color:#ffc171 }
+  .kind[data-kind=rest] { color:#bfccd5 }
   .gap > span:last-child { min-width:42px }
   .bar { flex:1; position:relative; height:7px; background:#273841; border-radius:4px }
   .bar::after { content:''; position:absolute; top:-3px; left:50%; height:13px; width:1px; background:#92a7b3 }

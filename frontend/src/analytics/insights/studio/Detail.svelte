@@ -6,12 +6,13 @@
   import { tick, setContext, untrack, type Snippet } from 'svelte';
   import ActivityOverview from '../overview/ActivityOverview.svelte';
   import Icon from '../overview/Icon.svelte';
-  import {num} from '../overview/metrics';
+  import {num,recoveryNote,recoveryValue} from '../overview/metrics';
   import {type WatchData,watchFeelNames} from '../../WatchRating.svelte';
   import Graph from './Graph.svelte';
   import Route from './Route.svelte';
   import {intensity,type Metric} from './intensity';
   import Laps from './Laps.svelte';
+  import LapChart from './LapChart.svelte';
   import Distribution from './Distribution.svelte';
   import {makeModel,iso,clock,type Run,type Archive,type Range,type Model,type AnalysisView,type LapMode,type WorkBlock} from './data';
   import {factsFor} from './facts';
@@ -53,12 +54,13 @@
   ]);
   const activeGroup=$derived(categories.find(c=>c.id===group)?.id??categories[0]?.id??'');
   let chosen=$state<Record<string,string>>({});
-  let more=$state(false),expanded=$state(false),together=$state(false),compareRange=$state(false);
+  let more=$state(true),expanded=$state(false),together=$state(false),compareRange=$state(false);
   let body:HTMLDivElement;
   let byTime=$state(false),hover=$state<number|null>(null),pin=$state<number|null>(null);
 
   // The graph uses the original watch boundaries. Switching tables must never replace them.
-  const blocks=$derived(work.filter(b=>b.startMeters>=0&&b.endMeters>b.startMeters&&
+  const watchWork=$derived(!work.length&&model.watchRanges.length?run.watchWork:undefined);
+  const blocks=$derived((watchWork??work).filter(b=>b.startMeters>=0&&b.endMeters>b.startMeters&&
     b.endMeters<=run.s.distanceMeters&&b.seconds>0&&Number.isFinite(b.seconds)));
   const workRows=$derived(blocks.map(b=>({
     distanceMeters:b.endMeters-b.startMeters,durationSeconds:b.seconds,avgHeartRate:b.pulse,
@@ -66,7 +68,8 @@
   })));
   const workRanges=$derived(blocks.map(b=>[b.startMeters/run.s.distanceMeters,b.endMeters/run.s.distanceMeters] as Range));
   const sources:Record<LapMode,string>={watch:'Dionice sata',km:'Puni kilometri',work:'Radni intervali',wind:'Vjetar po kilometrima'};
-  const haveWind=$derived(!run.indoor&&!!weather?.showKilometers);
+  const archivedWind=$derived(!run.indoor&&!weather?.showKilometers&&!!signals.head);
+  const haveWind=$derived(archivedWind||(!run.indoor&&!!weather?.showKilometers));
   const lapChoices=$derived((Object.keys(sources) as LapMode[]).filter(k=>
     k==='watch'?separate.length||run.laps.length:k==='km'?model.kmLaps.length:k==='work'?blocks.length:haveWind));
   const mode=$derived(lapMode&&lapChoices.includes(lapMode)?lapMode:lapChoices[0]);
@@ -86,9 +89,14 @@
     }
     if(view==='metrics'&&group!==activeGroup)group=activeGroup;
   });
-  function chooseMode(k:LapMode){
-    if(k==='wind')weather?.showKilometers?.();
-    else lapMode=k;
+  async function chooseMode(k:LapMode){
+    if(k!=='wind'){lapMode=k;return}
+    if(weather?.showKilometers){weather.showKilometers();return}
+    if(archivedWind){
+      navigate('laps','wind');
+      await tick();
+      body.querySelector<HTMLElement>('.archived-wind')?.focus();
+    }
   }
   async function showRange(){
     navigate('overview');
@@ -159,12 +167,12 @@
       <div>
         <h3>Efektivni VO₂max</h3>
         <p>Procjena iz punog zapisa udaljenosti, vremena mjerača i prosječnog pulsa uz HRmax od {profile.max??'—'} bpm. Osobni faktor je 1, bez prilagodbe za visinu. Garminova zasebna procjena VO₂max ne ulazi u račun.</p>
-        <p>HRmax i puls u mirovanju preuzeti su iz postavki trčanja{profile.date?' očitanih '+iso(profile.date):'.'} Za starije aktivnosti postavke na sam datum treninga nisu potvrđene.</p>
+        <p>HRmax je preuzet iz postavki trčanja{profile.date?' očitanih '+iso(profile.date):'.'} Za starije aktivnosti postavke na sam datum treninga nisu potvrđene.</p>
       </div>
       <div>
-        <h3>TRIMP · {math.method}</h3>
-        <p>Broj ulaznih intervala je {math.parts}. Procjena prije odbacivanja decimala iznosi <b>{fmt(math.raw,3)}</b>. Usporedna procjena iz prosječnog pulsa iznosi {fmt(math.mean,2)}. Puls u mirovanju je {profile.rest??'—'} bpm.</p>
-        <p>{#if math.method.includes('ostatak')}Za ostatak nakon zadnjeg punog kilometra uzima se prosjek aktivnosti.{:else if math.parts===1}Ova grublja procjena ne obuhvaća promjene intenziteta.{:else}Formula računa doprinos svakog dijela prema trajanju i rezervi pulsa.{/if}</p>
+        <h3>Vrijeme oporavka</h3>
+        <p>{math.overview.recoveryHours===null?'Nema pouzdanog očitanja za ovo trčanje.':'Garmin · nakon vježbe · '+recoveryValue(math.overview.recoveryHours)+' h'}</p>
+        <p>{recoveryNote}</p>
       </div>
       <div class="scope">
         <h3>Dostupno za ovo trčanje</h3>
@@ -327,20 +335,36 @@
         </div>
         {#if mode!=='wind'}
           <article class="card lap-card" id="dionice">
-            {#key mode}
+            {#key mode==='work'&&watchWork?'watch-work':mode}
               <Laps {rows} pace={unaligned?lapSeconds*1000/lapMeters:pace} active={lap}
                     pick={unaligned?undefined:pickLap} preview={unaligned?undefined:preview}>
                 {#if unaligned}
                   <p class="guide">Zbroj dionica iznosi <strong>{num(lapMeters,1)} m · {clock(lapSeconds)}</strong>.
                     Sažetak trčanja bilježi {num(run.s.distanceMeters,1)} m · {clock(duration)}.
-                    Dionice možeš usporediti zasebno. Zbog razlike u zapisu ne utječu na izračune, grafove ni kartu.</p>
+                    Dionice možeš usporediti zasebno. Zbog razlike u zapisu ne ulaze u izračun opterećenja, tijek trčanja ni kartu.</p>
+                  <LapChart laps={separate}/>
                 {:else if mode==='km'}
                   <p class="guide">Samo puni kilometri s pouzdanim zapisom. Broj označava kilometar od početka trčanja.</p>
                 {:else if mode==='work'}
-                  <p class="guide">Prema Garminovim prijelazima. Kraj označava udaljenost od početka treninga.</p>
+                  <p class="guide">{watchWork?'Prema potvrđenim dionicama sata.':'Prema Garminovim prijelazima.'} Kraj označava udaljenost od početka treninga.</p>
                 {/if}
               </Laps>
             {/key}
+          </article>
+        {:else if archivedWind}
+          <article class="card">
+            <h2>Čeoni vjetar po kilometrima</h2>
+            <p class="guide">Arhivirana procjena za pune kilometre. Podaci o bočnom vjetru i pokrivenosti rute nisu dostupni.</p>
+            <ol class="archived-wind" tabindex="-1" aria-label="Arhivirani čeoni vjetar po kilometrima">
+              {#each run.km as point}
+                {@const v=point.head}
+                <li><b>{point.km}. km</b>
+                  {#if v==null||!Number.isFinite(v)}<span>Nema podatka</span>
+                  {:else if Math.abs(v)<.05}<span>0,0 km/h</span>
+                  {:else}<span>{v>0?'U prsa':'U leđa'} {num(Math.abs(v),1)} km/h</span>{/if}
+                </li>
+              {/each}
+            </ol>
           </article>
         {/if}
       {:else}
@@ -367,11 +391,12 @@
     {/if}
   <div class="groups">
     {#each available.filter(g=>together||g.id===activeGroup) as group (group.id)}
-      {@const distribution=group.id==='puls'&&run.zones.length?'hr':group.id==='tempo'&&signals.pace?'pace':group.id==='snaga'&&signals.power?'power':null}
+      {@const zones=group.id==='puls'&&run.zones.length===5}
+      {@const distribution=group.id==='tempo'&&signals.pace?'pace':group.id==='snaga'&&signals.power?'power':null}
       {@const choices=distribution?[...group.options,'distribution']:group.options}
       {@const key=choices.includes(chosen[group.id])?chosen[group.id]:choices[0]}
-      <article class="card group" id={group.id} style:--tone={group.accent} class:small={!choices.length}>
-        <div class="line"><h2><Icon name={group.icon} size={21}/>{group.name}</h2><span class="origin">{!choices.length?'Sažetak':together?'Svi grafovi':key==='distribution'?'Raspodjela':signals[key].origin}</span></div>
+      <article class="card group" id={group.id} style:--tone={group.accent} class:small={!choices.length&&!zones}>
+        <div class="line"><h2><Icon name={group.icon} size={21}/>{group.name}</h2><span class="origin">{!choices.length?(zones?(run.zoneSource==='fit'?'FIT':'Garmin'):'Sažetak'):together?'Svi grafovi':key==='distribution'?'Raspodjela':signals[key].origin}</span></div>
         <div class="content">
           <div class="facts">
             <dl>{#each facts[group.id] as [k,v]}{#if v!=='—'}<div><dt>{k}</dt><dd>{v}</dd></div>{/if}{/each}</dl>
@@ -380,25 +405,31 @@
             {/if}
             {#if group.id==='uvjeti'&&!choices.length}<p class="guide">{weather?.readings?'Procjena Open-Meteo za područje trčanja.':'Sažetak vremenskih uvjeta iz arhive.'}</p>{/if}
           </div>
-          {#if choices.length}
+          {#if choices.length||zones}
             <div class="detail-charts">
               {#if !together&&choices.length>1}
                 <div class="tabs" role="group" aria-label={group.name}>
                   {#each choices as metric}
-                    <button aria-pressed={key===metric} style:--tone={signals[metric]?.accent??group.accent} onclick={()=>chosen[group.id]=metric}>{metric==='distribution'?(distribution==='hr'?'Zone':'Raspodjela'):signals[metric].title}</button>
+                    <button aria-pressed={key===metric} style:--tone={signals[metric]?.accent??group.accent} onclick={()=>chosen[group.id]=metric}>{metric==='distribution'?'Raspodjela':signals[metric].title}</button>
                   {/each}
                 </div>
               {/if}
-              {#each (together?choices:[key]) as metric}
+              {#each (together?choices:key?[key]:[]) as metric}
                 {#if metric==='distribution'&&distribution}
-                  {#if together}<h3>{distribution==='hr'?'Zone pulsa':'Raspodjela'}</h3>{/if}
+                  {#if together}<h3>Raspodjela</h3>{/if}
                   <Distribution {model} metric={distribution} {range}/>
                 {:else}
                   {#if together}<h3 style:color={signals[metric].accent}>{signals[metric].title} · {signals[metric].origin}</h3>{/if}
                   <Graph keys={[metric]} {...graphProps} scatter={group.id==='dinamika'||metric==='head'} bands={false}/>
                 {/if}
               {/each}
-              {#if note[group.id]}<p class="guide">{note[group.id]}</p>{/if}
+              {#if zones}
+                <h3>Raspodjela zona pulsa</h3>
+                <Distribution {model} metric="hr"/>
+              {/if}
+              {#if group.id==='uvjeti'&&archivedWind}
+                <p class="guide">Arhivirani čeoni vjetar po punom kilometru. Plus (+) označava vjetar u prsa, a minus (−) vjetar u leđa.</p>
+              {:else if note[group.id]}<p class="guide">{note[group.id]}</p>{/if}
             </div>
           {/if}
         </div>
@@ -425,6 +456,10 @@
     font-weight:600;font-size:15px;min-height:44px;border-radius:10px;padding:0 12px}
   .view-options select:focus-visible{outline:2px solid #7be8d6;outline-offset:3px}
   .detail-body .lap-modes{--tone:#88ead0;margin:6px 0 14px}
+  .archived-wind{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:0 20px;list-style:none;padding:0;margin:12px 0 0;scroll-margin-block-start:var(--analysis-offset,150px)}
+  .archived-wind li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;border-bottom:1px solid #293941;font-size:14px;padding-block:10px}
+  .archived-wind b{color:var(--muted)}
+  .archived-wind:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .lap-modes button,.view-options .jump,.group .jump{min-height:42px}
   .detail-body .group:only-child{grid-column:span 2}
   .detail-body .group:only-child .facts{border-top:none}

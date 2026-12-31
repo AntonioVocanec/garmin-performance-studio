@@ -89,7 +89,7 @@
    kilometers?.scrollIntoView({block:'start'});
  }
  $effect(()=>{if(!expanded)comparison=null});
- $effect(()=>{if(segmentsOnly)expanded=true});
+ $effect(()=>{if(segmentsOnly||embedded)expanded=true});
  $effect(()=>{
    const value=eligible && insight?.activityId===activityId ? insight : null;
    const notify=onReport;
@@ -124,7 +124,7 @@
  $effect(()=>{
    activityId;activityType;revision;
    report=null;deleteFailed=false;
-   expanded=false;
+   expanded=untrack(()=>segmentsOnly||embedded);
  });
  $effect(()=>{
    activityType;revision;retry;

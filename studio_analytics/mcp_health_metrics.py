@@ -100,6 +100,27 @@ def _readiness(raw, day, zone, fetched):
             if rows else {})
 
 
+def post_exercise(raw, day, zone, fetched):
+    """Keep the original post-exercise snapshots, never the current countdown."""
+    if not isinstance(raw, list) or len(raw) > 1440:
+        raise ValueError('Invalid source readiness response')
+    readings = []
+    for r in raw:
+        if not isinstance(r, dict) or r.get('date') != day:
+            raise ValueError('Unverified readiness date')
+        if r.get('context') != 'AFTER_POST_EXERCISE_RESET':
+            continue
+        hours = r.get('recovery_time_hours')
+        if not archive._number(hours, (0, 168)):
+            continue
+        try:
+            stamp = archive._local_source_stamp(r.get('timestamp'), archive._day(day), zone, fetched)
+        except (ValueError, TypeError, OverflowError):
+            continue
+        readings.append(dict(timestampLocal=stamp, context=r['context'], recoveryHours=hours))
+    return {'readings': readings} if readings else {}
+
+
 def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory=None, include_evidence=False):
     """Use only after an admitted read_bound(); generation lease spans write."""
     if (owner is None or mcp.current_scope()!=owner or mcp.current_producer()!=owner
@@ -128,6 +149,12 @@ def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory
         raise ValueError('Unregistered source')
     if tool in ('get_spo2_data','get_training_readiness'):
         captures=[(source,values)]
+        if tool == 'get_training_readiness':
+            recovery = post_exercise(raw, day, core.LOCAL_TZ, fetched)
+            if recovery:
+                # Preserve conflicting hours even when the readiness score
+                # for the same moment has changed and will be rejected.
+                captures.insert(0, ('postExerciseRecovery', recovery))
     folder = retention.root() if directory is None else directory
     def snapshot():
         try:
@@ -149,7 +176,7 @@ def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory
         after=snapshot() if include_evidence else None
         if mcp.current_scope()!=owner or not mcp.marker_current(marker):
             raise ValueError('Retired source producer')
-    observed=any(bool(values) for _,values in captures)
+    observed=any(bool(values) for name,values in captures if name!='postExerciseRecovery')
     if not include_evidence:return {'observed':observed,'saved':saved}
     changed=before!=after if before is not None and after is not None else None
     # These are narrow health projections, not proof of full Garmin reports.

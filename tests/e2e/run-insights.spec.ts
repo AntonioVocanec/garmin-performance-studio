@@ -22,31 +22,32 @@ const missing={value:null,knownSum:null,total:0,covered:0,estimated:false};
 const food={date:'2026-10-30',complete:false,entryCount:0,targets:{},metrics:{carbs:{...missing,unit:'g',recorded:missing},kcal:{...missing,unit:'kcal'}}};
 const context={metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}};
 
-async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=>Promise<void>){
+async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=>Promise<void>,indoor=false){
   await page.setViewportSize({width,height:905});
   await page.clock.setFixedTime(new Date(date+'T17:00:00Z'));
   await mockDashboardApi(page,{expandedOverview:true});
   const errors:string[]=[], external:string[]=[];
-  page.on('pageerror',err=>errors.push(err.name));
+  page.on('pageerror',err=>errors.push(err.name||err.message||'Nepoznata greška preglednika'));
   page.on('request',req=>{if(/^https?:/.test(req.url())&&new URL(req.url()).hostname!=='127.0.0.1')external.push('unexpected')});
   const model=dashboardPayload(date);
-  Object.assign(model.normalized,{activity:runs[0],activities:runs,activitiesOnDate:runs});
+  const items=indoor?[{...runs[0],indoor:true,type:'treadmill_running'},runs[1]]:runs;
+  Object.assign(model.normalized,{activity:items[0],activities:items,activitiesOnDate:items});
   await page.route('**/api/dashboard?**', r=>r.fulfill({json:model}));
   await page.route('**/api/analytics/training-nutrition?**', r=>r.fulfill({json:{
     ok:true,date,start:'2026-10-24',windowDays:7,food,context,
-    workouts:runs.map(run=>({run:{...run,date},groups:[],mixed:false,verdict:'unavailable'})),
+    workouts:items.map(run=>({run:{...run,date},groups:[],mixed:false,verdict:'unavailable'})),
     coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}
   }}));
   const calls={gps:0,saves:0};
   const review={watchRpe:3,watchFeel:50,manualRpe:null as number|null,manualFeel:null as number|null,checkedAt:null};
-  await page.route('**/api/analytics/run-catalog',r=>r.fulfill({json:{ok:true,items:runs}}));
+  await page.route('**/api/analytics/run-catalog',r=>r.fulfill({json:{ok:true,items}}));
   await page.route('**/api/analytics/run-gps-index',r=>{
     calls.gps++;
     return r.fulfill({json:{ok:true,states:{105:'recorded',104:'no_gps'}}});
   });
   await page.route('**/api/analytics/run-insights/*?**', r=>{
     const url=new URL(r.request().url()),id=url.pathname.split('/').pop();
-    const item=runs.find(x=>x.id===id)!;
+    const item=items.find(x=>x.id===id)!;
     const gps=id==='105'&&url.searchParams.get('route')==='true';
     return r.fulfill({json:{ok:true,profile,review,run:{
       ...item,s:{distanceMeters:2000,durationSeconds:600,elapsedSeconds:600,power:295,avgHeartRate:140,maxHeartRate:178,calories:200,elevationGain:8},
@@ -168,8 +169,11 @@ for(const width of [390,1366]){
   const picker=panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true});
   await expect(picker.locator('option:checked')).toContainText('Popodnevno trčanje');
   await expect(panel.locator('.workout')).toHaveCount(0);
-  await expect(detail.locator('.metric-item:visible')).toHaveCount(4);
+  await expect(detail.locator('.metric-item:visible')).toHaveCount(11);
+  await expect(detail.locator('[data-field=recoveryHours]')).toContainText('Nedostupno');
   await expect(panel.getByRole('tab',{name:'Dionice',exact:true})).toBeInViewport();
+  await detail.getByText('Manje pokazatelja',{exact:true}).click();
+  await expect(detail.locator('.metric-item:visible')).toHaveCount(4);
   const more=detail.getByText('Više pokazatelja',{exact:true});
   await more.click();
   await expect(detail.locator('.metric-item:visible')).toHaveCount(11);
@@ -211,7 +215,7 @@ for(const width of [390,1366]){
   await panel.locator('#activity-chooser').selectOption('104');
   await expect(detail).toHaveAttribute('data-activity','104');
   await expect(card).toHaveCount(0);
-  await more.click();
+  await expect(detail.locator('.metric-item:visible')).toHaveCount(11);
   await detail.locator('#izracun > summary').click();
   await expect(panel.locator('.gps-note')).toContainText('izostanak GPS');
   await expect(picker.locator('option:checked')).toContainText('Jutarnje trčanje');
@@ -224,6 +228,7 @@ for(const width of [390,1366]){
   const laps=detail.locator('.lap-card:visible');
   await expect(laps.getByRole('heading',{name:'Dionice sata'})).toBeVisible();
   await expect(laps).toContainText('Zbroj dionica');
+  await expect(laps.getByRole('region',{name:'Graf po broju dionice'}).locator('ol button')).toHaveCount(2);
   await expect(laps).toContainText('Prosjek dionica 5:08');
   await expect(laps.locator('tbody tr')).toHaveCount(2);
   await expect(laps.locator('tbody button')).toHaveCount(0);
@@ -319,7 +324,7 @@ test('Dionice sata zadržavaju odabir i usporedbu pri promjeni širine',async({p
 });
 
 for(const width of [320,390,430,1366,1440]){
-  test('Jedan odabir, sažet prvi zaslon i povratak s dionica na '+width,async({page})=>{
+  test('Jedan odabir, puni Pregled i povratak s dionica na '+width,async({page})=>{
     const {panel,detail,errors,external}=await openAnalysis(page,width,true,async()=>{
       await page.route('**/api/activities/105/conditions',r=>r.fulfill({json:conditions()}));
     });
@@ -335,8 +340,8 @@ for(const width of [320,390,430,1366,1440]){
     await expect(overview).toHaveAttribute('aria-selected','true');
     await expect(laps).toBeInViewport();
     const values=detail.locator('.metric-item:visible');
-    await expect(values).toHaveCount(4);
-    for(const entry of await values.all())await expect(entry).toBeInViewport();
+    await expect(values).toHaveCount(11);
+    for(let i=0;i<4;i++)await expect(values.nth(i)).toBeInViewport();
     await expect(panel.locator('.analysis-help,.bridge-heading')).toHaveCount(0);
     const fits=()=>expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
     await fits();
@@ -410,6 +415,80 @@ test('Kasni odgovor starijeg dana ne prepisuje noviji odabir, a prazan dan ostav
   expect(errors).toEqual([]);
 });
 
+const phases=['warmup','work','rest','recovery','work','cooldown'];
+const watchLaps=phases.map((kind,i)=>({
+  kind,distanceMeters:[300,500,100,100,500,500][i],durationSeconds:[99,120,60,50,125,146][i],
+  avgHeartRate:130+i*5,power:240+i*10,elevationGain:null
+}));
+const watchWork=[1,4].map((i,n)=>{
+  const {durationSeconds:seconds,avgHeartRate:pulse}=watchLaps[i];
+  const startMeters=n?1000:300;
+  return {startMeters,endMeters:startMeters+500,seconds,pulse,pace:seconds*2,target:null};
+});
+function archivedRun(indoor=false){
+  return {ok:true,profile,review:{watchRpe:null,watchFeel:null,manualRpe:null,manualFeel:null},run:{
+    ...runs[0],type:indoor?'treadmill_running':'running',indoor,
+    s:{distanceMeters:2000,durationSeconds:600,elapsedSeconds:600,avgHeartRate:140},
+    zones:[],period:null,bins:[],km:[],path:[],hill:{},weather:{},laps:watchLaps,watchWork
+  }};
+}
+
+test('Vrste dionica i potvrđeni radni intervali na traci, uz sačuvane izvorne dionice',async({page})=>{
+  const {panel,detail,errors}=await openAnalysis(page,390,false,async()=>{
+    await page.route('**/api/analytics/run-insights/105?**',r=>r.fulfill({json:archivedRun(true)}));
+  },true);
+  await runTab(panel,'Dionice');
+  const card=detail.locator('.lap-card:visible');
+  for(const width of [390,320,850,1366]){
+    await page.setViewportSize({width,height:905});
+    const kinds=card.locator('.kind:visible');
+    await expect(kinds).toHaveText(['Zagrijavanje','Rad','Odmor','Oporavak','Rad','Rastrčavanje']);
+    await expect.poll(()=>card.evaluate(el=>[el,...el.querySelectorAll('.gap,.mobile-laps li')].every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true);
+  }
+  await detail.getByRole('button',{name:'Radni intervali',exact:true}).click();
+  await expect(card).toContainText('Prema potvrđenim dionicama sata');
+  const rows=card.locator('tbody tr:visible');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('4:00');
+  await expect(rows.last()).toContainText('4:10');
+  await rows.last().getByRole('button').click();
+  await expect(detail.locator('.lead-chart .selected')).toContainText('1,00 – 1,50 km');
+  await runTab(panel,'Dionice');
+  await detail.getByRole('button',{name:'Dionice sata',exact:true}).click();
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(4).getByRole('button')).toHaveAttribute('aria-pressed','true');
+  expect(errors).toEqual([]);
+});
+
+test('Vrijeme oporavka nakon vježbe razlikuje nulu, decimalne sate i izostanak podatka',async({page})=>{
+  const cases=[{hours:0,label:'0'},{hours:24,label:'24'},{hours:24.5,label:'24,5'},{hours:null,label:'—'}];
+  let i=0;
+  const {panel,detail,errors}=await openAnalysis(page,320,false,async()=>{
+    await page.route('**/api/analytics/run-insights/105?**',r=>{
+      const {run,...meta}=archivedRun();
+      return r.fulfill({json:{...meta,run:{...run,s:{...run.s,recoveryHours:cases[i].hours}}}});
+    });
+  });
+  const picker=panel.locator('#activity-chooser');
+  const recovery=detail.locator('[data-field=recoveryHours]');
+  for(i=0;i<cases.length;i++){
+    if(i){
+      await picker.selectOption('104');
+      await expect(detail).toHaveAttribute('data-activity','104');
+      await picker.selectOption('105');
+      await expect(detail).toHaveAttribute('data-activity','105');
+    }
+    await expect(recovery.locator('strong')).toHaveText(cases[i].label);
+    await expect(recovery.locator('.recovery-source')).toHaveText(cases[i].hours===null?'Nedostupno':'Garmin · nakon vježbe');
+    await expect(recovery.getByText('h',{exact:true})).toHaveCount(cases[i].hours===null?0:1);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await recovery.click();
+    await expect(detail.locator('dialog[open]')).toContainText('unutar dvije minute');
+    await page.keyboard.press('Escape');
+  }
+  expect(errors).toEqual([]);
+});
+
 test('Radni intervali prate izmjerene granice i izostavljaju oporavak',async({page})=>{
   const actual=[
     {kind:'warmup',startMeters:0,endMeters:400,seconds:140,pace:350,pulse:114},
@@ -419,6 +498,7 @@ test('Radni intervali prate izmjerene granice i izostavljaju oporavak',async({pa
   ];
   const work=actual.filter(r=>r.kind==='active').map((r,i)=>({...r,number:i+1,meters:r.endMeters-r.startMeters}));
   const {panel,detail,errors}=await openAnalysis(page,1366,true,async()=>{
+    await page.route('**/api/analytics/run-insights/105?**',r=>r.fulfill({json:archivedRun()}));
     await page.route('**/api/analytics/run-review?**',route=>route.fulfill({json:{
       ok:true,activityId:'105',day:date,plan:[],actual,finish:null,series:{work,trends:[],protocol:null}
     }}));

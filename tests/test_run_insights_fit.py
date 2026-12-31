@@ -47,6 +47,35 @@ class FitProjection(unittest.TestCase):
     def project(self):
         return api.one(self.row, self, SCOPE, self.hill)
 
+    def test_pulse_zones_fallback_uses_measured_seconds_only(self):
+        def view(bounds):
+            return api.one(self.row, self, SCOPE, self.hill, profile_floors=bounds)
+        floors = [100, 120, 140, 160, 180]
+        self.assertEqual(view(floors)['zones'], [0,500,0,0,0])
+        self.assertEqual(view(floors)['zoneSource'], 'fit')
+        self.assertEqual(view([100,120,None,160,180])['zones'], [])
+        self.assertEqual(view([100,120,110,160,180])['zones'], [])
+        samples = self.mcp['fitTrace']['samples']
+        samples[30][2] = None
+        self.assertEqual(view(floors)['zones'], [0,498,0,0,0])
+        for sample in samples[:60]:
+            sample[2] = None
+        self.assertEqual(view(floors)['zones'], [])
+
+    def test_pulse_zones_original_precedes_fit_and_pause_is_not_timer_time(self):
+        floors = [100, 120, 140, 160, 180]
+        def view():
+            return api.one(self.row, self, SCOPE, self.hill, profile_floors=floors)
+        self.row['data_json'] = json.dumps(dict(id='42',date=DAY,type='running',isRun=True,
+            distanceMeters=2000,durationSeconds=500,zoneSeconds=[0,50,450,0,0]))
+        self.assertEqual(view()['zones'],[0,50,450,0,0])
+        self.assertNotIn('zoneSource',view())
+        self.row['data_json'] = None
+        self.row['duration_seconds'] = 450
+        self.mcp['summaryDTO']['duration'] = 450
+        self.mcp['fitTrace']['sessions'][0]['timerSeconds'] = 450
+        self.assertEqual(view()['zones'], [])
+
     def test_one_second_recordings_and_units(self):
         before = json.dumps(self.mcp)
         run = self.project()

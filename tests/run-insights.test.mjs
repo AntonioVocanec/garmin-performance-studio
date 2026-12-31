@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {effective,fields,fromArchive,raceSeconds,trimpRaw} from '../frontend/src/analytics/insights/overview/metrics.ts';
-import {calculations,loadFrom,makeModel,stepFlight} from '../frontend/src/analytics/insights/studio/data.ts';
+import {effective,fields,fromArchive,raceSeconds,recoveryValue} from '../frontend/src/analytics/insights/overview/metrics.ts';
+import {calculations,makeModel,stepFlight} from '../frontend/src/analytics/insights/studio/data.ts';
 import {factsFor} from '../frontend/src/analytics/insights/studio/facts.ts';
 import {intensity} from '../frontend/src/analytics/insights/studio/intensity.ts';
 
@@ -101,36 +101,34 @@ test('Overview distinguishes timer and elapsed time, preserving zero watts and g
   const data=fromArchive({...s,elapsedSeconds:1920,power:0,elevationGain:0});
   assert.equal(fields.length,11);
   assert.deepEqual(data,{timer:1800,elapsed:1920,distance:6,pace:300,avg:150,peak:190,
-    power:0,gain:0,energy:null,vo2:null,trimp:null,direction:null});
+    power:0,gain:0,energy:null,vo2:null,recoveryHours:null,direction:null});
   assert.equal(fromArchive({...s,distanceMeters:0}).pace,null);
 });
 
-test('Effective VO2 and TRIMP retain precision until display and use the personal HR ceiling',()=>{
+test('Effective VO2 retains precision until display and uses the personal HR ceiling',()=>{
   const result=calculations(run,profile);
   near(result.overview.vo2,56.92846544708467);
-  near(result.raw,48.217186351179855);
-  assert.equal(result.overview.trimp,48);
-  assert.equal(result.parts,30);
-  assert.ok(result.raw>result.mean);
   near(raceSeconds(5000,38.30829910147249),1500);
   for(const max of [null,180]){
-    const invalid=calculations(run,{...profile,max});
-    assert.equal(invalid.overview.vo2,null);
-    assert.equal(invalid.overview.trimp,null);
+    assert.equal(calculations(run,{...profile,max}).overview.vo2,null);
   }
   assert.equal(effective(s,{max:200,elevation:{up:1,down:0},correction:1}),null);
-  assert.equal(trimpRaw([{seconds:1799,bpm:145}],1800,profile),null);
 });
 
-test('Pauses and missing intervals select the best complete source and never bridge missing data',()=>{
-  const interrupted={...run,bins:bins.filter((_,i)=>i!==4)};
-  const paused={...run,s:{...s,elapsedSeconds:1840}};
-  for(const r of [interrupted,paused]){
-    assert.equal(loadFrom(r).method,'Prosjek cijelog trčanja');
-    const laps=[{durationSeconds:900,avgHeartRate:130},{durationSeconds:900,avgHeartRate:172}];
-    assert.equal(loadFrom({...r,laps}).method,'Dionice sata');
-    near(calculations({...r,laps},profile).raw,48.217186351179855);
+test('Post-exercise recovery stays independent of heart rate, including zero and missing readings',()=>{
+  for(const [recoveryHours,expected] of [[0,'0 h'],[24,'24 h'],[33.5,'33,5 h']]){
+    const current=makeModel({...run,s:{...s,recoveryHours}},{...profile,max:null});
+    assert.equal(current.math.overview.recoveryHours,recoveryHours);
+    assert.equal(recoveryValue(recoveryHours)+' h',expected);
+    assert.deepEqual(factsFor(current).puls.find(([key])=>key==='Oporavak nakon vježbe'),['Oporavak nakon vježbe',expected]);
   }
+  for(const recoveryHours of [-1,NaN,null,undefined,'24',Infinity]){
+    assert.equal(fromArchive({...s,recoveryHours}).recoveryHours,null);
+  }
+});
+
+test('Missing intervals never bridge missing data',()=>{
+  const interrupted={...run,bins:bins.filter((_,i)=>i!==4)};
   const model=makeModel(interrupted,profile);
   assert.equal(model.signals.hr.points[4].breakBefore,true);
   assert.equal(model.nearest('hr',.15).v,null);

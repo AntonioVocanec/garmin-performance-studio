@@ -2,7 +2,7 @@
  import RunOverlay from '../RunOverlay.svelte';
  import {analytics} from '../../lib/analyticsApi';
  import {calculations,iso, type Run, type Archive} from './studio/data';
- import {num} from './overview/metrics';
+ import {num,recoveryValue} from './overview/metrics';
  type Input={id:string;date:string;type:string;name:string;distanceMeters:number|null;durationSeconds:number|null;trace?:Record<string,unknown>[]};
  type Sample={elapsedSeconds?:number;km?:number;heartRate?:number|null;paceSecondsPerKm?:number|null;power?:number|null};
  let {runs}:{runs:Input[]}=$props();
@@ -22,7 +22,7 @@
    return ()=>c.abort();
  });
  const metrics=$derived(results.map(({run,profile},i)=>{
-   const {overview,method}=calculations(run,profile);
+   const {overview}=calculations(run,profile);
    const times:Sample[]=[],distance:Sample[]=[];
    for(const [t,,pulse,speed,power] of run.bins){
      const prior=times.at(-1)?.elapsedSeconds;
@@ -34,7 +34,7 @@
      if(prior!=null&&k.km>prior+1)distance.push({km:prior+1});
      distance.push({km:k.km,heartRate:k.pulse,paceSecondsPerKm:k.pace,power:k.power});
    }
-   return {name:String.fromCharCode(i+65)+' · '+iso(run.day),times,distance,overview,method};
+   return {name:String.fromCharCode(i+65)+' · '+iso(run.day),times,distance,overview};
  }));
  const timeCount=$derived(metrics.filter(m=>m.times.length).length);
  const kmCount=$derived(metrics.filter(m=>m.distance.length).length);
@@ -45,13 +45,13 @@
 {#if failed}
  <p role="alert">Dio mjerenja nije potvrđen za odabrana trčanja. <button class="btn" onclick={()=>retry++}>Ponovi</button></p>
 {:else if metrics.length}
- <h3>Opterećenje i aerobna izvedba</h3>
+ <h3>Oporavak i aerobna izvedba</h3>
  <div class="analytics-table compare-estimates">
- <table><thead><tr><th>Trčanje</th><th>Efektivni VO₂max</th><th>TRIMP</th><th>Izvor pulsa za TRIMP</th></tr></thead>
-  <tbody>{#each metrics as m}<tr><th>{m.name}</th><td>{m.overview.vo2==null?'—':num(m.overview.vo2,2)}</td><td>{m.overview.trimp??'—'}</td><td>{m.method}</td></tr>{/each}</tbody>
+ <table><thead><tr><th>Trčanje</th><th>Efektivni VO₂max</th><th>Oporavak nakon vježbe</th></tr></thead>
+  <tbody>{#each metrics as m}<tr><th>{m.name}</th><td>{m.overview.vo2==null?'—':num(m.overview.vo2,2)}</td><td>{m.overview.recoveryHours===null?'—':recoveryValue(m.overview.recoveryHours)+' h'}</td></tr>{/each}</tbody>
  </table>
  </div>
- <p class="quiet">Procjene prema postavkama istog profila. TRIMP iz prosječnog pulsa manje je osjetljiv na kratke skokove intenziteta.</p>
+ <p class="quiet">VO₂max se procjenjuje prema istom profilu. Oporavak je Garminovo očitanje nakon pojedinog trčanja. Crtica označava da nema jednoznačnog podatka.</p>
  {#if kmCount||timeCount}
  <div class="analytics-controls">
   <button class="btn" aria-pressed={requested==='original'} onclick={()=>requested='original'}>Izvorna usporedba</button>
