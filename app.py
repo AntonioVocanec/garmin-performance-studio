@@ -24,6 +24,7 @@ from studio_analytics.hill_sync import HillSync
 from studio_analytics.readiness_sync import ReadinessSync
 from garmin_reads import finish_local_thread
 from weather_forecast import ForecastUnavailable, forecast
+from weather_radar import basemap as radar_basemap, radar
 
 logger = logging.getLogger("garmin-dashboard.backups")
 _lab_ai_status_lock = threading.Lock()
@@ -558,6 +559,25 @@ def weather_forecast() -> dict:
         raise HTTPException(status_code=503, detail="Prognoza trenutačno nije dostupna") from exc
 
 
+@app.get("/api/weather/radar", tags=["weather"])
+def weather_radar() -> Response:
+    return JSONResponse(radar.overview(), headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/api/weather/radar/base", tags=["weather"])
+def weather_radar_base() -> Response:
+    return JSONResponse(radar_basemap(), headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/api/weather/radar/{stamp}", tags=["weather"])
+def weather_radar_tile(stamp: int) -> Response:
+    image = radar.image(stamp)
+    if not image:
+        raise HTTPException(status_code=404, detail="Radarska snimka nije dostupna.")
+    return Response(image, media_type="image/png",
+                    headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/api/health", tags=["status"])
 def health() -> dict[str, bool]:
     configured = bool(core.GARMIN_MCP_EXECUTABLE) if core.mcp_only() else bool(core.API_KEY)
@@ -863,6 +883,29 @@ def get_training_readiness(request: Request, response: Response, force: bool = F
     if local.enabled(core):
         return local.readiness(core, request.app.state.readiness)
     return request.app.state.readiness.read(force)
+
+
+@app.get('/api/analytics/sleep', tags=['analytics'])
+def dated_sleep_report(response: Response, day: Annotated[date, Query(alias='date')], period: int = 1):
+    from studio_analytics import mcp_rich_passive as local, sleep_view
+    headers = {'Cache-Control': 'private, no-store'}
+    if period not in (1, 7, 28, 365) or not 1900 <= day.year <= 2199 or day > core.iso_today():
+        raise HTTPException(422, 'Odaberi valjan datum i razdoblje.', headers=headers)
+    if not local.enabled(core):
+        raise HTTPException(404, 'Lokalna sinkronizacija nije uključena.', headers=headers)
+    unavailable = HTTPException(503, 'Pričekaj potvrdu lokalnog profila.',
+                                headers={**headers, 'X-Studio-Archive-Scope': 'unavailable'})
+    client, scope = local.context(core)
+    if scope is None:
+        raise unavailable
+    try:
+        result = sleep_view.report(core, scope, day, period)
+    except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError):
+        raise HTTPException(503, 'Lokalna arhiva sna trenutačno nije dostupna.', headers=headers)
+    if local.verified_scope(core, client) != scope:
+        raise unavailable
+    response.headers.update(headers)
+    return result
 
 
 @app.get("/api/analytics/hill-history", tags=["analytics"])

@@ -108,6 +108,7 @@ const tools = {
   'running-comparison':['compare'],
   'training-trends':['trend'],
   'training-readiness':['heart','Oporavak'],
+  'sleep-analysis':['moon'],
   'health-status':['pulse'],
   'pulse-ox-acclimation':['chart'],
   'ecg-exams':['activity']

@@ -261,6 +261,10 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     const {default: component} = await import('./analytics/MyPerformance.svelte');
     return target => mount(component, {target});
   });
+  mountOnOpen('performance', 'sleep-analysis-root', async () => {
+    const {default: component} = await import('./analytics/SleepRecovery.svelte');
+    return target => mount(component, {target});
+  });
   mountOnOpen('performance', 'training-readiness-root', async () => {
     if (import.meta.env.MODE === 'readiness') {
       const [{default: component}, {archive}] = await Promise.all([

@@ -403,6 +403,8 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
     return route.fulfill({response});
   });
   await page.route("**/api/weather/forecast", route => route.fulfill({ json: { days: [], stale: false } }));
+  await page.route("**/api/weather/radar", route => route.fulfill({ json: { ok:true,frames:[],stale:true } }));
+  await page.route("**/api/weather/radar/base", route => route.fulfill({ json: { ok:true,available:false } }));
   await page.route("**/api/activities/*/conditions", route => route.fulfill({json:{
     ok: true, activityId: new URL(route.request().url()).pathname.split('/').at(-2),
     weather: {status:'unavailable', source:null, temp:null, humidity:null, rain:null, wind:null, direction:null, gust:null},

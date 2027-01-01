@@ -180,15 +180,15 @@ test('V1 · one daily card keeps live readings and independent details',async({p
   await page.goto('/');
   const card=page.locator('.v1-card');
   await expect(card).toHaveCount(1);
-  await expect(card.locator('.v1-section:visible')).toHaveCount(8);
-  await expect(card.locator('.v1-section.closed')).toHaveCount(7);
+  await expect(card.locator('.v1-section:visible')).toHaveCount(cards.length);
+  await expect(card.locator('.v1-section.closed')).toHaveCount(cards.length-1);
   await page.setViewportSize({width:390,height:844});
-  await expect(card.locator('.v1-section.closed')).toHaveCount(7);
+  await expect(card.locator('.v1-section.closed')).toHaveCount(cards.length-1);
   await card.getByRole('button',{name:'Proširi sve'}).click();
   await expect(card.locator('.v1-section.closed')).toHaveCount(0);
   await card.getByRole('button',{name:'Sažmi',exact:true}).click();
   await page.setViewportSize({width:1440,height:960});
-  await expect(card.locator('.v1-section.closed')).toHaveCount(7);
+  await expect(card.locator('.v1-section.closed')).toHaveCount(cards.length-1);
   await expect(card.locator('#day-summary h1')).toBeVisible();
   await expect(card.locator('#day-movement .v1-fold')).toContainText('koraka');
   await expect(card.locator('#day-flow .v1-fold')).toContainText('Jutarnje trčanje + Sobni bicikl');
@@ -201,63 +201,50 @@ test('V1 · one daily card keeps live readings and independent details',async({p
   await card.locator('#day-movement .v1-fold').click();
   await expect(card.locator('[data-goal="1"]')).toBeVisible();
   await page.reload();
-  await expect(card.locator('.v1-section.closed')).toHaveCount(6);
+  await expect(card.locator('.v1-section.closed')).toHaveCount(cards.length-2);
   await card.getByRole('button',{name:'Proširi sve'}).click();
   await expect(card.locator('.v1-section.closed')).toHaveCount(0);
   await card.getByRole('button',{name:'Odjeljci Pregleda'}).click();
-  await expect(page.locator('.v1-more button')).toHaveCount(8);
+  await expect(page.locator('.v1-more button')).toHaveCount(cards.length);
   expect(errors).toEqual([]);
 });
 
-test('V1 · desktop balances short, medium and long days without moving controls in the DOM',async({page,browserName})=>{
+test('V1 · desktop keeps energy and flow together and gives the forecast a complete row as content grows',async({page})=>{
   const {errors}=await arrange(page);
   await page.setViewportSize({width:1440,height:950});
   await page.goto('/');
   const grid=page.locator('.v1-grid');
-  await expect(grid.locator('.v1-section:visible')).toHaveCount(8);
+  await expect(grid.locator('.v1-section:visible')).toHaveCount(cards.length);
   const flow=page.locator('#day-flow');
-  const acwr=page.locator('#day-load summary');
-  // Fix the natural sizes in this geometry test, independent of forecast and font availability.
-  await page.addStyleTag({content:`
-    #day-movement,#day-measurements{min-height:650px}
-    #day-weather{min-height:380px}
-  `});
-  const ending=()=>grid.evaluate(el=>{
+  const more=page.locator('#day-movement .additional summary');
+  const layout=()=>grid.evaluate(el=>{
     const rect=(id:string)=>el.querySelector('#day-'+id)!.getBoundingClientRect();
-    const flow=rect('flow'),forecast=rect('weather'),load=rect('load');
-    if(Math.abs(forecast.top-load.top)<1&&forecast.right<load.left)return 'pair';
-    if(Math.abs(load.width-el.clientWidth)<1&&load.top>Math.max(flow.bottom,forecast.bottom))return 'wide';
-    if(load.left>flow.right&&load.bottom<=flow.bottom+22)return 'stack';
-    return 'hole';
+    const flow=rect('flow'),forecast=rect('weather'),goals=rect('movement');
+    return Math.abs(forecast.width-el.clientWidth)<1&&forecast.top>=Math.max(flow.bottom,goals.bottom)&&
+      flow.right<goals.left&&Math.abs(flow.top-goals.top)<1;
   });
-  await expect.poll(ending).toBe('pair');
-  await acwr.focus();
+  await expect.poll(layout).toBe(true);
+  await more.focus();
   await flow.evaluate(el=>el.style.minHeight='1650px');
-  await expect.poll(ending).toBe('wide');
-  await expect(acwr).toBeFocused();
-  const metrics=page.locator('#day-load .v1-load');
-  expect(await metrics.evaluateAll(els=>els[0].getBoundingClientRect().right<els[1].getBoundingClientRect().left)).toBe(true);
+  await expect.poll(layout).toBe(true);
+  await expect(more).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#day-load details')).toHaveJSProperty('open',true);
-  const firstLink=page.locator('#day-load a').first();
-  // WebKit's default Tab cycle skips native anchors. Check focus across
-  // a layout change and reverse navigation in all three engines.
-  if(browserName==='webkit')await firstLink.focus();
-  else await page.keyboard.press('Tab');
-  await expect(firstLink).toBeFocused();
+  await expect(page.locator('#day-movement .additional')).toHaveJSProperty('open',true);
+  const first=page.locator('#day-movement .ov-switch button').first();
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
   await flow.evaluate(el=>el.style.minHeight='2600px');
-  await expect.poll(ending).toBe('stack');
-  await expect(firstLink).toBeFocused();
+  await expect.poll(layout).toBe(true);
+  await expect(first).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(acwr).toBeFocused();
+  await expect(more).toBeFocused();
   await flow.evaluate(el=>el.style.minHeight='');
-  await expect.poll(ending).toBe('pair');
-  await page.locator('#day-measurements .v1-fold').click();
-  await expect(page.locator('#day-measurements .v1-fold')).toHaveAttribute('aria-expanded','false');
-  await expect.poll(ending).toBe('pair');
-  await page.locator('#day-measurements .v1-fold').click();
-  await flow.evaluate(el=>el.style.minHeight='1650px');
-  await expect.poll(ending).toBe('wide');
+  await expect.poll(layout).toBe(true);
+  await page.locator('#day-movement .v1-fold').click();
+  await expect(page.locator('#day-movement .v1-fold')).toHaveAttribute('aria-expanded','false');
+  await expect(page.locator('#day-weather')).toBeVisible();
+  await page.locator('#day-movement .v1-fold').click();
+  await expect.poll(layout).toBe(true);
   expect(await grid.locator('.v1-section:visible').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-card')))).toEqual(cards);
   expect(errors).toEqual([]);
 });
@@ -265,26 +252,25 @@ test('V1 · desktop balances short, medium and long days without moving controls
 test('V1 · desktop and mobile keep the last card aligned across the breakpoint',async({page})=>{
   const {errors}=await arrange(page,9);
   await page.goto('/');
-  await expect(page.locator('.v1-section:visible')).toHaveCount(8);
+  await expect(page.locator('.v1-section:visible')).toHaveCount(cards.length);
   for(const width of [1440,1000,999,390,320,1024,1280,1920]){
     await page.setViewportSize({width,height:900});
     await expect(page.locator('.v1')).toHaveAttribute('data-device',width<1000?'mobile':'desktop');
     await expect.poll(()=>page.locator('.v1-grid').evaluate((grid,mobile)=>{
       const els=[...grid.querySelectorAll<HTMLElement>('.v1-section:not([hidden])')];
       const boxes=els.map(e=>e.getBoundingClientRect());
-      const [, , ,flow, , ,weather,load]=boxes;
+      const [, , ,flow,goals,weather]=boxes;
       if(els.some(el=>el.scrollWidth>el.clientWidth+1))return false;
       if(mobile)return boxes.every((b,i)=>Math.abs(b.width-grid.clientWidth)<1&&(!i||b.top>boxes[i-1].bottom));
-      return Math.abs(load.width-grid.clientWidth)<1||
-        (weather.right<load.left&&Math.abs(weather.top-load.top)<1)||
-        (flow.right<load.left&&flow.bottom+22>=load.bottom);
+      return Math.abs(weather.width-grid.clientWidth)<1&&flow.right<goals.left&&
+        weather.top>=Math.max(flow.bottom,goals.bottom);
     },width<1000)).toBe(true);
   }
   expect(errors).toEqual([]);
 });
 
 test('V1 · independent layout, hidden jump, collapse, metric, reset and fallback',async({page})=>{
-  expect(sanitize({order:['trening','trening'],hidden:cards}).order).toHaveLength(8);
+  expect(sanitize({order:['trening','trening'],hidden:cards}).order).toHaveLength(cards.length);
   expect(sanitize({hidden:cards}).hidden).toHaveLength(0);
   await arrange(page);
   await page.setViewportSize({width:1280,height:840});
@@ -330,10 +316,11 @@ test('V1 · independent layout, hidden jump, collapse, metric, reset and fallbac
 test('V1 · running zones separate zero, seconds, percentages and date range',async({page})=>{
   await arrange(page);
   await page.goto('/');
-  await page.locator('#day-measurements').getByText('Zone pulsa',{exact:true}).click();
+  await page.locator('#day-movement .additional summary').click();
+  await page.locator('#day-movement').getByText('Zone pulsa',{exact:true}).click();
   await expect(page.locator('.ov-zone').first()).toContainText('0 min 0 s');
   await expect(page.locator('.ov-zone').last()).toContainText('50 %');
-  await page.locator('#day-measurements').getByText('7 dana',{exact:true}).click();
+  await page.locator('#day-movement .additional').getByRole('button',{name:'7 dana',exact:true}).click();
   await expect(page.locator('.ov-zone').first()).toContainText('0 min 10 s');
-  await expect(page.locator('#day-measurements')).toContainText('2 min 30 s');
+  await expect(page.locator('#day-movement')).toContainText('2 min 30 s');
 });

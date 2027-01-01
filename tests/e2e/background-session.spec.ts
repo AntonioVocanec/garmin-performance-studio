@@ -72,7 +72,7 @@ for(const module of ['overview','performance','nutrition','lab']){
     const dock=page.locator('.quick-nav');
     await expect(page.locator('#dashboard-tab-'+module)).toHaveAttribute('aria-selected','true');
     const links=dock.locator('a:visible');
-    await expect(links).toHaveCount(({overview:5,performance:19,nutrition:4,lab:1})[module]!);
+    await expect(links).toHaveCount(({overview:5,performance:20,nutrition:4,lab:1})[module]!);
     const ids=await links.evaluateAll(list=>list.map(el=>el.getAttribute('href')!));
     if(module==='overview')expect(ids).toEqual(['#overview-today','#day-runna','#day-week','#day-flow','#day-movement']);
     for(const id of ids){
@@ -125,10 +125,10 @@ test('each nutrition subsection and existing recovery links keep their V1 destin
   }
   for(const key of ['sleep','recovery','stress','baseline']){
     await page.goto('/#lab-recovery-panel-'+key);
-    const section=page.locator('#day-measurements');
+    const section=page.locator(key==='sleep'?'#sleep-analysis':'#day-movement');
     await expect(section).toBeInViewport();
     await suspend(page);await resume(page);await page.reload();
-    await expect(page.locator('#dashboard-tab-overview')).toHaveAttribute('aria-selected','true');
+    await expect(page.locator(key==='sleep'?'#dashboard-tab-performance':'#dashboard-tab-overview')).toHaveAttribute('aria-selected','true');
     await expect(section).toBeInViewport();
   }
 });

@@ -355,6 +355,7 @@
         {/if}
         <dl class="hx-stages">{#each phases as [name,v]}<div><dt>{name}</dt><dd>{duration(v)}</dd></div>{/each}</dl>
         <p>Ocjena sna <strong>{fmt(model.h.sleepScore,' / 100')}</strong> · Buđenje <strong>{times?model.clock.label(times.end):'—'}</strong></p>
+        <a href="#sleep-analysis" onclick={close}>Otvori San i Sleep Coach</a>
       </div>
     {:else if key==='hrv'||key==='rhr'}
       {@const other=key==='rhr'?'hrv':'rhr'}

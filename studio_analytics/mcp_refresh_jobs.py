@@ -207,7 +207,7 @@ def _defer_prior(core, day, fetched_at):
 # memory only; requestedAt/fetchedAt alone are not new measurements.
 _DAILY_EVIDENCE = {
     'get_user_summary': (('dailySummaries','stress','bodyBattery'), 'dailySummaries', ('activeCalories','restingCalories','totalCalories')),
-    'get_sleep_data': (('sleep','hrv','healthStatus'), 'sleep', ('totalSeconds','sleepTargetMinutes','interval')),
+    'get_sleep_data': (('sleep','hrv','healthStatus','sleepDetail'), 'sleep', ('totalSeconds','sleepTargetMinutes','interval')),
     'get_heart_rates': (('heartRate',), 'heartRate', ('points','restingHeartRate')),
     'get_daily_steps': (('steps',), 'steps', ('steps',)),
     'get_stress_data': (('bodyBatteryIntraday','stress'), 'bodyBatteryIntraday', ('stressPoints','batteryPoints')),

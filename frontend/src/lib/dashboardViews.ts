@@ -96,6 +96,7 @@ const views: Array<{
       { id: "running-comparison", label: "Usporedbe" },
       { id: "training-trends", label: "Trendovi", items: ["weekly-plan-disclosure", "performance-trends-disclosure"] },
       { id: "training-readiness", label: "Spremnost" },
+      { id: "sleep-analysis", label: "San" },
       { id: "health-status", label: "Health Status" },
       { id: "pulse-ox-acclimation", label: "Pulse Ox" },
       { id: "ecg-exams", label: "ECG očitanja" },
@@ -865,7 +866,7 @@ export function initializeDashboardViews(): void {
   const alignToolAnchor = (event: PointerEvent | FocusEvent) => {
     const control = event.target;
     if (!(control instanceof Element) || !control.closest("button,summary,input,label,a.analysis-link")) return;
-    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#running-comparison,#run-analysis,#activity-details,#nutrition-overview):target");
+    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#sleep-analysis,#running-comparison,#run-analysis,#activity-details,#nutrition-overview):target");
     if (!target) return;
     // A previous entry's offset must not pull the toolbar out from under a press.
     if (target.id === "nutrition-overview" && !control.closest(diaryButtons)) return;
@@ -888,7 +889,7 @@ export function initializeDashboardViews(): void {
     panel?.addEventListener("pointerdown", alignToolAnchor, {passive:true});
   }
   // A late dashboard refresh must not pull the form away between press and release.
-  for (const id of ["activity-list", "activity-conditions-root", "my-performance-root", "run-analysis-root", "run-records-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams", "blood-labs"]) {
+  for (const id of ["activity-list", "activity-conditions-root", "my-performance-root", "run-analysis-root", "run-records-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "sleep-analysis-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams", "blood-labs"]) {
     const report = document.getElementById(id);
     report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
     report?.addEventListener("focusin", noteUserScroll);
@@ -1104,6 +1105,8 @@ export function initializeDashboardViews(): void {
   });
 
   function currentTarget(id: string) {
+    if (v1 && id === "day-load") return "training-load";
+    if (v1 && id === "day-measurements") return "day-movement";
     if (id === "training-load-trend") return "daily-training-data";
     if (id === "history-window-control") return "performance-timeline";
     if (!v1 || sectionViews[id] !== 'overview' || id === 'overview-today' || cards.some(k => catalog[k][2] === id)) return id;
@@ -1111,7 +1114,8 @@ export function initializeDashboardViews(): void {
     if (id === 'training-plan' || id === 'training-decision') return 'day-runna';
     if (id === 'weather-summary' || id === 'training-weather') return 'day-weather';
     if (id === 'body-battery-day') return 'day-flow';
-    if (/sleep|temperature|lab-recovery|running-zones|measurements/.test(id)) return 'day-measurements';
+    if (/sleep/.test(id)) return 'sleep-analysis';
+    if (/temperature|lab-recovery|running-zones|measurements/.test(id)) return 'day-movement';
     return 'overview-today';
   }
   document.addEventListener("click", (event) => {

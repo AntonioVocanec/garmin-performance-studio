@@ -16,7 +16,7 @@ async function local(page:Page){
       coverage:{sleepSeconds:{missingDates:[]},hrv:{missingDates:[]}}}});
   });
   await page.goto('/#lab-recovery-panel-baseline');
-  await expect(page.locator('#day-measurements')).toBeVisible();
+  await expect(page.locator('#day-movement')).toBeVisible();
   return {reads,writes,date:page.locator('#date'),metric:page.locator('[data-health=sleep]'),panel:page.locator('dialog.v1-history')};
 }
 
@@ -81,7 +81,7 @@ test('future plan remains available without querying recovery history and return
 test('personal ranges never issue a future history window',async({page})=>{
   const {reads,date}=await local(page);
   await date.fill('2026-12-21');
-  await expect(page.locator('#day-measurements')).toBeHidden();
+  await expect(page.locator('#day-movement')).toBeHidden();
   await page.evaluate(()=>location.hash='lab-recovery-panel-baseline');
   await expect(page.locator('#dashboard-tab-overview')).toHaveAttribute('aria-selected','true');
   await expect(page.locator('[data-health=hrv]')).toBeHidden();

@@ -16,7 +16,8 @@ async function openSleepChart(page: Page) {
     await route.fulfill({ json: payload });
   });
   await page.goto('/#lab-recovery-panel-sleep');
-  await expect(page.locator('#day-measurements')).toBeVisible();
+  await expect(page.locator('#sleep-analysis')).toBeVisible();
+  await page.locator('#dashboard-tab-overview').click();
   await page.route('**/api/analytics/health?**',route=>{
     const params=new URL(route.request().url()).searchParams;
     const start=params.get('start'),end=params.get('end');

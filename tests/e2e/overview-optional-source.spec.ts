@@ -11,8 +11,9 @@ for(const outcome of ['failed','empty'] as const) test('Overview keeps useful me
  try{
   await page.goto('/');await expect(page.locator('.v1-date time')).toHaveAttribute('datetime',today);await expect.poll(()=>requested).toBe(true);
   await expect(page.locator('#day-summary')).toBeVisible();
-  const sec=page.locator('#day-measurements');const toggle=sec.locator('button.v1-fold');
+  const sec=page.locator('#day-movement');const toggle=sec.locator('button.v1-fold');
   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+  await sec.locator('.additional summary').click();
   await sec.getByRole('button',{name:'Oporavak',exact:true}).click();
   const row=sec.locator('dt').filter({hasText:'Odstupanje temperature'}).locator('+ dd');
   const rest=sec.locator('dt').filter({hasText:'Puls u mirovanju'}).locator('+ dd');

@@ -518,7 +518,7 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 /* Keep the dashboard header in view during native initial fragment scrolling. */
 #dashboard-view-performance > .tool-group:target,
 #dashboard-view-performance > .tool-group > :target {scroll-margin-block-start:112px}
-#app-content :is(#pulse-ox-acclimation,#training-readiness,#running-comparison):target {
+#app-content :is(#pulse-ox-acclimation,#training-readiness,#sleep-analysis,#running-comparison):target {
   scroll-margin-block-start:var(--tool-anchor,224px)
 }
 #app-content :is(#run-analysis,#activity-details):target {scroll-margin-block-start:var(--tool-anchor,112px)}

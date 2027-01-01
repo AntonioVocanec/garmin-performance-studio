@@ -59,14 +59,15 @@ test('visible chart does not read confirmed gap per dashboard publication and st
 });
 test('Overview internal navigation causes no redundant read; reopening the actual fold immediately sees new measured point',async({page,browserName})=>{
  const f=await fixture(page,browserName);
- await page.goto('/#day-measurements');
- const card=page.locator('#day-measurements');
+ await page.goto('/#day-movement');
+ const card=page.locator('#day-movement');
+ await card.locator('.additional summary').click();
  await card.getByRole('button',{name:'Kretanje',exact:true}).click();
  const row=card.locator('dl div').filter({has:page.locator('dt').filter({hasText:/VO[2\u2082] max/i})});
  await expect(row).toContainText('51 ml/kg/min');
  await expect.poll(()=>f.seen.length).toBeGreaterThan(0);
  const initial=f.seen.length;
- for(let i=0;i<20;i++)await published(page,'dashboard:navigation',{view:'overview',hash:'#day-measurements'});
+ for(let i=0;i<20;i++)await published(page,'dashboard:navigation',{view:'overview',hash:'#day-movement'});
  const duplicates=f.seen.length-initial;
  const fold=card.locator(':scope > button.v1-fold');
  await fold.click();await expect(row).not.toBeVisible();
@@ -81,15 +82,17 @@ test('Overview internal navigation causes no redundant read; reopening the actua
 });
 test('changing actual selected date while Overview passive read is pending does not display previous date after its late response',async({page,browserName})=>{
  const f=await fixture(page,browserName);
- await page.goto('/#day-measurements');
+ await page.goto('/#day-movement');
  f.next();f.hold();
- const card=page.locator('#day-measurements');
+ const card=page.locator('#day-movement');
+ await card.locator('.additional summary').click();
  await card.getByRole('button',{name:'Kretanje',exact:true}).click();
  await expect.poll(()=>f.seen.length).toBeGreaterThan(0);
  await page.getByRole('button',{name:'Prethodni dan',exact:true}).first().click();
  const prior=dateAt(day,-1);
  await expect(page.locator('#date')).toHaveValue(prior);
  await expect(page.locator('.v1-date time')).toHaveAttribute('datetime',prior);
+ await card.locator('.additional summary').click();
  await card.getByRole('button',{name:'Kretanje',exact:true}).click();
  const row=card.locator('dl div').filter({has:page.locator('dt').filter({hasText:/VO[2\u2082] max/i})});
  await expect.poll(()=>f.seen.some(i=>i.anchor===prior)).toBe(true);

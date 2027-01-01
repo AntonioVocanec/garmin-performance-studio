@@ -55,10 +55,15 @@
     <div class="fl-list" bind:this={list}>
       {#each entries.filter(e=>activeFilter===-1||activeFilter===e.group) as e (e.id)}
         <div class="fl-item" style:--fl-color={groups[e.group].color}>
-          <button class="fl-event" data-action={e.id} aria-pressed={active?.id===e.id} onclick={()=>pick(e,true)}>
+          {#snippet eventContent()}
             <time>{readTime(e.time)}{#if e.workout&&e.end!=null}<small>do {endTime(e.end)}</small>{/if}</time><i><Mark name={e.icon} size={16}/></i>
             <span><b>{e.title}</b>{#if e.description}<small>{e.description}</small>{/if}</span><Mark name="right" size={15}/>
-          </button>
+          {/snippet}
+          {#if e.id==='sleep'}
+            <a href="#sleep-analysis" class="fl-event" data-action="sleep">{@render eventContent()}</a>
+          {:else}
+            <button type="button" class="fl-event" data-action={e.id} aria-pressed={active?.id===e.id} onclick={()=>pick(e,true)}>{@render eventContent()}</button>
+          {/if}
           {#if e.workout}<div class="fl-actions">{@render destination(e.workout)}</div>{/if}
         </div>
       {/each}
@@ -87,6 +92,7 @@
 .fl-item{position:relative;padding-block:6px}
 .flow .fl-event{position:relative;width:100%;border:0;display:grid;grid-template-columns:46px 32px minmax(0,1fr) 16px;gap:var(--studio-ui-space-tight,10px);text-align:left;padding:8px 0;align-items:center;color:var(--ui-ink);min-height:52px}
 .fl-event>:global(svg){color:var(--muted)}
+a.fl-event{text-decoration:none;box-sizing:border-box}
 .fl-event[aria-pressed=true] b,.fl-event:hover b,.fl-event time{color:var(--fl-color)}
 .fl-event time{font-weight:550;font-size:13px}
 .fl-event i{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid color-mix(in srgb,var(--fl-color) 42%,transparent);color:var(--fl-color);background:var(--ui-raised)}

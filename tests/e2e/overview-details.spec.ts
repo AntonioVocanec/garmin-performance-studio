@@ -11,11 +11,11 @@ test('all existing detail links stay in Overview and only reports use Laboratory
   const labRead=()=>requests.filter(path=>path.startsWith('/api/lab-reports'));
   const overview=page.locator('#dashboard-view-overview'), lab=page.locator('#dashboard-view-lab');
   for(const [hash,section] of [
-    ['lab-recovery-panel-sleep','day-measurements'],['body-battery-day','day-flow'],
-    ['lab-recovery-panel-stress','day-measurements'],['lab-recovery-panel-baseline','day-measurements'],
-    ['daily-check-in','overview-today'],['skin-temperature','day-measurements'],
-    ['data-sources','overview-today'],['running-zones','day-measurements'],
-    ['garmin-measurements','day-measurements'],['correlation-lab','overview-today'],['lab-deep-dive','overview-today']
+    ['day-measurements','day-movement'],['body-battery-day','day-flow'],
+    ['lab-recovery-panel-stress','day-movement'],['lab-recovery-panel-baseline','day-movement'],
+    ['daily-check-in','overview-today'],['skin-temperature','day-movement'],
+    ['data-sources','overview-today'],['running-zones','day-movement'],
+    ['garmin-measurements','day-movement'],['correlation-lab','overview-today'],['lab-deep-dive','overview-today']
   ]){
     await page.goto('/#'+hash);
     await expect(overview).toBeVisible();
@@ -26,6 +26,9 @@ test('all existing detail links stay in Overview and only reports use Laboratory
     expect(requests.filter(path=>path==='/api/analytics/health')).toEqual([]);
     expect(labRead()).toEqual([]);
   }
+  await page.goto('/#lab-recovery-panel-sleep');
+  await expect(page.locator('#sleep-analysis')).toBeInViewport();
+  await expect(page.locator('#dashboard-tab-performance')).toHaveAttribute('aria-selected','true');
   await page.locator('#dashboard-tab-lab').click();
   await expect(lab.locator(':scope > [data-nav-group]')).toHaveCount(1);
   await expect(lab.locator('#blood-labs')).toBeVisible();
@@ -102,7 +105,7 @@ test('open detail tools never display a future snapshot as a measurement', async
   await expect(page.locator('#day-summary')).toContainText('Pogled unaprijed');
   await expect(page.locator('#day-flow')).toContainText('Raspored dana');
   await expect(page.locator('#day-flow [data-activity]')).toHaveCount(0);
-  await expect(page.locator('#day-measurements')).toBeHidden();
+  await expect(page.locator('#day-movement')).toBeHidden();
   await expect(sleep).toBeHidden();
   await date.fill(original);
   await expect(sleep).toContainText('6 h 30 min');

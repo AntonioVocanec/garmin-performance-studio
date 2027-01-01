@@ -5,7 +5,7 @@ for (const [layout,old,current] of [
   ['klasicni','overview-details','overview-today'],
   ['dan','training-plan','day-runna'],
   ['tijek','activity-goals','day-movement'],
-  ['trening','lab-recovery-panel-baseline','day-measurements'],
+  ['trening','lab-recovery-panel-baseline','day-movement'],
   ['','weather-summary','day-weather']
 ]) test('V1.1 • archived links resolve without old tools • '+old, async ({page})=>{
   const errors:string[]=[];

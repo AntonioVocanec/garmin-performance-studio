@@ -4,14 +4,12 @@
   import type {OverviewHealth} from '../lib/overviewHealth';
   import {overviewTraining} from '../lib/overviewTraining';
   import {cards,catalog,readProfiles,saveProfiles,normalize,layoutQuery,toggle,jump,type Card,type Device,type Profiles} from './presentation';
-  import {canBalance,observeBalance,type Span} from './desktopLayout';
   import {hhmm,minute} from './signalsV1';
   import {connectTraining,calendar,planChoices,pickedPlan,headerDay,durationRange} from './trainingV1';
   import {situation,arrange} from './day13';
   import {weekContext} from './weekApi';
   import {scopeOf} from './vault132';
   import {observeDay} from '../offlineDay';
-  import {watchSelectedRatio} from './selectedRatio';
   import {watchArchive} from './archive132';
   import SectionLine from './SectionLine.svelte';
   import V1Journal from './V1Journal.svelte';
@@ -23,7 +21,6 @@
   import V1Week from './V1Week.svelte';
   import V1Flow from './V1Flow.svelte';
   import V1Weather from './V1Weather.svelte';
-  import Measurements from './Measurements.svelte';
   import Mark from './Mark.svelte';
   import './v1.css';
 
@@ -32,18 +29,7 @@
   const scope=$derived(scopeOf(s));
   const monitor=$derived(scope&&day===s.today&&!s.payload.continuation&&!s.payload.continuationDeferred?day:'');
   $effect(()=>{if(monitor)return watchArchive(monitor)});
-  let primaryRatio=$state<{key:string;value:number}|null>(null);
-  const ratioKey=$derived(scope+'/'+day);
-  $effect(()=>{
-    const key=ratioKey, date=day, today=s.today;
-    if(!scope || date>today || profile.hidden.includes('opterecenje'))return;
-    return watchSelectedRatio(date,date===today,value=>{primaryRatio=value==null?null:{key,value}});
-  });
-  const t=$derived.by(()=>{
-    const data=overviewTraining(s.payload,s.today,$archived);
-    if(primaryRatio?.key===ratioKey && !profile.hidden.includes('opterecenje'))data.status.ratio=primaryRatio.value;
-    return data;
-  });
+  const t=$derived(overviewTraining(s.payload,s.today,$archived));
   $effect(()=>observeDay(s,t));
   const future=$derived(day>s.today);
   const media=window.matchMedia(layoutQuery);
@@ -62,19 +48,17 @@
   const collapsed=$derived(profile.remember?profile.collapsed:visitFolds[device]);
   let revealed=$state<Card[]>([]);
   const agenda=$derived(planChoices(t,$calendar).filter(p=>p.date===day));
-  const measurements=$derived(Object.values(h.coverage).some(v=>v!=='missing'));
   const movement=$derived([s.movement?.steps,s.movement?.minutes,(s.payload.normalized.overviewSweat as {entries?:unknown[]})?.entries?.length||null,s.calories?.active].some(v=>v!=null));
-  const load=$derived(Boolean(t.status.label||t.status.focus||t.status.acute!=null||t.status.chronic!=null||t.status.ratio!=null||t.week.count));
   const eligible=(key:Card)=>{
-    if(key==='ciljevi')return !future&&(movement||revealed.includes(key));
-    if(key==='mjerenja')return !future&&(measurements||movement||revealed.includes(key));
-    if(key==='opterecenje')return !future&&(load||revealed.includes(key));
+    if(key==='ciljevi')return !future&&(movement||s.calories?.resting!=null||
+      s.calories?.total!=null||Object.values(h.coverage).some(v=>v!=='missing')||revealed.includes(key));
     return true;
   };
   const titleOf=(key:Card)=>future&&key==='tijek'?'Raspored dana':catalog[key][0];
   const initialMode=untrack(()=>situation(s,t,agenda,time,!agenda.length&&s.payload.sources?.runna?.ok===true,profile.timing,nowStamp).key);
   const order=$derived(profile.auto?arrange(profile.order,initialMode):profile.order);
   let goals=$state<V1Goals>();
+  let foreground=$state(false);
   const visible=$derived(order.filter(k=>eligible(k)&&(!profile.hidden.includes(k)||revealed.includes(k))));
   let editor:V1Preferences;
   let journal=$state<V1Journal>();
@@ -83,28 +67,15 @@
   let note=$state('');
   let dismiss:number;
   let grid:HTMLDivElement;
-  let span=$state<Span>(2);
-  // Keep the summary and the rows in place when opening individual details.
   const stacked=$derived(visible.filter(k=>collapsed.includes(k)).length>=2);
-  const balance=$derived(device==='desktop'&&!future&&!stacked&&canBalance(visible,collapsed));
-  $effect(()=>{
-    span=2;
-    if(balance)return observeBalance(grid,value=>span=value);
-  });
+  const full=(key:Card)=>key==='tjedan'||key==='vrijeme';
   const slots=$derived.by(()=>{
     const result=new Map<Card,{column:string;row:string}>();
     let row=1;
     for(let i=0;i<visible.length;i++){
       const key=visible[i];
       const next=visible[i+1];
-      if(balance&&key==='tijek'){
-        result.set(key,{column:'1',row:row+' / span '+span});
-        for(const v of visible.slice(i+1,i+1+span))result.set(v,{column:'2',row:String(row++)});
-        i+=span;
-        continue;
-      }
-      if(stacked||!next||key==='tjedan'||next==='tjedan'||(balance&&next==='tijek')||
-          collapsed.includes(key)||collapsed.includes(next)){
+      if(stacked||!next||full(key)||full(next)||collapsed.includes(key)||collapsed.includes(next)){
         result.set(key,{column:'1 / -1',row:String(row++)});
       }else{
         result.set(key,{column:'1',row:String(row)});
@@ -152,6 +123,9 @@
     if(collapsed.includes(k))fold(k);
     await tick();
     const section=document.getElementById(catalog[k][2]);
+    // The shell can confirm an initial fragment after this component has
+    // focused it. WebKit cancels a date edit if that second reveal takes focus.
+    if(document.activeElement?.id==='date'||(detail.nav&&section?.contains(document.activeElement)))return;
     section?.querySelector<HTMLButtonElement>('.v1-fold')?.focus({preventScroll:true});
     if(!detail.nav)section?.scrollIntoView({block:'start',behavior:profile.reduce?'instant':'auto'});
   }
@@ -178,9 +152,13 @@
     };
     // A native dialog in a hidden dashboard panel still makes the destination inert.
     const active=()=>document.querySelector<HTMLElement>('main.shell')?.dataset.activeView==='overview';
-    const updateTime=()=>{if(!document.hidden && active())nowStamp=currentMinute()};
+    const updateTime=()=>{
+      foreground=!document.hidden && active();
+      if(foreground)nowStamp=currentMinute();
+    };
     const leaveOverview=()=>{
-      if(active()){updateTime();return}
+      updateTime();
+      if(active())return;
       if(menu?.open)menu.close();
       week?.leaveView();
       editor?.leaveView();
@@ -245,7 +223,7 @@
       <div {id} data-card={key} data-nav-group={id} hidden={!place} class="v1-section" class:closed class:right={place?.column==='2'}
         style:grid-row={place?.row} style:grid-column={place?.column}>
         <button class="v1-fold" aria-label={closed?undefined:'Sklopi · '+title} aria-expanded={!closed} aria-controls={id+'-panel'} onclick={()=>fold(key)}>
-          {#if closed}<SectionLine {s} {h} {t} id={key} {title}/>{/if}
+          {#if closed}<SectionLine {s} {t} id={key} {title}/>{/if}
           <Mark name={closed?'down':'up'}/>
         </button>
         <section class="v1-body" id={id+'-panel'} aria-label={title} hidden={closed}>
@@ -254,7 +232,7 @@
             {#if !future}<V1Signals {s} detail={profile.detail} openLoss={async()=>{if(!visible.includes('ciljevi')||collapsed.includes('ciljevi')){window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'ciljevi',nav:true}}));await tick()}goals?.showLoss()}} metrics={profile.metrics} days={profile.days}/>{/if}
           {:else if key==='trening'}<V1Plan {s}/>
           {:else if key==='tjedan'}<V1Week bind:this={week} {s} {nowStamp}/>
-          {:else if key==='vrijeme'}<V1Weather {s}/>
+          {:else if key==='vrijeme'}<V1Weather {s} visible={foreground&&!closed&&!!place}/>
           {:else if future&&key==='tijek'}
             <h2 class="v1-heading">Raspored dana</h2>
             <p class="v1-note">{dateText(day,true)} · Runna</p>
@@ -269,39 +247,7 @@
             <button class="v1-link" onclick={()=>jump('vrijeme')}>Provjeri uvjete <Mark name="down"/></button>
           {:else if !future}
             {#if key==='tijek'}<V1Flow {s}/>
-            {:else if key==='ciljevi'}<V1Goals {s} bind:this={goals}/>
-            {:else if key==='mjerenja'}
-              <h2 class="v1-heading">Mjerenja dana</h2>
-              <div class="ov"><Measurements {h} {s}/></div>
-            {:else if key==='opterecenje'}
-              <div class="v1-load-groups">
-                <div>
-                  <div class="v1-kicker"><Mark name="flag"/>Trenažno opterećenje</div>
-                  <h2 class="v1-heading">{t.status.label||'Status nije dostupan'}</h2>
-                  {#if t.status.focus}<p class="v1-note">{t.status.focus}</p>{/if}
-                  <dl class="v1-load">
-                    <div><dt>Akutno</dt><dd>{fmt(t.status.acute)}</dd></div>
-                    <div><dt>Kronično</dt><dd>{fmt(t.status.chronic)}</dd></div>
-                    <div><dt>ACWR</dt><dd>{fmt(t.status.ratio,'',2)}</dd></div>
-                  </dl>
-                  <details class="v1-note"><summary>Što znači ACWR?</summary>
-                    Omjer kratkoročnog (akutnog) i dugoročnog (kroničnog) opterećenja prema Garminu. Vrijednost 1 znači da su jednaka.
-                  </details>
-                </div>
-                <div>
-                  <p class="v1-note">Trčanje · 7 dana{t.partial?' · dio zapisa':''}</p>
-                  <dl class="v1-load">
-                    <div><dt>Trčanja</dt><dd>{fmt(t.week.count)}</dd></div>
-                    <div><dt>Udaljenost</dt><dd>{fmt(t.week.km,' km',2)}</dd></div>
-                    <div><dt>Opterećenje</dt><dd>{fmt(t.week.load)}</dd></div>
-                  </dl>
-                  <div class="v1-actions">
-                    <a class="v1-link" href="#training-load">Trening &amp; Load <Mark name="arrow"/></a>
-                    <a class="v1-link" href="#running-comparison">Usporedba <Mark name="arrow"/></a>
-                    <a class="v1-link" href="#performance-plan">Plan <Mark name="arrow"/></a>
-                  </div>
-                </div>
-              </div>
+            {:else if key==='ciljevi'}<V1Goals {s} {h} visible={foreground&&!closed&&!!place} bind:this={goals}/>
             {/if}
           {/if}
         </section>

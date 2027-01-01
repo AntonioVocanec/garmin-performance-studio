@@ -231,6 +231,13 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(tool_for('catalogue', {CATALOGUE, TRACK}), CATALOGUE)
         self.assertEqual(tool_for('gps', {CATALOGUE, TRACK}), TRACK)
 
+    def test_sleep_reuses_passive_revisions_without_adding_a_new_worker_job(self):
+        from studio_analytics.mcp_tool_freshness import TOOLS, REVISION_ONLY
+        self.assertEqual(TOOLS['sleep'], ())
+        self.assertEqual(REVISION_ONLY['sleep'], ('sleep',))
+        tools = Path(__file__).resolve().parents[1] / 'frontend/src/lib/toolFreshness.ts'
+        self.assertRegex(tools.read_text(encoding='utf8'), r"'sleep-analysis'\s*:\s*'sleep'")
+
     def test_every_navigation_entry_has_a_source_or_explicit_on_demand_policy(self):
         root = Path(__file__).resolve().parents[1] / 'frontend/src/lib'
         views = (root / 'dashboardViews.ts').read_text(encoding='utf8').split('const views:')[1].split('];')[0]
@@ -238,7 +245,7 @@ class FreshnessTests(unittest.TestCase):
         entries = set(re.findall(r"""\bid:\s*["']([\w-]+)["']""", views + nutrition))
         policies = {
             'dailySummaries': 'overview overview-today activity-goals',
-            'hrv': 'health-overview overview-details',
+            'hrv': 'health-overview overview-details', 'sleep': 'sleep-analysis',
             'runnaCalendar': 'training-plan performance-plan',
             'activities': 'performance training-load activity-details run-analysis my-performance running-comparison training-trends',
             'status': 'training-status', 'vo2': 'vo2-max', 'endurance': 'endurance-score',

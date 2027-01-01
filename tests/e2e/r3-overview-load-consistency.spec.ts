@@ -1,6 +1,7 @@
 import {test, expect} from '@playwright/test';
+import {overviewTraining} from '../../frontend/src/lib/overviewTraining';
 import {mockDashboardApi,dashboardPayload} from './fixtures';
-test('the same day and metric agree in the Overview card after Training has read the newer local ratio',async({page})=>{
+test('Training shows the latest local ratio and returning to Overview does not add a competing card',async({page})=>{
   const day='2026-12-23';
   await page.clock.setFixedTime(new Date(day+'T14:00:00+01:00'));
   await mockDashboardApi(page,{expandedOverview:true});
@@ -21,50 +22,31 @@ test('the same day and metric agree in the Overview card after Training has read
   await expect(root.locator('[data-plot="lf-ratio-chart"]')).toHaveAttribute('aria-valuetext',/1,22/);
   await page.locator('#dashboard-tab-overview').click();
   await expect(page.locator('#date')).toHaveValue(day);
-  const card=page.locator('[data-card="opterecenje"]');
-  const visible=card.locator('.v1-load dt').filter({hasText:'ACWR'}).locator('..').locator('dd');
-  await expect(visible).toBeVisible();
+  await expect(page.locator('[data-card="opterecenje"], #day-load')).toHaveCount(0);
   expect(calls.every(m=>m==='GET')).toBe(true);
-  await expect(visible).toHaveText('1,22');
 });
 
-test('Overview first: source zero wins, a missing or wrong-day point falls back only to the same date',async({page})=>{
-  const today='2026-12-23', before='2026-12-22', oldest='2026-12-21';
+test('Overview first: changing days does not read the retired load card',async({page})=>{
+  const today='2026-12-23';
   await page.clock.setFixedTime(new Date(today+'T14:00:00+01:00'));
   await mockDashboardApi(page,{expandedOverview:true});
-  await page.route('**/api/dashboard?**', r=>{
-    const d=new URL(r.request().url()).searchParams.get('date')!;
-    const p=dashboardPayload(d);Object.assign(p.normalized,{overviewScope:'b'.repeat(64)});p.normalized.garminTraining.trainingStatus.loadRatio=d===before?.72:.81;
-    return r.fulfill({json:p});
+  const reads:string[]=[];
+  page.on('request',req=>{
+    const url=new URL(req.url());
+    if(url.pathname.endsWith('/garmin-load-ratio-history')&&url.searchParams.get('selected_only')==='true')reads.push(url.pathname);
   });
-  const calls:string[]=[];
-  await page.route('**/api/analytics/garmin-load-ratio-history?*',r=>{
-    const u=new URL(r.request().url()),d=u.searchParams.get('day')!;
-    calls.push(r.request().method()+' '+d+' '+(u.searchParams.get('selected_only')||'chart'));
-    return r.fulfill({json:{ok:true,date:d,state:'idle',observations:d===today?[{date:d,ratio:0}]: d===before?[{date:today,ratio:1.55}]:[],chronicObservations:[]}});
-  });
-  const visible=page.locator('[data-card="opterecenje"] .v1-load dt').filter({hasText:'ACWR'}).locator('..').locator('dd');
   await page.goto('/#view-overview');
-  await expect(visible).toHaveText('0');
-  await page.locator('#date').fill(before);await page.locator('#date').press('Tab');
-  await expect.poll(()=>calls).toContain('GET '+before+' true');
-  await expect(visible).toHaveText('0,72');
-  await page.locator('#date').fill(oldest);await page.locator('#date').press('Tab');
-  await expect.poll(()=>calls).toContain('GET '+oldest+' true');
-  await expect(visible).toHaveText('0,81');
-  expect(calls.every(s=>s.startsWith('GET '))).toBe(true);
+  await page.locator('.v1-date [aria-label="Prethodni dan"]').click();
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2026-12-22');
+  await expect(page.locator('#day-weather')).toBeVisible();
+  expect(reads).toEqual([]);
 });
-test('Overview never assigns a ratio without a measurement date to the selected day',async({page})=>{
+
+test('A measured zero is preserved and an undated or wrong-day ratio is never assigned to the selected day',()=>{
   const day='2026-12-23';
-  await page.clock.setFixedTime(new Date(day+'T14:00:00+01:00'));
-  await mockDashboardApi(page,{expandedOverview:true});
-  await page.route('**/api/dashboard?**', r=>{
-    const p=dashboardPayload(day);Object.assign(p.normalized,{overviewScope:'c'.repeat(64)});
-    Object.assign(p.normalized.garminTraining.trainingStatus,{date:'',loadRatio:.81});
-    return r.fulfill({json:p});
-  });
-  await page.route('**/api/analytics/garmin-load-ratio-history?*',r=>r.fulfill({json:{ok:true,date:day,observations:[]}}));
-  await page.goto('/#view-overview');
-  const label=page.locator('[data-card="opterecenje"] .v1-load dt').filter({hasText:'ACWR'}).locator('..').locator('dd');
-  await expect(label).toHaveText(/^[\u2013\u2014-]$/);
+  const p=dashboardPayload(day);
+  for(const [date,value,expected] of [[day,0,0],[day,.72,.72],['',.81,null],['2026-12-22',.81,null]] as const){
+    Object.assign(p.normalized.garminTraining.trainingStatus,{date,loadRatio:value});
+    expect(overviewTraining(p as unknown as Parameters<typeof overviewTraining>[0],day).status.ratio).toBe(expected);
+  }
 });

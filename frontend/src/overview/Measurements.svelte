@@ -8,8 +8,9 @@
   import {watchMeasurementVo2,type DatedVo2,type Vo2Receipt} from './measurementVo2';
   import {isRepresentationScope,matchingRepresentation} from '../vo2/localArchive';
 
-  let {h,s}:{h:OverviewHealth;s?:Snapshot} = $props();
-  let active = $state(0);
+  import {untrack} from 'svelte';
+  let {h,s,compact=false}:{h:OverviewHealth;s?:Snapshot;compact?:boolean} = $props();
+  let active = $state(untrack(()=>compact?1:0));
   let week = $state(false);
   let moveList=$state<HTMLDListElement>();
   const day=$derived($daily?.payload.date??'');
@@ -58,12 +59,12 @@
     ['Odstupanje temperature kože','skinDeviationC',(h.skinDeviationC!=null&&h.skinDeviationC>0?'+':'')+fmt(h.skinDeviationC,' °C',1)]
   ]);
   const movement = $derived([
-    ...(s?[
+    ...(!compact&&s?[
       ['Koraci','steps',fmt(s.movement?.steps)],
       ['Aktivna potrošnja','active',fmt(s.calories?.active,' kcal')],
       ['Intenzitet · 7 dana'+(s.movement?.partial?' · dio zapisa':''),'minutes',fmt(s.movement?.minutes,' min')]
     ]:[]),
-    ...(s?[['Procjena gubitka znojem','sweat',sweatLoss(s.payload).summary]]:[
+    ...(compact?[]:s?[['Procjena gubitka znojem','sweat',sweatLoss(s.payload).summary]]:[
       ['Unos vode','hydrationMl',fmt(h.hydrationMl,' ml')],
       ['Cilj hidratacije','hydrationGoalMl',fmt(h.hydrationGoalMl,' ml')]]),
     ['Katovi gore','floorsAscended',fmt(h.floorsAscended)],
@@ -86,10 +87,10 @@
     <dd>{value}{#if quality(key)} <small> · {quality(key)}</small>{/if}{#if key==='vo2Max'} <a href="#vo2-max">Detalji VO₂ Max</a>{/if}</dd>
   </div>
 {/snippet}
-<div class="ov-measure">
+<div class="ov-measure" class:compact>
   <div role="group" aria-label="Vrsta mjerenja" class="ov-switch">
     {#each tabs as label,i}
-      <button type="button" aria-pressed={i===active} onclick={()=>active=i}>{label}</button>
+      {#if !compact||i!==0}<button type="button" aria-pressed={i===active} onclick={()=>active=i}>{label}</button>{/if}
     {/each}
   </div>
   {#if active===0}
@@ -143,6 +144,10 @@
 
 <style>
   .ov-measure {margin-top:12px}
+  .compact .ov-switch{display:flex;width:100%;gap:3px;box-sizing:border-box;border-color:var(--ui-edge);border-radius:var(--studio-ui-radius-control,10px)}
+  .compact .ov-switch button{flex:1 1 auto;padding:7px 5px;color:var(--ui-soft);font-size:var(--studio-label);min-height:44px;border:1px solid transparent;border-radius:var(--studio-ui-radius-control,9px)}
+  .compact .ov-switch button[aria-pressed=true]{color:var(--ui-ink);background:var(--ui-panel);border-color:var(--ui-edge);font-weight:620}
+  .compact .ov-switch button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
   dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:var(--studio-ui-space-4,16px);margin:18px 0 8px}
   dt,.ov-measure small,.ov-zone span {color:var(--ui-soft);font-size:13px;font-weight:450}
   dd{margin:5px 0 0;font-weight:650;line-height:1.35;font-size:17px}
@@ -153,5 +158,5 @@
   .ov-zone i{display:block;height:7px;border-radius:var(--studio-ui-radius-control,10px)}
   .ov-measure>small{display:block}
   .ov-measure .ov-switch+.ov-switch{margin:10px 0}
-  @media(max-width:500px){dl{grid-template-columns:1fr 1fr}.ov-zone{gap:4px;font-size:13px;grid-template-columns:18px auto 1fr auto}}
+  @container(max-width:500px){dl{grid-template-columns:1fr 1fr}.ov-zone{gap:4px;font-size:13px;grid-template-columns:18px auto 1fr auto}}
 </style>

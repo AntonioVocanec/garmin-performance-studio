@@ -9,6 +9,7 @@ TOOLS = {
     'training': ('training_status_load', 'recent_activity', 'readiness_scores', 'running_hr_zones'),
     'activity': ('recent_activity', 'running_hr_zones'),
     'readiness': ('readiness_scores', 'sleep', 'hrv_raw', 'stress_battery'),
+    'sleep': (),
     'health': ('heart_rate', 'pulse_ox', 'hrv_raw', 'sleep', 'stress_battery', 'health_status', 'daily_summary'),
     'ecg': ('ecg_listing', 'ecg_waveform'),
     'hill': ('hill_score',),
@@ -24,6 +25,7 @@ TOOLS = {
 # The run view reads postExerciseRecovery from get_training_readiness, dated
 # weight from the body profile, elevation, and same-day recovery context.
 REVISION_ONLY = {
+    'sleep': ('sleep',),
     'nutrition': ('prior_summary',),
     'activity': ('readiness_scores', 'profile_body', 'hill_score', 'sleep', 'hrv_raw', 'daily_summary'),
     'overview': ('training_status_load', 'vo2max'),

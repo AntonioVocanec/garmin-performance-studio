@@ -18,8 +18,8 @@
 
   let {s,nowStamp}:{s:Snapshot;nowStamp:number}=$props();
   const date=$derived(s.payload.date);
-  const ranges=$derived(date===s.today?['Ovaj tjedan','Zadnjih 7 dana','Sljedećih 7 dana']:
-    ['Odabrani tjedan','7 dana do datuma','7 dana poslije']);
+  const ranges=$derived([date===s.today?'Ovaj tjedan':'Odabrani tjedan','Prethodni tjedan','Sljedeći tjedan']);
+  const order: CalendarRange[]=[1,0,2];
   const range=$derived($calendar.date===date?$calendar.range:0);
   const start=$derived(rangeStart(date,range));
   const end=$derived(shift(start,6));
@@ -146,8 +146,8 @@
       <span>{span}</span>
     </div>
     <div class="wk-options" role="group" aria-label="Razdoblje kalendara">
-      {#each ranges as label,i}
-        <button type="button" data-wk-range={i} aria-pressed={i===range} onclick={()=>setCalendarRange(i as CalendarRange)}>{label}</button>
+      {#each order as i}
+        <button type="button" data-wk-range={i} aria-pressed={i===range} onclick={()=>setCalendarRange(i)}>{ranges[i]}</button>
       {/each}
     </div>
   </div>

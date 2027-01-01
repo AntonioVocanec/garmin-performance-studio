@@ -2,24 +2,16 @@
 
 [Pregled V1.1](PREGLED_V1.md) koristi postojeći popis Garminovih aktivnosti i vrijednost `waterEstimated` za zbirnu procjenu gubitka znojem. Nova konfiguracija izvora nije potrebna.
 
-Dashboard prvo provjerava poslužiteljsku predmemoriju. Za dnevni san, puls i povijest koraka koristi lokalni Garmin MCP kada je sesija spremna. Putanju instaliranog programa za stdio postavi u `GARMIN_MCP_EXECUTABLE`. Ako alat ne odgovori ili vrati neupotrebljiv zapis, slijedi Garmin Connect Personal API. Aktivnosti, grupni povijesni upiti i sirovi uzorci za grafove i dalje koriste postojeće izvore. Napredne metrike koriste lokalnu Garmin Connect sesiju. Preglednik prima normalizirane sažetke.
+## Povezivanje s Garminom
 
-## Garmin konfiguracija
+Studio koristi instalirani Garmin MCP preko lokalne stdio veze. Preglednik čita podatke iz Studija. Ako MCP nije dostupan, Studio ne prelazi na Garmin Personal API. Ranije spremljeni podaci mogu biti dostupni kad ih Studio može povezati s računom.
 
-`.env` u korijenu projekta treba sadržavati:
+1. Na svojem računalu instaliraj kompatibilni Garmin MCP i prijavi se kroz taj klijent. Ne prenosi tuđu sesiju, bazu ni konfiguraciju.
+2. U korijenu Studija u `.env.local` postavi `GARMIN_MCP_EXECUTABLE` na punu putanju do instaliranog izvršnog programa. Ako datoteka već postoji, promijeni samo odgovarajući redak.
+3. Zadana mapa prijave je `%USERPROFILE%\.garminconnect`. Postavi `GARMIN_CONNECT_TOKEN_PATH` samo ako koristiš drugu mapu. Unosi se putanja, a sadržaj prijave ostaje izvan repozitorija.
+4. Nakon pokretanja provjeri je li sinkronizacija omogućena i je li prošla provjera računa i dnevnog sažetka. Prazno polje za program ne omogućuje redovnu sinkronizaciju.
 
-```env
-GARMIN_PERSONAL_API_BASE_URL=https://personal.connectapi.garmin.com
-GARMIN_PERSONAL_API_KEY=...
-
-# Opcionalno: mapa postojeće lokalne Garmin Connect sesije; zadano je %USERPROFILE%\.garminconnect.
-# Ne lijepi sadržaj tokena ovdje.
-GARMIN_CONNECT_TOKEN_PATH=
-```
-
-Radi migracije prihvaća se i postojeće ime `GARMIN_API_TOKEN`. Ne šalji API ključ u chat i ne spremaj ga u verzionirane datoteke.
-
-Garmin Connect sesija dohvaća službene Garminove rezultate za **Training Status**, **Load Focus**, **Running Tolerance**, **Endurance Score** i noćno **odstupanje temperature kože od osobne baze**. Temperatura kože se učitava zasebno kako sporiji višenoćni dohvat ne bi zadržavao glavni dashboard. Zadano se koristi sesija u `%USERPROFILE%\.garminconnect`; putanju možeš promijeniti s `GARMIN_CONNECT_TOKEN_PATH`. Garminov sesijski token ostaje izvan baze i preglednika. Ovaj dodatni izvor koristi Garmin Connect sučelje koje nije dio Personal API rute, pa Garminova promjena endpointa može privremeno prekinuti napredne metrike.
+Za rad Studija nisu potrebni `GARMIN_PERSONAL_API_KEY`, `GARMIN_API_TOKEN` ni `GARMIN_PERSONAL_API_BASE_URL`. Prilagođene mogućnosti za određene grafikone, FIT, GPS i druge izvore ovise o kompatibilnom lokalnom proširenju. Samo postavljanje putanje još ne prenosi cijelu povijest. [Plan prvog uvoza i izvori podataka](PRVI_UVOZ_MCP.md) opisuje predloženi postupak i njegove granice.
 
 ## Sljedeći Runna trening
 
@@ -33,7 +25,7 @@ Podržan je i `webcal://` URL. Taj URL služi kao tajna: backend ga dohvaća izr
 
 Po želji možeš fiksirati dnevni cilj sna u minutama s `GARMIN_SLEEP_TARGET_MINUTES=480`. Ako varijabla nije postavljena, koristi se individualni Garmin Sleep Need za svaku noć.
 
-Garmin Personal API ključ ovdje pokriva health i activity podatke, ali Garmin workout/calendar rute nisu bile dostupne kroz ovaj Personal API host. Runna iCalendar feed je zato izvor za planirane sesije; dovršene aktivnosti i dalje dolaze iz Garmina.
+Planirane treninge daje privatni Runna iCalendar, a dovršene aktivnosti Garmin putem MCP-a.
 
 ## Specijalistički laboratorijski nalazi (AI)
 

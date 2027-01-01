@@ -60,6 +60,41 @@ async function setup(page:Page) {
     next:()=>revision++,count:(path:string)=>reads.filter(v=>v==='/api/'+path).length};
 }
 
+test('open sleep follows only its own passive revision and preserves the same night during an outage',async({page})=>{
+  const s=await setup(page);
+  let score=73, unavailable=false;
+  const modes:string[]=[];
+  await page.route('**/api/analytics/sleep?**', r=>{
+    const h=r.request().headers();
+    modes.push(h['x-studio-tool']+'/'+h['x-studio-tool-mode']);
+    if(unavailable)return r.abort();
+    const version=score-72;
+    return r.fulfill({headers:{'X-Studio-Revision':version+'/0/'+version},
+      json:{ok:true,date:day,contract:'sleep-v1',period:1,details:{},summary:{score},
+        note:'',history:[{date:day}],fetchedAt:null}});
+  });
+  await page.goto('/#sleep-analysis');
+  const panel=page.locator('[data-sleep]'), grade=panel.locator('.night-grade');
+  await expect(grade).toContainText('73');
+  await s.check();
+  expect(s.checks.at(-1)).toBe('GET sleep');
+  const before=modes.length;
+  score++;s.next();await s.check();
+  await expect(grade).toContainText('74');
+  expect(modes.length).toBe(before+1);
+  await s.check();
+  expect(modes.length).toBe(before+1);
+  unavailable=true;
+  s.next();score++;await s.pulse();
+  await expect(panel.getByRole('status')).toContainText('ostaje');
+  await expect(grade).toContainText('74');
+  unavailable=false;
+  await panel.getByRole('button',{name:'Pokušaj ponovno'}).click();
+  await expect(grade).toContainText('75');
+  expect(new Set(modes)).toEqual(new Set(['sleep/revision']));
+  expect(s.posts).toEqual([]);
+});
+
 test('open profile follows Garmin measurements, protects the draft and keeps the last reading offline',async({page})=>{
   const s=await setup(page);
   await page.goto('/#user-profile');

@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import {mockDashboardApi,dashboardPayload} from './fixtures';
+import {overviewTraining} from '../../frontend/src/lib/overviewTraining';
 import {overviewDistance,overviewWindow,instructionLines} from '../../frontend/src/lib/overviewRunna';
 
 const run = {
@@ -106,26 +107,13 @@ test('previous-day recovery and watch ratings are scoped to the selected day and
  expect(reads).toEqual([prior,'1002']);
 });
 
-test('Garmin training status distinguishes unproductive and productive feedback',async({page})=>{
- await mockDashboardApi(page,{expandedOverview:true});
- await page.clock.setFixedTime(new Date('2026-03-30T12:00:00Z'));
- let feedback='UNPRODUCTIVE';
- await page.route('**/api/dashboard?**',route=>{
-   const date=new URL(route.request().url()).searchParams.get('date')!;
-   const payload=dashboardPayload(date);
+test('Garmin training status distinguishes unproductive and productive feedback',()=>{
+ const day='2026-03-30';
+ const payload=dashboardPayload(day);
+ for(const [feedback,label] of [['UNPRODUCTIVE','Neproduktivan'],['PRODUCTIVE','Produktivan'],['UNPRODUCTIVE_HIGH_LOAD','Neproduktivan']]){
    payload.normalized.garminTraining.trainingStatus.feedback=feedback;
-   return route.fulfill({json:payload});
- });
- await page.goto('/#day-load');
- const status=page.locator('#day-load h2').first();
- await expect(status).toBeVisible();
- await expect(status).toHaveText('Neproduktivan');
- feedback='PRODUCTIVE';
- await page.locator('.v1-date [aria-label="Prethodni dan"]').click();
- await expect(status).toHaveText('Produktivan');
- feedback='UNPRODUCTIVE_HIGH_LOAD';
- await page.locator('.v1-date [aria-label="Prethodni dan"]').click();
- await expect(status).toHaveText('Neproduktivan');
+   expect(overviewTraining(payload as unknown as Parameters<typeof overviewTraining>[0],day).status.label).toBe(label);
+ }
 });
 
 test('weekly HRV status cannot infer a reference or override missing measurements',async({page})=>{

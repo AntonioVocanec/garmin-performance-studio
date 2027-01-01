@@ -99,6 +99,13 @@ HEALTH_EXTENDED_FIELDS = {'pulseOxHourly': {'oxygen': ('series',(1,100))},
 RECOVERY_FOLDER = 'daily-source-post-exercise-v1'
 RECOVERY_PREFIX = 'daily-source-post-exercise/'
 RECOVERY_FIELDS = {'postExerciseRecovery': {'readings': 'localRecoveryHours'}}
+SLEEP_DETAIL_FOLDER = 'daily-source-sleep-detail-v1'
+SLEEP_DETAIL_PREFIX = 'daily-source-sleep-detail/'
+SLEEP_DETAIL_FIELDS = {'sleepDetail': {
+    'timeline': 'sleepTimeline', 'metrics': 'sleepMetrics', 'factors': 'sleepFactors',
+    'need': 'sleepNeed', 'nextNeed': 'sleepNeed', 'alignment': 'sleepAlignment',
+    'naps': 'sleepNaps',
+}}
 
 ECG_FOLDER = 'daily-source-ecg-v1'
 ECG_PREFIX = 'daily-source-ecg/'
@@ -108,6 +115,8 @@ ECG_FIELDS = {'ecgReadings': {'summaries':'ecgSummaries','details':'ecgDetails'}
 
 
 def _contract(source):
+    if source in SLEEP_DETAIL_FIELDS:
+        return SLEEP_DETAIL_FOLDER, SLEEP_DETAIL_FIELDS
     if source in RECOVERY_FIELDS:
         return RECOVERY_FOLDER, RECOVERY_FIELDS
     if source in FIELDS:
@@ -235,6 +244,9 @@ def _local_recovery(value, day, zone, fetched):
 def _field(value, spec, day, zone, fetched):
     if value is None:
         return None
+    if spec in SLEEP_DETAIL_FIELDS['sleepDetail'].values():
+        from .sleep_detail import validate_field
+        return validate_field(value, spec, day, zone, fetched)
     if spec in ('ecgSummaries','ecgDetails'):
         from . import mcp_ecg
         return mcp_ecg.validate_field(value,spec,day,zone,fetched)
@@ -719,7 +731,7 @@ def _iter_pack(directory, db, scope, *, zone, namespace, prefix, fields_map):
 
 def backup_namespaces():
     return (FOLDER, WEIGHT_FOLDER, SPECIAL_FOLDER, TOLERANCE_FOLDER, ENDURANCE_FOLDER, ECONOMY_FOLDER,
-            HEALTH_EXTENDED_FOLDER, RECOVERY_FOLDER, ECG_FOLDER)
+            HEALTH_EXTENDED_FOLDER, RECOVERY_FOLDER, SLEEP_DETAIL_FOLDER, ECG_FOLDER)
 
 
 def iter_backup_entries(directory, db, scope, *, zone, namespace=None):
@@ -731,6 +743,7 @@ def iter_backup_entries(directory, db, scope, *, zone, namespace=None):
              (ECONOMY_FOLDER,ECONOMY_PREFIX,ECONOMY_FIELDS),
              (HEALTH_EXTENDED_FOLDER,HEALTH_EXTENDED_PREFIX,HEALTH_EXTENDED_FIELDS),
              (RECOVERY_FOLDER,RECOVERY_PREFIX,RECOVERY_FIELDS),
+             (SLEEP_DETAIL_FOLDER,SLEEP_DETAIL_PREFIX,SLEEP_DETAIL_FIELDS),
              (ECG_FOLDER,ECG_PREFIX,ECG_FIELDS))
     if namespace is not None and namespace not in backup_namespaces():
         raise ValueError('Unsupported source namespace')
@@ -865,6 +878,11 @@ def restore_health_extended_entries(zippath, directory, db, scope, *, zone):
 def restore_recovery_entries(zippath, directory, db, scope, *, zone):
     return _restore_pack(zippath, directory, db, scope, zone=zone, namespace=RECOVERY_FOLDER,
                          prefix=RECOVERY_PREFIX, fields_map=RECOVERY_FIELDS)
+
+
+def restore_sleep_detail_entries(zippath, directory, db, scope, *, zone):
+    return _restore_pack(zippath, directory, db, scope, zone=zone, namespace=SLEEP_DETAIL_FOLDER,
+                         prefix=SLEEP_DETAIL_PREFIX, fields_map=SLEEP_DETAIL_FIELDS)
 
 
 def restore_ecg_entries(zippath, directory, db, scope, *, zone):

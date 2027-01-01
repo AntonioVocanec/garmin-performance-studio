@@ -109,6 +109,8 @@ def capture_mcp_observation(core,tool,day,path,params,data,raw,scope,requested,f
     total = capture(core,path,params,data,'mcp',scope,requested,fetched,directory=folder)
     extras = {}
     if tool == 'get_sleep_data':
+        from .sleep_detail import ingest
+        total += ingest(core, scope, day, raw, requested, fetched, directory=folder)
         sleep = _projection(core,'sleep',row,archive._day(day))
         extras['hrv'] = {'hrvLastNight':raw.get('avgOvernightHrv')}
         # If the raw sleep response carries an original, explicitly dated

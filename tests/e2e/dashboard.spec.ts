@@ -62,14 +62,14 @@ test.describe('Hill Score navigation', () => {
   }
 });
 
-test("orders all 19 tools in Trening & Load", async ({ page }) => {
+test("orders all 20 tools in Trening & Load", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/#training-load");
   await showView(page, "Trening & Load");
   const tools = [
     "training-load", "performance-plan", "gear-overview", "activity-details", "run-analysis",
     "training-status", "vo2-max", "endurance-score", "running-tolerance", "load-focus", "running-economy", "hill-score", "my-performance", "running-comparison",
-    "training-trends", "training-readiness", "health-status", "pulse-ox-acclimation", "ecg-exams",
+    "training-trends", "training-readiness", "sleep-analysis", "health-status", "pulse-ox-acclimation", "ecg-exams",
   ];
   const links = page.locator(".quick-nav [data-ps-dest]");
   await expect(links).toHaveCount(tools.length);
@@ -80,6 +80,9 @@ test("orders all 19 tools in Trening & Load", async ({ page }) => {
     .toEqual(tools);
 
   await page.getByRole("tab", { name: "Trening & Load" }).press("End");
+  const profile = page.getByRole("tab", { name: "Moj profil" });
+  await expect(profile).toHaveAttribute("aria-selected", "true");
+  await profile.press("ArrowLeft");
   await expect(page.getByRole("tab", { name: "Laboratorij" })).toHaveAttribute("aria-selected", "true");
   await expectLabWithoutEcg(page);
 });
@@ -168,7 +171,7 @@ test('renders Garmin and Runna overview without browser errors',async({page})=>{
   await expect(page.locator('[data-health=sleep]')).toContainText('6 h 30 min');
   await expect(page.locator('[data-health=hrv]')).toContainText('64');
   await expect(page.locator('#day-runna')).toContainText(/Runna/i);
-  await expect(page.locator('#day-load')).toContainText('Produktivan');
+  await expect(page.locator('#day-load')).toHaveCount(0);
   await expect(page.locator('#day-week')).toContainText('Kalendar treninga');
   await expect(page.locator('#day-movement')).toContainText('8.500');
   await expect(page.locator('#day-flow')).toContainText('Tijek dana');
@@ -292,7 +295,8 @@ test('comparison link keeps the selected day while opening the comparison tool',
   await mockDashboardApi(page,{expandedOverview:true});
   await page.goto('/#day-load');
   const day=await selectedStudioDay(page);
-  await page.locator('#day-load a[href="#running-comparison"]').click();
+  await expect(page.locator('#dashboard-tab-performance')).toHaveAttribute('aria-selected','true');
+  await page.locator('a[href="#running-comparison"]:visible').first().click();
   await expect(page.locator('#running-comparison')).toBeVisible();
   await expect(page.locator('#date')).toHaveValue(day);
 });
@@ -415,14 +419,15 @@ test("keeps main dashboard tabs synchronized with browser history", async ({ pag
 
 test('keyboard switches between measurement panels without changing date',async({page})=>{
   await mockDashboardApi(page,{expandedOverview:true});await page.goto('/#day-measurements');
-  const group=page.locator('#day-measurements .ov-switch');
+  await page.locator('#day-movement .additional summary').press('Enter');
+  const group=page.locator('#day-movement [aria-label="Vrsta mjerenja"]');
   const day=await page.locator('#date').inputValue();
-  for(const name of ['Oporavak','Kretanje','Zone pulsa','San']){
+  for(const name of ['Oporavak','Kretanje','Zone pulsa']){
     const b=group.getByRole('button',{name,exact:true});
     await b.press('Enter');await expect(b).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('#date')).toHaveValue(day);
   }
-  await expect(page.locator('#day-measurements')).toContainText('Duboki');
+  await expect(group.getByRole('button',{name:'San',exact:true})).toHaveCount(0);
 });
 test("lands on the final equipment section without opening activity details on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -450,7 +455,7 @@ test("switches dashboard views accessibly and resizes charts when a view opens",
   const performanceTab = page.getByRole("tab", { name: "Trening & Load" });
   const labTab = page.getByRole("tab", { name: "Laboratorij" });
   await expect(overviewTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#day-measurements-panel")).toBeHidden();
+  await expect(page.locator("#day-movement-panel")).toBeHidden();
 
   await overviewTab.focus();
   await page.keyboard.press("ArrowRight");
@@ -470,32 +475,37 @@ test("switches dashboard views accessibly and resizes charts when a view opens",
 
   await performanceTab.focus();
   await page.keyboard.press("End");
+  await expect(page.getByRole("tab", {name:"Moj profil"})).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowLeft");
   await expect(labTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#day-measurements-panel")).toBeHidden();
+  await expect(page.locator("#day-movement-panel")).toBeHidden();
   await expectLabWithoutEcg(page);
   await overviewTab.click();
-  const measurements = page.locator("#day-measurements");
+  const measurements = page.locator("#day-movement");
   const fold = measurements.locator(".v1-fold");
   await expect(fold).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("#day-flow-panel")).toBeHidden();
   await expect(page.locator("#day-movement-panel")).toBeHidden();
   await fold.press("Enter");
   await expect(fold).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator("#day-measurements-panel")).toBeVisible();
+  await expect(page.locator("#day-movement-panel")).toBeVisible();
+  await measurements.locator('.additional summary').click();
   await measurements.getByText("Oporavak", { exact: true }).click();
   await expect(measurements.getByText("0 °C", { exact: true })).toBeVisible();
-  await expect(measurements).not.toContainText(/koraci|82\/100/);
-  await measurements.getByText("San", { exact: true }).click();
-  await measurements.getByText("Trend sna").click();
+  await expect(measurements.getByRole("group",{name:"Vrsta mjerenja"})).not.toContainText("San");
+  await expect(measurements).toContainText("Koraci");
+  const sleep=page.locator('[data-health=sleep]');
+  await sleep.click();
   const dialog = page.locator("dialog[open]");
   await expect(dialog).toContainText("6 h 30 min");
   await expect(dialog).toContainText("Osobni medijan");
-  await expect(dialog.locator('svg[width="100%"]')).toBeVisible();
   await dialog.getByText("7 dana", { exact: true }).click();
-  await expect(dialog).toContainText("7 / 7");
+  const sleepHistory=dialog.getByRole("slider",{name:"Dan mjerenja"});
+  await expect(sleepHistory.locator('svg[width="100%"]')).toBeVisible();
+  await expect(sleepHistory).toHaveAttribute("aria-valuemax", "7");
   await expect(overviewTab).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
-  await expect(measurements.getByText("Trend sna")).toBeFocused();
+  await expect(sleep).toBeFocused();
   await expect(page.locator("#date")).toHaveValue("2026-12-17");
 });
 
@@ -642,8 +652,11 @@ test("keeps the app shell available offline without caching Garmin or journal da
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.context().setOffline(true);
   await page.reload();
-  await expect(page.locator('#connectivity-root [role="status"]')).toBeVisible();
-  await expect(page.locator('#connectivity-root [role=status]')).toContainText('Nema mrežne veze');
+  const offlineStatus=page.locator('#startup-status .startup-content > [role="status"]');
+  await expect(offlineStatus).toBeVisible();
+  await expect(offlineStatus).toContainText('Nema mrežne veze');
+  await expect(page.getByRole('button',{name:'Pokušaj ponovno'})).toBeVisible();
+  await expect(page.locator('#offline-disclosure summary')).toHaveText('Otvori dan bez veze');
   await expect(page).toHaveTitle("Garmin Performance Studio");
 
   const offlineCacheEntries = await page.evaluate(async () => {

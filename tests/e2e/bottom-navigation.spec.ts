@@ -99,8 +99,8 @@ test('enlarged labels and rotating the viewport keep navigation reachable',async
  await mockDashboardApi(page);
  await page.goto('/?mode=qa#lab-recovery-panel-baseline');
  const root=page.locator('#app-content'),dock=page.locator('.navigation-dock');
- await expect(page).toHaveURL(/#day-measurements$/);
- await expect(page.locator('#day-measurements')).toBeVisible();
+ await expect(page).toHaveURL(/#day-movement$/);
+ await expect(page.locator('#day-movement')).toBeVisible();
  await page.addStyleTag({content:'.navigation-dock :is(button,a){font-size:1.55rem!important}'});
  for(const viewport of [{width:320,height:740},{width:740,height:320}]){
   await page.setViewportSize(viewport);

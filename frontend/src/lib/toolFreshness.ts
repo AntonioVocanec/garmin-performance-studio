@@ -1,6 +1,7 @@
 import {localSourceChanged} from './dailyNutritionCache';
 
 const tools: Record<string,string> = {
+  'sleep-analysis':'sleep',
   'hill-score':'hill', 'endurance-score':'endurance', 'training-readiness':'readiness',
   'running-tolerance':'tolerance', 'running-economy':'economy', 'vo2-max':'vo2',
   'health-status':'health', 'pulse-ox-acclimation':'health', 'ecg-exams':'ecg', 'gear-overview':'profile',
@@ -44,7 +45,7 @@ function visibleDay() {
 function context():ToolRead|undefined {
   const tool=visibleTool(), day=tool==='personal' ? today() : visibleDay() || today();
   if (!tool || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day>today()) return;
-  return {tool,day,revisionOnly:tool==='personal'||day!==today()};
+  return {tool,day,revisionOnly:tool==='personal'||tool==='sleep'||day!==today()};
 }
 function identity(read:ToolRead|undefined) {return read ? read.day+':'+read.tool : '';}
 
@@ -99,10 +100,12 @@ export function observeTool(read:ToolRead, url:string, response:Response) {
   const personal = read.tool==='personal' && url==='/api/analytics/user-profile';
   if (!active(read) || (!personal && new URLSearchParams(url.split('?')[1]).get('date')!==read.day)) return;
   if (read.tool==='personal' && !personal) return;
+  // A concurrent dashboard response cannot attest to the open night's detail.
+  if ((read.tool==='sleep') !== url.startsWith('/api/analytics/sleep?')) return;
   const state=snapshot(read.day), key=identity(read);
   if (url.startsWith('/api/garmin-profile?')) state.profileRead = mark.serial;
   else if (url.startsWith('/api/dashboard?')) state.dayRead = mark.serial;
-  else if (!personal && !url.startsWith('/api/nutrition/')) return;
+  else if (!personal && !url.startsWith('/api/nutrition/') && !url.startsWith('/api/analytics/sleep?')) return;
   if (!current) current = key;
   if (current !== key) return;
   // A read started before publication must not hide a newer status revision.
@@ -143,7 +146,7 @@ async function check() {
     const state=snapshot(read.day);
     const previous = state.revisions.get(read.tool);
     const staleProfile = usesProfile.has(read.tool) && state.profileRead > 0n && state.profileRead < BigInt(mark.revision);
-    const staleDay = read.tool !== 'nutrition' && read.tool !== 'personal' && state.dayRead > 0n && state.dayRead < BigInt(mark.revision);
+    const staleDay = read.tool !== 'sleep' && read.tool !== 'nutrition' && read.tool !== 'personal' && state.dayRead > 0n && state.dayRead < BigInt(mark.revision);
     current = identity(read);
     due = performance.now() + mark.wait * 1000;
     state.revisions.set(read.tool,mark.revision);

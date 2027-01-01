@@ -24,9 +24,10 @@ test('visible Overview refreshes only the passive local VO2 row, preserves sourc
     // Real 304 is covered by the ASGI cross-tab fixture; WebKit cannot mock a 304.
     return r.fulfill({json:archive(version===2),headers:{etag}});
   });
-  await page.goto('/#day-measurements');
-  const scope=page.locator('#day-measurements'), tab=scope.getByRole('button',{name:'Kretanje',exact:true});
+  await page.goto('/#day-movement');
+  const scope=page.locator('#day-movement'), tab=scope.getByRole('button',{name:'Kretanje',exact:true});
   const v=scope.locator('dl div').filter({has:page.locator('dt').filter({hasText:/VO₂ max/i})});
+  await scope.locator('.additional summary').click();
   await expect(tab).toBeVisible();await page.clock.fastForward(61000);expect(conditional).toHaveLength(0);
   await tab.click();await expect(v).toContainText('51 ml/kg/min');await expect(v).toContainText(/9\. 03\./);
   await expect.poll(()=>conditional.length).toBe(1);const reads=dashboards;
@@ -34,6 +35,6 @@ test('visible Overview refreshes only the passive local VO2 row, preserves sourc
   await expect(v).not.toContainText('53 ml/kg/min');
   version=2;await page.clock.fastForward(61000);await expect(v).toContainText('53 ml/kg/min');await expect(v).toContainText(/10\. 03\./);
   expect(dashboards).toBe(reads);
-  await scope.getByRole('button',{name:'San',exact:true}).click();
+  await scope.getByRole('button',{name:'Oporavak',exact:true}).click();
   const stopped=conditional.length;await page.clock.fastForward(61000);expect(conditional).toHaveLength(stopped);
 });

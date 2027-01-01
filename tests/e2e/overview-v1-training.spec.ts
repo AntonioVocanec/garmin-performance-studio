@@ -16,7 +16,7 @@ const interval='2km at a conversational pace\n4 × (800m at 4:35/km + 200m easy 
 const dialog='dialog.training-dialog';
 
 type Shared={state:WeekLink['state'];version:number};
-async function setup(page:Page,opts:{shared?:Shared;conflict?:boolean;initialFailure?:boolean;lostReply?:boolean}={}) {
+async function setup(page:Page,opts:{shared?:Shared;conflict?:boolean;initialFailure?:boolean;lostReply?:boolean;openAgenda?:boolean}={}) {
   await page.clock.setFixedTime(new Date(today+'T11:15:00Z'));
   await mockDashboardApi(page,{expandedOverview:true});
   const errors:string[]=[];
@@ -82,9 +82,27 @@ async function setup(page:Page,opts:{shared?:Shared;conflict?:boolean;initialFai
   });
   await page.route('**/api/weather/forecast',r=>r.fulfill({json:{days,updatedAt:today+'T11:00:00Z',stale:false,
     current:{...days[0].hours[12],time:today+'T12:15',temp:14,code:1,daylight:1}}}));
-  await page.goto('/?pregled=v1');
+  await page.goto('/?pregled=v1'+(opts.openAgenda?'#performance-plan':''));
   return {errors,writes,starts};
 }
+
+test('calendar uses civil Mondays across New Year and both Zagreb clock changes',async({page})=>{
+  const {errors}=await setup(page);
+  const tiles=page.locator('[data-wk-day]');
+  await expect(tiles).toHaveCount(7);
+  for(const [date,start] of [['2026-01-01','2025-12-29'],['2026-03-29','2026-03-23'],['2026-10-25','2026-10-19']]){
+    await page.locator('#date').evaluate((input:HTMLInputElement,v)=>{
+      input.value=v;input.dispatchEvent(new Event('change',{bubbles:true}));
+    },date);
+    for(const [idx,d] of [[0,0],[1,-7],[2,7]]){
+      if(idx)await page.locator('[data-wk-range="'+idx+'"]').click();
+      await expect(tiles.first()).toHaveAttribute('data-date',shift(start,d));
+      await expect(tiles.last()).toHaveAttribute('data-date',shift(start,d+6));
+      await expect(page.locator('#date')).toHaveValue(date);
+    }
+  }
+  expect(errors).toEqual([]);
+});
 
 test('V1 calendar ranges, keyboard paging and day navigation keep the date until explicitly changed',async({page})=>{
   const {errors,starts}=await setup(page);
@@ -97,28 +115,32 @@ test('V1 calendar ranges, keyboard paging and day navigation keep the date until
   await expect(page.locator(dialog)).toContainText('Preostalo');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-wk-info]')).toBeFocused();
+  await tiles.nth(4).click();
+  await expect(page.locator('[data-wk-analysis]')).toHaveCount(2);
+  await page.keyboard.press('Escape');
   await page.locator('[data-wk-range="1"]').click();
-  await expect(tiles.first()).toHaveAttribute('data-date','2026-12-05');
-  await expect(page.locator('.wk-stats dd').first()).toHaveText('10 km');
+  await expect(tiles.first()).toHaveAttribute('data-date','2026-11-30');
+  await expect(tiles.last()).toHaveAttribute('data-date','2026-12-06');
+  await expect(page.locator('.wk-stats dd').first()).toHaveText('0 km');
   await tiles.last().click();
   await expect(page.locator('[data-wk-shift="1"]')).toBeDisabled();
-  await expect(page.locator('[data-wk-analysis]')).toHaveCount(2);
+  await expect(page.locator('[data-wk-analysis]')).toHaveCount(0);
   await expect(page.locator(dialog)).toContainText('Mjerenja dana');
   await page.locator('[data-wk-shift="-1"]').press('Enter');
   await expect(page.locator('[data-wk-shift="1"]')).toBeEnabled();
   await expect(page.locator('#date')).toHaveValue(today);
   await page.keyboard.press('Escape');
   await page.locator('[data-wk-range="2"]').click();
-  await expect(tiles.first()).toHaveAttribute('data-date',tomorrow);
-  await expect(tiles.last()).toHaveAttribute('data-date','2026-12-18');
-  await expect(page.locator('.wk-stats dd')).toHaveText(['13 km','—','13 km','0 / 2','—']);
-  await expect(page.locator('[data-v13-totals]')).toHaveText(/Povezano\s*\u00b7\s*\u2014\s+Izvan veze\s*\u00b7\s*\u2014\s+Preostali termini\s*\u00b7\s*13 km/);
-  await tiles.last().click();
+  await expect(tiles.first()).toHaveAttribute('data-date','2026-12-14');
+  await expect(tiles.last()).toHaveAttribute('data-date','2026-12-20');
+  await expect(page.locator('.wk-stats dd')).toHaveText(['5 km','—','5 km','0 / 1','—']);
+  await expect(page.locator('[data-v13-totals]')).toHaveText(/Povezano\s*\u00b7\s*\u2014\s+Izvan veze\s*\u00b7\s*\u2014\s+Preostali termini\s*\u00b7\s*5 km/);
+  await tiles.nth(4).click();
   await expect(page.locator(dialog)).toContainText('16 °C');
   await expect(page.locator(dialog)).not.toContainText('Mjerenja dana');
   await page.locator('[data-wk-open]').click();
   await expect(page.locator('#date')).toHaveValue('2026-12-18');
-  expect(starts).toEqual(expect.arrayContaining(['2026-12-07','2026-12-05',tomorrow]));
+  expect(starts).toEqual(expect.arrayContaining(['2026-12-07','2026-11-30','2026-12-14']));
   expect(errors).toEqual([]);
 });
 
@@ -176,15 +198,15 @@ test('V1 manual pairing persists an exact string ID and revision, recomputes ove
   const toggle=plan.locator('[data-rp="match"]');
   await expect(toggle).toHaveCount(0);
   await page.locator('[data-wk-range="1"]').click();
-  await expect(stats.first()).toHaveText('10 km');
+  await expect(stats.first()).toHaveText('0 km');
   await page.locator('[data-rp-candidate]').selectOption(id);
   await expect(plan).toContainText('Nepovezano');
   await expect(plan).toContainText('7,22 km');
   await toggle.click();
   await expect(plan).toContainText('Ručno povezano');
-  await expect(stats.nth(2)).toHaveText('2,78 km');
-  await expect(stats.nth(3)).toHaveText('0 / 1');
-  expect(writes).toEqual([{start:'2026-12-05',planId:'plan-'+today,revision:'r2',activityId:id,action:'confirm',expectedVersion:3}]);
+  await expect(stats.nth(2)).toHaveText('0 km');
+  await expect(stats.nth(3)).toHaveText('—');
+  expect(writes).toEqual([{start:'2026-12-07',planId:'plan-'+today,revision:'r2',activityId:id,action:'confirm',expectedVersion:3}]);
   await page.locator('[data-wk-range="0"]').click();
   await expect(stats.nth(2)).toHaveText('10,78 km');
   await toggle.click();
@@ -273,7 +295,7 @@ test('peer refreshes a confirmed and then revoked link without changing the sele
   const a=await setup(page,{shared});
   const b=await setup(peer,{shared});
   await peer.locator('[data-wk-range="1"]').click();
-  await expect(peer.locator('.wk-stats dd').first()).toHaveText('10 km');
+  await expect(peer.locator('.wk-stats dd').first()).toHaveText('0 km');
   await peer.locator('[data-rp-candidate]').selectOption('1001');
   await peer.locator('#v1-write').click();
   const notes=peer.getByRole('textbox',{name:'Bilješka'});
@@ -283,7 +305,7 @@ test('peer refreshes a confirmed and then revoked link without changing the sele
   await page.locator('[data-rp="match"]').click();
   await expect(page.locator('.v1-runna')).toContainText('Ručno povezano');
   await peer.bringToFront();
-  await expect.poll(()=>b.starts.slice(before)).toEqual(['2026-12-05']);
+  await expect.poll(()=>b.starts.slice(before)).toEqual(['2026-11-30','2026-12-07']);
   await expect(notes).toHaveValue('QA skica');
   await expect(peer.locator('.v1-runna')).toContainText('Ručno povezano');
   await page.locator('[data-rp="match"]').click();
@@ -291,7 +313,7 @@ test('peer refreshes a confirmed and then revoked link without changing the sele
   await peer.bringToFront();
   await expect(peer.locator('.v1-runna')).toContainText('Nepovezano');
   await expect(peer.locator('[data-rp-candidate]')).toHaveValue('1001');
-  expect(b.starts.slice(before)).toEqual(['2026-12-05','2026-12-05']);
+  expect(b.starts.slice(before)).toEqual(['2026-11-30','2026-12-07','2026-11-30','2026-12-07']);
   expect(b.writes).toEqual([]);
   expect(a.writes).toHaveLength(2);
   await peer.close();
@@ -332,13 +354,12 @@ test('a peer on Training & Load updates the active agenda without reloading the 
   const peer=await context.newPage();
   const shared:Shared={state:'needsReview',version:3};
   await setup(page,{shared});
-  const b=await setup(peer,{shared});
   let logs=0;
   await peer.route('**/api/analytics/training-log?**',route=>{
     logs++;
     return route.fulfill({json:{ok:true,date:today,activities:runs,coverage:{[today]:true},history:[]}});
   });
-  await peer.goto('/#performance-plan');
+  const b=await setup(peer,{shared,openAgenda:true});
   const row=peer.locator('#ps-agenda [data-plan-key="plan-'+today+'"]');
   await expect(row).toBeVisible();
   await row.locator('summary').click();
@@ -361,7 +382,7 @@ test('blocked storage: returning to a peer shows confirmed Runna changes without
   const a=await setup(page,{shared});
   const b=await setup(peer,{shared});
   await peer.locator('[data-wk-range="1"]').click();
-  await expect(peer.locator('.wk-stats dd').first()).toHaveText('10 km');
+  await expect(peer.locator('.wk-stats dd').first()).toHaveText('0 km');
   await peer.locator('[data-rp-candidate]').selectOption('1001');
   await peer.locator('#v1-write').press('Enter');
   const notes=peer.locator('#v1-note');
@@ -379,7 +400,7 @@ test('blocked storage: returning to a peer shows confirmed Runna changes without
   await expect(peer.locator('.v1-runna')).toContainText('Ru\u010dno povezano');
   await expect(notes).toHaveValue('R3 testna skica');
   await expect(peer.locator('#date')).toHaveValue(today);
-  expect(b.starts.slice(before)).toEqual(['2026-12-05']);
+  expect(b.starts.slice(before)).toEqual(['2026-11-30','2026-12-07']);
   expect(a.writes).toHaveLength(1);
   expect(b.writes).toEqual([]);
   await peer.close();

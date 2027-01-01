@@ -20,7 +20,7 @@ for(const width of [390,1366])test('independent manual order moves survive eithe
   await page.locator('[data-up=trening]').press('Enter');await b.locator('[data-up=vrijeme]').press('Enter');
   for(const p of width===390?[page,b]:[b,page]) await p.locator('#prefs-save').press('Enter');await page.reload();
   await expect(page.locator('#overview-sections > [data-card]')).toHaveCount(cards.length);
-  expect(await page.locator('#overview-sections > [data-card]').evaluateAll(cs=>cs.map(c=>c.getAttribute('data-card')))).toEqual(['trening','sazetak','tjedan','tijek','ciljevi','vrijeme','mjerenja','opterecenje']);
+  expect(await page.locator('#overview-sections > [data-card]').evaluateAll(cs=>cs.map(c=>c.getAttribute('data-card')))).toEqual(['trening','sazetak','tjedan','tijek','vrijeme','ciljevi']);
 });
 function stores(metrics:Indicator[]){
   let raw:string|null=null;const mem={getItem:()=>raw,setItem:(_k:string,v:string)=>{raw=v}};

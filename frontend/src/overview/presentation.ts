@@ -4,9 +4,7 @@ export const catalog = {
   tjedan: ['Kalendar treninga', 'calendar', 'day-week'],
   tijek: ['Tijek dana', 'graph', 'day-flow'],
   ciljevi: ['Aktivnost i ciljevi', 'dial', 'day-movement'],
-  mjerenja: ['Mjerenja dana', 'pulse', 'day-measurements'],
   vrijeme: ['Vremenska prognoza', 'sun', 'day-weather'],
-  opterecenje: ['Trenažno opterećenje', 'flag', 'day-load'],
 } as const;
 export type Card = keyof typeof catalog;
 export const indicators = {

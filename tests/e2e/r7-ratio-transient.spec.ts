@@ -20,23 +20,23 @@ async function open(browser:Browser,mode:'graph'|'ring',getStage:()=>Stage,reads
   return r.fulfill({headers:{'cache-control':'private, no-store'},json:payload})
  });
  if(mode==='graph'){await pg.goto('/#load-focus-tool');await pg.locator('#load-focus-tool').getByRole('tab',{name:'Training Load'}).click()}
- else {await pg.goto('/#view-overview');await pg.locator('[data-card="opterecenje"]').scrollIntoViewIfNeeded()}
+ else {await pg.goto('/#view-overview');await expect(pg.locator('#day-movement')).toBeVisible()}
  return {ctx,pg}
 }
 const current=(pg:Page)=>pg.locator('#load-focus-tool [data-plot="lf-ratio-chart"]');
 const panel=(pg:Page)=>pg.locator('#load-focus-tool').getByRole('tabpanel',{name:'Training Load'});
 const band=(pg:Page)=>panel(pg).locator('.lf-acute-panel .lf-estimate-summary');
-const ring=(pg:Page)=>pg.locator('[data-card="opterecenje"] .v1-load dt').filter({hasText:'ACWR'}).locator('..').locator('dd');
+const obsolete=(pg:Page)=>pg.locator('[data-card="opterecenje"]');
 const ratioLast=async(pg:Page)=>JSON.parse((await current(pg).getAttribute('data-chart'))!).rows[0].data.at(-1);
 async function confirmed(pg:Page,value:number){await expect.poll(()=>ratioLast(pg)).toBe(value);await current(pg).press('End');await expect(current(pg)).toHaveAttribute('aria-valuetext',new RegExp(value.toLocaleString('hr-HR',{minimumFractionDigits:2})))}
 const tick=async(pg:Page)=>{await pg.clock.fastForward(61_000)};
-test('R7 actual chart and ring retain same confirmed date on archive error, recover actual zero',async({browser})=>{
+test('R7 chart retains the confirmed date on archive error, recovers zero and Overview never reads the retired ring',async({browser})=>{
  let stage:Stage='healthy';const reads:any[]=[],blocked:string[]=[],errors:string[]=[],e:any={checks:[],reads};const a=await open(browser,'graph',()=>stage,reads,blocked,errors),b=await open(browser,'ring',()=>stage,reads,blocked,errors);
- try {await confirmed(a.pg,.95);await expect(band(a.pg)).toContainText(/400\s*[-\u2013\u2014]\s*750/);await expect(ring(b.pg)).toHaveText('0,95');
-  stage='error';await tick(a.pg);await tick(b.pg);await expect(panel(a.pg).locator('.lf-ratio-history [role=status]')).toContainText(/Privatnu arhivu omjera/);e.checks.push({archive_error:{graph:await ratioLast(a.pg),ring:await ring(b.pg).innerText(),band:await band(a.pg).innerText()}});
-  await confirmed(a.pg,.95);await expect(band(a.pg)).toContainText(/400\s*[-\u2013\u2014]\s*750/);await expect(ring(b.pg)).toHaveText('0,95');
-  stage='recovered';await tick(a.pg);await tick(b.pg);await confirmed(a.pg,0);await expect(band(a.pg)).toContainText(/0\s*[-\u2013\u2014]\s*0/);await expect(ring(b.pg)).toHaveText('0');
-  e.checks.push({recovered:{graph:await ratioLast(a.pg),ring:await ring(b.pg).innerText(),band:await band(a.pg).innerText()}});
+ try {await confirmed(a.pg,.95);await expect(band(a.pg)).toContainText(/400\s*[-\u2013\u2014]\s*750/);await expect(obsolete(b.pg)).toHaveCount(0);expect(reads.filter(r=>r.mode==='ring'&&r.selected)).toEqual([]);
+  stage='error';await tick(a.pg);await tick(b.pg);await expect(panel(a.pg).locator('.lf-ratio-history [role=status]')).toContainText(/Privatnu arhivu omjera/);e.checks.push({archive_error:{graph:await ratioLast(a.pg),retiredRingCount:await obsolete(b.pg).count(),band:await band(a.pg).innerText()}});
+  await confirmed(a.pg,.95);await expect(band(a.pg)).toContainText(/400\s*[-\u2013\u2014]\s*750/);await expect(obsolete(b.pg)).toHaveCount(0);expect(reads.filter(r=>r.mode==='ring'&&r.selected)).toEqual([]);
+  stage='recovered';await tick(a.pg);await tick(b.pg);await confirmed(a.pg,0);await expect(band(a.pg)).toContainText(/0\s*[-\u2013\u2014]\s*0/);await expect(obsolete(b.pg)).toHaveCount(0);expect(reads.filter(r=>r.mode==='ring'&&r.selected)).toEqual([]);
+  e.checks.push({recovered:{graph:await ratioLast(a.pg),retiredRingCount:await obsolete(b.pg).count(),band:await band(a.pg).innerText()}});
   expect(reads.every(r=>r.method==='GET')).toBe(true);expect(blocked).toEqual([]);expect(errors).toEqual([]);e.pass=true;
  }finally{await test.info().attach('archive-evidence.json',{body:Buffer.from(JSON.stringify(e,null,2)),contentType:'application/json'});await a.ctx.close();await b.ctx.close()}
 });

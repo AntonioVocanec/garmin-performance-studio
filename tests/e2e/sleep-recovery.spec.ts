@@ -1,0 +1,144 @@
+import {test, expect, type Page} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+const date='2026-01-02';
+function night(d=date,period=1) {
+  const offset=(k:number)=>new Date(Date.parse(d)+86400000*k).toISOString().slice(0,10);
+  const a=Date.parse(d+'T05:30Z')-8*3600000, end=a+8*3600000;
+  let t=a;
+  const levels=[[1,20],[0,55],[1,60],[2,25],[3,5],[1,20],[0,35],[1,60],[2,40],[3,10],[1,75],[2,35],[1,35],[3,5]].map(([j,n])=>[t,t+=n*60000,j]);
+  const samples=Array.from({length:240},(_,k)=>[a+k*120000,Math.round(52+6*Math.sin(k/12)+4*Math.cos(k/8))]);
+  return {ok:true,contract:'sleep-v1',date:d,period,summary:{totalSeconds:27600,score:86,sleepTargetMinutes:475,
+    deepSeconds:5400,lightSeconds:16200,remSeconds:6000,awakeSeconds:1200,
+    averageHeartRate:52,averageSpO2:97,averageRespiration:13,napSeconds:900,interval:{startAt:a,endAt:end}},
+    details:{
+      factors:{overall:'GOOD',totalDuration:'EXCELLENT',deepPercentage:'GOOD',lightPercentage:'GOOD',remPercentage:'FAIR',restlessness:'FAIR',stress:'EXCELLENT'},
+      metrics:{lowestRespirationValue:8,restlessMomentsCount:24,avgSkinTempDeviationC:-0.2,hrvStatus:'BALANCED',
+        bodyBatteryChange:56,lowestSpO2Value:94,breathingDisruptionSeverity:'NONE',restingHeartRate:48,avgSleepStress:14,avgOvernightHrv:75,
+        sleepScoreFeedback:'POSITIVE_LONG_AND_RECOVERING'},
+      timeline:{startAt:a,endAt:end,levels,heartRate:samples,respiration:[[a,13],[a+120000,12]],stress:[[a,24]],
+        battery:[[a,20],[end,76]],oxygen:[[a,97]],hrv:[[a,72]],restless:[[a+180000,1]],breathing:[[a,end,0]]},
+      need:{actual:475,date:d},nextNeed:{actual:455,baseline:470,date:offset(1),trainingFeedback:'NO_CHANGE',
+        sleepHistoryAdjustment:'NO_CHANGE',hrvAdjustment:'NO_CHANGE',napAdjustment:'DECREASING'},
+      alignment:{status:'BEHIND',optimalSleepWindowStartMins:-180,optimalSleepWindowEndMins:290,
+        optimalSleepWindowMidpointMins:55,lastSleepMidpointMins:150},
+      naps:[{startAt:end+6*3600000,seconds:900}]},
+    history:Array.from({length:period},(_,k)=>({date:offset(k+1-period),totalSeconds:k===2?null:24500+k%8*800,score:78+k%12,sleepTargetMinutes:470-k%4*10})),
+    fetchedAt:d+'T16:30:00Z',legacySeconds:null,note:'Lagani trening navečer.'};
+}
+
+async function setup(page:Page){
+  await page.clock.setFixedTime(new Date(date+'T17:00:00Z'));
+  await mockDashboardApi(page,{expandedOverview:true});
+  const requests:string[]=[];
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/api/analytics/sleep?**',async r=>{
+    const params=new URL(r.request().url()).searchParams;
+    expect(r.request().headers()['x-studio-tool-mode']).toBe('revision');
+    const d=params.get('date')!;
+    requests.push(d);
+    const period=Number(params.get('period'));
+    await r.fulfill({json:night(d,period)});
+  });
+  return {requests,errors};
+}
+const tool='[data-sleep]';
+const openSleep=async(page:Page)=>{
+  await page.goto('/#day-flow');
+  const sleep=page.locator('#day-flow [data-action="sleep"]');
+  await expect(sleep).toBeVisible();
+  await sleep.press('Enter');
+  await expect(page).toHaveURL(/#sleep-analysis$/);
+  await expect(page.locator(tool)).toBeVisible();
+};
+const command=(page:Page,name:string)=>page.locator(tool).getByRole('button',{name,exact:true});
+
+test('recorded sleep opens the same night, stages, samples and coach',async({page})=>{
+  const {requests,errors}=await setup(page);
+  await openSleep(page);
+  const panel=page.locator(tool);
+  await expect(panel.locator('.night-grade')).toContainText('86');
+  await expect(panel.locator('.hypnogram rect')).toHaveCount(14);
+  await page.setViewportSize({width:390,height:844});
+  const metrics=panel.locator('.night-readings');
+  await expect.poll(()=>metrics.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(2);
+  await page.setViewportSize({width:1440,height:900});
+  await expect.poll(()=>metrics.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(4);
+  await expect(page.locator('#date')).toHaveValue(date);
+  await expect(panel).toContainText('7 h 40 min');
+  await expect(panel).toContainText('Drijemanje');
+  await expect(panel).toContainText('Lagani trening navečer.');
+  await expect(panel.locator('textarea')).toHaveCount(0);
+  await command(page,'Puls').click();
+  await expect(panel.locator('.sensor path')).toHaveCount(1);
+  const time=panel.getByRole('slider',{name:'Vrijeme na grafu sna'});
+  await time.press('Home');
+  await expect(time).toHaveAttribute('aria-valuetext',/22:30.*Lagani.*bpm/);
+  await time.press('ArrowRight');
+  await expect(time).toHaveAttribute('aria-valuetext',/Lagani/);
+  await command(page,'Raspodjela').click();
+  await expect(panel.locator('.wheel circle')).toHaveCount(4);
+  await panel.getByRole('button',{name:/Duboki/}).press('Enter');
+  await expect(panel.locator('.wheel')).toContainText('1 h 30 min');
+  await command(page,'Sleep Coach').click();
+  await expect(panel.locator('.recommendation')).toHaveText('7 h 35 min');
+  await expect(panel).toContainText('15 min manje');
+  await expect(panel).toContainText('21:00 – 04:50');
+  await expect(panel).toContainText('22:30 – 06:30');
+  await expect(panel).toContainText('Smanjuje potrebu');
+  expect(requests).toEqual([date]);
+  expect(errors).toEqual([]);
+});
+
+test('day, trend and coach navigation retain the selected dashboard date',async({page})=>{
+  const {errors}=await setup(page);
+  await page.goto('/#sleep-analysis');
+  const panel=page.locator(tool);
+  await expect(panel.locator('.night-grade')).toBeVisible();
+  for(const [name,n] of [['7 dana',7],['4 tjedna',28],['1 godina',365]] as const){
+    await command(page,name).click();
+    await expect(panel.locator('.history-bars svg rect')).toHaveCount(n);
+    await expect(page.locator('#date')).toHaveValue(date);
+  }
+  await command(page,'Ocjena').click();
+  await expect(panel.locator('.history-heading')).toContainText('Ocjena sna');
+  await command(page,'Sleep Coach').click();
+  await expect(panel.locator('.history-heading')).toContainText('Potreba za snom');
+  await panel.getByRole('slider',{name:'Noć u razdoblju'}).press('ArrowLeft');
+  await command(page,'Otvori noć').click();
+  await expect(page.locator('#date')).toHaveValue('2026-01-01');
+  await expect(command(page,'1 dan')).toHaveAttribute('aria-pressed','true');
+  await expect(panel.locator('.recommendation')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('no sleep never implies a zero, failed and late responses cannot leak the wrong night',async({page})=>{
+  const {errors}=await setup(page);
+  let mode='waiting';
+  let release:()=>void;
+  const slow=new Promise<void>(r=>release=r);
+  await page.route('**/api/analytics/sleep?**',async r=>{
+    const d=new URL(r.request().url()).searchParams.get('date')!;
+    if(mode==='waiting'){await slow;return r.fulfill({json:night(d)})}
+    if(mode==='error')return r.fulfill({status:503,json:{detail:'Nema podataka.'}});
+    if(mode==='empty')return r.fulfill({json:{...night(d),summary:{},details:{},note:'',fetchedAt:null}});
+    return r.fallback();
+  });
+  await page.goto('/#sleep-analysis');
+  const panel=page.locator(tool);
+  await expect(panel).toContainText('Učitavam noć');
+  mode='error';
+  await page.locator('#date').evaluate((el:HTMLInputElement)=>{el.value='2026-01-01';el.dispatchEvent(new Event('change',{bubbles:true}))});
+  await expect(panel).toContainText('Pokušaj ponovno');
+  release!();
+  mode='empty';
+  await command(page,'Pokušaj ponovno').click();
+  await expect(panel).toContainText('Nema zapisa o noćnom snu');
+  await expect(panel.locator('.night-grade')).toHaveCount(0);
+  await expect(panel).not.toContainText('Lagani trening');
+  await command(page,'Sleep Coach').press('Enter');
+  await expect(panel).toContainText('još nema Garminove preporuke');
+  expect(errors).toEqual([]);
+});

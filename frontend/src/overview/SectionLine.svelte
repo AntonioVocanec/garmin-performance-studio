@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type {OverviewHealth} from '../lib/overviewHealth';
   import type {OverviewTraining} from '../lib/overviewTraining';
   import {type Snapshot,forecast,fmt,duration,progress} from './day';
   import {type Card,catalog} from './presentation';
@@ -8,12 +7,12 @@
   import {sweatLoss} from './sweat';
   import Mark from './Mark.svelte';
 
-  let {s,h,t,id,title}:{s:Snapshot;h:OverviewHealth;t:OverviewTraining;id:Card;title:string}=$props();
+  let {s,t,id,title}:{s:Snapshot;t:OverviewTraining;id:Card;title:string}=$props();
   const day=$derived(s.payload.date);
   const future=$derived(day>s.today);
   const loss=$derived(sweatLoss(s.payload));
   const color={sazetak:'#87e8cb',trening:'#c8f589',tjedan:'#81caff',tijek:'#bdadff',
-    ciljevi:'#78e1be',mjerenja:'#ffa99f',vrijeme:'#ffd08a',opterecenje:'#7ce1dd'};
+    ciljevi:'#78e1be',vrijeme:'#ffd08a'};
   const week=$derived($calendar.date===day?$calendar.weeks[rangeStart(day,$calendar.range)]:null);
   const info=$derived.by(()=>{
     if(id==='trening'||(future&&id==='tijek')){
@@ -27,7 +26,7 @@
     }
     if(id==='tjedan'){
       const total=week?.totals;
-      const range=['Tjedan od ponedjeljka','Zadnjih 7 dana','Sljedećih 7 dana'][$calendar.range];
+      const range=['Tjedan od ponedjeljka','Prethodni tjedan','Sljedeći tjedan'][$calendar.range];
       if(!total)return ['Bez potvrđenog zbroja',''];
       const km=fmt(total.actualKm,' km',2),plan=fmt(total.plannedKm,' km',2);
       const result=total.actualKm==null?(total.plannedKm==null?'Bez potvrđenog zbroja':'Plan · '+plan):
@@ -43,17 +42,14 @@
     if(id==='ciljevi'){
       const note=loss.missingActivity?loss.label+' · Bez procjene · '+loss.missingActivity:loss.summary;
       return [s.movement?.steps==null?'Koraci · —':fmt(s.movement.steps,' koraka'),
-        loss.ml==null?loss.status:'Gubitak znojem · '+note];
+        s.calories?.active!=null?fmt(s.calories.active,' aktivnih kcal'):loss.ml==null?loss.status:'Gubitak znojem · '+note];
     }
-    if(id==='mjerenja')return [h.stressLevel!=null?'Stres · '+fmt(h.stressLevel):'San · '+duration(h.totalSeconds),
-        h.dailySpO2!=null?'SpO₂ · '+fmt(h.dailySpO2,' %'):h.floorsAscended!=null?'Katovi · '+fmt(h.floorsAscended):''];
     if(id==='vrijeme'){
       const d=forecastDay($forecast,day);
       if(!d)return [day<s.today?'Prošli datum':'Prognoza nije dostupna',''];
       return [d.current?.temp!=null?fmt(d.current.temp,' °C',1):fmt(d.low,'°')+' – '+fmt(d.high,' °C'),
           d.stale?'Starija prognoza':d.rainChance!=null?'Oborine · '+fmt(d.rainChance,' %'):''];
     }
-    if(id==='opterecenje')return [t.status.label||'Status nije dostupan',t.status.ratio!=null?'ACWR · '+fmt(t.status.ratio,'',2):''];
     return [t.actualKm?fmt(t.actualKm,' km',2):'',''];
   });
 </script>

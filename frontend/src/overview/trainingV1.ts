@@ -26,7 +26,7 @@ let connection:AbortController|undefined;
 const requests = new Map<string,AbortController>();
 export function rangeStart(date:string, range:CalendarRange){
   const offset = (new Date(date+'T12:00Z').getUTCDay()+6)%7;
-  return shift(date,range===0?-offset:range===1?-6:1);
+  return shift(date,-offset + [0,-7,7][range]);
 }
 
 function stopRequests(){
@@ -63,8 +63,8 @@ function readCalendar(also?:string){
   const {start,date,weeks} = get(calendar);
   if (!date) return;
   void loadWeek(start);
-  // Keep the summary and Runna panel on the header date when browsing the next seven days.
-  if(date<start) void loadWeek(rangeStart(date,0));
+  // Neighbouring weeks no longer overlap the selected day. Refresh its plan as well.
+  if(start!==rangeStart(date,0)) void loadWeek(rangeStart(date,0));
   if(also && typeof also==='string'){
     const window=Object.values(weeks).find(w=>w.start<=also && also<=w.end);
     if(window)void loadWeek(window.start);
@@ -251,7 +251,7 @@ export async function writeDecision(entry:WeekPlan,id:string,action:'confirm'|'r
     // Keep only the authoritative POST projection, then refill active and header windows.
     calendar.set({...current,weeks:{[start]:updated},loading:[],failed:[]});
     if(current.start!==start)void loadWeek(current.start);
-    if(current.date<current.start && !(updated.start<=current.date && current.date<=updated.end)) {
+    if(current.start!==rangeStart(current.date,0) && !(updated.start<=current.date && current.date<=updated.end)) {
       void loadWeek(rangeStart(current.date,0));
     }
     linkMessage.set({key:entry.id,text:action==='confirm'?'Trčanje je povezano s planom.':'Veza je poništena. Aktivnost je sačuvana.',failed:false});

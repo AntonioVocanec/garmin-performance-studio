@@ -20,6 +20,23 @@ async function prepare(page:Page){
   await page.route('**/api/weather/forecast',r=>{calls++;return r.fulfill({json:forecast()})});
   return ()=>calls;
 }
+async function chooseDate(page:Page,value:string){
+  const field=page.locator('#date');
+  await field.fill(value);
+  // WebKit commits an edited native date when the control loses focus.
+  await field.blur();
+}
+test('a late weather fragment reveal cannot cancel an active native date edit',async({page})=>{
+  await prepare(page);
+  await page.goto('/#day-weather');
+  await expect(page.locator('#day-weather .reading')).toBeVisible();
+  const field=page.locator('#date');
+  await field.focus();
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'vrijeme',nav:true}})));
+  await expect(field).toBeFocused();
+  await chooseDate(page,'2026-11-22');
+  await expect(page.locator('#day-weather h2')).toContainText('Sutra');
+});
 for(const width of [320,390,836,1440]){
   test('weather hours are keyboard reachable in the selected day at '+width,async({page})=>{
     const count=await prepare(page);
@@ -71,7 +88,7 @@ test('forecast follows Zagreb midnight after backgrounding on a historical date'
   const count=await prepare(page);
   await page.goto('/#day-weather');
   await expect(page.locator('#day-weather .reading')).toBeVisible();
-  await page.locator('#date').fill('2026-11-20');
+  await chooseDate(page,'2026-11-20');
   await expect(page.locator('#day-weather')).toContainText('prošle dane');
   await page.clock.setFixedTime(new Date('2026-11-22T00:01:00+01:00'));
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
@@ -86,7 +103,7 @@ test('the selected hour is scoped to the date and updates temperature, wind and 
   await card.locator('[data-hour="18"]').click();
   await expect(card.locator('.reading')).toContainText('18 °C');
   await expect(card.locator('dd')).toHaveText(['36 km/h','—','80 %','54 %']);
-  await page.locator('#date').fill('2026-11-22');
+  await chooseDate(page,'2026-11-22');
   await expect(card.locator('h2')).toContainText('Sutra');
   await expect(card.locator('.reading')).toContainText('12:00');
   expect(count()).toBe(1);
@@ -105,7 +122,7 @@ for (const date of ['2026-11-20','2026-11-28','2026-11-29']) {
   test('day-specific forecast bounds keep recovery signals tied to the selected date '+date,async({page})=>{
     const count=await prepare(page);await page.goto('/#day-weather');
     await expect(page.locator('#day-weather .reading')).toBeVisible();
-    await page.locator('#date').fill(date);
+    await chooseDate(page,date);
     await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',date);
     if(date.endsWith('28'))await expect(page.locator('#day-weather .reading')).toContainText('12:00');
     else await expect(page.locator('#day-weather')).toContainText(date<today?'prošle dane':'najviše sedam dana');

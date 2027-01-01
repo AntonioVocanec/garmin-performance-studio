@@ -5,10 +5,38 @@
   }
   import LossHistory from './LossHistory.svelte';
   import {sweatLoss} from './sweat';
-  import {type Snapshot,progress,fmt} from './day';
+  import {type Snapshot,progress,fmt,dateText,shift} from './day';
   import Mark from './Mark.svelte';
   import {openIndicator} from './presentation';
-  let {s}:{s:Snapshot}=$props();
+  import type {OverviewHealth} from '../lib/overviewHealth';
+  import {nutritionApi,type GarminCalorieGoal} from '../lib/nutritionApi';
+  import Measurements from './Measurements.svelte';
+
+  let {s,h,visible}:{s:Snapshot;h:OverviewHealth;visible:boolean}=$props();
+  let energy=$state<GarminCalorieGoal|null>(null);
+  let reading=$state(false);
+  let retry=$state(0);
+  let expanded=$state(false);
+  const day=$derived(s.payload.date);
+  const previous=$derived(shift(day,-1));
+  const result=$derived(energy?.date===day?energy:null);
+  const active=$derived(result?.activeCalories??s.calories?.active);
+  const resting=$derived(result?.restingCalories);
+  const estimate=$derived(result?.status==='available'?result.targetCalories:null);
+  $effect(()=>{
+    if(!visible)return;
+    // A replacement snapshot may include last night's confirmation even if
+    // today's numbers did not change. Read the same local goal as Nutrition.
+    const date=s.payload.date;
+    void retry;
+    const job=new AbortController();
+    reading=true;
+    nutritionApi<GarminCalorieGoal>('/profile/calorie-goal?date='+date,'GET',undefined,job.signal)
+      .then(value=>{if(!job.signal.aborted)energy=value?.date===date?value:null})
+      .catch(()=>{if(!job.signal.aborted)energy=null})
+      .finally(()=>{if(!job.signal.aborted)reading=false});
+    return ()=>job.abort();
+  });
   const sweat=$derived(sweatLoss(s.payload));
   const goals=$derived([
     {name:'Koraci',icon:'walk',value:s.movement?.steps??null,target:s.movement?.stepGoal??null,unit:'',color:'#87e6bf',note:'Koraci i dnevni cilj dolaze s Garmina.'},
@@ -22,7 +50,7 @@
   export function showLoss(){current=1;dlg.showModal()}
   let selected=$derived(goals[current]);
 </script>
-<div class="v1-kicker"><Mark name="dial"/>Aktivnost i ciljevi</div>
+<h2 class="v1-kicker"><Mark name="dial"/>Aktivnost i ciljevi</h2>
 <div class="goals">
   <div class="rings">
     <svg viewBox="0 0 160 160" aria-hidden="true">
@@ -67,11 +95,29 @@
 {#if s.movement?.partial}
   <p class="v1-note">{s.movement?.partial?'Intenzitet · dostupno '+fmt(s.movement.days)+'/7 dana. ':''}</p>
 {/if}
-{#if s.calories && !s.calories.isToday && s.payload.date<s.today}
-  <p class="v1-note" role="status">{s.calories.pending?'Privremena potrošnja':'Ukupna potrošnja'} · <strong>{fmt(s.calories.total,' kcal')}</strong>{s.calories.pending?' · čeka se potvrda Garmina.':''}</p>
-{/if}
-<details class="energy"><summary>Aktivna potrošnja · {fmt(s.calories?.active,' kcal')}</summary>
-  <p>Garminov dnevni sažetak može kasniti za treningom. Kalorije aktivnosti već mogu biti uključene u taj zbroj.</p>
+<div class="expenditure" aria-busy={reading}>
+  <h3>Potrošnja energije <span>kcal</span></h3>
+  <dl>
+    <div><dt>Aktivna</dt><dd>{fmt(active)}</dd></div>
+    <div><dt>Mirovanje</dt><dd>{fmt(resting)}</dd></div>
+    <div><dt>Procjena</dt><dd>{fmt(estimate)}</dd></div>
+  </dl>
+  <p class="v1-note" role="status">
+    {#if reading&&!result}Učitavam procjenu iz Prehrane…
+    {:else if !result||result.status==='unavailable'}Procjena iz Prehrane nije dostupna.
+      <button class="v1-link" type="button" onclick={()=>retry++}>Pokušaj ponovno</button>
+    {:else if resting==null}Čeka se potvrda potrošnje u mirovanju za {dateText(previous)}.
+    {:else if estimate==null}Mirovanje za {dateText(previous)} · čeka se aktivna potrošnja.
+    {:else}Procjena uključuje aktivnu potrošnju odabranog dana i mirovanje za {dateText(previous)}
+    {/if}
+  </p>
+  {#if s.calories && !s.calories.isToday && day<s.today}
+    <p class="v1-note" role="status">{s.calories.pending?'Privremena potrošnja':'Ukupna potrošnja'} · <strong>{fmt(s.calories.total,' kcal')}</strong>{s.calories.pending?' · čeka se potvrda Garmina.':' · Garmin'}</p>
+  {/if}
+</div>
+<details class="additional" bind:open={expanded}>
+  <summary>Oporavak, kretanje i zone pulsa</summary>
+  {#if expanded}<Measurements {s} {h} compact/>{/if}
 </details>
 <dialog class="v1-sheet" bind:this={dlg} aria-labelledby="goal-title">
   <header class="v1-modal-head"><h2 id="goal-title">{selected.name}</h2><button class="v1-icon" aria-label="Zatvori cilj" onclick={()=>dlg.close()}><Mark name="close"/></button></header>
@@ -104,14 +150,23 @@
   .goals-list small{width:100%;text-align:left;color:var(--muted);font-size:12px}
   .loss{display:grid;gap:4px;color:var(--ui-blue)}.loss strong{font-size:26px}
 
-  .energy{color:var(--muted);font-size:14px}.energy summary{cursor:pointer;padding:9px 0}
+  h2{margin:0}
+  .expenditure{margin-top:16px;padding:15px 0;border-block:1px solid var(--line);font-variant-numeric:tabular-nums}
+  h3{display:flex;align-items:baseline;gap:6px;margin:0;font:inherit;font-weight:650;font-size:15px}
+  h3 span,dt,.expenditure .v1-note{font-size:13px;font-weight:450;color:var(--muted)}
+  dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 0;gap:5px}
+  dd{margin:3px 0 0;font-weight:640;font-size:clamp(19px,5.5cqw,25px);letter-spacing:-.03em}
+  dl div:last-child dd{color:var(--ui-teal)}
+  .expenditure .v1-note{margin:10px 0 0;line-height:1.45}
+  .additional summary{cursor:pointer;min-height:44px;padding:14px 0 4px;color:var(--ui-ink);font-size:14px;font-weight:550}
+  .additional summary:focus-visible{outline:2px solid var(--ui-focus);outline-offset:3px}
 
   :global(.v1[data-density=compact]) .goals-list i{display:none}
   .goals,.goals-list button,.goals-list span{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
   .goals{margin:18px 0 14px;gap:6%}
   .rings{width:clamp(144px,38%,180px);position:relative;aspect-ratio:1}
   .rings .center{inset:24%}
-  .rings button:focus-visible{outline:2px solid white;outline-offset:1px}
+  .rings button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
   .rings svg{width:100%;display:block}
   .rings button{position:absolute;background:transparent;border-radius:100%}
   .rings button:hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ui-ink) 45.9%,transparent)}

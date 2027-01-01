@@ -46,7 +46,7 @@ export function situation(s:Snapshot,t:OverviewTraining,plans:PlanChoice[],time:
 }
 export function arrange(order:Card[],key:string):Card[]{
   const priorities:Record<string,Card[]>={before:['trening','vrijeme'],after:['ciljevi','tijek'],between:['trening','ciljevi'],
-    evening:['tjedan','trening'],rest:['mjerenja','tijek'],wake:['trening','mjerenja']};
+    evening:['tjedan','trening'],rest:['ciljevi','tijek'],wake:['trening','ciljevi']};
   return Array.from(new Set<Card>(['sazetak',...priorities[key]??['trening','tjedan'],...order]));
 }
 export type Observation={rows:[string,number|null][];ml:number|null;steps:number|null;bb:number|null;partial:boolean;plans:string[];sleep:number|null;hrv:number|null};
