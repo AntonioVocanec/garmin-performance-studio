@@ -24,17 +24,11 @@
 </script>
 
 <div class="energy-center">
- <div class="rings">
+ <div class="rings" class:adjusted={!!summary.maintenance}>
    {#each summary.rings as ring,i}
-     <EnergyDonut {ring} open={segment=>open(i,segment)}/>
+     <EnergyDonut {ring} maintenance={i===2?summary.maintenance:null} open={segment=>open(i,segment)}/>
    {/each}
  </div>
- {#if summary.maintenance}
-   <div class="maintenance" aria-live="polite" aria-atomic="true">
-     <span>{summary.maintenance.label}</span>
-     <b>{summary.maintenance.value==null?'—':display(summary.maintenance.value)+' kcal'}</b>
-   </div>
- {/if}
  <div class="result" aria-live="polite">
    <strong>{summary.status}</strong>
    {#if summary.percent!==null}<span>{percentage(summary.percent)} cilja</span>{/if}
@@ -82,12 +76,10 @@
  .rings {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.25rem,2cqi,1.25rem)}
  .result,.context {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.1rem .7rem;
     color:var(--muted);font-size:var(--nutrition-text-detail,var(--text-detail));text-align:center;line-height:1.45}
- .maintenance {display:flex;align-items:baseline;justify-content:space-between;gap:.45rem;flex-wrap:wrap;
-    margin-top:.8rem;padding:.6rem 0;border-block:1px solid var(--line);font-size:.92rem;color:var(--muted)}
- .maintenance b {font-weight:600;color:var(--text);font-size:1rem}
+ @container (max-width:22rem) {
+   .rings.adjusted {grid-template-columns:repeat(2,minmax(0,1fr)) min(43%,7rem)}
+ }
  .result {margin-top:.85rem}
- .maintenance + .result {margin-top:.5rem}
- @container (min-width:30rem) {.maintenance {justify-content:center;gap:.75rem}}
  .result strong {color:var(--text);font-weight:650}
  .context {min-height:1.35rem;font-size:var(--text-caption);margin-top:.25rem}
  .energy-warning {margin-top:.7rem;padding:.65rem .8rem;border:1px solid color-mix(in srgb,var(--amber) 55%,var(--line));

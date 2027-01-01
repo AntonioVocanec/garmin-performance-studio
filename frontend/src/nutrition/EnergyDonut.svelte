@@ -2,9 +2,13 @@
   import {display,percentage,percent,type Ring} from '../lib/energyBalance';
   import {fmt} from '../lib/nutritionApi';
 
-  let {ring,open}:{ring:Ring;open:(index:number)=>void}=$props();
+  let {ring,open,maintenance=null}:{
+    ring:Ring;open:(index:number)=>void;maintenance?:{label:string;value:number|null}|null
+  }=$props();
   let active=$state(-1);
   const number=$derived(display(ring.value,ring.signed));
+  const balance=$derived(maintenance?.value==null?'—':display(maintenance.value)+' kcal');
+  const label=$derived(ring.title+' · '+number+' kcal'+(maintenance?' · '+maintenance.label+' '+balance:'')+' · detalji');
   const slices=$derived.by(()=>{
     const total=ring.slices.reduce((sum,row)=>sum+(row.kcal??0),0);
     let offset=0;
@@ -24,7 +28,7 @@
 
 <div class="ring">
   <span class="title">{ring.title}</span>
-  <button type="button" class="donut" aria-label={ring.title+' · '+number+' kcal · detalji'} aria-haspopup="dialog"
+  <button type="button" class="donut" aria-label={label} aria-haspopup="dialog"
     onpointermove={e=>active=e.pointerType==='mouse'?index(e):-1} onpointerleave={()=>active=-1}
     onclick={e=>{open(index(e));active=-1}}>
     <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -36,7 +40,15 @@
         {/if}
       {/each}
     </svg>
-    <span class="reading" class:long={number.length>6}><strong>{number}</strong><small>kcal</small></span>
+    <span class="reading" class:adjusted={!!maintenance} class:long={number.length>6}>
+      <strong>{number}</strong><small>kcal</small>
+      {#if maintenance}
+        <span class="maintenance" aria-live="polite" aria-atomic="true">
+          <span>{maintenance.label}</span>
+          <b class:wide={balance.length>10}>{balance}</b>
+        </span>
+      {/if}
+    </span>
   </button>
   {#if selected}
     <span class="tip" role="tooltip">{selected.name} · {fmt(selected.kcal,1)} kcal
@@ -63,6 +75,14 @@
  strong {font-size:min(19cqi,1.9rem);letter-spacing:-.04em}
  .long strong {font-size:min(14cqi,1.55rem)}
  small {font-size:clamp(.7rem,11cqi,.9rem);color:var(--muted)}
+ .reading.adjusted {line-height:1.08;gap:0;justify-items:center;white-space:nowrap}
+ .adjusted strong {font-size:min(18cqi,1.8rem)}
+ .adjusted.long strong {font-size:min(13cqi,1.3rem)}
+ .adjusted small {font-size:min(9.5cqi,.85rem)}
+ .maintenance {display:grid;justify-items:center;gap:1cqi;margin-top:3cqi;color:var(--muted);
+   font-size:min(9.3cqi,.84rem);letter-spacing:-.02em;line-height:1.15}
+ .maintenance b {font-weight:600;font-size:min(11.25cqi,.95rem)}
+ .maintenance b.wide {font-size:min(9.5cqi,.85rem)}
  .tip {position:absolute;top:65%;z-index:2;pointer-events:none;max-width:100%;background:var(--bg);color:var(--text);font-size:.82rem;
    padding:.4rem;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);line-height:1.4;text-align:center}
  .legend {display:grid;align-content:start;gap:.13rem;font-size:var(--text-caption);color:var(--muted)}

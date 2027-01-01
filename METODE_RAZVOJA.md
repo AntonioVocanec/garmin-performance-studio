@@ -31,13 +31,15 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
-### 2027-01-01 | Cilj energije, kalorije uz unos, prognoza oborina i San
+### 2027-01-01 | Cilj energije, prsten, kalorije uz unos, prognoza oborina i San
 
-- Radar u Pregledu razdvaja snimke RainViewera i iduća dva sata modela Open-Meteo. `weather_radar.py` i GET `/api/weather/radar/forecast` provjeravaju 77 javnih točaka oko Bjelovara, jedinice, lokacije i četvrtine sata u UTC. Predmemorija i pogreške odvojene su po izvoru. Količina u mm odnosi se na 15 minuta prije oznake. Boje su interpolirane, broj za Bjelovar je središnji uzorak. WebKit zadržava položaj tijekom klika.
-- Prehrana izvodi energiju iz iste količine koju sprema. Pokriveni su grami, ml, komadi, zaokruživanje, zarez, nula i nedostajući podaci. Bez upisa pri tipkanju.
-- San iz Tijeka dana otvara konkretan zapis. Običan ulazak iz drugog alata, kartice ili povijesti preglednika vraća današnji datum u Zagrebu. „Danas” otvara jednu noć. Pasivna obnova i Sleep Coach zadržavaju odabir dok je alat otvoren. Bez izmjena radnika ili GPS-a.
-- Prehrana čuva `calorieAdjustment` u postojećem profilu i razdoblju cilja. Zamrzni referencu održavanja bez pomaka. Primijeni pomak jednom prije izračuna grama iz udjela. Odvojeno prikaži razliku prema cilju i održavanju. Provjeri obje granice, nulu, nepoznati unos, ponovni ulazak, dodir, promjenu aktivnosti i datume primjene. U profilu pomični sadržaj ostaje ispod zaglavlja.
-- Za GPS-20270101-energy-01 prošle su 1.062 provjere u 18 koraka, 492 kombinacije prikaza i pregled 284 snimke. Provjerena je i javna prognoza za dva sata. Izdanje je objavljeno umjesto zasebnog plana radara. Potvrđena su oba pristupa, 30 registriranih poslova te ponovna provjera prikaza. Preporuka Sleep Coacha može se promijeniti isti dan. U živoj provjeri usporedi trajanje s trenutačnim zapisom te noći.
+- Radar razdvaja RainViewer i sljedeća dva sata modela Open-Meteo. `weather_radar.py` i GET `/api/weather/radar/forecast` provjeravaju 77 javnih točaka oko Bjelovara, jedinice, lokacije i četvrtine sata UTC. Odvoji predmemorije i pogreške. mm se odnose na prethodnih 15 min. Boje su interpolirane, Bjelovar je središnji uzorak. WebKit zadržava položaj tijekom klika.
+- Prehrana izvodi energiju iz iste količine koju sprema. Provjeri g, ml, komade, zaokruživanje, zarez, nulu i nepoznato. Bez upisa pri tipkanju.
+- San iz Tijeka dana otvara zapis, običan povratak današnji datum u Zagrebu. „Danas” otvara jednu noć. Pasivna obnova i Sleep Coach čuvaju odabir dok je alat otvoren. Preporuka se može mijenjati isti dan.
+- `calorieAdjustment` pripada razdoblju profila. Sačuvaj osnovicu održavanja, cilj pomakni jednom prije izračuna grama. Provjeri obje granice, datume, nepoznati unos, dodir, povratak, promjenu aktivnosti i pomicanje ispod zaglavlja.
+- GPS-20270101-energy-01 objedinio je i radar. Prošle su 1.062 provjere, 492 prikaza, 284 snimke i provjera prognoze. Potvrđena oba pristupa, 30 poslova i ponovni pregled.
+- `EnergySummary` predaje održavanje samo trećem `EnergyDonut` uz prilagođen cilj. Testiraj pristupačan naziv, tipkovnicu, nulu i kutove teksta unutar kružnice do pet znamenki. Bez promjene računanja, pohrane ili radnika.
+- GPS-20270101-energy-ring-02 objavljen. Prošle su 1.062 provjere, 20 za objavu, 492 prikaza i 12 provjera uživo. Nakon povrata 01 potvrđeno je da pokretač pod zaključavanjem javlja „održavanje”, a izvan njega „radi”. Obje adrese rade, 30 poslova. Vidi `gps-radar-kcal-20270101`.
 
 ### 2027-01-01 | OTKOR, Analiza trčanja i ručno tumačenje sna
 

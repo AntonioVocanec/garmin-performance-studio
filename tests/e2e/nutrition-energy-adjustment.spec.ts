@@ -40,7 +40,7 @@ for(const width of [320,390,1280]){
     await page.addInitScript(()=>localStorage.setItem('gps-studio-theme',sessionStorage.getItem('test-theme')??'dark'));
     const errors:string[]=[];
     page.on('pageerror',err=>errors.push(err.name));
-    let active=730,reads=0;
+    let active=730,reads=0,intake='998';
     await page.route('**/api/nutrition/profile/calorie-goal?**',r=>{
       reads++;
       return r.fulfill({json:{ok:true,data:{date:new URL(r.request().url()).searchParams.get('date'),
@@ -59,7 +59,7 @@ for(const width of [320,390,1280]){
         data.goalParts={restingCalories:2087,activeCalories:active,daysUsed:1};
         data.calorieGoalProvisional=true;
       }
-      data.nutrients={...data.nutrients,kcal:'998',protein:'38',carbs:'132',fat:'35'};
+      data.nutrients={...data.nutrients,kcal:intake,protein:'38',carbs:'132',fat:'35'};
       data.comparableNutrients=data.nutrients;
       return r.fulfill({json:payload});
     });
@@ -74,11 +74,25 @@ for(const width of [320,390,1280]){
       expect((await (await reply).json()).ok).toBe(true);
       await expect(dialog).not.toHaveAttribute('open','');
     };
-    const check=async(goal:string,remaining:string,maintenance:string)=>{
-      await expect(card.locator('.ring .reading strong')).toHaveText(['998',goal,remaining]);
-      await expect(card.locator('.ring .title').last()).toHaveText('Do cilja');
-      await expect(card.locator('.maintenance span')).toHaveText('Do održavanja');
-      await expect(card.locator('.maintenance b')).toHaveText(maintenance+' kcal');
+    const check=async(goal:string,remaining:string,maintenance:string,title='Do cilja',label='Do održavanja')=>{
+      const third=card.locator('.donut').nth(2);
+      await expect(card.locator('.ring .reading strong')).toHaveText([Number(intake).toLocaleString('hr-HR'),goal,remaining]);
+      await expect(card.locator('.ring .title').last()).toHaveText(title);
+      await expect(card.locator('.maintenance')).toHaveCount(1);
+      await expect(third.locator('.maintenance span')).toHaveText(label);
+      await expect(third.locator('.maintenance b')).toHaveText(maintenance+' kcal');
+      await expect(third).toHaveAccessibleName(title+' · '+remaining+' kcal · '+label+' '+maintenance+' kcal · detalji');
+      await page.evaluate(()=>document.fonts.ready);
+      // The visible ink should fit inside the inner edge of the SVG stroke, including all four corners.
+      const bounds=await third.evaluate(node=>{
+        const ring=node.querySelector('svg')!.getBoundingClientRect();
+        const cx=ring.x+ring.width/2,cy=ring.y+ring.height/2;
+        const boxes=Array.from(node.querySelectorAll('strong,small,.maintenance span,.maintenance b'),el=>el.getBoundingClientRect());
+        const edge=Math.max(...boxes.map(b=>Math.hypot(Math.max(cx-b.left,b.right-cx),Math.max(cy-b.top,b.bottom-cy))));
+        return {inset:.395*ring.width-edge,ordered:boxes.every((b,i)=>!i||b.top>=boxes[i-1].bottom-.1)};
+      });
+      expect(bounds.ordered).toBe(true);
+      expect(bounds.inset).toBeGreaterThan(-1);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
     };
     await open();
@@ -106,7 +120,7 @@ for(const width of [320,390,1280]){
     await check('2.517','1.519','1.819');
     await expect(card.locator('.result')).toContainText('40 % cilja');
     await card.locator('.energy-center').screenshot({path:info.outputPath('rings-'+width+'.png')});
-    await card.getByRole('button',{name:/Do cilja · 1\.519/}).click();
+    await card.getByRole('button',{name:/Do cilja · 1\.519/}).press('Enter');
     await expect(page.getByRole('dialog',{name:'Detalji energije'})).toContainText('2.817 kcal − 300 kcal = 2.517 kcal');
     await page.keyboard.press('Escape');
     await page.evaluate(()=>sessionStorage.setItem('test-theme','light'));
@@ -126,6 +140,19 @@ for(const width of [320,390,1280]){
     await card.locator('.energy-center').screenshot({path:info.outputPath('surplus-'+width+'.png')});
     expect((await (await request.get('/api/nutrition/profile')).json()).data.calorieAdjustment).toBe(300);
     active=830;
+    await page.reload();
+    await check('3.217','2.219','1.919');
+    intake='2917';
+    await page.reload();
+    await check('3.217','300','0','Do cilja','Na održavanju');
+    intake='3350';
+    await page.reload();
+    await check('3.217','133','433','Iznad cilja','Iznad održavanja');
+    await card.locator('.energy-center').screenshot({path:info.outputPath('above-'+width+'.png')});
+    intake='13930';
+    await page.reload();
+    await check('3.217','10.713','11.013','Iznad cilja','Iznad održavanja');
+    intake='998';
     await page.reload();
     await check('3.217','2.219','1.919');
     await open();
