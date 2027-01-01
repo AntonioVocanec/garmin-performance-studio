@@ -31,6 +31,13 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2027-01-01 | Povratak na Pregled i prvi pritisak na prečac
+
+- U Treningu je WebKit prijavljivao petlju pri povratku na Pregled. Promatranje visine prostora sada je vezano uz premještanje prečaca u računalni izbornik. Kad ga napuste, promatranje se prekida. Izvor je frontend/src/training/navigation.js.
+- Pri sporom pokretanju Pregleda prečac Tijek pomicao se oko 53 px pri dolasku stilova i dvaju gumba. Na istim koordinatama otpuštanje je pogodilo Ciljeve. U frontend/src/styles.css red ostaje rezerviran dok se prečaci i gumbi zajedno ne prikažu. Nema vremenske odgode ni presretanja korisnikova klika.
+- U tests/e2e/run-insights.spec.ts prolaz s uključenim animacijama provjerava dodir Karte, kartice, povratak i prijelaze preko 1.040 px. Test usporenog učitavanja zadržava modul Pregleda te provjerava prečace i prelazak u Trening za vrijeme čekanja. Položaj pritiska i otpuštanja uspoređuje se na istom prozoru uz kontrolirano kašnjenje modula.
+- Statički objavljeno kao GPS-20270101-webkit-rail-03 bez ponovnog pokretanja. Potvrđena je ista instanca na objema adresama i redovna sinkronizacija. Prije objave prošla je 961 provjera i 20 testova objave. Na objavljenoj verziji prošlo je 260 interaktivnih scenarija, 564 kombinacije prikaza te 39 provjera navigacije i odgođenih odgovora. Tek zatim pregledano je 696 snimki za 48 prikaza s probnim podacima u obje teme. U završenom ciklusu nije bilo pogrešaka, preskakanja ni ponavljanja testova. Mobilne širine ispitane su u preglednicima na računalu. Fizički uređaji i čitač zaslona nisu ispitani.
+
 ### 2027-01-01 | Prečaci Analize i provjera cijelog OTKOR-a
 
 - U `dashboardViews.ts` izravni ulaz u Analizu u WebKitu mogao je ostaviti fokus na karti ili grafu, ali vratiti prikaz na početak. Pri predaji fokusa unutar Tijeka trčanja primijeni novi odmak sidra prije završetka događaja. Prečace pri promjeni prikaza uskladi prema sadržaju, vidljivosti i učitanim fontovima. Praćenje dimenzija premještene trake znalo je javiti petlju u WebKitu.

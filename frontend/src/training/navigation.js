@@ -117,7 +117,7 @@ const tools = {
 const nativeLinkGesture = e => e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey
 const compact = matchMedia('(max-width:1040px)')
 let current='training-load', initialized=false, ctx, request, week=0, page=0, activeId
-let activeView, nav, weekRequest, archiveListDirty=false
+let activeView, nav, railLayout, weekRequest, archiveListDirty=false
 const needsOlder = () => current==='activity-details'||current==='performance-plan'
 const usesLog = () => activeView==='performance' &&
   ['training-load','performance-plan','activity-details','training-trends','load-focus'].includes(current)
@@ -186,14 +186,12 @@ function createLayout(){
     if(e.target.closest('a') && nativeLinkGesture(e))return
     if(e.target.closest('a,button')||e.target===$('ps-tools'))$('ps-tools').close()
   }
-  // Some browsers deliver resize before updating the media query. Keep
-  // the change event for the new host and resize for height-only changes.
+  // The media query can change after the window resize event.
   compact.addEventListener('change',placeNavigation)
   // The dock and the two header rows can resize independently of the window.
-  const layout = new ResizeObserver(()=>{
+  railLayout = new ResizeObserver(()=>{
     if(activeView==='performance' && !compact.matches)placeNavigation()
   })
-  for(const node of document.querySelectorAll('#app-content,.topbar,.refresh-indicator'))layout.observe(node)
   window.addEventListener('resize',event=>{
     // Chart repaints emit synthetic resize events, including during pointer input.
     if(event.isTrusted)placeNavigation()
@@ -254,7 +252,15 @@ function placeNavigation(){
   if(!initialized)return
   const on=activeView==='performance'
   const parent=on ? $(compact.matches?'ps-mobile':'ps-rail') : document.querySelector('.navigation-dock')
-  if(nav.parentElement!==parent)parent.prepend(nav)
+  if(nav.parentElement!==parent){
+    // Only the desktop rail uses the available height. Watching the shell while
+    // the rail is detached can trigger a WebKit resize loop during navigation.
+    railLayout.disconnect()
+    parent.prepend(nav)
+    if(parent.id==='ps-rail'){
+      for(const node of document.querySelectorAll('#app-content,.topbar,.refresh-indicator'))railLayout.observe(node)
+    }
+  }
   nav.setAttribute('aria-label',on?'Alati treninga':'Brza navigacija po dashboardu')
   if(on){
     const rail=$('ps-rail')

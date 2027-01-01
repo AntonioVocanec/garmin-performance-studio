@@ -79,6 +79,65 @@ async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=
 
 test.describe('Izravno otvaranje Analize',()=>{
   test.use({hasTouch:true});
+  test('Prečaci Pregleda čekaju raspored pri povratku iz Analize',async({page})=>{
+    let release!:()=>void;
+    const held=new Promise<void>(resolve=>{release=resolve});
+    let requested=false;
+    await page.route(/\/assets\/mount-[\w-]+\.js$/,async route=>{
+      requested=true;
+      await held;
+      await route.continue();
+    });
+    const {panel,errors,external}=await openAnalysis(page,390,true);
+    const link=page.locator('.navigation-dock a[href="#day-flow"]');
+    const overview=page.locator('#dashboard-tab-overview');
+    try {
+      await overview.tap();
+      await expect.poll(()=>requested).toBe(true);
+      await expect(link).toBeAttached();
+      await expect(link).toBeHidden();
+      await page.locator('#dashboard-tab-performance').tap();
+      await expect(panel).toBeVisible();
+      await expect(page.locator('#ps-mobile a[href="#run-analysis"]')).toBeVisible();
+      await overview.tap();
+    } finally {release()}
+    await link.tap();
+    await expect(page).toHaveURL(/#day-flow$/);
+    await expect(page.locator('#day-flow')).toBeInViewport();
+    expect([...errors,...external]).toEqual([]);
+  });
+
+  test('Povratak na Pregled uz animacije i promjenu širine čuva prečace',async({page})=>{
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const {panel,detail,errors,external}=await openAnalysis(page,390,true);
+    const dock=page.locator('.dashboard-tabs');
+    const settle=()=>page.evaluate(()=>new Promise<void>(resolve=>
+      requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    await expect(page.locator('#startup-status')).toBeHidden();
+    await page.evaluate(async()=>{await document.fonts.ready});
+    await detail.getByRole('button',{name:'Karta',exact:true}).tap();
+    await settle();
+    await expect(detail.locator('.map-card button').first()).toBeInViewport({ratio:1});
+    for(const name of ['Pokazatelji','Usporedba','Dionice','Pregled']){
+      const tab=panel.getByRole('tab',{name,exact:true});
+      await tab.tap();
+      await settle();
+      await expect(tab).toHaveAttribute('aria-selected','true');
+    }
+    await dock.getByRole('tab',{name:'Pregled',exact:true}).tap();
+    await expect(page.locator('#day-week')).toBeVisible();
+    await settle();
+    await dock.getByRole('tab',{name:'Trening & Load'}).tap();
+    await expect(panel).toBeVisible();
+    for(const width of [1041,1040,1440,390]){
+      await page.setViewportSize({width,height:740});
+      const host=width>1040?'#ps-rail':'#ps-mobile';
+      await expect(page.locator(host+' a[href="#run-analysis"]')).toBeInViewport({ratio:0.95});
+    }
+    await settle();
+    expect([...errors,...external]).toEqual([]);
+  });
+
   for(const [width,method] of [[390,'tap'],[1440,'click']] as const)for(const name of ['Karta','Graf']){
     test(name+' ostaje u vidljivom dijelu nakon prvog odabira na '+width,async({page})=>{
       const {detail,errors,external}=await openAnalysis(page,width,true);

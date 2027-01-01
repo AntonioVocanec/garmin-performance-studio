@@ -638,6 +638,9 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
   color:var(--cyan); border-color:var(--line); background:var(--surface-hi); box-shadow:inset 0 -2px var(--cyan);
 }
 .navigation-dock .quick-nav { padding:0 4px; border-bottom:1px solid var(--line); }
+/* The lazy Overview adds two buttons and resizes these links. Keep their row
+   reserved until the first press can land on the final layout. */
+.navigation-dock .quick-nav[data-v1]:not(:has(.v1-all)) { visibility:hidden; }
 .navigation-dock .quick-nav:has(a[data-dashboard-view="performance"]:not([hidden])) {width:min(100%,70rem)}
 .navigation-dock .quick-nav-links { width:100%; min-width:0; flex-wrap:nowrap; justify-content:safe center; scroll-snap-type:none; }
 .navigation-dock .quick-nav a { flex:none; min-width:var(--studio-ui-touch,44px); min-height:var(--studio-ui-touch,44px); justify-content:center; white-space:nowrap; }
