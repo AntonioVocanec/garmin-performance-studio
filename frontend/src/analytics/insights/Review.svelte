@@ -111,7 +111,7 @@
   </div>
   <div class="actions">
     <div role="status" class:problem={result==='error'}>
-      {result==='error'?'Spremanje nije potvrđeno. Pokušaj ponovno.':result==='saved'?'Ocjena je spremljena u Studiju.':'Ručna ocjena ostaje u Studiju. Izvorni zapis sata ostaje sačuvan.'}
+      {result==='error'?'Spremanje nije potvrđeno. Pokušaj ponovno.':result==='saved'?'Ocjena je spremljena u aplikaciji OTKOR.':'Ručna ocjena ostaje u aplikaciji OTKOR. Izvorni zapis sata ostaje sačuvan.'}
     </div>
     <button class="save" disabled={!review||!changed||saving} onclick={save}>{saving?'Spremam…':'Spremi ocjenu'}</button>
   </div>

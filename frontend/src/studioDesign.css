@@ -73,7 +73,7 @@ body {font:450 var(--studio-body)/1.5 var(--studio-font);background:var(--bg);co
 }
 .shell .hero-main::after {display:none}
 .shell .topbar {padding-bottom:12px;margin-bottom:8px;border-bottom:1px solid var(--line)}
-.topbar .brand {min-width:0;overflow-wrap:anywhere;letter-spacing:-.035em;font-weight:650;font-size:var(--studio-lead)}
+.topbar .brand {min-width:0;overflow-wrap:anywhere;letter-spacing:-.025em;font-weight:750;font-size:var(--studio-lead)}
 .topbar .brand-lockup {position:relative}
 .shell .refresh-indicator[data-state] {
  max-width:none;min-height:36px;padding:0 2px;background:none;border:0;border-radius:0;

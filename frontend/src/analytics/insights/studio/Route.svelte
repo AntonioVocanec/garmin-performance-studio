@@ -1,12 +1,16 @@
 <script lang="ts">
   import {clock,type Run} from "./data"
   import type {Intensity} from "./intensity"
+  import type {MapWind} from './routeWind'
+  import {num} from '../overview/metrics'
   import Basemap from "./Basemap.svelte"
   type Point = [number, number]
   type Props = {
     km:number
     run:Run
     theme:'light'|'dark'
+    wind:MapWind|null
+    windText:string
     paint:Intensity|null
     path: Point[]
     fractions?: number[]
@@ -17,7 +21,7 @@
     move: (fraction: number | null) => void
     pick: (fraction: number | null) => void
   }
-  let { run, theme, paint, km, path, fractions, breaks, times, fraction, range, move, pick }: Props = $props()
+  let { run, theme, paint, wind, windText, km, path, fractions, breaks, times, fraction, range, move, pick }: Props = $props()
   const id = $props.id()
   let mapped=$state(false)
   const clamp = (n: number, a = 0, b = 1) => Math.min(b, Math.max(a, n))
@@ -232,7 +236,7 @@
     <div class="surface" class:pan={zoom>1} class:dragging={drag?.active && zoom>1}
       tabindex="0" role="slider" aria-label="Položaj na ruti trčanja"
       aria-valuemin={0} aria-valuemax={km} aria-valuenow={(fraction??0)*km}
-      aria-valuetext={label}
+      aria-valuetext={label+windText}
       aria-describedby={id+'-hint'}
       onpointerdown={down} onpointermove={track} onpointerup={up}
       onpointercancel={()=>{ drag=null; move(null) }} onpointerleave={()=>{ if (!drag) move(null) }}
@@ -295,7 +299,19 @@
     <div class="north" title="Sjever" aria-hidden="true">
       N<svg viewBox="0 0 20 24"><path d="M10 1 1 23 10 18Z" fill="#e1edee"/><path d="M10 1 19 23 10 18Z" fill="#6c9099"/></svg>
     </div>
-    {#if !run.gps&&(!cursor || width>=306)}<div class="city">GPS · Studio</div>{/if}
+    {#if wind}
+      <div class="wind" data-route-wind={wind.point?'estimate':'segment'} aria-hidden="true">
+        {#if wind.angle!==null}
+          <svg viewBox="0 0 24 24">
+            <path transform={'rotate('+wind.angle+' 12 12)'} d="M12 21V3M5 10l7-7 7 7"/>
+          </svg>
+        {/if}
+        <div><small>Vjetar · {wind.point?'procjena':wind.km+'. km'}</small>
+          <strong>{wind.label} <span>{num(wind.speed,1)} km/h</span></strong>
+        </div>
+      </div>
+    {/if}
+    {#if !run.gps&&(!cursor || width>=306)}<div class="city">GPS · OTKOR</div>{/if}
     {#if cursor}<div class="marker" title="Vrijeme od prve GPS točke">{label}</div>{/if}
     <div class="tools">
       <button type="button" aria-label="Približi kartu" title="Povećaj" onclick={()=>magnify(1.5)} disabled={zoom>=8}>
@@ -338,6 +354,14 @@
   .north,.city,.marker{position:absolute;pointer-events:none;line-height:1;text-shadow:none}
 
   .north{top:10px;left:11px;background:var(--ui-panel);padding:6px;border-radius:8px;display:grid;justify-items:center;gap:4px;font-size:10px;font-weight:650;color:var(--ui-ink)}
+  .wind{position:absolute;pointer-events:none;top:10px;left:46px;display:flex;align-items:center;
+    gap:6px;border-radius:8px;line-height:1.25;color:var(--ui-ink);background:var(--ui-panel);
+    padding:5px 8px;max-width:calc(100% - 108px);border:1px solid var(--ui-edge)}
+  .wind svg{width:21px;height:21px;flex-shrink:0;fill:none;stroke:var(--ui-teal);stroke-width:2;
+    stroke-linecap:round;stroke-linejoin:round}
+  .wind small{display:block;color:var(--ui-soft);font-size:11px;line-height:1.25}
+  .wind strong{display:block;font-weight:650;font-size:13px}
+  .wind span{font-size:12px;white-space:nowrap;font-weight:500}
   .north svg{width:17px;height:21px}
   .city{bottom:17px;left:17px;text-transform:uppercase;letter-spacing:1.75px;font-size:11px;font-weight:650;color:var(--ui-soft)}
   .marker{bottom:26px;right:10px;color:var(--ui-ink);background:var(--ui-panel);border:1px solid var(--ui-edge);font-size:12px;

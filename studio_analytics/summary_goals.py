@@ -261,7 +261,7 @@ def _origin_guard(request, *, writing):
         raise problem(403, "Otvori ciljeve unutar ove aplikacije.")
     origin = request.headers.get("origin")
     if writing and not origin:
-        raise problem(403, "Spremi ciljeve iz ovog Studija.")
+        raise problem(403, "Spremi ciljeve u aplikaciji OTKOR.")
     if origin is not None:
         try:
             parsed = urlsplit(origin)

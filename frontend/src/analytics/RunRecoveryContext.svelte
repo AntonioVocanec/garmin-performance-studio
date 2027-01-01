@@ -35,7 +35,13 @@
   const earlier=visits.slice(1,4).filter(Boolean).length;
   const label=!weighted?'Bez zapisa o posjetu':!recent?'Pauza':recent===earlier?'Održavanje ritma':
    recent>earlier?'Češći posjeti':'Rjeđi posjeti';
-  return {score:Math.round(weighted*100/28),label};
+  // Three empty diary blocks describe the gap in the log, not a physiological reset.
+  const tail=visits.join('').split('000').at(-1)??'';
+  const afterGap=tail.length<visits.length;
+  const occupied=tail.split('1').length-1;
+  const returning=afterGap&&occupied>0&&occupied<=2;
+  const steady=occupied>=3;
+  return {score:Math.round(weighted*100/28),label,returning,steady};
  }
 </script>
 <script lang="ts">
@@ -111,7 +117,20 @@
     <small>{rhythm.label} · prema zabilježenim posjetima</small>
    </div>
   {/if}
-  <p>Redovita sauna može olakšati trčanje po vrućini. Iz broja posjeta ne možemo procijeniti volumen plazme.</p>
+  {#if rhythm?.returning}
+   <p class="sauna-tip"><b>Povratak nakon pauze</b>
+    Prvih nekoliko posjeta vrućina ti može biti napornija. Kreni s kraćim boravkom i postupno se privikavaj.
+    Ako osjetiš slabost ili vrtoglavicu, odmah izađi iz saune i rashladi se.</p>
+  {:else if rhythm?.steady}
+   <p class="sauna-tip"><b>Redoviti posjeti i trčanje</b>
+    Redovita sauna može povećati volumen plazme. U istraživanjima su trkači dulje izdržali pri zadanom tempu ili su trčali uz niži vršni puls po vrućini.
+    Posjeti sami ne pokazuju je li se tvoj volumen plazme povećao.</p>
+  {:else if rhythm}
+   <p>{rhythm.score?'Za uvid u kontinuitet prati raspored posjeta.':'Ako se vraćaš u saunu, kreni postupno.'}
+    Izostanak zapisa ne govori je li se volumen plazme promijenio.</p>
+  {:else}
+   <p>Za savjet o kontinuitetu trebamo potpune zapise za sedam dana prije trčanja.</p>
+  {/if}
   {#if sauna.count!=null}{@render comparison(sauna.groups,'posjeta prije trčanja')}{/if}
  </article>
  {#if fuel.balanceGroups && yesterday?.index!=null && fuel.energyDays===7}
@@ -225,6 +244,10 @@
  <h4>Kako čitati osobni kontinuitet?</h4>
  <p>Posjet u najnovija 24 sata prije starta vrijedi 7 bodova, a u svakom starijem razdoblju po bod manje. Računamo najviše jedan posjet po razdoblju. Zbroj dijelimo s 28 i prikazujemo na ljestvici 0–100. To je opis dnevnika, bez preporučenog cilja.</p>
  <p>Održavanje ritma znači da su u posljednja tri razdoblja od 24 sata i prethodna tri zabilježeni posjeti u jednakom broju razdoblja. Propušten zapis može izgledati kao pauza.</p>
+ <p>Poruku o povratku vidiš za prvi ili drugi dan s posjetom nakon barem tri prazna razdoblja od 24 sata. Nakon tri razdoblja s posjetom bez takve pauze prikazujemo moguće koristi. To su pravila prikaza dnevnika. Vrijeme prilagodbe na toplinu razlikuje se od osobe do osobe.</p>
+ <h4>Povratak u saunu</h4>
+ <p>Nakon pauze vrati se postupno. Ako osjetiš slabost ili vrtoglavicu, odmah izađi i rashladi se.</p>
+ <a href="https://www.cdc.gov/heat-health/risk-factors/heat-and-athletes.html" target="_blank" rel="noopener noreferrer">CDC · prepoznavanje tegoba na vrućini</a>
  <h4>Kako sauna može pomoći trkačima?</h4>
  <p>U istraživanju s 20 trkača nakon tri tjedna vršni puls skupine koja je koristila saunu nakon treninga pao je za 11 otkucaja u minuti više nego u kontrolnoj skupini. Trčali su 30 minuta na 40 °C. To je rezultat testa na vrućini, a ne očekivana promjena tvog prosječnog pulsa.</p>
  <a href="https://pubmed.ncbi.nlm.nih.gov/33211153/" target="_blank" rel="noopener noreferrer">Kirby i sur. · prilagodba trkača na vrućinu</a>
@@ -267,7 +290,8 @@
  .line{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
  h3,h4{margin:0;color:var(--text);font-size:18px;letter-spacing:-.02em}
  h4{margin-top:18px;font-size:16px}
- .value{font-weight:650;letter-spacing:-.03em;font-size:24px;color:var(--signal);margin:7px 0 0}
+  .sauna-tip b{display:block;color:var(--ui-ink);font-weight:650;margin-bottom:4px}
+  .value{font-weight:650;letter-spacing:-.03em;font-size:24px;color:var(--signal);margin:7px 0 0}
  small{color:var(--muted);font-size:13px;font-weight:450;letter-spacing:normal}
  p{margin:6px 0;color:var(--muted)}
  b,strong{color:var(--text)}

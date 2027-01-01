@@ -150,10 +150,10 @@
     {:else}
      {#if part}
       {#if needsWeather}
-       <small>Po spremanju pitanja Studio automatski provjerava uvjete. Open-Meteo prima datume i područja zaokružena na 0,1° bez GPS traga. Uklanjanjem pitanja prestaje dohvat.</small>
+       <small>Po spremanju pitanja OTKOR automatski provjerava uvjete. Open-Meteo prima datume i područja zaokružena na 0,1° bez GPS traga. Uklanjanjem pitanja prestaje dohvat.</small>
       {/if}
       <label class="consent"><input type="checkbox" bind:checked={consent} aria-label="Dopusti automatsku provjeru dionice"/>
-       <span>Dopuštam da Studio pri otvaranju ili osvježavanju analize automatski učita Garminove zapise za ovu dionicu i prvu skupinu kasnijih trčanja. Dodatne zapise učitavam po izboru.</span>
+       <span>Dopuštam da OTKOR pri otvaranju ili osvježavanju analize automatski učita Garminove zapise za ovu dionicu i prvu skupinu kasnijih trčanja. Dodatne zapise učitavam po izboru.</span>
       </label>
      {/if}
      <button class="btn" disabled={$tracking.busy||!!part&&!consent} onclick={save}>{part?'Spremi praćenje dionice':'Prati sljedeće slično trčanje'}</button>
@@ -166,7 +166,7 @@
     <button class="btn" disabled={$tracking.busy} onclick={refreshSync}>Osvježi provjere</button>
     <button class="btn" disabled={$tracking.busy} onclick={stopSync}>Isključi sinkronizaciju</button>
    {:else}
-    <small>Pitanja se spremaju samo u ovaj preglednik. Sinkronizacija spaja pitanja na uređajima koji koriste isti Studio. Šalju se datum, oznaka aktivnosti, pitanje, filtri i granice dionice. I sinkronizirane dionice provjeravaju se automatski. Vrijednosti iz dnevnika ostaju izvan postavki.</small>
+    <small>Pitanja se spremaju samo u ovaj preglednik. Sinkronizacija spaja pitanja na uređajima koji koriste istu instalaciju aplikacije OTKOR. Šalju se datum, oznaka aktivnosti, pitanje, filtri i granice dionice. I sinkronizirane dionice provjeravaju se automatski. Vrijednosti iz dnevnika ostaju izvan postavki.</small>
     <button class="btn" disabled={$tracking.busy} onclick={enableSync}>Uključi sinkronizaciju provjera</button>
    {/if}
    {#if $tracking.busy}<small role="status">Usklađujem provjere…</small>{/if}

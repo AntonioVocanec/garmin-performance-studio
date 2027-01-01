@@ -395,7 +395,7 @@ def register_full_run_archive(router,batch,check):
         try:
             _origin_guard(request, writing=write)
         except HTTPException:
-            raise HTTPException(403,'Otvori povijesnu arhivu unutar ovoga Studija.',headers=PRIVATE) from None
+            raise HTTPException(403,'Otvori povijesnu arhivu u aplikaciji OTKOR.',headers=PRIVATE) from None
 
     @router.get('/run-history-full')
     def summary(response:Response,request:Request):

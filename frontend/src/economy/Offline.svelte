@@ -35,7 +35,7 @@
       <svg width="35" height="35" viewBox="0 0 32 32" aria-hidden="true">
         <rect x="1" y="1" width="30" height="30" rx="9" stroke="#32605e" fill="#122d30"/>
         <path d="M5 17h5l4-9 4 16 3-10 2 3h4" fill="none" stroke="#87e8cb" stroke-width="2" stroke-linejoin="round"/>
-      </svg>Garmin Performance Studio
+      </svg>OTKOR
     </strong>
     <small>{pulled?'Osobno':'Proba'} · offline</small>
     <div class="settings">

@@ -157,7 +157,7 @@ async function readRatios(start){
 function explainFocus(cue){
   if(!cue)return ''
   const {what,example}=FOCUS_EXPLANATIONS[cue]
-  return '<aside class="lf-focus-explanation" data-lf-explanation="'+cue+'"><p class="lf-focus-explanation-source">Objašnjenje Studija</p>'
+  return '<aside class="lf-focus-explanation" data-lf-explanation="'+cue+'"><p class="lf-focus-explanation-source">Objašnjenje aplikacije OTKOR</p>'
     +'<p><strong>Što to znači</strong> '+what+'</p>'
     +(example?'<p><strong>Što može pomoći</strong> '+example+' Ako slijediš plan, pogledaj što je već predviđeno umjesto da dodaješ još jedan trening.</p>':'')
     +'</aside>'
@@ -295,7 +295,7 @@ function rangeDetails(row){
 function rangeSection(row,covered,total){
   const coverage='<p class="lf-note lf-band-coverage">Potvrđeni Garmin Chronic Load: '+covered+' od '+total+' dana.</p>'
   return '<div class="lf-estimate" data-range-state="'+rangeState(row)+'">'
-    +'<p class="lf-legend lf-band-legend"><i aria-hidden="true"></i><strong>Optimalni raspon · Studio</strong></p>'
+    +'<p class="lf-legend lf-band-legend"><i aria-hidden="true"></i><strong>Optimalni raspon · OTKOR</strong></p>'
     +'<p class="lf-estimate-source">Procjena prema Garmin Chronic Loadu (×0,8 i ×1,5), nije izvorni Garminov raspon.</p>'
     +'<p class="lf-estimate-summary" aria-live="polite">'+rangeDetails(row)+'</p>'+coverage+'</div>'
 }
@@ -318,7 +318,7 @@ function drawTraining(panel){
   const estimate={name:'Optimalni raspon',color:color.estimate,opacity:.38,curved:true,
     format:n=>chronicNumber.format(n),
     values:acuteRows.map(r=>r.band?{...r.band,note:'Garmin Chronic Load: '+chronicNumber.format(r.chronicLoad)+' bodova. '+
-      (r.bandState?bandStates[r.bandState]+' prema procjeni Studija.':'Nema Garmin Acute očitanja za usporedbu.')}:null)}
+      (r.bandState?bandStates[r.bandState]+' prema procjeni aplikacije OTKOR.':'Nema Garmin Acute očitanja za usporedbu.')}:null)}
   const ratioReference={name:'Garminov referentni raspon',color:color.estimate,opacity:.24,
     format:n=>ratioBoundFormat.format(n),values:ratioRows.map(r=>({...GARMIN_RATIO_RANGE,note:ratioStates[classifyGarminRatio(r.ratio)]??''}))}
   const ratioLabel=row=>ratioStates[classifyGarminRatio(row?.ratio)]??'Za odabrani dan nema očitanja'

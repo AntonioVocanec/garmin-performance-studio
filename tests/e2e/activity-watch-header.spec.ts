@@ -79,7 +79,7 @@ for (const width of [320,390,1366])test.describe('native-only effort header at '
      await expect(explanation).toBeVisible()
      await expect(explanation).toContainText('Umjereno:')
      await expect(explanation).toContainText(/kra.im re.enicama/)
-     await expect(explanation).toContainText('Boja je oznaka Studija. Broj je Garminova procjena.')
+     await expect(explanation).toContainText('Boja je oznaka aplikacije OTKOR. Broj je Garminova procjena.')
      await expect(feeling).toContainText(c.label!)
      if(width<600)await button.tap()
      else {

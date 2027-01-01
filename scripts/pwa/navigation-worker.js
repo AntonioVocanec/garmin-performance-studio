@@ -135,7 +135,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     const html = await fetch(new Request("/", {cache:"no-cache",mode:"same-origin",redirect:"error"}));
-    await cache.addAll(APP_SHELL);
+    await cache.addAll(APP_SHELL.map(path => new Request(path, {cache: "no-cache"})));
     await readLegacyMap(cache);
     if (!await saveShell(cache, html, newestNavigation)) throw new Error("Offline shell unavailable.");
     await self.skipWaiting();

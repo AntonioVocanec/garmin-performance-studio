@@ -33,7 +33,7 @@ for(const width of [320,390,1366])test('fixed Garmin ratio range preserves bound
   const label=pane.locator('.lf-ratio-reference'), chart=pane.locator('[data-plot=lf-ratio-chart]')
   await expect(label).toContainText('Garminov referentni raspon · 0,8–1,5')
   await expect(label).toContainText('Unutar Garminova raspona')
-  await expect(label).not.toContainText('Studio')
+  await expect(label).not.toContainText('OTKOR')
   await expect(chart.locator('.tl-range-area')).toHaveCount(1)
   await expect(chart.locator('.tl-day-dot')).toHaveCount(27)
   const extract=()=>chart.evaluate(e=>{const p=JSON.parse((e as HTMLElement).dataset.chart!);

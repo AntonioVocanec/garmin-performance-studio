@@ -71,8 +71,8 @@ export function fromArchive(summary:Summary|null|undefined,extra:Extra={}){
   };
 }
 export type Overview = ReturnType<typeof fromArchive>;
-export const recoveryNote='Studio povezuje Garminovo očitanje Training Readiness s trčanjem samo ako je veza jednoznačna i očitanje je unutar dvije minute od završetka. Vrijednost opisuje oporavak nakon te aktivnosti i ne prati današnje odbrojavanje.';
-export const recoveryValue=(hours:number)=>num(hours,Number.isInteger(hours)?0:1);
+export const recoveryNote='OTKOR povezuje Garminovo očitanje Training Readiness s trčanjem samo ako je veza jednoznačna i očitanje je unutar dvije minute od završetka. Vrijednost opisuje oporavak nakon te aktivnosti i ne prati današnje odbrojavanje.';
+export const recoveryValue=(hours:number)=>num(Math.round(hours),0);
 export const fields=[
   ['distance','Udaljenost','Distance','km','ruler','#61d9eb','Ukupna duljina aktivnosti. Udaljenost se iz metara pretvara u kilometre prije prikaza.'],
   ['timer','Vrijeme','Time','','watch','#65d9c9','Vrijeme rada mjerača. Kad je mjerač zaustavljen, vrijeme aktivnosti ne raste.'],

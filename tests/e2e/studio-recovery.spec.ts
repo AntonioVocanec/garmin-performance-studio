@@ -44,8 +44,8 @@ test('startup checks the local service and makes maintenance and unavailable sta
   await page.goto(origin+'/#overview-today');
   const gate=page.locator('#startup-status');
   const retry=gate.getByRole('button',{name:'Pokušaj ponovno'});
-  await expect(gate).toContainText('Studio se održava');
-  const launch=gate.getByRole('link',{name:'Pokreni Studio'});
+  await expect(gate).toContainText('OTKOR se održava');
+  const launch=gate.getByRole('link',{name:'Pokreni OTKOR'});
   await expect(launch).toHaveCount(0);
   await gate.locator('summary').click();
   await expect(page.locator('#offline-day')).toContainText(/spremanje|lokalni sažetak/);

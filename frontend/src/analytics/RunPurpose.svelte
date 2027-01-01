@@ -35,7 +35,7 @@
     const result=await requestJson<typeof body&{ok:boolean}>('/api/analytics/run-purpose',{
      method:'PUT',body:JSON.stringify(body),headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000)});
     if(!result.ok||result.activityId!==id||result.day!==day||result.intent!==next)throw Error();
-    message=next?'Namjena je spremljena u Studiju.':'Vraćen je automatski odabir.';
+    message=next?'Namjena je spremljena u aplikaciji OTKOR.':'Vraćen je automatski odabir.';
     changed();
    }catch(e){
      problem=true;
@@ -71,7 +71,7 @@
      <button class="btn" disabled={saving||!intent||(plan.manual&&plan.intent===intent)} onclick={()=>save(intent)}>Potvrdi namjenu</button>
      {#if plan.manual}<button class="btn" disabled={saving} onclick={()=>save(null)}>Vrati automatski</button>{/if}
     </div>
-    <small>Vrijedi samo za ovo trčanje u Studiju. Izvorni plan i Garminovi podaci ostaju sačuvani.</small>
+    <small>Vrijedi samo za ovo trčanje u aplikaciji OTKOR. Izvorni plan i Garminovi podaci ostaju sačuvani.</small>
     {#if message}<p role="status">{message}</p>{/if}
     {#if problem}<button class="btn" onclick={()=>{problem=false;message='';changed()}}>Osvježi namjenu</button>{/if}
    {/if}

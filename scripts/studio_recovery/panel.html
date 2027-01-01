@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pristup Studiju</title>
+  <title>Pristup aplikaciji OTKOR</title>
   <style nonce="__NONCE__">
     :root{color-scheme:light dark;--bg:#f1f0ec;--panel:#fff;--line:#d5d4cf;--text:#181817;--mute:#5d5c59;--accent:#126d58}
     @media(prefers-color-scheme:dark){:root{--bg:#171716;--panel:#222221;--line:#414140;--text:#f7f6f3;--mute:#c1bfba;--accent:#95e4cd}}
     *{box-sizing:border-box}
     body{margin:0;color:var(--text);background:var(--bg);font:1rem/1.5 system-ui,sans-serif}
     main{max-width:31rem;margin:clamp(16px,9vh,110px) auto;padding:1.15rem}
-    header{display:flex;align-items:center;gap:.65rem;color:var(--mute);font-size:.875rem;font-weight:600;margin:0 0 1.75rem}
+    header{display:flex;align-items:center;gap:.65rem;font-size:1rem;font-weight:750;letter-spacing:-.025em;margin:0 0 1.75rem}
     svg{width:34px;height:34px;fill:none;stroke:var(--text);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     h1{font-size:clamp(1.55rem,4vw,2rem);line-height:1.16;letter-spacing:-.037em;margin:0}
     h2{font-size:1.13rem;margin:0}
@@ -33,14 +33,14 @@
 </head>
 <body>
   <main>
-    <header><svg aria-hidden="true" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="8"/><path d="M6 17h5l4-9 4.5 16 3-7H26"/></svg> Garmin Performance Studio</header>
-    <div role="status" aria-atomic="true"><h1 id="status">Provjeravam Studio…</h1><p id="reason"></p></div>
-    <button id="prepare" class="primary" type="button" hidden>Pokreni Studio</button>
-    <a id="open" class="primary" hidden>Otvori Studio</a>
+    <header><svg aria-hidden="true" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="8"/><path d="M6 17h5l4-9 4.5 16 3-7H26"/></svg> OTKOR</header>
+    <div role="status" aria-atomic="true"><h1 id="status">Provjeravam OTKOR…</h1><p id="reason"></p></div>
+    <button id="prepare" class="primary" type="button" hidden>Pokreni OTKOR</button>
+    <a id="open" class="primary" hidden>Otvori OTKOR</a>
     <button id="check" type="button">Ponovno provjeri</button>
     <section id="pairing" hidden>
       <h2>Upari ovaj preglednik</h2>
-      <p>Upari samo osobni uređaj. Ovdje ćeš moći potvrditi pokretanje zaustavljenog Studija.</p>
+      <p>Upari samo osobni uređaj. Ovdje ćeš moći potvrditi pokretanje aplikacije OTKOR.</p>
       <label id="code-entry" hidden>Na računalu otvori lokalni pokretač pa odaberi „Prikaži kod za mobitel”.
         <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8 znamenki" aria-label="Kod za uparivanje">
       </label>
@@ -65,11 +65,11 @@
   <script nonce="__NONCE__">
     const el=id=>document.getElementById(id);
     const labels={
-      running:['Studio radi','Možeš nastaviti s pregledom dana.'],
-      maintenance:['Studio se održava','Pokretanje je zaključano do završetka radova ili objave.'],
-      busy:['Sinkronizacija je u tijeku','Studio radi. Pričekaj završetak obnove podataka.'],
-      stopped:['Studio je zaustavljen','Pokretanje zahtijeva potvrdu na uparenom uređaju.'],
-      starting:['Studio se pokreće','Za nekoliko trenutaka ponovno ćemo provjeriti vezu.'],
+      running:['OTKOR radi','Možeš nastaviti s pregledom dana.'],
+      maintenance:['OTKOR se održava','Pokretanje je zaključano do završetka radova ili objave.'],
+      busy:['Sinkronizacija je u tijeku','OTKOR radi. Pričekaj završetak obnove podataka.'],
+      stopped:['OTKOR je zaustavljen','Pokretanje zahtijeva potvrdu na uparenom uređaju.'],
+      starting:['OTKOR se pokreće','Za nekoliko trenutaka ponovno ćemo provjeriti vezu.'],
       unknown:['Stanje nije potvrđeno','Pokretanje je zaključano. Provjeri je li računalo dostupno i je li veza aktivna.']
     };
     let paired=false,local=false,busy=false,next=0,pinTimer=0;
@@ -135,7 +135,7 @@
     });
     el('prepare').onclick=()=>perform(async()=>{
       const {challenge}=await call('prepare',{});
-      ask('Pokrenuti Studio?','Otvorit će se postojeći poslužitelj na tvojem računalu. Potvrda vrijedi jednu minutu.','Potvrdi pokretanje',async()=>{
+      ask('Pokrenuti OTKOR?','Otvorit će se postojeći poslužitelj na tvojem računalu. Potvrda vrijedi jednu minutu.','Potvrdi pokretanje',async()=>{
         const result=await call('start',{challenge,confirm:true});display(result.state);
       });
     });

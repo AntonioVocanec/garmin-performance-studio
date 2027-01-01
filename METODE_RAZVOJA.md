@@ -31,6 +31,14 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2027-01-01 | OTKOR, Analiza trčanja i ručno tumačenje sna
+
+- Javni naziv je OTKOR. Identitet instalacije, putanje, postojeća ikona i uparivanje ostaju isti. Za `navigation-worker.js`, manifest, pomoćni HTML i privatni `panel.html` provjeriti i prijelaz već instalirane aplikacije u oba smjera, rad bez veze te odbijanje neočekivanog sadržaja pri zamjeni.
+- Pregled je bez dodatka za oporavak, kretanje i zone. Provjeriti da otvaranje ciljeva ne traži povijest VO₂ max i da graf ostaje dostupan u Treningu. Sleep Coach prikazuje Zahtjevnost treninga. Zaokružiti tek prikaz oporavka. Pozitivno trajanje kraće od pola sata razlikovati od završetka.
+- Usporedbu provjeriti s današnjim datumom na obje strane. `routeWind.ts` prati položaj i smjer kretanja u sve četiri boje rute. Razlikovati meteorološki smjer, procjenu na dionici i prekide GPS-a. U kontekstu saune razdvojiti uredne posjete, povratak i nepotpun zapis. Posjeti nisu osobno mjerenje plazme.
+- `sleep_ai.py` i `SleepInterpretation.svelte` traže ručni pregled i potvrdu za istu noć, sadržaj i model. Slati samo predviđena polja, bez bilješki i identifikatora, bez automatskog ponavljanja i trajnog spremanja odgovora. Isprobati promjenu noći, promjenu izvora nakon pregleda, odbijanje i pogrešku vanjske usluge na simuliranim odgovorima.
+- GPS-20270101-otkor-01 aktiviran je na obje adrese. Prošlo je svih 1.020 provjera i 492 kombinacije prikaza prije i poslije objave, uz isti sadržaj 235 datoteka u dvije izgradnje. Potvrđena su oba pokretača, 30 redovnih poslova i privatni indeks. Provjera u preglednicima koristi simulirano stanje obnove arhive. Vanjski AI poziv i fizički telefon nisu testirani. Više u zapisu `gps-otkor-20270101`.
+
 ### 2027-01-01 | San, Sleep Coach i Pregled
 
 - Prati noć prema danu buđenja. Iz postojećeg MCP odgovora spremi samo provjerene faze, mjerenja i preporuke. Za odabrani datum odvoji zabilježeni san od potrebe iduće noći. Zaštiti vlasnika prije i nakon čitanja, a stari sažetak od proturječnih vremenskih nizova. Prikaz prati reviziju bez dodatnog rada prema Garminu. Provjeriti pokrivenost cijelog razdoblja i prazne datume. Za ponovljivu dopunu zatvoriti posao prije obnove redovnog MCP-a.

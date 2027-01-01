@@ -166,4 +166,4 @@ def training_response(core,start,end,sport=None):
     return {'ok':True,'start':str(start),'end':str(end),'rows':rows,'groups':groups,'sports':sports,
         'rated':sum(r['rpe'] is not None for r in rows),'total':len(rows),
         'coveredDays':sum(coverage.values()),'expectedDays':(end-start).days+1,
-        'note':'RPE je vezan uz aktivnost. Prednost ima ručna ocjena iz Studija, zatim ocjena sa sata. Umor je dnevni zapis bez poznatog vremena mjerenja; ne pripisuje se pojedinom treningu. Podvrsta treninga nije potvrđena.'}
+        'note':'RPE je vezan uz aktivnost. Prednost ima ručna ocjena iz aplikacije OTKOR, zatim ocjena sa sata. Umor je dnevni zapis bez poznatog vremena mjerenja; ne pripisuje se pojedinom treningu. Podvrsta treninga nije potvrđena.'}

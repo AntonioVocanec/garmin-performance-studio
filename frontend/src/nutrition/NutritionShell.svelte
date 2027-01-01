@@ -1591,7 +1591,7 @@
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
      </div>
      {#if date<=calendarDay}<a class="nutrition-link meal-finder" style="display:inline-flex;align-items:center;min-height:44px" href="#nutrition-intelligence">Pronađi obrok prema ciljevima {@html toolIcon('arrow',16)}</a>{/if}
-     {#if date>calendarDay}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha. Na datum obroka Studio će evidentirati porcije i skinuti raspoložive zalihe.</p>{/if}
+     {#if date>calendarDay}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha. Na datum obroka OTKOR će evidentirati porcije i skinuti raspoložive zalihe.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
        <DiaryMealCard {meal} {busy} {loading} hasSupplements={diary.supplements?.some(item=>item.meal===meal.key)} {showStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
          onphoto={id=>{selectedPhoto=id;photoMeal=meal.key}} onquick={(kind,trigger)=>quickMeal(kind,meal.key,trigger)} onclear={entries=>clearMeal(meal.key,entries)}

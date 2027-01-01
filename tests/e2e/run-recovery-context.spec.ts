@@ -127,6 +127,15 @@ for(const width of [390,1366]){
     await runMetrics(panel,'recovery');
     await expect(rhythm).toHaveAttribute('aria-valuenow',String(score));
     await expect(block).toContainText(label);
+    if(score===100){
+      await expect(block).toContainText('može povećati volumen plazme');
+      await expect(block).toContainText('niži vršni puls');
+    }else if(bins[6]===1){
+      await expect(block).toContainText('Povratak nakon pauze');
+      await expect(block).toContainText('odmah izađi iz saune');
+    }else{
+      await expect(block.locator('.sauna-tip')).toHaveCount(0);
+    }
    }
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);

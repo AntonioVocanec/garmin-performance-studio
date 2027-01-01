@@ -140,7 +140,7 @@
    <details class="composition-method">
     <summary>Kako se procjenjuje sastav tijela?</summary>
     <p>Procjena skeletnih mišića koristi zadnju tjelesnu masu, visinu, spol i dob na dan vaganja{typeof muscle==='object'?' ('+muscle.age+' god.)':''}.
-     Raspon obuhvaća sve koeficijente podrijetla iz studije (−1,2, 0 i +1,4 kg). Studio ne pretpostavlja tvoje podrijetlo.</p>
+     Raspon obuhvaća sve koeficijente podrijetla iz studije (−1,2, 0 i +1,4 kg). OTKOR ne pretpostavlja tvoje podrijetlo.</p>
     <p>Stvarna masa može biti izvan raspona. Standardna pogreška procjene u studiji bila je 2,8 kg.
      Prikaz je ograničen na dob od 20 do 81 godine i BMI od 20 do ispod 30. U istraživanju nisu sudjelovale osobe sa strukturiranim programom treninga.
      <a href="https://pubmed.ncbi.nlm.nih.gov/10966902/" target="_blank" rel="noopener noreferrer">Lee i sur. (2000.), model 2</a></p>

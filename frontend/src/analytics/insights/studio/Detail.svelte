@@ -10,6 +10,7 @@
   import {type WatchData,watchFeelNames} from '../../WatchRating.svelte';
   import Graph from './Graph.svelte';
   import Route from './Route.svelte';
+  import {mapWind} from './routeWind';
   import RunPager from './RunPager.svelte';
   import {intensity,type Metric} from './intensity';
   import Laps from './Laps.svelte';
@@ -126,6 +127,10 @@
     if(!paint||f===null||gpsGap(f))return null
     return paint.segments.find(s=>s.from<=f&&(f<s.to||f===1&&s.to===1))??null
   })
+  const wind=$derived(mapWind(run,cursor??0,weather?.readings??run.weather,weather?.segments??run.km));
+  const windText=$derived(wind
+    ? `, ${wind.km}. km, ${wind.point?'procjena na ruti':'prosjek dionice'}, vjetar ${wind.label.toLowerCase()} ${num(wind.speed,1)} km/h`
+    : '');
   const cursorSeconds=$derived(axisConvert(cursor??0)*axisDuration);
   let keys=$state(untrack(()=>mainKeys.slice(0,2)));
   const act=(f:number|null)=>hover=f;
@@ -287,7 +292,7 @@
           </div>
         {/if}
         <div class="map-space">
-          <Route {run} {theme} {paint} km={distance} path={run.path} fractions={run.gps?.fractions} times={run.gps?.times} breaks={run.gps?.breaks} fraction={cursor} {range} move={act} {pick}/>
+          <Route {run} {theme} {paint} {wind} {windText} km={distance} path={run.path} fractions={run.gps?.fractions} times={run.gps?.times} breaks={run.gps?.breaks} fraction={cursor} {range} move={act} {pick}/>
         </div>
         {#if run.gps}
           {#if paint}
@@ -320,8 +325,15 @@
             <label for="gps-time">GPS vrijeme <b>{clock(cursorSeconds)}</b></label>
             <span>{#if cursor!==null&&gpsGap(cursor)}Prekid zapisa{:else}{num((cursor??0)*distance,2)} km{/if}</span>
             <input id="gps-time" aria-label="Vrijeme na GPS ruti" type="range" min="0" max={axisDuration} step="any"
-             value={cursorSeconds} aria-valuetext={clock(cursorSeconds)} oninput={e=>pick(axisConvert(+e.currentTarget.value/axisDuration,true))}/>
+             value={cursorSeconds} aria-valuetext={clock(cursorSeconds)+windText} oninput={e=>pick(axisConvert(+e.currentTarget.value/axisDuration,true))}/>
           </div>
+          {#if wind}
+            <p class="wind-line" data-wind-km={wind.km}>
+              <b>{wind.km}. km</b>
+              {#if wind.average} · Prosječno {wind.average}{:else if !wind.point} · Prosjek dionice{:else} · Procjena na ruti{/if}
+              <span>{wind.point?'Strelica pokazuje kako puše u odnosu na tebe. Procjena iz prosječnog vjetra na ruti.':'Vjetar u odnosu na smjer trčanja.'}</span>
+            </p>
+          {/if}
           <p class="guide">{run.path.length} GPS točaka · {clock(axisDuration)} od prve točke{run.gps.breaks.length?' · Prekidi zapisa '+run.gps.breaks.length:''}</p>
         {:else}
           <p class="guide">GPS · {run.path.length} točaka. Položaj prema udjelu duljine rute.</p>

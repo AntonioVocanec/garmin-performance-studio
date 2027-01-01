@@ -7,6 +7,7 @@
   import {dateText,fmt,changeDate} from '../overview/day';
   import Mark from '../overview/Mark.svelte';
   import SleepChart from './SleepChart.svelte';
+  import SleepInterpretation from './SleepInterpretation.svelte';
   import SleepCoach from './SleepCoach.svelte';
   import SleepHistory from './SleepHistory.svelte';
   import {elapsed,factors,insight,measurements,qualified,recordedAt,time,type Period,type SleepReport} from './sleep';
@@ -14,6 +15,12 @@
   const periods = [[1,'1 dan'],[7,'7 dana'],[28,'4 tjedna'],[365,'1 godina']] as const;
   let period=$state<Period>(1);
   let coaching=$state(false);
+  let explain=$state(false);
+  let aiButton=$state<HTMLButtonElement>();
+  function dismiss(){
+    explain=false;
+    aiButton?.focus({preventScroll:true});
+  }
   let day=$state('');
   let data=$state.raw<SleepReport>();
   let failure=$state(false);
@@ -26,6 +33,8 @@
     document.querySelector<HTMLDetailsElement>('#sleep-analysis-panel')?.open;
   async function load(force=false){
     const value=document.querySelector<HTMLInputElement>('#date')?.value || zagrebToday();
+    if(value!==day||period!==1||!viewIsActive('performance')||
+       !document.querySelector<HTMLDetailsElement>('#sleep-analysis-panel')?.open)explain=false;
     if (!isOpen()){
       if(active){active.abort();active=undefined;loading=false;}
       resume=true;
@@ -87,6 +96,10 @@
   <div class="sleep-tabs" role="group" aria-label="Analiza sna">
     <button type="button" aria-pressed={!coaching} onclick={()=>coaching=false}>Ocjena sna</button>
     <button type="button" aria-pressed={coaching} onclick={()=>coaching=true}>Sleep Coach</button>
+    {#if period===1&&current&&(current.summary.totalSeconds||current.summary.score!=null||current.summary.interval||current.details.timeline)}
+      <button type="button" class="explain" bind:this={aiButton} aria-expanded={explain}
+        aria-controls={explain?'sleep-interpretation':undefined} onclick={()=>explain=!explain}>AI tumačenje</button>
+    {/if}
   </div>
   <div class="sleep-status" role="status" aria-live="polite">
     {#if loading && !current}Učitavam noć i mjerenja…{:else if future}Za budući datum još nema zapisa o snu.
@@ -97,6 +110,9 @@
     {@const s=current.summary}
     {@const d=current.details}
     {@const hasNight=!!s.totalSeconds || s.score!=null || !!d.timeline || !!s.interval}
+    {#if explain&&period===1&&hasNight}
+      {#key current.date}<SleepInterpretation day={current.date} close={dismiss}/>{/key}
+    {/if}
     {#if period!==1}
       <SleepHistory rows={current.history} {coaching} open={date=>{period=1;changeDate(date);void load()}}/>
     {/if}
@@ -144,7 +160,7 @@
           <Mark name="moon" size={27}/>
           <div>
             {#if current.legacySeconds}<h3>{elapsed(current.legacySeconds)} sna</h3>
-              <p>Stariji zapis iz dnevnika Studija sadrži samo trajanje. Pojedine faze nisu potvrđene.</p>
+              <p>Stariji zapis iz dnevnika aplikacije OTKOR sadrži samo trajanje. Pojedine faze nisu potvrđene.</p>
             {:else}<h3>Nema zapisa o noćnom snu</h3>
               <p>{current.date===zagrebToday()?'Nakon sinkronizacije sata ovdje će se pojaviti dostupna mjerenja.':'Odaberi drugi dan ili pregledaj više noći.'}</p>
             {/if}
@@ -199,6 +215,13 @@
   .sleep-tabs button{font-size:var(--studio-body);padding:10px 0 12px;border-radius:0;border-bottom:2px solid transparent}
   .sleep-tabs button[aria-pressed=true]{color:var(--ui-ink);border-bottom-color:currentColor}
   .sleep-tool :global(.night-sr){position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .sleep-tabs button.explain{color:var(--ui-action);margin-inline-start:auto}
+  .sleep-tabs button.explain[aria-expanded=true]{border-bottom-color:currentColor}
+  @container(max-width:390px){
+    .sleep-tabs{gap:0 12px;justify-content:space-between}
+    .sleep-tabs button{font-size:.8rem}
+    .sleep-tabs button.explain{margin-inline-start:0}
+  }
   .sleep-status{color:var(--ui-soft)}
   .sleep-status:not(:empty):not(:has(span)){padding-top:18px}
   .night-layout{display:grid;grid-template-columns: minmax(0, .86fr) minmax(370px,1.14fr);gap:var(--sleep-gap);padding-top:var(--sleep-gap)}

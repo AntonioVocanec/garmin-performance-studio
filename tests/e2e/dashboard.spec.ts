@@ -417,17 +417,15 @@ test("keeps main dashboard tabs synchronized with browser history", async ({ pag
   await expect(page.getByRole("tab", { name: "Trening & Load" })).toHaveAttribute("aria-selected", "true");
 });
 
-test('keyboard switches between measurement panels without changing date',async({page})=>{
+test('old measurement link leads to goals without duplicate tabs or a date change',async({page})=>{
   await mockDashboardApi(page,{expandedOverview:true});await page.goto('/#day-measurements');
-  await page.locator('#day-movement .additional summary').press('Enter');
-  const group=page.locator('#day-movement [aria-label="Vrsta mjerenja"]');
+  const controls=page.locator('#day-movement .v1-fold');
+  await expect(controls).toBeVisible();
   const day=await page.locator('#date').inputValue();
-  for(const name of ['Oporavak','Kretanje','Zone pulsa']){
-    const b=group.getByRole('button',{name,exact:true});
-    await b.press('Enter');await expect(b).toHaveAttribute('aria-pressed','true');
-    await expect(page.locator('#date')).toHaveValue(day);
-  }
-  await expect(group.getByRole('button',{name:'San',exact:true})).toHaveCount(0);
+  await controls.press('Enter');
+  await controls.press('Enter');
+  await expect(page.locator('#date')).toHaveValue(day);
+  await expect(page.locator('#day-movement .additional')).toHaveCount(0);
 });
 test("lands on the final equipment section without opening activity details on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -489,10 +487,9 @@ test("switches dashboard views accessibly and resizes charts when a view opens",
   await fold.press("Enter");
   await expect(fold).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#day-movement-panel")).toBeVisible();
-  await measurements.locator('.additional summary').click();
-  await measurements.getByText("Oporavak", { exact: true }).click();
-  await expect(measurements.getByText("0 °C", { exact: true })).toBeVisible();
-  await expect(measurements.getByRole("group",{name:"Vrsta mjerenja"})).not.toContainText("San");
+  await expect(measurements.locator('.additional')).toHaveCount(0);
+  await expect(measurements.getByRole('group',{name:'Vrsta mjerenja'})).toHaveCount(0);
+  await expect(measurements.locator('.expenditure')).toBeVisible();
   await expect(measurements).toContainText("Koraci");
   const sleep=page.locator('[data-health=sleep]');
   await sleep.click();
@@ -657,7 +654,9 @@ test("keeps the app shell available offline without caching Garmin or journal da
   await expect(offlineStatus).toContainText('Nema mrežne veze');
   await expect(page.getByRole('button',{name:'Pokušaj ponovno'})).toBeVisible();
   await expect(page.locator('#offline-disclosure summary')).toHaveText('Otvori dan bez veze');
-  await expect(page).toHaveTitle("Garmin Performance Studio");
+  await expect(page).toHaveTitle("OTKOR");
+  await expect(page.locator('.topbar .brand')).toHaveText("OTKOR");
+  await expect(page.locator('meta[name=apple-mobile-web-app-title]')).toHaveAttribute('content','OTKOR');
 
   const offlineCacheEntries = await page.evaluate(async () => {
     const names = await caches.keys();

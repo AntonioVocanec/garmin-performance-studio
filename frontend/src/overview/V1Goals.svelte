@@ -8,15 +8,12 @@
   import {type Snapshot,progress,fmt,dateText,shift} from './day';
   import Mark from './Mark.svelte';
   import {openIndicator} from './presentation';
-  import type {OverviewHealth} from '../lib/overviewHealth';
   import {nutritionApi,type GarminCalorieGoal} from '../lib/nutritionApi';
-  import Measurements from './Measurements.svelte';
 
-  let {s,h,visible}:{s:Snapshot;h:OverviewHealth;visible:boolean}=$props();
+  let {s,visible}:{s:Snapshot;visible:boolean}=$props();
   let energy=$state<GarminCalorieGoal|null>(null);
   let reading=$state(false);
   let retry=$state(0);
-  let expanded=$state(false);
   const day=$derived(s.payload.date);
   const previous=$derived(shift(day,-1));
   const result=$derived(energy?.date===day?energy:null);
@@ -115,10 +112,6 @@
     <p class="v1-note" role="status">{s.calories.pending?'Privremena potrošnja':'Ukupna potrošnja'} · <strong>{fmt(s.calories.total,' kcal')}</strong>{s.calories.pending?' · čeka se potvrda Garmina.':' · Garmin'}</p>
   {/if}
 </div>
-<details class="additional" bind:open={expanded}>
-  <summary>Oporavak, kretanje i zone pulsa</summary>
-  {#if expanded}<Measurements {s} {h} compact/>{/if}
-</details>
 <dialog class="v1-sheet" bind:this={dlg} aria-labelledby="goal-title">
   <header class="v1-modal-head"><h2 id="goal-title">{selected.name}</h2><button class="v1-icon" aria-label="Zatvori cilj" onclick={()=>dlg.close()}><Mark name="close"/></button></header>
   <div class="v1-modal-body">
@@ -151,15 +144,13 @@
   .loss{display:grid;gap:4px;color:var(--ui-blue)}.loss strong{font-size:26px}
 
   h2{margin:0}
-  .expenditure{margin-top:16px;padding:15px 0;border-block:1px solid var(--line);font-variant-numeric:tabular-nums}
+  .expenditure{margin-top:16px;padding-top:15px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
   h3{display:flex;align-items:baseline;gap:6px;margin:0;font:inherit;font-weight:650;font-size:15px}
   h3 span,dt,.expenditure .v1-note{font-size:13px;font-weight:450;color:var(--muted)}
   dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 0;gap:5px}
   dd{margin:3px 0 0;font-weight:640;font-size:clamp(19px,5.5cqw,25px);letter-spacing:-.03em}
   dl div:last-child dd{color:var(--ui-teal)}
   .expenditure .v1-note{margin:10px 0 0;line-height:1.45}
-  .additional summary{cursor:pointer;min-height:44px;padding:14px 0 4px;color:var(--ui-ink);font-size:14px;font-weight:550}
-  .additional summary:focus-visible{outline:2px solid var(--ui-focus);outline-offset:3px}
 
   :global(.v1[data-density=compact]) .goals-list i{display:none}
   .goals,.goals-list button,.goals-list span{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}

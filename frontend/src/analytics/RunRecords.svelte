@@ -194,7 +194,7 @@
       {#if ordered.length>limit}
         <button class="btn more" onclick={()=>limit+=10}>Prikaži još · {limit} od {ordered.length}</button>
       {/if}
-      <p class="note">{longest?'Udaljenosti cijelih trčanja iz dostupne arhive.':'Jedan rezultat po trčanju. Studio procjenjuje dionice iz mjerenja vremena i udaljenosti ili iz kilometarskih prolaza. Garminovi prihvaćeni rekordi imaju prednost za isto trčanje.'}</p>
+      <p class="note">{longest?'Udaljenosti cijelih trčanja iz dostupne arhive.':'Jedan rezultat po trčanju. OTKOR procjenjuje dionice iz mjerenja vremena i udaljenosti ili iz kilometarskih prolaza. Garminovi prihvaćeni rekordi imaju prednost za isto trčanje.'}</p>
     {/if}
   </section>
 {/if}

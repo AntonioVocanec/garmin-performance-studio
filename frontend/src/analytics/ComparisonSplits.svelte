@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {zagrebToday} from '../lib/api';
   import ComparisonContext from './ComparisonContext.svelte';
   import RunPhaseComparison from './RunPhaseComparison.svelte';
   import type {PhaseComparison} from '../lib/runPerformance';
@@ -23,6 +24,14 @@
   let duel=$state.raw<Duel|null>(null);
   const km=$derived(duel?.km??[]);
   let loadingLaps=$state(true),loadingDuel=$state(true);
+  function dateLabel(run:Run,other:Run) {
+    if(run.date===zagrebToday())return 'Danas';
+    if(run.date===other.date)return 'Isti dan';
+    return run.date>other.date?'Noviji trening':'Raniji trening';
+  }
+  function columnLabel(run:Run) {
+    return run.date===zagrebToday()?'Danas':dateText(run.date);
+  }
   const outdoor=$derived([a,b].every(r=>['running','trail_running','track_running'].includes(r.type)));
   const pair=$derived(a.date+'/'+a.id+'|'+b.date+'/'+b.id);
   const preferredPhases=$derived(outdoor&&b.id===phasePeer);
@@ -95,9 +104,12 @@
 {#snippet legend()}
   <div class="pair names" role="group" aria-label="Trčanja u usporedbi">
     {#each [a,b] as run,i}
-      <div class="legend-side">
-        <b class="series-id" data-series={i?'B':'A'}>{i?'B':'A'}</b>
-        <div class="legend-title"><time datetime={run.date}>{dateText(run.date)}</time><span>{run.name}</span></div>
+      <div class="legend-side" data-series={i?'B':'A'}>
+        <div class="identity"><b class="series-id" data-series={i?'B':'A'}>{i?'B':'A'}</b>
+          <strong>{dateLabel(run,i?a:b)}</strong>
+        </div>
+        <time datetime={run.date}>{dateText(run.date)}</time>
+        <span>{run.name}</span>
       </div>
     {/each}
   </div>
@@ -108,7 +120,11 @@
     <table class="split-readings" class:single={columns.length===1} aria-label={title}>
       <thead><tr>
         <th scope="col" class="split-title">{title}</th>
-        {#each columns as {side}}<th scope="col"><b class="series-id" data-series={side}>{side}</b></th>{/each}
+        {#each columns as {side}}
+          <th scope="col" data-series={side}>
+            <span class="column-id"><b class="series-id" data-series={side}>{side}</b>{columnLabel(side==='A'?a:b)}</span>
+          </th>
+        {/each}
       </tr></thead>
       <tbody>
         {#if columns.some(c=>c.watch)}
@@ -262,18 +278,22 @@
   h3{margin:0 0 .8rem}
   .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
   .pair>div{display:grid;gap:.22rem;align-content:start}
-  .series-id{display:inline-grid;place-items:center;min-width:1.55em;height:1.55em;border-radius:.42em;font-size:.82rem;font-weight:650;line-height:1;font-variant-numeric:normal}
-  .series-id[data-series="A"]{color:var(--cyan);background:color-mix(in srgb,var(--ui-blue) 10%,transparent)}
-  .series-id[data-series="B"]{color:var(--ui-violet);background:color-mix(in srgb,var(--ui-violet) 10%,transparent)}
-  .pair.names{margin:.5rem 0 0;padding:.6rem 0;border-top:1px solid var(--line);align-items:start}
-  .names .legend-side{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:.45rem;
-    padding:.3rem .44rem;border:1px solid var(--ui-edge);border-radius:8px;background:var(--ui-panel)}
-  .names .legend-side:last-child{background:var(--ui-raised);border-color:var(--ui-edge)}
-  .legend-title{display:grid;gap:.15rem;min-width:0}
-  .legend-title time{font-weight:650;font-size:.92rem;color:var(--text);line-height:1.25}
-  .legend-title span{font-size:.77rem;line-height:1.25}
+  [data-series=A]{--series:var(--ui-blue)}
+  [data-series=B]{--series:var(--ui-violet)}
+  .series-id{display:inline-grid;place-items:center;min-width:1.55em;height:1.55em;border-radius:.42em;
+    font-size:.82rem;font-weight:700;line-height:1;color:var(--series);background:color-mix(in srgb,var(--series) 12%,transparent)}
+  .pair.names{margin:.85rem 0 .65rem;gap:clamp(.45rem,1.3vw,.9rem)}
+  .names .legend-side{gap:.35rem;min-width:0;padding:clamp(.62rem,1.65vw,1.05rem);
+    border:1px solid color-mix(in srgb,var(--series) 25%,var(--ui-edge));border-radius:var(--studio-ui-radius-control,10px);
+    background:color-mix(in srgb,var(--series) 7%,var(--ui-panel))}
+  .identity,.column-id{display:flex;align-items:center;gap:.45rem;color:var(--series)}
+  .identity strong{font-size:.875rem;line-height:1.25;color:inherit;font-weight:650}
+  .identity .series-id{background:var(--series);color:var(--ui-panel);font-size:.95rem}
+  .legend-side time{font-weight:700;font-size:clamp(1.05rem,2.2vw,1.45rem);letter-spacing:-.03em;line-height:1.2;color:var(--ui-ink)}
+  .legend-side span{font-size:.84rem;line-height:1.35;color:var(--ui-soft)}
+  .column-id{justify-content:center;text-transform:none;font-weight:650;letter-spacing:normal;line-height:1.15;font-size:.81rem}
   .task-note{margin:.6rem 0 .25rem;padding-left:.6rem;border-left:2px solid var(--ui-edge)}
-  @media(max-width:370px){.pair{column-gap:.45rem}.names .legend-side{gap:.3rem}}
+  @media(max-width:370px){.pair{column-gap:.45rem}.names .legend-side{gap:.3rem;padding:.5rem}.identity strong{font-size:.8rem}}
   .tabs,.totals{margin:.8rem 0}
   .tabs button{min-width:0;padding:8px 4px;min-height:var(--studio-ui-touch,44px)}
   .tabs.with-watch{grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem}
@@ -283,30 +303,37 @@
   .split-help{margin:.35rem 0 .5rem;font-size:.84rem;color:var(--muted)}
   .split-help summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center}
   .split-help p{margin:.15rem 0 .5rem}
-  .splits .split{display:block;min-width:0;margin:.45rem 0;padding:.32rem .48rem .38rem;
-    border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-control,10px);background:var(--ui-raised)}
-  .split-readings{width:100%;min-width:0;max-width:100%;border:0;border-collapse:separate;border-spacing:.28rem .13rem;table-layout:fixed;margin:0}
-  .split-readings th,.split-readings td{border:0;padding:.16rem .26rem;text-align:center;line-height:1.24}
-  .split-readings thead th{padding-top:.12rem;padding-bottom:.17rem}
-  .split-readings th:first-child{width:34%;text-align:left}
-  .split-readings.single th:first-child{width:60%}
-  .split-readings .split-title{color:var(--text,var(--ui-ink));font-size:.92rem;font-weight:650;overflow-wrap:anywhere}
-  .split-readings tbody th{color:var(--ui-soft);font-size:.76rem;font-weight:650}
-  .split-readings td[data-series=A]{background:var(--ui-raised);border-radius:5px}
-  .split-readings td[data-series=B]{background:var(--ui-edge);border-radius:5px}
-  .split-readings tbody tr+tr th{border-top:1px solid var(--ui-edge)}
-  .split-readings td strong{color:var(--ui-ink);font-size:.9rem;font-weight:650;white-space:nowrap}
-  .split-readings td small{color:var(--ui-soft);font-size:.69rem;font-weight:550;margin-inline-start:.09rem;line-height:1.12}
+  .splits .split{display:block;min-width:0;margin:0;padding:.58rem 0;border-top:1px solid var(--ui-edge)}
+  .names+.split{border:0;padding-top:.12rem}
+  .split-readings{width:100%;min-width:0;max-width:100%;border:0;border-collapse:separate;border-spacing:.35rem 0;table-layout:fixed;margin:0}
+  .split-readings th,.split-readings td{border:0;padding:.22rem .2rem;text-align:center;line-height:1.24}
+  .split-readings thead th{padding-top:.35rem;padding-bottom:.25rem}
+  .split-readings th:first-child{width:24%;text-align:left}
+  .split-readings.single th:first-child{width:50%}
+  .split-readings .split-title{color:var(--ui-ink);font-size:1.05rem;font-weight:700;text-transform:none;letter-spacing:-.015em;overflow-wrap:anywhere}
+  .split-readings tbody th{color:var(--ui-soft);font-size:.85rem;font-weight:550;text-transform:none;letter-spacing:0}
+  .split-readings [data-series]:is(td,th){background:color-mix(in srgb,var(--series) 7%,var(--ui-panel))}
+  .split-readings thead th[data-series]{border-radius:8px 8px 0 0}
+  .split-readings tbody tr:last-child td{border-radius:0 0 8px 8px;padding-bottom:.45rem}
+  .split-readings td strong{color:var(--ui-ink);font-size:clamp(1rem,1.45vw,1.16rem);font-weight:680;white-space:nowrap;letter-spacing:-.015em}
+  .split-readings td small{color:var(--ui-soft);font-size:.75rem;font-weight:500;letter-spacing:0;margin-inline-start:.12rem;line-height:1.12}
   .dash{color:var(--ui-soft)}
   .split-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .split-key{margin:.5rem .3rem;color:var(--ui-soft);font-size:.74rem;line-height:1.35}
   .confidence-note{display:block;margin:.23rem .28rem 0;color:var(--ui-soft);font-size:.74rem;line-height:1.37}
-  .split-card-summary{margin:.29rem .27rem 0;padding-top:.29rem;border-top:1px solid var(--ui-edge);color:var(--ui-soft);font-size:.71rem;line-height:1.27}
-  .split-card-summary>b{display:block;color:var(--ui-soft);font-weight:650}
+  .split-card-summary{display:flex;align-items:baseline;gap:.21rem 1rem;flex-wrap:wrap;margin:.44rem .5rem 0;
+    color:var(--ui-soft);font-size:.81rem;line-height:1.35}
+  .split-card-summary>b{font-weight:550;color:var(--ui-soft);font-size:inherit}
   .split-card-summary dl,.split-card-summary dl>div{display:flex;flex-wrap:wrap;column-gap:.22rem;margin:0}
-  .split-card-summary dl{column-gap:.53rem;row-gap:.1rem;margin-top:.06rem}
-  .split-card-summary dt{font-weight:620}.split-card-summary dd{margin:0}
-  .split-card-summary dl>div+div::before{content:'·';color:var(--ui-soft);margin-inline-end:.13rem}
+  .split-card-summary dl{column-gap:1.05rem;row-gap:.1rem}
+  .split-card-summary dt{font-weight:500}.split-card-summary dd{margin:0;color:var(--ui-ink);font-weight:650}
+  @media(max-width:560px){
+    .split-readings{border-spacing:.22rem 0}
+    .column-id{flex-direction:column;gap:.24rem;font-size:.75rem}
+    .split-card-summary{font-size:.77rem;margin:.4rem .23rem 0}
+    .split-card-summary dl{column-gap:.72rem}
+    .split-readings td small{font-size:.69rem}
+  }
   @media(max-width:350px){.split .split-readings td{padding-inline:.07rem}.split-readings .split-title{font-size:.86rem}}
   span,small{font-size:.875rem;color:var(--muted)}
   small{line-height:1.45}

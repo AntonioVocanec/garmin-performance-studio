@@ -142,3 +142,80 @@ test('no sleep never implies a zero, failed and late responses cannot leak the w
   await expect(panel).toContainText('još nema Garminove preporuke');
   expect(errors).toEqual([]);
 });
+
+const report={ok:true,date,model:'test-model',approval:'a'.repeat(64),
+  content:JSON.stringify({summary:{score:86,totalSeconds:27600},timelineSeconds:{levels:[[0,1200,1]]},
+    metrics:{avgOvernightHrv:75},coachForNextNight:{actual:455}})};
+const answer={ok:true,date,model:report.model,analysis:{overview:'Ocjena sna je 86.',phases:'Tijekom noći bilo je nekoliko kraćih buđenja.',
+  nextStep:'Za iduću noć planiraj 7 h 35 min sna.',limits:'Faze su procjena sata.'}};
+
+for(const width of [320,390,1366])test('AI izvještaj samo na zahtjev, uz potvrdu i bez trajnog odgovora · '+width,async({page},info)=>{
+  const {errors}=await setup(page);
+  await page.setViewportSize({width,height:900});
+  const actions:string[]=[];
+  let send!:()=>void;
+  const hold=new Promise<void>(r=>send=r);
+  await page.route('**/api/analytics/sleep/interpret',async r=>{
+    const action=r.request().headers()['x-studio-sleep'];
+    actions.push(action);
+    expect(r.request().method()).toBe('POST');
+    if(action==='preview'){
+      expect(r.request().postDataJSON()).toEqual({day:date});
+      return r.fulfill({json:report});
+    }
+    expect(r.request().postDataJSON()).toEqual({day:date,approval:report.approval});
+    await hold;await r.fulfill({json:answer});
+  });
+  await openSleep(page);
+  const panel=page.locator(tool),button=command(page,'AI tumačenje');
+  await expect(button).toBeVisible();
+  await command(page,'Sleep Coach').click();
+  await command(page,'Ocjena sna').click();
+  expect(actions).toEqual([]);
+  await button.press('Enter');
+  const section=panel.locator('#sleep-interpretation');
+  await section.locator('summary').click();
+  await expect(section.locator('textarea')).toHaveValue(report.content);
+  await expect(section.locator('textarea')).not.toBeEditable();
+  await section.locator('summary').click();
+  await section.getByRole('button',{name:'Zatvori'}).click();
+  await expect(button).toBeFocused();
+  expect(actions).toEqual(['preview']);
+  await button.click();
+  const consent=section.getByRole('button',{name:/Pošalji OpenAI/});
+  await expect(consent).toBeVisible();
+  await section.screenshot({path:info.outputPath('sleep-review.png')});
+  await consent.click();
+  await expect(section.getByRole('status')).toContainText('obrađuje');
+  await expect(consent).toHaveCount(0);
+  send();
+  await expect(section).toContainText(answer.analysis.nextStep);
+  await expect(section).toContainText('Garmin Connect');
+  await section.screenshot({path:info.outputPath('sleep-answer.png')});
+  expect(await section.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(text=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes(text)),answer.analysis.overview)).toBe(false);
+  await page.locator('#date').evaluate((e:HTMLInputElement)=>{e.value='2026-01-01';e.dispatchEvent(new Event('change',{bubbles:true}))});
+  await expect(section).toHaveCount(0);
+  await expect(panel).not.toContainText(answer.analysis.nextStep);
+  expect(actions).toEqual(['preview','preview','confirm']);
+  expect(errors).toEqual([]);
+});
+
+test('AI prekid traži ponovni pregled bez automatskog slanja',async({page})=>{
+  await setup(page);
+  const actions:string[]=[];
+  await page.route('**/api/analytics/sleep/interpret',r=>{
+    const action=r.request().headers()['x-studio-sleep'];
+    actions.push(action);
+    if(action==='preview')return r.fulfill({json:report});
+    return r.fulfill({status:409,json:{ok:false,error:'Podaci su se promijenili.'}});
+  });
+  await openSleep(page);
+  await command(page,'AI tumačenje').click();
+  const panel=page.locator('#sleep-interpretation');
+  await panel.getByRole('button',{name:/Pošalji/}).click();
+  await expect(panel).toContainText('Podaci su se promijenili.');
+  await panel.getByRole('button',{name:'Ponovno pregledaj izvještaj'}).click();
+  await expect(panel.getByRole('button',{name:/Pošalji/})).toBeVisible();
+  expect(actions).toEqual(['preview','confirm','preview']);
+});

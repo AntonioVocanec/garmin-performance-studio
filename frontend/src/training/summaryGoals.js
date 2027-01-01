@@ -106,13 +106,13 @@ async function request(method,body,controller=new AbortController()){
     const data=await response.json()
     if(response.ok){
       const state=parseGoalState(data)
-      if(!state)throw Error('Invalid Studio response')
+      if(!state)throw Error('Invalid OTKOR response')
       return {state,ok:true}
     }
     const current=response.status===409?parseGoalState(data?.current):null
     if(current)return {state:current,reason:data.reason,ok:false}
     if(response.status===422)return {rejected:true,ok:false}
-    throw Error('Studio unavailable')
+    throw Error('OTKOR unavailable')
   }finally{clearTimeout(timeout)}
 }
 function refreshGoals(force=false){
@@ -405,7 +405,7 @@ async function change(action,original,attempted=null){
     return
   }
   if(!original&&known&&!sameGoal(known,attempted)){
-    feedback.textContent='Na Studiju već postoji cilj iz ovog pokušaja. Zatvori i uredi spremljeni cilj.'
+    feedback.textContent='U aplikaciji OTKOR već postoji cilj iz ovog pokušaja. Zatvori i uredi spremljeni cilj.'
     return
   }
   if(!original&&confirmed.goals.length>=goalCap&&!known){
@@ -427,14 +427,14 @@ async function change(action,original,attempted=null){
   save.disabled=true
   remove.disabled=true
   cancel.disabled=true
-  feedback.textContent='Spremam u Studio…'
+  feedback.textContent='Spremam u OTKOR…'
   try{
     const result=await request('POST',change)
     if(result.rejected){
       feedback.textContent='Provjeri iznos cilja i razdoblje.'
       return
     }
-    if(!result.state)throw Error('Studio did not acknowledge preferences')
+    if(!result.state)throw Error('OTKOR did not acknowledge preferences')
     const saved=outcome(change,result.state)
     applySnapshot(result.state,result.ok&&saved?change:null)
     if(saved){
@@ -449,7 +449,7 @@ async function change(action,original,attempted=null){
           'Ciljevi su se promijenili na drugom uređaju. Pregled je osvježen. Provjeri unos pa ponovno spremi.'
       return
     }
-    throw Error('Studio did not confirm the requested operation')
+    throw Error('OTKOR did not confirm the requested operation')
   }catch{
     // Do not resend a write automatically. Read authoritative state once to
     // distinguish a failed save from a commit whose response was interrupted.

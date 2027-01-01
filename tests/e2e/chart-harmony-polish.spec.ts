@@ -49,8 +49,10 @@ for (const width of [320,390,1366]) test('split legend sits between caveat and k
   const row=scope.locator('.names + .split')
   await expect(row.locator('.split-title')).toHaveText('1. km')
   const heading=await row.locator('.split-title').boundingBox(), firstReading=await row.locator('.split-readings tbody').boundingBox(), summary=await row.locator('.split-card-summary').boundingBox()
-  expect(firstReading!.y).toBeGreaterThanOrEqual(heading!.y+heading!.height)
-  expect(summary!.y).toBeGreaterThanOrEqual(firstReading!.y+firstReading!.height)
+  // Gecko reports adjacent edges with slightly different floating point precision.
+  const rounding=0.001
+  expect(firstReading!.y+rounding).toBeGreaterThanOrEqual(heading!.y+heading!.height)
+  expect(summary!.y+rounding).toBeGreaterThanOrEqual(firstReading!.y+firstReading!.height)
   expect(firstReading!.width).toBeGreaterThan((await row.boundingBox())!.width*.83)
   const rows=scope.locator('.split .split-readings')
   for(const readings of await rows.all()){

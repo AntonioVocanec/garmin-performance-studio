@@ -129,7 +129,7 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
     if ([prev21, prev28].some(r => r.confirmed === r.daysNeeded && !r.unmeasured && !(r.value > 0)))
       explanation.push('Omjer bez pozitivne tjedne baze nije dostupan.')
     write(ring?.closest('.panel')?.querySelector('.note'), explanation.join(' ') ||
-      'Studio uspoređuje Garminovo opterećenje trčanja s prethodnim tjednima. Ovo nije Garmin Load Ratio.')
+      'OTKOR uspoređuje Garminovo opterećenje trčanja s prethodnim tjednima. Ovo nije Garmin Load Ratio.')
   }
 
   const trend = runningTrendDisplay(...archiveRunningTrends(date, activities, coverage))

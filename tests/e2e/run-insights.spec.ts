@@ -826,8 +826,8 @@ test('Vrste dionica i potvrđeni radni intervali na traci, uz sačuvane izvorne 
   expect(errors).toEqual([]);
 });
 
-test('Vrijeme oporavka nakon vježbe razlikuje nulu, decimalne sate i izostanak podatka',async({page})=>{
-  const cases=[{hours:0,label:'0'},{hours:24,label:'24'},{hours:24.5,label:'24,5'},{hours:null,label:'—'}];
+test('Vrijeme oporavka nakon vježbe zaokružuje sate i razlikuje nulu od izostanka podatka',async({page})=>{
+  const cases=[{hours:0,label:'0'},{hours:24,label:'24'},{hours:26.6,label:'27'},{hours:null,label:'—'}];
   let i=0;
   const {panel,detail,errors}=await openAnalysis(page,320,false,async()=>{
     await page.route('**/api/analytics/run-insights/105?**',r=>{
@@ -927,4 +927,56 @@ test('Ruta i legenda prate podlogu bez obzira na temu Studija',async({page})=>{
   }
   expect(palettes.get('dark')).not.toEqual(palettes.get('light'));
   expect(errors).toEqual([]);expect(external).toEqual([]);
+});
+
+for(const width of [320,1366])test('Vjetar prati smjer i kilometar u sva četiri prikaza karte · '+width,async({page},info)=>{
+  let conditionsReads=0;
+  const {detail,errors,external}=await openAnalysis(page,width,false,async()=>{
+    await page.route('**/api/activities/105/conditions',r=>{
+      conditionsReads++;
+      return r.fulfill({json:conditions()});
+    });
+  });
+  const map=detail.locator('.map-card'),slider=map.locator('#gps-time');
+  const wind=map.locator('[data-route-wind]');
+  const seek=async(time:number)=>slider.evaluate((e:HTMLInputElement,t)=>{
+    e.value=String(t);e.dispatchEvent(new Event('input',{bubbles:true}));
+  },time);
+  await expect(wind).toBeVisible();
+  for(const mode of ['route','hr','pace','power']){
+    await map.locator('[data-metric='+mode+']').click();
+    await seek(225);
+    await expect(wind).toContainText('U prsa');
+    await expect(map.locator('[data-wind-km="1"]')).toContainText('u prsa 8,3 km/h');
+    await expect(slider).toHaveAttribute('aria-valuetext',/vjetar u prsa/);
+    await seek(555);
+    await expect(wind).toContainText('U leđa');
+    await expect(map.locator('[data-wind-km="2"]')).toContainText('u leđa 4,5 km/h');
+    await expect(slider).toHaveAttribute('aria-valuetext',/vjetar u leđa/);
+    const arrow=wind.locator('svg path');
+    await expect(arrow).toHaveAttribute('transform',/rotate/);
+    const arrowBox=await wind.boundingBox(),tools=await map.locator('.tools').boundingBox();
+    expect(arrowBox!.x+arrowBox!.width).toBeLessThan(tools!.x);
+    expect(await map.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await map.getByRole('button',{name:'Povećaj kartu'}).click();
+  await map.locator('[data-theme=light]').click();
+  await seek(225);
+  await expect(wind).toContainText('U prsa');
+  await map.getByRole('button',{name:'Približi kartu'}).click();
+  await expect(wind).toBeVisible();
+  await map.getByRole('button',{name:'Prikaži cijelu rutu'}).click();
+  await map.getByRole('button',{name:'Smanji kartu'}).click();
+  await expect(map.locator('.route-map')).toBeVisible();
+  await map.screenshot({path:info.outputPath('route-wind.png'),animations:'disabled'});
+  expect(conditionsReads).toBe(1);
+  expect([...errors,...external]).toEqual([]);
+});
+
+test('Bez lokalnog vjetra karta ne izmišlja strelicu',async({page})=>{
+  const {detail}=await openAnalysis(page,390,false,async()=>{
+    await page.route('**/api/activities/105/conditions',r=>r.fulfill({status:503,json:{ok:false}}));
+  });
+  await expect(detail.locator('.map-card #gps-time')).toBeVisible();
+  await expect(detail.locator('[data-route-wind]')).toHaveCount(0);
 });

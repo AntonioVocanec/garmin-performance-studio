@@ -12,7 +12,11 @@ test('Garmin score bands and recovery units', () => {
   for (const score of [null, 0, -1, 101, 2.5, NaN, '74']) assert.equal(level(score), undefined);
   assert.equal(remaining(null), 'Nema podatka');
   assert.equal(remaining(0), 'Oporavak završen');
-  assert.equal(remaining(1520), '25 h 20 min');
+  assert.equal(remaining(1520), '25 h');
+  assert.equal(remaining(1596), '27 h');
+  assert.equal(remaining(1590), '27 h');
+  assert.equal(remaining(29), 'Manje od 1 h');
+  assert.equal(remaining(30), '1 h');
 });
 
 test('missing morning never falls back to later reading or zero', () => {

@@ -1,6 +1,7 @@
 <script module lang="ts">
  export type RunWeather={
    readings?:Record<string,number|undefined>;
+   segments?:{km:number;head:number|null;cross:number|null;coverage:number}[];
    kilometers?:{km:number;head:number|null}[];
    showKilometers?:()=>void;
  };
@@ -109,6 +110,7 @@
        gust:w.gust??undefined,direction:w.direction??undefined,rain:w.rain??undefined};
    }
    if(active&&hasRoute&&values.length){
+     current.segments=values;
      current.kilometers=values.filter(s=>(s.expected??s.meters)>=1000).map(s=>({
        km:s.km,head:s.coverage>=.95&&s.meters>=950?s.head:null
      }));

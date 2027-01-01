@@ -31,17 +31,9 @@ test('goals use Nutrition’s confirmed previous resting value, current active z
   await expect(energy.locator('dd')).toHaveText(['0',/1[.\s]?900/,/1[.\s]?900/]);
   await expect(energy).toContainText('20. 11.');
   await expect(page.locator('#day-load,#day-measurements')).toHaveCount(0);
-  await card.locator('.additional summary').click();
-  const selected=card.locator('.additional [aria-pressed=true]').first();
-  await expect(selected).toHaveText('Oporavak');
-  expect(await selected.evaluate(b=>{
-    const css=getComputedStyle(b);
-    const y=(s:string)=>s.match(/[0-9.]+/g)!.slice(0,3).map(n=>Number(n)/255)
-      .reduce((l,v,i)=>l+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4),0);
-    const a=y(css.color),bg=y(css.backgroundColor);
-    return (Math.max(a,bg)+.05)/(Math.min(a,bg)+.05);
-  })).toBeGreaterThanOrEqual(4.5);
-  await expect(card.getByRole('group',{name:'Vrsta mjerenja'}).getByRole('button')).toHaveText(['Oporavak','Kretanje','Zone pulsa']);
+  await expect(card.locator('.additional,.ov-switch,.ov-zone')).toHaveCount(0);
+  await expect(card.getByRole('group',{name:'Vrsta mjerenja'})).toHaveCount(0);
+  await expect(card.locator('.goals-list')).toBeVisible();
   await page.locator('.v1-date [aria-label="Prethodni dan"]').click();
   await expect(energy.locator('dd')).toHaveText(['345','—','—']);
   await expect(energy).toContainText('19. 11.');

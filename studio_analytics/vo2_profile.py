@@ -116,7 +116,7 @@ def origin(request, *, writing):
     try:
         _origin_guard(request, writing=writing)
     except HTTPException:
-        raise problem(403, "Otvori VO2 profil unutar ovog Studija.") from None
+        raise problem(403, "Otvori VO₂ profil u aplikaciji OTKOR.") from None
 
 
 async def parse_body(request):

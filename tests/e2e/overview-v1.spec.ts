@@ -216,7 +216,7 @@ test('V1 · desktop keeps energy and flow together and gives the forecast a comp
   const grid=page.locator('.v1-grid');
   await expect(grid.locator('.v1-section:visible')).toHaveCount(cards.length);
   const flow=page.locator('#day-flow');
-  const more=page.locator('#day-movement .additional summary');
+  const more=page.locator('#day-movement .v1-fold');
   const layout=()=>grid.evaluate(el=>{
     const rect=(id:string)=>el.querySelector('#day-'+id)!.getBoundingClientRect();
     const flow=rect('flow'),forecast=rect('weather'),goals=rect('movement');
@@ -229,14 +229,13 @@ test('V1 · desktop keeps energy and flow together and gives the forecast a comp
   await expect.poll(layout).toBe(true);
   await expect(more).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#day-movement .additional')).toHaveJSProperty('open',true);
-  const first=page.locator('#day-movement .ov-switch button').first();
-  await page.keyboard.press('Tab');
-  await expect(first).toBeFocused();
+  await expect(more).toHaveAttribute('aria-expanded','false');
   await flow.evaluate(el=>el.style.minHeight='2600px');
+  await expect(page.locator('#day-weather')).toBeVisible();
+  await expect(more).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect.poll(layout).toBe(true);
-  await expect(first).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
+  await expect(more).toHaveAttribute('aria-expanded','true');
   await expect(more).toBeFocused();
   await flow.evaluate(el=>el.style.minHeight='');
   await expect.poll(layout).toBe(true);
@@ -313,14 +312,12 @@ test('V1 · independent layout, hidden jump, collapse, metric, reset and fallbac
   await expect(page.locator('[data-health=bb]')).toBeVisible();
 });
 
-test('V1 · running zones separate zero, seconds, percentages and date range',async({page})=>{
+test('V1 · goals omit the removed recovery, movement and zone details',async({page})=>{
   await arrange(page);
   await page.goto('/');
-  await page.locator('#day-movement .additional summary').click();
-  await page.locator('#day-movement').getByText('Zone pulsa',{exact:true}).click();
-  await expect(page.locator('.ov-zone').first()).toContainText('0 min 0 s');
-  await expect(page.locator('.ov-zone').last()).toContainText('50 %');
-  await page.locator('#day-movement .additional').getByRole('button',{name:'7 dana',exact:true}).click();
-  await expect(page.locator('.ov-zone').first()).toContainText('0 min 10 s');
-  await expect(page.locator('#day-movement')).toContainText('2 min 30 s');
+  const goals=page.locator('#day-movement');
+  await expect(goals.locator('.expenditure')).toBeVisible();
+  await expect(goals.locator('.additional,.ov-zone,.ov-switch')).toHaveCount(0);
+  await expect(goals.getByText('Zone pulsa',{exact:true})).toHaveCount(0);
+  await expect(goals.getByText('Oporavak, kretanje i zone pulsa')).toHaveCount(0);
 });

@@ -116,7 +116,7 @@ test('Effective VO2 retains precision until display and uses the personal HR cei
 });
 
 test('Post-exercise recovery stays independent of heart rate, including zero and missing readings',()=>{
-  for(const [recoveryHours,expected] of [[0,'0 h'],[24,'24 h'],[33.5,'33,5 h']]){
+  for(const [recoveryHours,expected] of [[0,'0 h'],[24,'24 h'],[26.4,'26 h'],[26.5,'27 h'],[26.6,'27 h'],[33.5,'34 h']]){
     const current=makeModel({...run,s:{...s,recoveryHours}},{...profile,max:null});
     assert.equal(current.math.overview.recoveryHours,recoveryHours);
     assert.equal(recoveryValue(recoveryHours)+' h',expected);

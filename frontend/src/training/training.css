@@ -474,7 +474,7 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 #activity-details #activity-watch-effort[data-tone="turquoise"]{--activity-effort-fill:var(--ui-teal)}
 #activity-details #activity-watch-effort[data-tone="green"]{--activity-effort-fill:var(--ui-green)}
 #activity-details #activity-watch-effort[data-tone="yellow"]{--activity-effort-fill:var(--ui-yellow)}
-#activity-details #activity-watch-effort[data-tone="orange"]{--activity-effort-fill:var(--ui-yellow)}
+#activity-details #activity-watch-effort[data-tone="orange"]{--activity-effort-fill:var(--ui-orange)}
 #activity-details #activity-watch-effort[data-tone="red"]{--activity-effort-fill:var(--ui-rose)}
 #activity-details .activity-watch-explanation {
   grid-column:1/-1;min-width:0;max-width:48ch;margin:3px 0 5px;padding:7px 10px;

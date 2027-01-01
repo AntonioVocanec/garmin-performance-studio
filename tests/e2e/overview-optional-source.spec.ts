@@ -13,12 +13,10 @@ for(const outcome of ['failed','empty'] as const) test('Overview keeps useful me
   await expect(page.locator('#day-summary')).toBeVisible();
   const sec=page.locator('#day-movement');const toggle=sec.locator('button.v1-fold');
   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
-  await sec.locator('.additional summary').click();
-  await sec.getByRole('button',{name:'Oporavak',exact:true}).click();
-  const row=sec.locator('dt').filter({hasText:'Odstupanje temperature'}).locator('+ dd');
-  const rest=sec.locator('dt').filter({hasText:'Puls u mirovanju'}).locator('+ dd');
-  await expect(row).toHaveText('—');await expect(rest).toContainText('bpm');
+  await expect(sec.locator('.goals-list')).toBeVisible();
+  await expect(sec.locator('.additional')).toHaveCount(0);
   const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/skin-temperature');release();await response;
-  await expect(row).toHaveText('—');await expect(rest).toContainText('bpm');await expect(page.locator('#day-summary')).toBeVisible();
+  await expect(sec.locator('.expenditure')).toBeVisible();
+  await expect(page.locator('#day-summary')).toBeVisible();
  }finally{release()}
 });

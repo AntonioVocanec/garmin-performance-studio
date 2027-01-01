@@ -27,8 +27,9 @@ async function shot(section:ReturnType<Page['locator']>,info:TestInfo,name:strin
 
 for (const width of [320,390,1366]) test('split legend sits between caveat and kilometre at '+width,async({page,baseURL},info)=>{
   await setup(page,baseURL,width)
-  const runs=[{id:'781',date:day,name:'Jutarnje trčanje',type:'running',distanceMeters:7000,paceSecondsPerKm:304,trace:[]},
-    {id:'782',date:'2026-07-26',name:'Dugo nedjeljno trčanje',type:'running',distanceMeters:7000,paceSecondsPerKm:316,trace:[]}]
+  const reverse=width===1366
+  const runs=[{id:'781',date:reverse?'2026-07-26':day,name:'Jutarnje trčanje',type:'running',distanceMeters:7000,paceSecondsPerKm:304,trace:[]},
+    {id:'782',date:reverse?day:'2026-07-26',name:'Dugo nedjeljno trčanje',type:'running',distanceMeters:7000,paceSecondsPerKm:316,trace:[]}]
   await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:runs,total:2,suggestions:[]}}))
   await page.route('**/api/analytics/running-comparison',r=>r.fulfill({json:{ok:true,runs,warnings:[]}}))
   await page.route('**/api/analytics/run-duel?**',r=>{
@@ -44,12 +45,19 @@ for (const width of [320,390,1366]) test('split legend sits between caveat and k
   await expect(legend).toHaveCount(1)
   await expect(scope.locator('.names')).toHaveCount(1)
   await expect(legend.locator('time')).toHaveCount(2)
+  const labels=reverse?['Raniji trening','Danas']:['Danas','Raniji trening']
+  await expect(legend.locator('.identity strong')).toHaveText(labels)
+  const columns=scope.locator('.split').first().locator('.column-id')
+  await expect(columns.nth(reverse?1:0)).toContainText('Danas')
+  await expect(columns.nth(reverse?0:1)).toContainText('26.07.2026.')
   expect(await legend.locator('time').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('datetime')))).toEqual(runs.map(run=>run.date))
   const row=scope.locator('.names + .split')
   await expect(row.locator('.split-title')).toHaveText('1. km')
   const heading=await row.locator('.split-title').boundingBox(), firstReading=await row.locator('.split-readings tbody').boundingBox(), summary=await row.locator('.split-card-summary').boundingBox()
-  expect(firstReading!.y).toBeGreaterThanOrEqual(heading!.y+heading!.height)
-  expect(summary!.y).toBeGreaterThanOrEqual(firstReading!.y+firstReading!.height)
+  // Gecko reports adjacent edges with slightly different floating point precision.
+  const rounding=0.001
+  expect(firstReading!.y+rounding).toBeGreaterThanOrEqual(heading!.y+heading!.height)
+  expect(summary!.y+rounding).toBeGreaterThanOrEqual(firstReading!.y+firstReading!.height)
   expect(firstReading!.width).toBeGreaterThan((await row.boundingBox())!.width*.83)
   const rows=scope.locator('.split .split-readings')
   for(const readings of await rows.all()){

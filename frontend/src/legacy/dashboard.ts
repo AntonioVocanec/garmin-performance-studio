@@ -1242,7 +1242,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
         {key:"allActivity7d",joinMeasured:true,areaOpacity:.045,label:"Sve · 7 d",color:chartColors.sky,formatValue:value=>num(value,1),initiallySelected:false},
         {key:"allActivity42d",joinMeasured:true,areaOpacity:.045,label:"Sve · 42 d",color:chartColors.plum,formatValue:value=>num(value,1),initiallySelected:false},
       ];
-      note="Studio računa eksponencijalne prosjeke (7 i 42 dana) iz zabilježenog opterećenja aktivnosti. Ovo nije Garminov Acute Load. Linije spajaju poznata očitanja i preko praznih dana. Za prazne dane nema vrijednosti, a izračun od sljedećeg zapisa počinje iznova.";
+      note="OTKOR računa eksponencijalne prosjeke (7 i 42 dana) iz zabilježenog opterećenja aktivnosti. Ovo nije Garminov Acute Load. Linije spajaju poznata očitanja i preko praznih dana. Za prazne dane nema vrijednosti, a izračun od sljedećeg zapisa počinje iznova.";
       if(source.measurableRun<days || source.measurableAll<days)note+=` Potvrđeno opterećenje: trčanje ${source.measurableRun}/${days}, sve aktivnosti ${source.measurableAll}/${days} dana.`;
     }else{
       const daily=days===7;

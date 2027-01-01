@@ -7,7 +7,9 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icons/icon-192.png?v=6" type="image/png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png?v=6" />
-  <title>Garmin Performance Studio</title>
+  <title>OTKOR</title>
+  <meta name="application-name" content="OTKOR">
+  <meta name="apple-mobile-web-app-title" content="OTKOR">
   <script defer src="/training-outbox.js"></script>
 
 
@@ -148,11 +150,11 @@
         <p class="startup-note"></p>
       </div>
       <button class="btn" type="button" hidden>Pokušaj ponovno</button>
-      <a id="startup-recovery" hidden referrerpolicy="no-referrer">Pokreni Studio</a>
+      <a id="startup-recovery" hidden referrerpolicy="no-referrer">Pokreni OTKOR</a>
       <a id="startup-newtab" hidden target="_blank" rel="noopener noreferrer">Otvori u novoj kartici</a>
       <details id="offline-disclosure" hidden>
         <summary>Otvori dan bez veze</summary>
-        <div id="offline-day" role="status">Za lokalni sažetak prvo otvori Studio dok imaš vezu i uključi spremanje u postavkama Pregleda.</div>
+        <div id="offline-day" role="status">Za lokalni sažetak prvo otvori OTKOR dok imaš vezu i uključi spremanje u postavkama Pregleda.</div>
       </details>
     </div>
   </div>
@@ -207,7 +209,7 @@
         const attempt=++serial;
         retry.disabled=true;
         launch.hidden=newTab.hidden=true;
-        note.textContent='Provjeravam vezu sa Studijem…';
+        note.textContent='Provjeravam vezu s aplikacijom OTKOR…';
         const [health,control]=await Promise.all([
           json('/api/health'),json(new URL('status',helper))
         ]);
@@ -216,31 +218,31 @@
         const state=control?.service==='studio-recovery'?control.state:'';
         title.textContent='Dan se nije učitao';
         if(state==='maintenance'){
-          title.textContent='Studio se održava';
-          note.textContent='U tijeku je rad na Studiju. Pokretanje je privremeno zaključano. Možeš otvoriti spremljeni dan.';
+          title.textContent='OTKOR se održava';
+          note.textContent='Radovi su u tijeku. Pokretanje je privremeno zaključano. Možeš otvoriti spremljeni dan.';
         }else if(typeof health?.ok==='boolean' && typeof health.baseUrlConfigured==='boolean'){
           if(reopen){
-            retry.disabled=true;note.textContent='Veza je uspostavljena. Otvaram Studio…';
+            retry.disabled=true;note.textContent='Veza je uspostavljena. Otvaram OTKOR…';
             if(!gate.dataset.booted){
               const src=document.querySelector('link[rel="modulepreload"][href^="/assets/frontend-"]')?.getAttribute('href');
               try{if(src)sessionStorage.setItem('gps-failed-entry',src)}catch{/* storage unavailable */}
             }
             location.reload();return;
           }
-          note.textContent='Studio je dostupan. Pokušaj ponovno ili otvori istu stranicu u novoj kartici.';
+          note.textContent='OTKOR je dostupan. Pokušaj ponovno ili otvori istu stranicu u novoj kartici.';
           newTab.href=location.href;
           newTab.hidden=false;
         }else if(state==='stopped'){
-          title.textContent='Studio je zaustavljen';
+          title.textContent='OTKOR je zaustavljen';
           note.textContent='Pokretanje treba potvrditi na uparenom uređaju.';
           launch.hidden=false;
         }else if(state==='starting'||state==='busy'){
-          title.textContent=state==='starting'?'Studio se pokreće':'Studio je zauzet';
+          title.textContent=state==='starting'?'OTKOR se pokreće':'OTKOR je zauzet';
           note.textContent='Pričekaj trenutak pa ponovno provjeri vezu.';
         }else if(state==='unknown'||state==='running'){
-          note.textContent='Ne mogu sigurno potvrditi da je Studio zaustavljen. Pokretanje je zaključano.';
+          note.textContent='Ne mogu sigurno potvrditi da je OTKOR zaustavljen. Pokretanje je zaključano.';
         }else{
-          note.textContent=navigator.onLine?'Studio nije dostupan. Provjeri je li računalo uključeno i postoji li privatna veza.':'Nema mrežne veze. Otvori spremljeni dan ili pokušaj ponovno kad se veza vrati.';
+          note.textContent=navigator.onLine?'OTKOR nije dostupan. Provjeri je li računalo uključeno i postoji li privatna veza.':'Nema mrežne veze. Otvori spremljeni dan ili pokušaj ponovno kad se veza vrati.';
         }
       }
       function failed() {
@@ -289,7 +291,7 @@
           <path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
         </svg>
       </button>
-      <div class="brand">Performance Studio</div>
+      <div class="brand">OTKOR</div>
     </div>
     <div class="toolbar"><input id="date" type="date" autocomplete="off" aria-label="Datum pregleda"/><button class="btn" id="refresh">Osvježi podatke</button></div>
   </header>
@@ -588,7 +590,7 @@
           <button type="button" class="sg-retry" data-goals-retry hidden>Pokušaj ponovno</button>
           <dialog id="training-load-goal-editor" aria-labelledby="training-load-goal-edit-title">
             <h2 id="training-load-goal-edit-title" data-goals-editor-title>Dodaj novi cilj</h2>
-            <p class="sg-modal-copy">Ciljevi se spremaju u ovom Studiju i vidljivi su na uređajima koji mu mogu pristupiti.</p>
+            <p class="sg-modal-copy">Ciljevi se spremaju u aplikaciji OTKOR i vidljivi su na uređajima koji mu mogu pristupiti.</p>
             <div data-goals-chart hidden></div>
             <form>
               <label>Sport <select name="sport"></select></label>
@@ -826,7 +828,7 @@
     </p><div id="activity-watch-explanation" class="activity-watch-explanation" aria-live="polite" hidden>
       <strong id="activity-watch-explanation-title"></strong>
       <span id="activity-watch-explanation-text"></span>
-      <small>Boja je oznaka Studija. Broj je Garminova procjena.</small>
+      <small>Boja je oznaka aplikacije OTKOR. Broj je Garminova procjena.</small>
     </div><div class="activity-type" id="activity-type">—</div></div><span class="badge" id="activity-date">—</span></div><div class="activity-grid" id="activity-grid"></div>
       <div id="activity-conditions-root"></div>
       <div id="activity-gear" class="activity-gear"><div class="panel-title"><h3>Oprema</h3><span class="badge">Garmin</span></div><div id="activity-gear-items" class="gear-list"><div class="quiet">Učitavam povezanu opremu…</div></div></div>

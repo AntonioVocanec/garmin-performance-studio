@@ -7,7 +7,7 @@
   const span=$derived(data.summary.interval);
   const delta=$derived(next?.baseline ? next.actual-next.baseline : null);
   const influences=$derived([
-    ['Trenažno opterećenje',next?.trainingFeedback],['Prethodne noći',next?.sleepHistoryAdjustment],
+    ['Zahtjevnost treninga',next?.trainingFeedback],['Prethodne noći',next?.sleepHistoryAdjustment],
     ['Status HRV-a',next?.hrvAdjustment],['Drijemanje',next?.napAdjustment]
   ] as const);
   const normal=$derived(influences.every(([_,v])=>v==='NO_CHANGE'));

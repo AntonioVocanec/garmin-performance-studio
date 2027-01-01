@@ -183,7 +183,7 @@
       </section>
     </div>
     <p>Odaberi mjerenje na grafu ili koristi strelice. Home i End vode na prvo i zadnje mjerenje. Promjena je odabrana vrijednost umanjena za referentnu. Postotak pokazuje veličinu promjene u odnosu na referencu. Početna referenca je prva procjena u razdoblju.</p>
-    <p>Dan sa zapisom može sadržavati istu procjenu kao dan prije. Iz razlike se ne može utvrditi uzrok promjene. Studio uspoređuje zapise, a Garminova formula nije javno opisana u priručniku.</p>
+    <p>Dan sa zapisom može sadržavati istu procjenu kao dan prije. Iz razlike se ne može utvrditi uzrok promjene. OTKOR uspoređuje zapise, a Garminova formula nije javno opisana u priručniku.</p>
     <p>Izvor · Garmin Forerunner 970, Running Economy i Running Economy Ratings.</p>
   </details>
 </div>

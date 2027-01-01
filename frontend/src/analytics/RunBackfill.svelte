@@ -123,7 +123,7 @@
    {#if current.enabled}<button class="btn" disabled={busy} onclick={()=>sync('pause')}>Pauziraj</button>{/if}
    {#if current.enabled&&(current.deferred||current.windDeferred)}<button class="btn" disabled={busy||current.limited} onclick={()=>sync('retry')}>Ponovi odgođene</button>{/if}
   </div>
-  <small>Dohvat se nastavlja i kad zatvoriš stranicu. Unutar dnevnog ograničenja Studio može ponovno pokušati dohvatiti vremenske podatke za novija trčanja iz MCP-a nakon sat vremena, a ostale nedostupne zapise nakon 24 sata. Za novi izračun osvježi izvedbu.</small>
+  <small>Dohvat se nastavlja i kad zatvoriš stranicu. Unutar dnevnog ograničenja OTKOR može ponovno pokušati dohvatiti vremenske podatke za novija trčanja iz MCP-a nakon sat vremena, a ostale nedostupne zapise nakon 24 sata. Za novi izračun osvježi izvedbu.</small>
  {/if}
  {#if current?.wind!=null}
   {@const missing=current.windTotal!=null&&current.bothDone!=null?Math.max(0,current.windTotal-current.bothDone):null}

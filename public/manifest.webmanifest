@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Garmin Performance Studio",
-  "short_name": "Garmin Studio",
-  "description": "Osobni Garmin dashboard za trening, oporavak i san.",
+  "name": "OTKOR",
+  "short_name": "OTKOR",
+  "description": "Osobni dnevnik treninga, zdravlja, oporavka i prehrane.",
   "lang": "hr",
   "start_url": "/",
   "scope": "/",

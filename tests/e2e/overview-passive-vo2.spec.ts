@@ -8,7 +8,7 @@ function archive(present:boolean){
     dataDays:present?2:1, date:present?day:prior,watchValue:present?53:51,history:Array.from({length:365},(_,i)=>
       ({date:dateAt(day,i-364),value:i===363?51:i===364&&present?52.7:null}))};
 }
-test('visible Overview refreshes only the passive local VO2 row, preserves source date and skips inactive rows',async({page})=>{
+test('Overview no longer polls for the removed VO2 tab',async({page})=>{
   await page.clock.install({time:new Date(day+'T09:00:00Z')});
   await mockDashboardApi(page,{expandedOverview:true});
   let dashboards=0,version=1;const conditional:Array<string|undefined>=[];
@@ -25,16 +25,15 @@ test('visible Overview refreshes only the passive local VO2 row, preserves sourc
     return r.fulfill({json:archive(version===2),headers:{etag}});
   });
   await page.goto('/#day-movement');
-  const scope=page.locator('#day-movement'), tab=scope.getByRole('button',{name:'Kretanje',exact:true});
-  const v=scope.locator('dl div').filter({has:page.locator('dt').filter({hasText:/VO₂ max/i})});
-  await scope.locator('.additional summary').click();
-  await expect(tab).toBeVisible();await page.clock.fastForward(61000);expect(conditional).toHaveLength(0);
-  await tab.click();await expect(v).toContainText('51 ml/kg/min');await expect(v).toContainText(/9\. 03\./);
-  await expect.poll(()=>conditional.length).toBe(1);const reads=dashboards;
-  await page.clock.fastForward(61000);await expect.poll(()=>conditional.at(-1)).toBe('"v1"');
-  await expect(v).not.toContainText('53 ml/kg/min');
-  version=2;await page.clock.fastForward(61000);await expect(v).toContainText('53 ml/kg/min');await expect(v).toContainText(/10\. 03\./);
+  const scope=page.locator('#day-movement');
+  await expect(scope.locator('.goals-list')).toBeVisible();
+  await expect(scope.locator('.additional,.ov-switch')).toHaveCount(0);
+  await page.clock.fastForward(61000);
+  const reads=dashboards;
+  version=2;
+  await page.clock.fastForward(61000);
+  await scope.locator('.v1-fold').click();
+  await page.clock.fastForward(61000);
+  expect(conditional).toHaveLength(0);
   expect(dashboards).toBe(reads);
-  await scope.getByRole('button',{name:'Oporavak',exact:true}).click();
-  const stopped=conditional.length;await page.clock.fastForward(61000);expect(conditional).toHaveLength(stopped);
 });

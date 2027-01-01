@@ -25,7 +25,7 @@ function paint(host,m) {
   const count=rows.filter(r=>r.band).length, acute=rows.filter(r=>r.acute!=null).length
   const chartRows=observedChartRows(rows,['acute','chronicLoad'])
   const header=el('h4','Training Load · Acute Load','chronic-history-heading')
-  const label=el('p','Optimalni raspon · Studio. Procjena iz potvrđenog Garmin Chronic Loada (0,8–1,5×), nije Garminov izvorni raspon.','note')
+  const label=el('p','Optimalni raspon · OTKOR. Procjena iz potvrđenog Garmin Chronic Loada (0,8–1,5×), nije Garminov izvorni raspon.','note')
   const context=el('p',String(count)+'/'+m.period+' dana s potvrđenim Chronic Loadom · '+acute+'/'+m.period+' s potvrđenim Acute Loadom.','note')
   context.setAttribute('role','status')
   const chart=el('div','','chronic-history-chart')

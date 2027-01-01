@@ -206,7 +206,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Garmin Performance Studio API",
+    title="OTKOR API",
     description="Lokalni API za Garmin sažetke, Runna raspored i osobni dnevnik.",
     version="1.0.0",
     docs_url="/api/docs",
@@ -379,7 +379,7 @@ def request_size_error(request: Request) -> JSONResponse | None:
             return JSONResponse(status_code=400, content={"ok": False, "error": "Neispravna veličina zahtjeva."})
         if content_length > limit:
             return JSONResponse(status_code=413, content={"ok": False, "error": "Odabrani PDF nalazi premašuju dopuštenu veličinu."})
-    elif (request.method == "POST" and request.url.path in {"/api/journal", "/api/journal/events"}) or (
+    elif (request.method == "POST" and request.url.path in {"/api/journal", "/api/journal/events", "/api/analytics/sleep/interpret"}) or (
         request.method == "POST" and request.url.path.startswith("/api/activities/") and request.url.path.endswith("/rpe")
     ) or (
         request.method == "PUT" and request.url.path.startswith("/api/lab-reports/") and "/results/" in request.url.path
@@ -906,6 +906,25 @@ def dated_sleep_report(response: Response, day: Annotated[date, Query(alias='dat
         raise unavailable
     response.headers.update(headers)
     return result
+
+
+class SleepInterpretationRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    day: date
+    approval: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
+
+
+@app.post('/api/analytics/sleep/interpret', tags=['analytics'])
+def interpret_sleep(body: SleepInterpretationRequest, request: Request, response: Response):
+    from studio_analytics import sleep_ai
+    from studio_analytics.private_history_requests import same_origin
+    same_origin(request, writing=True)
+    response.headers['Cache-Control'] = 'private, no-store'
+    if (request.headers.get('content-type', '').partition(';')[0].strip().lower() != 'application/json'
+            or request.headers.get('x-studio-sleep') != ('preview' if body.approval is None else 'confirm')):
+        raise HTTPException(403, 'Pregledaj izvještaj pa potvrdi slanje.', headers={'Cache-Control': 'private, no-store'})
+    report = dated_sleep_report(response, body.day, 1)
+    return sleep_ai.interpret(core, report, body.approval)
 
 
 @app.get("/api/analytics/hill-history", tags=["analytics"])

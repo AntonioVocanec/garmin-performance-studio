@@ -21,7 +21,7 @@
     <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#87e8cb" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4">
       <path d="M2 23 13 5l5 8M9 26 21 9l9 17H16l4-6"/>
     </svg>
-    <b>Performance Studio</b><span>Offline</span>
+    <b>OTKOR</b><span>Offline</span>
   </div>
   {#if personal?.analysis}
     <div class="calendar" role="group" aria-label="Datum pregleda">

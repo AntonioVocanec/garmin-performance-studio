@@ -14,9 +14,8 @@ export function level(score: number | null) {
 export function remaining(minutes: number | null) {
   if (minutes === null || !Number.isInteger(minutes) || minutes < 0) return 'Nema podatka';
   if (!minutes) return 'Oporavak završen';
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return [hours && hours + ' h', rest && rest + ' min'].filter(Boolean).join(' ');
+  const hours = Math.round(minutes / 60);
+  return hours ? hours + ' h' : 'Manje od 1 h';
 }
 
 export type Snapshot = {

@@ -51,7 +51,7 @@
   const movement=$derived([s.movement?.steps,s.movement?.minutes,(s.payload.normalized.overviewSweat as {entries?:unknown[]})?.entries?.length||null,s.calories?.active].some(v=>v!=null));
   const eligible=(key:Card)=>{
     if(key==='ciljevi')return !future&&(movement||s.calories?.resting!=null||
-      s.calories?.total!=null||Object.values(h.coverage).some(v=>v!=='missing')||revealed.includes(key));
+      s.calories?.total!=null||revealed.includes(key));
     return true;
   };
   const titleOf=(key:Card)=>future&&key==='tijek'?'Raspored dana':catalog[key][0];
@@ -247,7 +247,7 @@
             <button class="v1-link" onclick={()=>jump('vrijeme')}>Provjeri uvjete <Mark name="down"/></button>
           {:else if !future}
             {#if key==='tijek'}<V1Flow {s}/>
-            {:else if key==='ciljevi'}<V1Goals {s} {h} visible={foreground&&!closed&&!!place} bind:this={goals}/>
+            {:else if key==='ciljevi'}<V1Goals {s} visible={foreground&&!closed&&!!place} bind:this={goals}/>
             {/if}
           {/if}
         </section>
