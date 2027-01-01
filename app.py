@@ -569,6 +569,11 @@ def weather_radar_base() -> Response:
     return JSONResponse(radar_basemap(), headers={"Cache-Control": "private, max-age=86400"})
 
 
+@app.get("/api/weather/radar/forecast", tags=["weather"])
+def weather_radar_forecast() -> Response:
+    return JSONResponse(radar.forecast(), headers={"Cache-Control": "private, no-store"})
+
+
 @app.get("/api/weather/radar/{stamp}", tags=["weather"])
 def weather_radar_tile(stamp: int) -> Response:
     image = radar.image(stamp)

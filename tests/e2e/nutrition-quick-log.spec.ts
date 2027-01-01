@@ -4,6 +4,72 @@ import { mockDashboardApi } from './fixtures';
 // These tests intercept diary responses. The service worker has its own integration suite.
 test.use({serviceWorkers:'block'});
 
+for(const width of [320,390,1366]) test('Dodaj unos prikazuje kalorije pri upisu bez spremanja · '+width,async({page},info)=>{
+  await mockDashboardApi(page)
+  const foods=[
+    {name:'Yogurt natural',unit:'g',nutrients:{kcal:'61'}},
+    {name:'Napitak',unit:'ml',nutritionData:{basis:'100ml'},nutrients:{kcal:'42'}},
+    {name:'Banana',unit:'piece',gramsPerUnit:'120',nutritionData:{basis:'100g',preferredQuantityUnit:'piece'},nutrients:{kcal:'89'}},
+    {name:'Kruška',unit:'g',nutrients:{kcal:null}},
+    {name:'Voda',unit:'ml',nutritionData:{basis:'100ml'},nutrients:{kcal:0}},
+    {name:'Neizvagano',unit:'piece',nutrients:{kcal:'200'}}
+  ].map((food,i)=>({id:'instant-food-'+i,version:1,state:'raw',active:true,gramsPerUnit:null,...food}))
+  await page.route('**/api/nutrition/energy?**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable'}}}))
+  await page.route('**/api/nutrition/foods',r=>r.fulfill({json:{ok:true,data:foods}}))
+  await page.route('**/api/nutrition/diary/recent-foods?*',r=>r.fulfill({json:{ok:true,data:[]}}))
+  let writes=0
+  page.on('request',r=>{if(r.url().includes('/api/nutrition/diary/entries')&&r.method()!=='GET')writes++})
+  await page.setViewportSize({width,height:width<600?650:830})
+  if(width===390)await page.emulateMedia({colorScheme:'light'})
+  await page.goto('/#nutrition-overview')
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click()
+  const modal=page.getByRole('dialog',{name:'Dodaj obrok'})
+  const query=modal.getByRole('searchbox',{name:'Pretraži namirnice'})
+  const qty=modal.getByRole('textbox',{name:/Količina ·/})
+  const energy=modal.getByRole('status',{name:'Kalorije za odabranu količinu'})
+  const choose=async (name:string)=>{
+    await query.fill(name)
+    await expect(energy).toHaveCount(0)
+    await modal.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button',{name:new RegExp(name,'i')}).click()
+    await expect(qty).toBeFocused()
+  }
+  await choose('yogurt')
+  for(const [amount,expected] of [['4','2,4'],['40','24,4'],['400','244']]){
+    await qty.fill(amount)
+    await expect(energy).toHaveText(expected+' kcal')
+    await expect(qty).toBeFocused()
+  }
+  if(width===320)await page.setViewportSize({width,height:420})
+  await qty.scrollIntoViewIfNeeded()
+  await expect(energy).toBeInViewport({ratio:1})
+  await expect(modal.locator('footer')).toBeInViewport({ratio:1})
+  expect(await modal.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1)
+  await modal.screenshot({path:info.outputPath('kcal-'+width+'.png')})
+  for(const amount of ['','0','-1','1e2','1.0001','12,','abc']){
+    await qty.fill(amount)
+    await expect(energy).toHaveText('')
+  }
+  await qty.fill('125,5')
+  await expect(energy).toHaveText('76,6 kcal')
+  await choose('Napitak')
+  await qty.fill('250')
+  await expect(energy).toHaveText('105 kcal')
+  await choose('Banana')
+  await qty.fill('1,5')
+  await expect(energy).toHaveText('160,2 kcal')
+  await modal.getByLabel('Jedinica količine').selectOption('g')
+  await expect(qty).toHaveValue('180')
+  await expect(energy).toHaveText('160,2 kcal')
+  await qty.fill('100')
+  await expect(energy).toHaveText('89 kcal')
+  for(const [name,value] of [['Kruška','— kcal'],['Voda','0 kcal'],['Neizvagano','— kcal']]){
+    await choose(name)
+    await qty.fill('1')
+    await expect(energy).toHaveText(value)
+  }
+  expect(writes).toBe(0)
+})
+
 test('reuses the corrected portion and retries a committed diary write once', async ({ page, request }) => {
   const name = 'Zobene za brzi unos ' + crypto.randomUUID();
   const post = async (path: string, data: object) => {

@@ -19,7 +19,8 @@ test('the integrated weather card retries a failed transport by keyboard without
     return attempts===1?route.abort():route.fulfill({json:response});
   });
   await page.goto('/#day-weather');
-  const card=page.locator('#day-weather');
+  // The adjacent radar has independent loading and error announcements.
+  const card=page.locator('#day-weather .v1-forecast');
   await expect(card.getByRole('status')).toContainText('nije dostupna');
   await expect(page.locator('[data-health=hrv]')).toContainText('64');
   const retry=card.getByRole('button',{name:'Osvježi prognozu'});

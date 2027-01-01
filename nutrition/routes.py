@@ -138,7 +138,7 @@ def create_router(core):
 
     @router.put('/profile', response_model=Response)
     def save_profile(body: m.Profile):
-        data = body.model_dump(exclude=(set(LABEL_KEYS) | {'calorieGoalMode', 'macroShares', 'micronutrientGoals'}) - body.model_fields_set)
+        data = body.model_dump(exclude=(set(LABEL_KEYS) | {'calorieGoalMode', 'calorieAdjustment', 'macroShares', 'micronutrientGoals'}) - body.model_fields_set)
         return run(lambda: service.save_profile(data))
 
     @router.put('/profile/diary-stock', response_model=Response)

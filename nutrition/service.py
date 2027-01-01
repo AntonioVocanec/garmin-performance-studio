@@ -56,7 +56,14 @@ class NutritionService:
             if profile['version'] != data['expectedVersion']:
                 raise DomainError('Profil je u međuvremenu izmijenjen.')
             validate_grams = 'macroShares' in data and data['macroShares'] is None
-            data = {**{field: profile[field] for field in (*LABEL_KEYS, 'calorieGoalMode', 'macroShares', 'micronutrientGoals') if field in profile}, **data}
+            data = {**{field: profile[field] for field in (*LABEL_KEYS, 'calorieGoalMode', 'calorieAdjustment', 'macroShares', 'micronutrientGoals') if field in profile}, **data}
+            adjustment = data.get('calorieAdjustment', 0)
+            if str(data['effectiveDate']) < str(self.today()):
+                if adjustment != profile.get('calorieAdjustment', 0):
+                    raise DomainError('Za promjenu prilagodbe odaberi današnji ili budući datum.', 422)
+                # A profile edit on an older day must not apply today's preference to that day.
+                day = date.fromisoformat(str(data['effectiveDate']))
+                adjustment = next(self.target_periods(db, day, day))[1].get('calorieAdjustment', 0)
             version = profile['version'] + 1
             for field in ('mealSettings', 'mealTargets', 'ignoreDiaryStockShortages', 'ignoreSupplementStockShortages'):
                 if field in profile:
@@ -74,6 +81,8 @@ class NutritionService:
                 targets['micronutrientGoals'] = data['micronutrientGoals']
             if data.get('calorieGoalMode') == 'garmin':
                 targets['calorieGoalMode'] = 'garmin'
+                if adjustment:
+                    targets['calorieAdjustment'] = str(adjustment)
             db.execute('INSERT INTO nutrition_target_periods VALUES (?,?) ON CONFLICT(effective_date) DO UPDATE SET data_json=excluded.data_json',
                        (str(data['effectiveDate']), dumps(targets)))
             return {**data, 'version': version}
@@ -1259,7 +1268,13 @@ class NutritionService:
             if day in auto_days:
                 goal = garmin.get(date.fromisoformat(day), {})
                 value = goal.get('targetCalories')
-                targets['calories'] = frozen.get(day, text(Decimal(str(value))) if value is not None else None)
+                # Frozen values are always the unadjusted Garmin reference, including legacy rows.
+                base = frozen.get(day, text(value) if value is not None else None)
+                targets['calories'] = base
+                if targets.get('calorieAdjustment'):
+                    targets['maintenanceCalories'] = base
+                    adjusted = Decimal(base) + int(targets['calorieAdjustment']) if base is not None else None
+                    targets['calories'] = text(adjusted) if adjusted is not None and adjusted > 0 else None
                 targets['calorieGoalProvisional'] = day not in frozen and (
                     date.fromisoformat(day) >= self.today() or goal.get('provisional') is True)
             if shares := targets.get('macroShares'):
@@ -1273,11 +1288,12 @@ class NutritionService:
     def freeze_completed_goal(self, db, day, targets, *, provisional=False):
         if (not provisional and day < self.today() and targets.get('calorieGoalMode') == 'garmin'
                 and targets.get('calories') is not None):
-            db.execute('INSERT OR IGNORE INTO nutrition_final_garmin_targets VALUES (?,?)', (str(day), targets['calories']))
+            db.execute('INSERT OR IGNORE INTO nutrition_final_garmin_targets VALUES (?,?)', (str(day), targets.get('maintenanceCalories', targets['calories'])))
 
     def finalize_resolved_goals(self, summaries):
         today = str(self.today())
-        completed = {item['date']: item['targets']['calories'] for item in summaries
+        completed = {item['date']: item['targets'].get('maintenanceCalories', item['targets']['calories'])
+                     for item in summaries
                      if item['complete'] and item['date'] < today
                      and not item.get('calorieGoalProvisional', False)
                      and item['targets'].get('calorieGoalMode') == 'garmin'

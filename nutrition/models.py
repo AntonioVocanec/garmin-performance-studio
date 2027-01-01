@@ -145,6 +145,7 @@ class Profile(Input):
     macroShares: MacroShares | None = None
     micronutrientGoals: dict[Annotated[str, Field(pattern=r'^[a-z][a-z0-9-]{0,39}$')], Positive] = Field(default_factory=dict, max_length=27)
     calorieGoalMode: Literal['manual', 'garmin'] = 'manual'
+    calorieAdjustment: int = Field(0, strict=True, ge=-1000, le=1000, multiple_of=10)
     calories: Positive | None = None
     protein: Number | None = None
     carbs: Number | None = None

@@ -1,11 +1,12 @@
 <script lang="ts">
  import {onMount,tick,untrack} from 'svelte';
  import {captureOnBackground,takeCheckpoint,checkpointTab} from '../lib/tabResume';
- import { fmt, nutritionApi, type CalorieGoalMode, type GarminCalorieGoal, type MacroKey, type Profile } from '../lib/nutritionApi';
+ import { fmt, nutritionApi, type CalorieGoalMode, type Diary, type GarminCalorieGoal, type MacroKey, type Profile } from '../lib/nutritionApi';
+ import {adjustmentLabel} from '../lib/energyBalance';
  import {micronutrientReferences} from './micronutrientReferences';
  import type {CalendarPreference} from './NutritionCalendar.svelte';
- let {profile,date,onchange,onprofilesaved,ready=true,compact=false,calendarPreference,oncalendarpreference}:{
-   ready?:boolean;compact?:boolean;profile:Profile;date:string;onchange:()=>Promise<void>;onprofilesaved:(value:Profile)=>void;
+ let {profile,date,past,dayTargets,onchange,onprofilesaved,ready=true,compact=false,calendarPreference,oncalendarpreference}:{
+   ready?:boolean;compact?:boolean;profile:Profile;date:string;past:boolean;dayTargets:Diary['targets']|null;onchange:()=>Promise<void>;onprofilesaved:(value:Profile)=>void;
    calendarPreference:CalendarPreference;oncalendarpreference:(preference:CalendarPreference)=>void;
  }=$props();
  let calendarMode=$state<CalendarPreference['mode']>('garmin');
@@ -33,7 +34,15 @@
  let microGoals=$state<Record<string,string>>({});
  let newMicro=$state('');
  let adjustPreview=$state<{budget:number; values:Record<MacroKey,string>}|null>(null);
- const budget=$derived(calorieGoalMode==='garmin'?automatic?.targetCalories??0:valueOf(form.calories));
+ let calorieAdjustment=$state(0);
+ const datedAdjustment=$derived(Number(dayTargets?.calorieAdjustment??0));
+ const adjustment=$derived(past?datedAdjustment:calorieAdjustment);
+ const automaticBudget=$derived(automatic?.targetCalories==null?null:automatic.targetCalories+adjustment);
+ const budget=$derived(calorieGoalMode==='garmin'?Math.max(0,automaticBudget??0):valueOf(form.calories));
+ function nudge(step:number){
+   calorieAdjustment=Math.max(-1000,Math.min(1000,calorieAdjustment+step));
+   checkpointTab();
+ }
  const shareTotal=$derived(macros.reduce((sum,key)=>sum+valueOf(shares[key]),0));
  const macroEnergy=$derived(macros.reduce((sum,key)=>sum+valueOf(form[key])*macroFactors[key],0));
  const excess=$derived(budget>0&&macroEnergy-budget>.00001);
@@ -95,7 +104,7 @@
    finally{busy=false}
  }
  let profileTrigger:HTMLButtonElement;
- const captureProfile=()=>open && !busy ? ({expectedVersion,form,calorieGoalMode,macroMode,shares,
+ const captureProfile=()=>open && !busy ? ({expectedVersion,form,calorieGoalMode,calorieAdjustment,macroMode,shares,
    optional,microGoals,newMicro,adjustPreview,preferFrozen,calendarMode,calendarBudget}) : null;
  let pendingProfile=$state<ReturnType<typeof captureProfile>>(null);
  onMount(()=>{
@@ -107,7 +116,7 @@
    untrack(()=>{
      const saved=pendingProfile!;
      pendingProfile=null;
-     ({expectedVersion,form,calorieGoalMode,macroMode,shares,optional,microGoals,newMicro,adjustPreview,
+     ({expectedVersion,form,calorieGoalMode,calorieAdjustment=profile.calorieAdjustment??0,macroMode,shares,optional,microGoals,newMicro,adjustPreview,
        preferFrozen,calendarMode,calendarBudget}=saved);
      opener=profileTrigger;open=true;dialog.showModal();
    });
@@ -118,6 +127,8 @@
    stockError='';
    expectedVersion=profile.version;
    calorieGoalMode=profile.calorieGoalMode??'manual';
+   // A future profile save must not overwrite the adjustment that applies to this date.
+   calorieAdjustment=dayTargets?.calorieGoalMode==='garmin'?datedAdjustment:profile.calorieAdjustment??0;
    macroMode=profile.macroShares?'shares':'grams';
    shares=profile.macroShares?{...profile.macroShares}:{carbs:'55',protein:'25',fat:'20'};
    optional=Object.fromEntries(optionalGoals.map(key=>[key,profile[key]!=null]));
@@ -169,6 +180,10 @@
   e.preventDefault();if(busy)return;busy=true;error='';
   try{
    const body:Record<string,unknown>={expectedVersion,effectiveDate:date,calorieGoalMode,preferFrozen,sportsRules:profile.sportsRules??[]};
+   if(calorieGoalMode==='garmin' && !past){
+     if(automaticBudget!==null && automaticBudget<=0)throw new Error('Smanji deficit kako bi dnevni cilj bio veći od nule.');
+     body.calorieAdjustment=calorieAdjustment;
+   }
    for(const key of Object.keys(form)){
     if(['restrictions','allergens','excludedFoods','methods'].includes(key))
      body[key]=form[key].split(',').map(value=>value.trim()).filter(Boolean);
@@ -232,6 +247,30 @@
    {#if calorieGoalMode==='manual'}
      <label>Energija · kcal<input bind:value={form.calories} inputmode="decimal" maxlength="500"/></label>
    {:else}
+     {#if !past}
+       <div class="goal-offset">
+         <div class="offset-heading">
+           <label for="calorie-offset">Prilagodba cilja</label>
+           <output for="calorie-offset">{adjustmentLabel(adjustment)}</output>
+         </div>
+         <div class="offset-controls">
+           <button class="btn" type="button" aria-label="Smanji cilj za 10 kcal" disabled={busy||adjustment<=-1000} onclick={()=>nudge(-10)}>−</button>
+           <div class="offset-track" style:--start={50+Math.min(0,adjustment)/20+'%'} style:--length={Math.abs(adjustment)/20+'%'}>
+             <input id="calorie-offset" type="range" min="-1000" max="1000" step="10" bind:value={calorieAdjustment}
+               aria-valuetext={adjustmentLabel(adjustment)} aria-describedby="calorie-offset-detail" disabled={busy}/>
+           </div>
+           <button class="btn" type="button" aria-label="Povećaj cilj za 10 kcal" disabled={busy||adjustment>=1000} onclick={()=>nudge(10)}>+</button>
+         </div>
+         <div class="offset-scale">
+           <span>Deficit</span>
+           <button class="btn" type="button" aria-label="Vrati na održavanje" onclick={()=>{calorieAdjustment=0;checkpointTab()}}>Održavanje</button>
+           <span>Suficit</span>
+         </div>
+         <small id="calorie-offset-detail">Tipke mijenjaju cilj za 10 kcal. Održavanje vraća prilagodbu na nulu.</small>
+       </div>
+     {:else}
+       <p class="quiet">{adjustmentLabel(adjustment)} · Prilagodbu možeš mijenjati od danas.</p>
+     {/if}
      {#if automaticFailed||automatic?.status==='unavailable'}
        <p role="status">Garminova potrošnja trenutno nije dostupna.</p>
      {:else if automatic===null}
@@ -240,9 +279,15 @@
        <dl class="calorie-goal-values">
          <div><dt>Baza u mirovanju</dt><dd>{automatic.restingCalories===null?'Nema podataka':fmt(automatic.restingCalories)+' kcal'}</dd></div>
          <div><dt>Aktivne kalorije</dt><dd>{automatic.activeCalories===null?'Nema podataka':fmt(automatic.activeCalories)+' kcal'}</dd></div>
+         {#if adjustment && automatic.targetCalories!=null}
+           <div><dt>Procjena održavanja</dt><dd>{fmt(automatic.targetCalories)} kcal</dd></div>
+         {/if}
          <div><dt>{automatic.provisional?'Privremeni dnevni cilj':'Dnevni cilj'}</dt>
-           <dd>{automatic.targetCalories===null?'Čeka podatke':fmt(automatic.targetCalories)+' kcal'}</dd></div>
+           <dd>{automaticBudget===null?'Čeka podatke':automaticBudget>0?fmt(automaticBudget)+' kcal':'—'}</dd></div>
        </dl>
+       {#if automaticBudget!==null && automaticBudget<=0}
+         <p class="error" role="status">Odabrani deficit doseže ili prelazi procjenu održavanja.</p>
+       {/if}
        {#if automatic.daysUsed}
          <p class="quiet">Garminova baza · mirovanje za cijeli prethodni dan.</p>
        {:else}
@@ -350,7 +395,8 @@
  .profile-save-lock {display:contents}
  .btn.compact {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.35rem}
  .nutrition-profile {width:min(42rem,calc(100% - 1.5rem));max-height:calc(100dvh - 2rem);overflow:auto;background:var(--surface);color:var(--text);overscroll-behavior:contain}
- .profile-header {position:sticky;top:0;z-index:1;background:var(--surface);padding-bottom:.55rem;border-bottom:1px solid var(--line);margin-bottom:.75rem}
+ .profile-header {position:sticky;top:-1rem;z-index:1;background:var(--surface);padding:1rem 0 .55rem;
+   border-bottom:1px solid var(--line);margin:-1rem 0 .75rem}
 
  .calorie-goal {min-width:0;margin:0;padding:.75rem;display:grid;gap:.45rem;border:1px solid var(--line);border-radius:.5rem}
  .calorie-goal>button {justify-self:start}
@@ -359,6 +405,27 @@
  .automatic-goal-track::before {content:'';width:1rem;height:1rem;border-radius:50%;background:var(--text)}
  .automatic-goal-switch[aria-checked=true] .automatic-goal-track {justify-content:flex-end;background:var(--cyan)}
  .automatic-goal-switch[aria-checked=true] .automatic-goal-track::before {background:var(--bg)}
+ .goal-offset {margin:.8rem 0;border-block:1px solid var(--line);padding:.8rem 0}
+ .offset-heading,.offset-scale {display:flex;justify-content:space-between;align-items:center;gap:.2rem .5rem;flex-wrap:wrap}
+ .offset-heading label,.offset-heading output {color:var(--text);font-size:.94rem;font-weight:600;line-height:1.35}
+ .offset-heading output {font-variant-numeric:tabular-nums}
+ .offset-controls {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.55rem;margin:.5rem 0 .15rem}
+ .offset-controls button {width:44px;height:44px;padding:0;display:grid;place-items:center;line-height:1;font-size:1.25rem}
+ .offset-track {position:relative}
+ .offset-track::before,.offset-track::after {position:absolute;content:'';height:5px;top:calc(50% - 2.5px);border-radius:8px;pointer-events:none}
+ .offset-track::before {background:var(--line);width:100%}
+ .offset-track::after {left:var(--start);width:var(--length);background:var(--ui-action,var(--cyan))}
+ input#calorie-offset {appearance:none;display:block;position:relative;z-index:1;cursor:pointer;background:transparent;
+   margin:0;padding:0;width:100%;height:44px;border:0;box-shadow:none;border-radius:8px}
+ #calorie-offset:focus-visible {outline:2px solid var(--ui-focus,var(--cyan));outline-offset:1px}
+ #calorie-offset::-webkit-slider-thumb {appearance:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--surface);
+   background:var(--ui-action,var(--cyan));box-shadow:0 0 0 1px var(--ui-action,var(--cyan))}
+ #calorie-offset::-moz-range-thumb {width:16px;height:16px;border-radius:50%;border:2px solid var(--surface);
+   background:var(--ui-action,var(--cyan));box-shadow:0 0 0 1px var(--ui-action,var(--cyan))}
+ .offset-scale,.goal-offset small {color:var(--muted);font-size:.85rem}
+ .offset-scale button {min-height:44px;padding:.3rem .6rem;font-size:inherit}
+ .goal-offset small {display:block;margin-top:.5rem}
+ @media (forced-colors:active) {input#calorie-offset {appearance:auto}.offset-track::after,.offset-track::before {display:none}}
  .calorie-goal-values {display:grid;gap:.6rem;margin:.5rem 0 0}
  .calorie-goal-values div {display:flex;justify-content:space-between;align-items:baseline;gap:.4rem 1rem;flex-wrap:wrap}
  .calorie-goal-values dd {margin:0;font-weight:650;font-variant-numeric:tabular-nums}

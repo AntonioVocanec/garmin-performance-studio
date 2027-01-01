@@ -33,8 +33,9 @@
     document.querySelector<HTMLDetailsElement>('#sleep-analysis-panel')?.open;
   async function load(force=false){
     const value=document.querySelector<HTMLInputElement>('#date')?.value || zagrebToday();
-    if(value!==day||period!==1||!viewIsActive('performance')||
-       !document.querySelector<HTMLDetailsElement>('#sleep-analysis-panel')?.open)explain=false;
+    const away=!viewIsActive('performance')||!document.querySelector<HTMLDetailsElement>('#sleep-analysis-panel')?.open;
+    if(value!==day||period!==1||away)explain=false;
+    if(away)period=1;
     if (!isOpen()){
       if(active){active.abort();active=undefined;loading=false;}
       resume=true;
@@ -86,7 +87,15 @@
 
 <div class="sleep-tool" data-sleep>
   <div class="sleep-header">
-    <div><h2>San</h2>{#if day}<time datetime={day}>{dateText(day,true)} {day.slice(0,4)}.</time>{/if}</div>
+    <div>
+      <h2>San</h2>
+      {#if day}
+        <time datetime={day}>{dateText(day,true)} {day.slice(0,4)}.</time>
+        {#if day!==zagrebToday()}
+          <button type="button" class="sleep-link today" onclick={()=>{period=1;changeDate(zagrebToday())}}>Danas</button>
+        {/if}
+      {/if}
+    </div>
     <div class="sleep-options" role="group" aria-label="Razdoblje sna">
       {#each periods as [value,label]}
         <button type="button" aria-pressed={period===value} onclick={()=>{period=value;void load()}}>{label}</button>
@@ -209,6 +218,7 @@
   .sleep-tool :global(button.sleep-link){font-size:.875rem;color:var(--ui-action);padding-inline:2px;text-decoration:underline;text-underline-offset:.2em}
   .sleep-header,.sleep-header>div:first-child,.sleep-tabs,.night-grade,.night-empty{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .sleep-header{justify-content:space-between}
+  .sleep-header .today{min-width:52px}
   .sleep-header h2{color:var(--ui-ink);font-size:var(--studio-title);font-weight:690;letter-spacing:-.03em}
   .sleep-header time{font-size:.9rem;color:var(--ui-soft)}
   .sleep-tabs{border-bottom:1px solid var(--ui-edge);gap:clamp(18px,3.2cqi,34px);margin-top:9px}

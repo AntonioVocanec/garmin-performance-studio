@@ -55,6 +55,101 @@ const openSleep=async(page:Page)=>{
 };
 const command=(page:Page,name:string)=>page.locator(tool).getByRole('button',{name,exact:true});
 
+const selectNight=async(page:Page,value:string)=>{
+  await page.locator('#date').evaluate((input:HTMLInputElement,v)=>{
+    input.value=v;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  },value);
+  await expect(page.locator('#date')).toHaveValue(value);
+};
+const sleepDay=(page:Page)=>page.locator(tool+' .sleep-header time');
+
+test('Tijek dana otvara odabranu noć, a Danas iz povijesti vraća jednu današnju noć',async({page},info)=>{
+  const {requests,errors}=await setup(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#day-flow');
+  await selectNight(page,'2026-01-01');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2026-01-01');
+  const link=page.locator('#day-flow [data-action="sleep"]');
+  await expect(link).toBeVisible();
+  await link.press('Enter');
+  await expect(sleepDay(page)).toHaveAttribute('datetime','2026-01-01');
+  await expect(page.locator(tool+' .night-grade')).toBeVisible();
+  expect(requests).toEqual(['2026-01-01']);
+  await command(page,'7 dana').click();
+  await expect(page.locator(tool+' .history-bars svg rect')).toHaveCount(7);
+  const today=command(page,'Danas');
+  await expect(today).toBeVisible();
+  await page.locator(tool+' .sleep-header').screenshot({path:info.outputPath('sleep-today.png')});
+  await today.press('Enter');
+  await expect(today).toHaveCount(0);
+  await expect(command(page,'1 dan')).toHaveAttribute('aria-pressed','true');
+  await expect(sleepDay(page)).toHaveAttribute('datetime',date);
+  await expect(page.locator('#date')).toHaveValue(date);
+  await expect(page.locator(tool+' .night-grade')).toBeVisible();
+  expect(requests).toEqual(['2026-01-01','2026-01-01',date]);
+  expect(errors).toEqual([]);
+});
+
+test('San pri povratku iz drugog alata prati danas, a u otvorenom prikazu čuva noć',async({page})=>{
+  const {requests,errors}=await setup(page);
+  await page.goto('/#sleep-analysis');
+  await expect(page.locator(tool+' .night-grade')).toBeVisible();
+  await selectNight(page,'2026-01-01');
+  await expect(sleepDay(page)).toHaveAttribute('datetime','2026-01-01');
+  await command(page,'Sleep Coach').click();
+  await expect(page.locator(tool+' .recommendation')).toBeVisible();
+  await page.evaluate(()=>window.dispatchEvent(new Event('analytics:dashboard')));
+  await expect(page.locator('#date')).toHaveValue('2026-01-01');
+  await page.locator('a[data-dashboard-view="performance"][href="#training-readiness"]').press('Enter');
+  await expect(page).toHaveURL(/#training-readiness$/);
+  await expect(page.locator('#date')).toHaveValue('2026-01-01');
+  const start=requests.length;
+  await page.locator('a[data-dashboard-view="performance"][href="#sleep-analysis"]').press('Enter');
+  await expect(sleepDay(page)).toHaveAttribute('datetime',date);
+  await expect(page.locator('#date')).toHaveValue(date);
+  await expect(page.locator(tool+' .recommendation')).toBeVisible();
+  expect(requests.slice(start)).toEqual([date]);
+  expect(errors).toEqual([]);
+});
+
+test('San na povratku iz druge kartice računa današnji datum u Zagrebu',async({page})=>{
+  const {errors}=await setup(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#sleep-analysis');
+  await expect(page.locator(tool+' .night-grade')).toBeVisible();
+  await selectNight(page,'2026-01-01');
+  await expect(sleepDay(page)).toHaveAttribute('datetime','2026-01-01');
+  await page.getByRole('tab',{name:'Pregled',exact:true}).click();
+  await page.clock.setFixedTime(new Date('2026-01-02T23:10:00Z'));
+  await page.getByRole('tab',{name:'Trening & Load'}).click();
+  await expect(page).toHaveURL(/#sleep-analysis$/);
+  await expect(sleepDay(page)).toHaveAttribute('datetime','2026-01-03');
+  await expect(page.locator('#date')).toHaveValue('2026-01-03');
+  expect(errors).toEqual([]);
+});
+
+test('Izbornik i povratak kroz povijest preglednika otvaraju današnju noć',async({page})=>{
+  const {errors}=await setup(page);
+  await page.goto('/#training-readiness');
+  await selectNight(page,'2026-01-01');
+  await expect(page.locator('#dashboard-view-performance')).toHaveAttribute('data-rendered-date','2026-01-01');
+  await page.locator('#ps-rail a[data-ps-dest="sleep-analysis"]').click();
+  await expect(page).toHaveURL(/#sleep-analysis$/);
+  await expect(sleepDay(page)).toHaveAttribute('datetime',date);
+  await selectNight(page,'2026-01-01');
+  await expect(sleepDay(page)).toHaveAttribute('datetime','2026-01-01');
+  await command(page,'7 dana').click();
+  await expect(page.locator(tool+' .history-bars svg rect')).toHaveCount(7);
+  await page.getByRole('tab',{name:'Pregled',exact:true}).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/#sleep-analysis$/);
+  await expect(sleepDay(page)).toHaveAttribute('datetime',date);
+  await expect(command(page,'1 dan')).toHaveAttribute('aria-pressed','true');
+  await expect(command(page,'Danas')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('recorded sleep opens the same night, stages, samples and coach',async({page})=>{
   const {requests,errors}=await setup(page);
   await openSleep(page);

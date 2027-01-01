@@ -309,9 +309,17 @@
 
  const logByWeight=$derived(!!logPieceMass && logEntryUnit==='g');
  const logWeightConversion=$derived(logByWeight ? weighedPieceQuantity(logQuantity,logPieceMass!) : null);
- const weighedMealCalories=$derived(logWeightConversion ? foodEnergyForQuantity(logFood,logWeightConversion.quantity):null);
  const logBody=$derived({date,meal:logMeal,kind:logKind,sourceId:logSource,
    ...(!editingEntry && logKind==='food' && logFood ? {expectedFoodVersion:pickedFoodRevision?.id===logSource?pickedFoodRevision.version:logFood.version} : {}),quantity:editingEntry?editCanonical:logByWeight?logWeightConversion?.quantity??'':logQuantity, ...(logByWeight?{quantityInputUnit:'g' as const}:{})});
+ // Use the amount that will be logged, including any rounding to a thousandth of a piece.
+ const foodCalories=$derived.by(()=>{
+   if(editingEntry || !logFood)return '';
+   const quantity=logBody.quantity.trim();
+   if(!/^\d{1,9}(?:[.,]\d{1,3})?$/.test(quantity) || Number(quantity.replace(',','.'))<=0)return '';
+   const kcal=foodEnergyForQuantity(logFood,quantity);
+   if(kcal==null || !Number.isFinite(kcal))return '— kcal';
+   return (kcal>0 && kcal<0.05?'< 0,1':fmt(kcal,1))+' kcal';
+ });
  const logFingerprint=$derived(JSON.stringify({entryId:editingEntry?.id,...logBody}));
  const confirmShortage=$derived(shortageFor===logFingerprint);
  function changeLogEntryUnit(event:Event){
@@ -1492,7 +1500,8 @@
 
 {#snippet nutritionActions(compact:boolean)}
  <div class="nutrition-toolbar-actions" role="group" aria-label={isDailyView ? "Postavke i osvježavanje prehrane" : "Osvježavanje prehrane"}>
-   {#if active && isDailyView}<NutritionProfile ready={profileReady} compact {profile} {date} onchange={load} onprofilesaved={updated=>profile=updated} bind:this={profileEditor}
+   {#if active && isDailyView}<NutritionProfile ready={profileReady} compact {profile} {date}
+       past={date<calendarDay} dayTargets={diary?.date===date?diary.targets:null} onchange={load} onprofilesaved={updated=>profile=updated} bind:this={profileEditor}
      {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
    <button class="btn" class:refresh-icon={compact} type="button" onclick={refreshDashboard} disabled={loading}
      aria-label="Osvježi prehranu" title={compact?'Osvježi prehranu':undefined}>
@@ -1990,10 +1999,16 @@
    {/if}
  </dialog>
  {#snippet quantityInput(unit:string)}
-   <label>Količina · {unit==='piece'?'kom':unit==='portion'?'porcija':unit}
-     <input required inputmode="decimal" bind:this={logQuantityInput} bind:value={logQuantity}
+   <div class="meal-quantity">
+     <div class="quantity-heading">
+       <label for="meal-log-quantity">Količina · {unit==='piece'?'kom':unit==='portion'?'porcija':unit}</label>
+       {#if logFood && !editingEntry}
+         <output for="meal-log-quantity" aria-label="Kalorije za odabranu količinu" aria-live="polite" aria-atomic="true">{foodCalories}</output>
+       {/if}
+     </div>
+     <input id="meal-log-quantity" required inputmode="decimal" bind:this={logQuantityInput} bind:value={logQuantity}
        onfocus={frameQuantity} oninput={()=>{pendingQuantityFood=null;if(editingEntry)logError=''}}/>
-   </label>
+   </div>
  {/snippet}
  <dialog class="panel nutrition-dialog" class:meal-camera-dialog={!editingEntry}
    class:entry-details-dialog={editingEntry!==null} class:compact-entry={compactEntry}
@@ -2204,7 +2219,6 @@
      {@render quantityInput(logByWeight?'g':options.find(o=>o.id===logSource)?.unit??'jedinica')}
      {#if logByWeight && logPieceMass}
        <PieceQuantityHint amount={logQuantity} mass={logPieceMass}/>
-       {#if weighedMealCalories!=null}<p class="quiet">Odabrana količina: {fmt(weighedMealCalories,1)} kcal.</p>{/if}
      {/if}
      <label>Obrok
        <select bind:value={logMeal}>{#each enabledMeals as meal (meal.key)}<option value={meal.key}>{meal.label}</option>{/each}</select>
@@ -2334,7 +2348,10 @@
  .compact-entry .nutrition-form {margin-top:3px;gap:var(--nutrition-space-2,8px)}
  .compact-entry .nutrition-fields.entry-fields {gap:6px}
  .compact-entry .entry-fields > h4 {line-height:1.25;overflow-wrap:anywhere}
- .compact-entry .entry-fields label {grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center}
+ .meal-quantity{display:grid;min-width:0;gap:6px}
+ .quantity-heading{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+ .quantity-heading output{color:var(--ui-ink);font-size:var(--nutrition-text-detail,var(--text-detail));font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+ .compact-entry .entry-fields .meal-quantity {grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center}
  .compact-entry .entry-fields input {font-size:max(16px,1rem);padding-block:6px;font-variant-numeric:tabular-nums}
 
  .recipe-library {display:grid;gap:var(--nutrition-space-4,16px);min-width:0}

@@ -1,14 +1,15 @@
-"""RainViewer observations for the same fixed Bjelovar viewport on every device."""
+"""RainViewer observations and Open-Meteo forecasts for a fixed Bjelovar viewport."""
 from contextlib import closing
 from functools import lru_cache
 from http.client import HTTPException
 import json
-from math import asinh, pi, radians, tan
+from math import asinh, atan, degrees, pi, radians, sinh, tan
 import re
 import sqlite3
 from struct import error as StructError, unpack_from
 from threading import Lock
 from time import time
+from urllib.parse import urlencode
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 _MANIFEST = 'https://api.rainviewer.com/public/weather-maps.json'
@@ -55,6 +56,69 @@ def _frames(now):
     return {key: paths[key] for key in sorted(paths)[-13:]}
 
 
+# Match the visible Web Mercator rectangle of the public, fixed radar tile.
+# The same 77 forecast locations are requested for all clients, never a user's route.
+_COLS, _ROWS = 11, 7
+_STEP = 900
+_WORLD = 512 * 2 ** _ZOOM
+
+
+def _grid():
+    center = asinh(tan(radians(45.90)))
+    for row in range(_ROWS):
+        y = 92 + 328 * row / (_ROWS-1)
+        latitude = degrees(atan(sinh(center + (256-y) * 2*pi / _WORLD)))
+        for col in range(_COLS):
+            x = 512 * col / (_COLS-1)
+            yield latitude, 16.84 + (x-256) * 360 / _WORLD
+
+
+_POINTS = tuple(_grid())
+_PREDICTION_URL = 'https://api.open-meteo.com/v1/forecast?' + urlencode({
+    'latitude': ','.join(f'{a:.4f}' for a, _ in _POINTS),
+    'longitude': ','.join(f'{b:.4f}' for _, b in _POINTS),
+    'minutely_15': 'precipitation', 'forecast_minutely_15': 13,
+    'timezone': 'GMT', 'timeformat': 'unixtime', 'cell_selection': 'nearest',
+}, safe=',')
+
+
+def _rain_grid(now):
+    rows = json.loads(_read(_PREDICTION_URL, 'application/json', 250_000))
+    if not isinstance(rows, list) or len(rows) != len(_POINTS):
+        raise ValueError('grid')
+    frames = {}
+    for i, (row, point) in enumerate(zip(rows, _POINTS)):
+        if (not isinstance(row, dict) or row.get('utc_offset_seconds') != 0
+                or row.get('location_id', i) != i
+                or row.get('minutely_15_units') != {'time': 'unixtime', 'precipitation': 'mm'}):
+            raise ValueError('units')
+        for field, expected in zip(('latitude', 'longitude'), point):
+            value = row.get(field)
+            if type(value) not in (int, float) or not abs(value - expected) < 0.13:
+                raise ValueError('location')
+        series = row.get('minutely_15')
+        if not isinstance(series, dict):
+            raise ValueError('series')
+        times, amounts = series.get('time'), series.get('precipitation')
+        if (not isinstance(times, list) or not isinstance(amounts, list)
+                or len(times) != 13 or len(amounts) != len(times)
+                or any(type(t) is not int or t % _STEP for t in times)):
+            raise ValueError('samples')
+        if not frames:
+            if not now - _STEP <= times[0] <= now + _STEP:
+                raise ValueError('expired')
+            frames = {times[0]+j*_STEP: [] for j in range(len(times))}
+        if times != list(frames):
+            raise ValueError('timestamps')
+        for stamp, value in zip(times, amounts):
+            if stamp <= now:
+                continue
+            if type(value) not in (float, int) or not 0 <= value <= 500:
+                raise ValueError('precipitation')
+            frames[stamp].append(value)
+    return {t: mm for t, mm in frames.items() if t > now}
+
+
 class Radar:
     """One local cache, including a short failure backoff. No polling in the worker."""
 
@@ -66,6 +130,31 @@ class Radar:
         self._stale = False
         self._images = {}
         self._failed = {}
+        self._forecast_lock = Lock()
+        self._forecast_at = self._forecast_retry = 0
+        self._forecast_stale = False
+        self._predictions = {}
+
+    def forecast(self):
+        # Keep model failures and downloads independent of RainViewer observations.
+        with self._forecast_lock:
+            now = int(time())
+            if now >= self._forecast_retry:
+                try:
+                    self._predictions = _rain_grid(now)
+                    self._forecast_at = now
+                    self._forecast_stale = False
+                except (ValueError, RecursionError, OverflowError, OSError, HTTPException):
+                    self._forecast_stale = True
+                self._forecast_retry = now + _STEP
+            # A value is the accumulation for the quarter hour ending at t.
+            # Include the partial last interval so the end covers the full two hours.
+            end = ((now + 7200 + _STEP - 1) // _STEP) * _STEP
+            frames = [{'time': t, 'mm': mm} for t, mm in self._predictions.items()
+                      if now < t <= end and now - self._forecast_at <= 2 * _STEP]
+            return {'ok': True, 'frames': frames, 'cols': _COLS, 'rows': _ROWS,
+                    'now': now, 'fetchedAt': self._forecast_at or None,
+                    'stale': self._forecast_stale or not frames or frames[-1]['time'] != end}
 
     def overview(self):
         with self._catalog:
@@ -111,9 +200,8 @@ radar = Radar()
 
 
 def _pixel(lon, lat):
-    width = 512 * (2 ** _ZOOM)
     y = (asinh(tan(radians(45.90))) - asinh(tan(radians(lat)))) / (2 * pi)
-    return round(256 + width * (lon - 16.84) / 360), round(256 + width * y)
+    return round(256 + _WORLD * (lon - 16.84) / 360), round(256 + _WORLD * y)
 
 
 @lru_cache(maxsize=1)

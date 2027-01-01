@@ -6,7 +6,7 @@ import {onRemoteNutritionChange} from './dailyNutritionCache';
 import {get} from 'svelte/store';
 import {analyseRun,selectedRun} from './selectedRun';
 import {captureOnBackground, takeCheckpoint} from './tabResume';
-import {chosenConcept,useOverviewV1} from '../overview/day';
+import {changeDate,chosenConcept,useOverviewV1} from '../overview/day';
 import {cards,catalog} from '../overview/presentation';
 import { nutritionGroups, nutritionGroupFor, nutritionSectionIds } from "./nutritionViews";
 import "./overviewDetails.css";
@@ -866,10 +866,11 @@ export function initializeDashboardViews(): void {
   const alignToolAnchor = (event: PointerEvent | FocusEvent) => {
     const control = event.target;
     if (!(control instanceof Element) || !control.closest("button,summary,input,label,a.analysis-link")) return;
-    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#sleep-analysis,#running-comparison,#run-analysis,#activity-details,#nutrition-overview):target");
+    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#sleep-analysis,#running-comparison,#run-analysis,#activity-details,#nutrition-overview,#day-weather):target");
     if (!target) return;
     // A previous entry's offset must not pull the toolbar out from under a press.
     if (target.id === "nutrition-overview" && !control.closest(diaryButtons)) return;
+    if (target.id === "day-weather" && !control.closest(".radar")) return;
     // Both the activity choice and the link below it can jump back to the fragment.
     if (target.id === "activity-details" && !control.closest("#activity-list button.activity-select,#activity-conditions-root a.analysis-link")) return;
     if (event.type === "pointerdown" || target.id === "activity-details") noteUserScroll();
@@ -884,7 +885,7 @@ export function initializeDashboardViews(): void {
     });
   };
   document.getElementById("activity-details")?.addEventListener("focusin", alignToolAnchor);
-  for (const panel of [panels.get("performance"), panels.get("nutrition")]) {
+  for (const panel of [panels.get("performance"), panels.get("nutrition"), overviewPanel]) {
     panel?.addEventListener("pointerover", alignToolAnchor, {passive:true});
     panel?.addEventListener("pointerdown", alignToolAnchor, {passive:true});
   }
@@ -987,7 +988,15 @@ export function initializeDashboardViews(): void {
   }, { passive: true });
   let overviewEndDay: string | null = null;
   const readingDay = () => document.querySelector<HTMLInputElement>("#date")?.value || null;
-  const activateView = (viewId: ViewId, scrollToPanel = false) => {
+  const announceNavigation = (linkedNight = false) => {
+    // Only a click on a specific night carries its date. A later return, including
+    // through the dock or browser history, opens today before sleep data is read.
+    if (activeView === "performance" && location.hash === "#sleep-analysis" && !linkedNight) {
+      changeDate(zagrebToday());
+    }
+    window.dispatchEvent(new CustomEvent("dashboard:navigation", {detail:{view:activeView,hash:location.hash}}));
+  };
+  const activateView = (viewId: ViewId, scrollToPanel = false, linkedNight = false) => {
     const resumeEnd = scrollToPanel && activeView !== viewId && viewId === "overview" &&
       overviewEndDay !== null && overviewEndDay === readingDay();
     if (activeView === "overview" && activeView !== viewId && main.dataset.activeView) {
@@ -1032,7 +1041,7 @@ export function initializeDashboardViews(): void {
     requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     main.dataset.activeView = activeView;
     document.body.dataset.ps = activeView;
-    window.dispatchEvent(new CustomEvent("dashboard:navigation", {detail:{view:activeView,hash:location.hash}}));
+    announceNavigation(linkedNight);
   };
 
   function selectTab(viewId: ViewId) {
@@ -1150,8 +1159,9 @@ export function initializeDashboardViews(): void {
     const chosen = activity?.detailOnly ? null : activity;
     const hash = `#${encodeURIComponent(targetId)}`;
     if (location.hash !== hash) history.pushState({ dashboardSection: targetId }, "", hash);
-    if (nextView !== activeView) activateView(nextView);
-    else window.dispatchEvent(new CustomEvent("dashboard:navigation", {detail:{view:activeView,hash:location.hash}}));
+    const linkedNight = targetId === "sleep-analysis" && anchor.matches('#day-flow [data-action="sleep"]');
+    if (nextView !== activeView) activateView(nextView, false, linkedNight);
+    else announceNavigation(linkedNight);
     userScrollIntent = false;
     if (chosen) analyseRun(chosen);
     lastSection.set(nextView, hash);

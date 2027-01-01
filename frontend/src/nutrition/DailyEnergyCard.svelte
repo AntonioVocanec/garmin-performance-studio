@@ -4,7 +4,7 @@
   import type {Snippet} from 'svelte';
   import {fmt, macroGrams, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
   import EnergySummary from './EnergySummary.svelte';
-  import {amount,macroRows,goalPercentage} from '../lib/energyBalance';
+  import {amount,macroRows,goalPercentage,dailyAdjustment,adjustmentLabel} from '../lib/energyBalance';
 
   let {diary:original, future=false, mealLabels, energy, energyPending, busy, actions, unavailable, notice, holdHeight, loading, oncomplete}: {
     diary: Diary | null; future?:boolean; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean;
@@ -12,6 +12,7 @@
   } = $props();
   const diary = $derived(original?.recorded ? {...original,...original.recorded,entries:original.entries.filter(entry=>!entry.plan)} : original);
   const target = $derived(amount(diary?.targets.calories));
+  const adjustment = $derived(diary ? dailyAdjustment(diary) : 0);
   const rows = $derived(diary ? macroRows(diary) : []);
   const garmin = $derived(energy && energy.date === diary?.date && energy.status !== 'unavailable' ? energy : null);
   const workoutEnergy = $derived(energy?.date === diary?.date ? energy : null);
@@ -30,13 +31,16 @@
 <article class="nutrition-day-summary" aria-label="Energija" class:fixed-pending={!diary && loading && !!holdHeight}
   class:with-notice={!!notice} style:--day-height={holdHeight ? holdHeight+'px' : undefined}>
   <header>
-    <div><h3>Energija</h3><span class="target-caption">{#if diary}{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':diary.targets.calorieGoalMode==='garmin'?'Garminov cilj ':'Cilj ')+fmt(target,0)+' kcal'}{/if}</span></div>
+    <div><h3>Energija</h3><span class="target-caption">{#if diary}{adjustment?'Ciljani '+adjustmentLabel(adjustment).toLowerCase():target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':diary.targets.calorieGoalMode==='garmin'?'Garminov cilj ':'Cilj ')+fmt(target,0)+' kcal'}{/if}</span></div>
     {@render actions()}
   </header>
   {#if notice}<div class="day-status">{@render notice()}</div>{/if}
   {#if diary && original}{#key diary.date}
   {@const showFiber=openFiberDay===diary.date}
   <EnergySummary {diary} energy={garmin} pending={energyPending}/>
+  {#if adjustment && target===null}
+    <small class="note" role="status">{diary.targets.maintenanceCalories==null?'Za izračun cilja čekamo Garminove podatke.':'Odabrani deficit doseže ili prelazi procjenu održavanja. Smanji ga u postavkama prehrane.'}</small>
+  {/if}
   {#if original.recorded}<small class="note">{future?'Planirane porcije uračunat će se na datum obroka.':'Bez planiranih porcija.'}</small>{/if}
   {#if energyPending || workoutEnergy?.workoutStatus}
     <section class="workouts" aria-label="Kalorije po aktivnosti">
@@ -112,8 +116,13 @@
     </div>
     <details>
       <summary>Kako se računa?</summary>
+      {#if adjustment}
+        <p>Prsten pokazuje koliko još možeš unijeti do svojeg cilja ili koliko si iznad njega. Ispod je razlika prema održavanju, bez prilagodbe.</p>
+        <p>Za procjenu održavanja zbrajamo mirovanje prethodnog dana i aktivne kalorije odabranog dana. Potrošnja se tijekom dana može promijeniti. {adjustment<0?'Deficit oduzimamo od te procjene.':'Suficit dodajemo toj procjeni.'} Zadani postoci makronutrijenata prate prilagođeni cilj.</p>
+      {:else}
       <p>Odstupanje je razlika između unesenih kalorija i dnevnog prehrambenog cilja. Dodirni prsten za detalje.</p>
       <p>{diary.targets.calorieGoalMode==='garmin'?'Garminov cilj zbraja mirovanje za cijeli prethodni dan i aktivnu potrošnju odabranog dana. Aktivnost se računa jednom.':'Aktivnost se ne dodaje osobnom cilju.'} Ako su zadani udjeli makronutrijenata, grami se prilagođavaju kalorijskom cilju.</p>
+      {/if}
       <p>Procjena sastava računa 4 kcal po gramu proteina ili ugljikohidrata i 9 kcal po gramu masti. Sredina trake označava 100 %, a desni rub 200 % cilja.</p>
       {#if garmin?.provisional || garmin?.status==='partial'}<p>Potrošnja do zadnje sinkronizacije.</p>{/if}
       {#if diary.entries.length}

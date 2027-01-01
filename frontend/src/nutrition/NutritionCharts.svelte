@@ -4,7 +4,7 @@
  import {fmt,nutritionApi,type Energy,type WeightGoal,type Diary} from '../lib/nutritionApi';
  import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,visibleMetrics,isMicro,unitFor,type Grouping,type TrendMetricKey} from '../lib/nutritionTrends';
  import {dailyGap,weekSummary,energySummary as energyStats} from '../lib/energyWeek';
- import {display,fullDayEstimate} from '../lib/energyBalance';
+ import {display,fullDayEstimate,dailyAdjustment} from '../lib/energyBalance';
  import TrendComparison from './TrendComparison.svelte';
  import {closed,diaryCarbs,type DiaryDay} from '../lib/trendComparison';
  import WeightGoals from './WeightGoals.svelte';
@@ -123,6 +123,7 @@
  const todayPoint=$derived(energyPoints.find(p=>p.date===today));
  const todayConfirmed=$derived(days.some(d=>d.date===today&&d.complete));
  const goalParts=$derived(diary?.date===today&&diary.targets.calorieGoalMode==='garmin'?diary.goalParts:null);
+ const adjustment=$derived(diary?.date===today?dailyAdjustment(diary):0);
  const groupedLabel=$derived(grouping==='day'?undefined:grouping==='week'?'Tjedni prosjeci':'Mjesečni prosjeci');
 
  onMount(()=>{
@@ -333,8 +334,8 @@
      {#if gap!==null}
       <strong>{gap===0?'Na dnevnom cilju':display(Math.abs(gap))+' kcal '+(gap<0?'ispod':'iznad')+' cilja'}</strong>
       <p>Uneseno {fmt(todayPoint.intake)} kcal · cilj {fmt(todayPoint.goal)} kcal</p>
-      {#if goalParts && Number.isFinite(goalParts.restingCalories) && Number.isFinite(goalParts.activeCalories) && goalParts.restingCalories+goalParts.activeCalories===todayPoint.goal}
-       <p class="quiet">Cilj za danas · {fmt(goalParts.restingCalories)} kcal mirovanja + {fmt(goalParts.activeCalories)} aktivnih kcal</p>
+      {#if goalParts && Number.isFinite(goalParts.restingCalories) && Number.isFinite(goalParts.activeCalories) && goalParts.restingCalories+goalParts.activeCalories+adjustment===todayPoint.goal}
+       <p class="quiet">Cilj za danas · {fmt(goalParts.restingCalories)} kcal mirovanja + {fmt(goalParts.activeCalories)} aktivnih kcal{#if adjustment} {adjustment<0?'−':'+'} {fmt(Math.abs(adjustment))} kcal prema postavkama{/if}</p>
       {/if}
      {:else}
       <p>{todayPoint.intake===null?'Današnji unos kalorija nije poznat.':'Današnji kalorijski cilj nije dostupan.'}</p>

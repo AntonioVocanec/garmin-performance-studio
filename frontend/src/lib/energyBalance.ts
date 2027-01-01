@@ -108,6 +108,15 @@ export function comparison(intake:number|null,ref:number|null) {
   return {delta:intake-ref,covered:Math.min(intake,ref),difference:Math.abs(intake-ref)};
 }
 
+export function adjustmentLabel(kcal:number) {
+  return kcal===0?'Održavanje':(kcal<0?'Deficit ':'Suficit ')+fmt(Math.abs(kcal))+' kcal';
+}
+
+// Use the dated daily reference. The expenditure so far can still be partial.
+export function dailyAdjustment(diary:Diary) {
+  return diary.targets.calorieGoalMode==='garmin' ? reading(diary.targets.calorieAdjustment)??0 : 0;
+}
+
 export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
   const day=energy?.date===diary.date?energy:null;
   const spent=expenditure(day);
@@ -116,35 +125,53 @@ export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
   const garmin=diary.targets.calorieGoalMode==='garmin';
   const parts=diary.goalParts;
   const target=mode==='target';
+  const adjustment=target?dailyAdjustment(diary):0;
+  const base=adjustment?amount(diary.targets.maintenanceCalories):goal;
+  const actual=adjustment?comparison(intake,base):null;
+  const maintenance=actual && {
+    label:actual.delta===null?'Do održavanja':actual.delta>0?'Iznad održavanja':actual.delta===0?'Na održavanju':'Do održavanja',
+    value:actual.difference,
+  };
   const ref=target?goal:spent.total;
   const {delta,covered,difference}=comparison(intake,ref);
-  const targetTitle=delta===null?'Razlika':delta<0?'Deficit':delta>0?'Suficit':'Na cilju';
+  const targetTitle=delta===null?'Razlika':delta===0?'Na cilju':
+    adjustment?(delta<0?'Do cilja':'Iznad cilja'):(delta<0?'Deficit':'Suficit');
   const macros=rows.slice(0,3);
   const macroTotal=macros.reduce((sum,row)=>sum+(row.kcal??0),0);
-  const goalSource=garmin?(diary.calorieGoalProvisional?'Privremeni Garminov cilj':'Garminov cilj'):'Osobni cilj';
+  const goalSource=adjustment?(diary.calorieGoalProvisional?'Privremeni cilj':'Dnevni cilj')+' · '+adjustmentLabel(adjustment):garmin?(diary.calorieGoalProvisional?'Privremeni Garminov cilj':'Garminov cilj'):'Osobni cilj';
   const spendSource='Garmin · '+(day?.status==='partial'?'djelomično':day?.provisional?'dosad':'dnevni sažetak');
   const status=delta===null?'Nema usporedbe':target?
     delta>0?'Iznad prehrambenog cilja':delta<0?'Ispod prehrambenog cilja':'Cilj ostvaren':
     delta>0?'Energetski suficit':delta<0?'Energetski deficit':'Energetska ravnoteža';
   const reference=(target?'Cilj':'Potrošnja')+' · '+display(ref)+' kcal';
+  const adjustedSlices:Slice[]|null=adjustment && base!==null && goal!==null?[
+    {name:adjustment<0?'Cilj':'Održavanje',kcal:Math.min(goal,base),color:'mint'},
+    {name:adjustment<0?'Deficit':'Suficit',kcal:Math.abs(adjustment),color:'cyan'},
+  ]:null;
+  const detail=adjustment && base!==null && goal!==null?
+    'Održavanje '+display(base)+' kcal '+(adjustment<0?'−':'+')+' '+fmt(Math.abs(adjustment))+' kcal = '+display(goal)+' kcal. ':'';
   const rings:Ring[]=[
     {title:'Uneseno',value:intake,slices:macros,source:'Dnevnik prehrane',reference,
      note:(macros.some(m=>m.kcal===null)?'Poznati makronutrijenti':'Energija iz makronutrijenata')+
       ' · '+(macros.every(m=>m.kcal===null)?'—':display(macroTotal)+' kcal')+
       '. Udjeli su procjena prema poznatim gramima. Vlakna, polioli, alkohol i zaokruživanje mogu objasniti razliku prema deklaraciji.'},
     target?{title:'Dnevni cilj',value:goal,source:goalSource,
-      slices:goal===null?[]:garmin && parts && amount(parts.restingCalories)!==null && amount(parts.activeCalories)!==null &&
-        parts.restingCalories+parts.activeCalories===goal?
+      slices:adjustedSlices??(goal===null?[]:garmin && parts && amount(parts.restingCalories)!==null && amount(parts.activeCalories)!==null &&
+        parts.restingCalories+parts.activeCalories===base?
         [{name:'Baza mirovanja',kcal:parts.restingCalories,color:'mint'},{name:'Aktivno',kcal:parts.activeCalories,color:'cyan'}]:
-        [{name:'Dnevni cilj',kcal:goal,color:'cyan'}],
-      note:garmin?(parts?'Mirovanje prethodnog dana i aktivne kalorije odabranog dana. Treninzi su već uključeni.':'Garminov cilj za odabrani datum.'):
-        'Vrijedi cilj iz profila za odabrani datum. Aktivne kalorije ne dodaju se automatski.'}:
+        [{name:'Dnevni cilj',kcal:goal,color:'cyan'}]),
+      reference:adjustment && base!==null?'Procjena održavanja · '+display(base)+' kcal':undefined,
+      note:detail+(garmin?(parts?
+        'Mirovanje prethodnog dana i aktivne kalorije odabranog dana. Treninzi su već uključeni.':'Garminov izračun za odabrani datum.'):
+        'Vrijedi cilj iz profila za odabrani datum. Aktivne kalorije ne dodaju se automatski.')}:
     {title:'Potrošnja',value:spent.total,slices:spent.slices,source:spendSource,
       note:'Mirovanje · '+display(spent.rest)+' kcal. Aktivno · '+display(spent.active)+' kcal. Aktivne kalorije razdvajamo samo kada su poznate za sve treninge i odgovaraju dnevnom zbroju.'},
-    {title:target?targetTitle:'Bilanca',value:delta,signed:true,source:target?goalSource:spendSource,reference,
+    {title:target?targetTitle:'Bilanca',value:adjustment?difference:delta,signed:!adjustment,source:target?goalSource:spendSource,reference,
       slices:[{name:'Pokriveno',kcal:covered,color:'cyan'},{name:target && delta?targetTitle:'Razlika',kcal:difference,color:'amber'}],
-      note:'Uneseno '+display(intake)+' kcal − '+(target?'cilj ':'potrošnja ')+display(ref)+' kcal. '+status+
+      note:adjustment?(detail+(delta===null?'Za izračun trebamo i cilj i potpune kalorije unosa.':
+        'Uneseno '+display(intake)+' kcal. '+status+'. '+(maintenance?.value!=null?maintenance.label+' · '+display(maintenance.value)+' kcal.':''))):
+        'Uneseno '+display(intake)+' kcal − '+(target?'cilj ':'potrošnja ')+display(ref)+' kcal. '+status+
         '. Prsten prikazuje zajednički dio i razliku na skali veće vrijednosti.'},
   ];
-  return {rings,rows,status,spent,goalSource,percent:percent(intake,ref)};
+  return {rings,rows,status,spent,goalSource,maintenance,percent:percent(intake,ref)};
 }

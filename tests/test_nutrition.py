@@ -667,6 +667,76 @@ class NutritionTests(unittest.TestCase):
                              ['manual','garmin','garmin','garmin','manual'])
             self.assertEqual([item['targets']['calories'] for item in days],['2200', None, None, None, '2200'])
 
+    def test_dated_calorie_adjustment_freezes_base_once_and_keeps_real_expenditure(self):
+        day = self.service.today()
+        prior, later = day-timedelta(days=1), day+timedelta(days=1)
+        self.service.save_profile(Profile(effectiveDate=prior, calorieGoalMode='garmin').model_dump())
+        self.service.save_profile(Profile(effectiveDate=day, expectedVersion=1, calorieGoalMode='garmin',
+            calorieAdjustment=-300, macroShares={'protein':20,'fat':30,'carbs':50}).model_dump())
+        self.service.save_profile(Profile(effectiveDate=later, expectedVersion=2, calorieGoalMode='garmin',
+            calorieAdjustment=300).model_dump())
+        def source():
+            return {d: dict(targetCalories=2817, restingCalories=2087, activeCalories=730) for d in (prior,day,later)}
+        garmin = source()
+        with self.connection() as db:
+            days = self.service.trend_days(db, prior, later, garmin=garmin)
+            self.assertEqual([x['targets']['calories'] for x in days], ['2817','2517','3117'])
+            self.assertEqual(days[1]['targets']['protein'], '125.85')
+            self.assertEqual(days[1]['targets']['maintenanceCalories'], '2817')
+            self.assertEqual(days[1]['targets']['calorieAdjustment'], '-300')
+            self.assertTrue(days[1]['calorieGoalProvisional'])
+            self.assertEqual(garmin, source())
+        self.service.today = lambda: later + timedelta(days=1)
+        with self.connection() as db:
+            past = self.service.trend_days(db, prior, later, garmin=garmin)
+            self.service.freeze_completed_goal(db, day, past[1]['targets'])
+        self.service.finalize_resolved_goals([{**past[2], 'complete': True}])
+        with self.connection() as db:
+            stored = db.execute('SELECT calories FROM nutrition_final_garmin_targets ORDER BY entry_date').fetchall()
+            self.assertEqual([r[0] for r in stored], ['2817','2817'])
+            for index in range(2):
+                full = self.service.diary(db,day,garmin={})
+                self.assertEqual(full['targets']['calories'],'2517')
+                self.assertFalse(full['calorieGoalProvisional'])
+                self.assertEqual(self.service.diary(db,later,garmin={})['targets']['calories'],'3117')
+        with self.assertRaises(DomainError):
+            self.service.save_profile(Profile(effectiveDate=prior, expectedVersion=3, calorieGoalMode='garmin',
+                calorieAdjustment=-500).model_dump())
+        self.service.save_profile(Profile(effectiveDate=day, expectedVersion=3, calorieGoalMode='garmin',
+            calorieAdjustment=300, fiber=30).model_dump())
+        with self.connection() as db:
+            self.assertEqual(self.service.diary(db,day,garmin={})['targets']['calories'],'2517')
+
+    def test_adjustment_profile_compatibility_missing_and_reset(self):
+        from nutrition.routes import create_router
+        day = self.service.today()
+        core = SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
+            initialize_archive=lambda:None,ENV={},OPENAI_LAB_MODEL='test')
+        save = next(route.endpoint for route in create_router(core).routes if route.name=='save_profile')
+        for bad in (-1010,1001,15,-2.5,'-300',True,None):
+            with self.assertRaises(ValueError):
+                Profile(effectiveDate=day, calorieAdjustment=bad)
+        automatic = dict(effectiveDate=day, calories=2200, calorieGoalMode='garmin')
+        save(Profile(**automatic, calorieAdjustment=-300))
+        legacy = save(Profile(effectiveDate=day, calories=2200, expectedVersion=1))['data']
+        self.assertEqual(legacy['calorieAdjustment'], -300)
+        with self.connection() as db:
+            for n in (None, 200, 300):
+                data = self.service.diary(db,day,garmin={day:{'targetCalories':n}})
+                self.assertIsNone(data['targets']['calories'])
+                self.assertEqual(data['targets']['maintenanceCalories'], str(n) if n is not None else None)
+        save(Profile(effectiveDate=day, calories=2200, calorieGoalMode='manual', expectedVersion=2))
+        with self.connection() as db:
+            manual = self.service.diary(db,day,garmin={})['targets']
+            self.assertNotIn('calorieAdjustment',manual)
+            self.assertEqual(manual['calories'],'2200')
+        save(Profile(**automatic, calorieAdjustment=0, expectedVersion=3))
+        with self.connection() as db:
+            target = self.service.diary(db,day,garmin={day:{'targetCalories':2817}})['targets']
+            self.assertEqual(target['calories'],'2817')
+            self.assertNotIn('calorieAdjustment',target)
+            self.assertEqual(self.service.profile(db)['calorieAdjustment'],0)
+
     def test_automatic_targets_macros_and_micronutrients_use_the_selected_day(self):
         day = date(2026, 11, 12)
         next_day = day + timedelta(days=1)

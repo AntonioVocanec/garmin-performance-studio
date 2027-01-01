@@ -91,3 +91,89 @@ for(const width of [320,390,1440])test('radar time, playback, keyboard hour, ind
   expect(await page.locator('#day-weather').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
   expect(outside).toBe(0);
 });
+
+function nextRain(end:number){
+  return {ok:true,cols:11,rows:7,now:end,fetchedAt:end-60,stale:false,
+    frames:Array.from({length:8},(_,i)=>({time:end+(i+1)*900,mm:Array.from({length:77},(_,k)=>{
+      if(i===7)return 0
+      if(k===38)return (i+1)*0.25
+      const d=(k%11+i*0.5-6)**2+(Math.floor(k/11)-2)**2
+      return d<8?Math.round((8-d)**2)/20:0
+    })}))}
+}
+
+for(const width of [320,390,1440])test('snimke i prognoza prelaze granicu Sada na istoj karti '+width,async({page},info)=>{
+  await prepare(page)
+  await page.setViewportSize({width,height:900})
+  const end=Date.parse(day+'T11:00:00Z')/1000
+  const requests:number[]=[]
+  await page.route('**/api/weather/radar',r=>r.fulfill({json:{ok:true,frames:[end-1200,end-600,end],stale:false}}))
+  await page.route(/\/api\/weather\/radar\/\d+/,r=>{
+    requests.push(Number(new URL(r.request().url()).pathname.split('/').at(-1)))
+    return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"/>'})
+  })
+  let forecastRequests=0
+  await page.route('**/api/weather/radar/forecast',r=>{
+    forecastRequests++
+    return r.fulfill({json:nextRain(end)})
+  })
+  await page.goto('/#day-weather')
+  const radar=page.locator('#day-weather .radar')
+  const time=radar.locator('time')
+  const slider=radar.getByRole('slider')
+  const now=radar.getByRole('button',{name:'Najnovija snimka'})
+  await expect(now).toHaveAttribute('aria-pressed','true')
+  await expect(time).toContainText('12:00')
+  await expect(slider).toHaveValue('2')
+  await slider.press('ArrowRight')
+  await expect(time).toContainText('Prognoza · 12:00–12:15')
+  await expect(radar.locator('.rain-reading')).toContainText('0,25 mm')
+  await expect(radar.locator('.map image')).toHaveAttribute('href',/^data:image\/png/)
+  await expect(radar).not.toContainText('Bez odraza')
+  await expect(slider).toHaveAttribute('aria-valuetext','Prognoza 12:00–12:15')
+  await slider.press('ArrowRight')
+  await expect(radar.locator('.rain-reading')).toContainText('0,5 mm')
+  await expect(radar.getByRole('link',{name:'Open-Meteo'})).toBeVisible()
+  expect(await radar.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
+  await radar.screenshot({path:info.outputPath('forecast-'+width+'.png')})
+  await slider.press('End')
+  await expect(time).toContainText('13:45–14:00')
+  await expect(radar).toContainText('Bez očekivanih oborina')
+  await expect(radar.locator('.map image')).toHaveCount(0)
+  await now.click()
+  await expect(time).toContainText('12:00')
+  await expect(radar.locator('.map image')).toHaveAttribute('href','/api/weather/radar/'+end)
+  await expect(radar.getByRole('link',{name:/RainViewer/})).toBeVisible()
+  await radar.getByRole('button',{name:/Snimke/}).click()
+  await expect(time).toContainText('11:40')
+  await radar.getByRole('button',{name:/Prognoza/}).click()
+  await expect(time).toContainText('12:00–12:15')
+  await radar.getByRole('button',{name:'Pokreni radar'}).click()
+  await expect(time).toContainText('12:15–12:30')
+  await radar.getByRole('button',{name:'Pauziraj radar'}).click()
+  expect(requests.every(t=>t<=end)).toBe(true)
+  expect(forecastRequests).toBe(1)
+})
+
+test('prognoza ostaje dostupna bez snimke, odbacuje manjkave podatke i može se ponoviti',async({page})=>{
+  await prepare(page)
+  const end=Date.parse(day+'T11:00:00Z')/1000
+  let count=0
+  await page.route('**/api/weather/radar/forecast',r=>{
+    const report=nextRain(end)
+    if(count++===0)report.frames[2].mm.pop()
+    else report.stale=true
+    return r.fulfill({json:report})
+  })
+  await page.goto('/#day-weather')
+  const radar=page.locator('#day-weather .radar')
+  await expect(radar).toContainText('Prognoza oborina nije dostupna')
+  await expect(radar).not.toContainText('Bez očekivanih')
+  await radar.getByRole('button',{name:'Ponovno učitaj prognozu'}).click()
+  await expect(radar).toContainText('Zadnja dostupna prognoza')
+  await expect(radar.locator('.rain-reading')).toContainText('0,25 mm')
+  await expect(radar.getByRole('button',{name:'Najnovija snimka'})).toBeDisabled()
+  await expect(radar.getByRole('button',{name:'Kraj prognoze'})).toBeEnabled()
+  await radar.getByRole('button',{name:'Kraj prognoze'}).click()
+  await expect(radar.locator('time')).toContainText('13:45–14:00')
+})
