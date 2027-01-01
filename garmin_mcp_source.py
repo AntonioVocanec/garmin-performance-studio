@@ -40,7 +40,7 @@ EXTENDED_READ_TOOLS=frozenset(('get_studio_running_economy_daily','get_studio_da
     'get_studio_gps_catalogue','get_studio_activity_gps',
     'get_studio_fitness_age_detail','get_studio_fitness_age_daily','get_studio_health_status_range','get_studio_race_predictions_daily'))
 READ_TOOLS=frozenset((
-    'get_user_profile','get_sleep_data','get_heart_rates','get_daily_steps','get_stress_data',
+    'get_user_profile','get_device_last_used','get_sleep_data','get_heart_rates','get_daily_steps','get_stress_data',
     'get_activity_exercise_sets','get_activity_fit_messages','get_activity','get_activity_splits','get_activity_typed_splits',
     'get_activity_gear','get_activities','get_user_summary','get_stats_range','get_spo2_data','get_vo2max_trend',
     'get_weigh_ins','get_hill_score','get_training_readiness','get_running_tolerance_trend',
@@ -206,6 +206,7 @@ def _confirmed_empty(tool, arguments, raw, *, bound, is_error):
     # Exact non-error responses from the installed MCP. No denial, failed
     # dispatch or free-form message can be interpreted as absence.
     empty_profile = {'get_userprofile_settings':'No user profile settings found.',
+                     'get_device_last_used':'No last used device found.',
                      'get_race_predictions':'No race predictions found.'}
     if tool in empty_profile and arguments=={} and raw==empty_profile[tool]:
         return {'_studioConfirmedEmpty':True,'emptyTool':tool}
@@ -748,7 +749,11 @@ class GarminMcp:
                 data=None
         if data is None:
             requested=datetime.now(timezone.utc).isoformat(timespec='microseconds')
-            data=self._send(tool,arguments,snapshot,lambda value:self._validate_explicit_owner(value,scope))
+            def validate(value):
+                self._validate_explicit_owner(value,scope)
+                if tool=='get_device_last_used' and isinstance(value,dict):
+                    self._validate_explicit_owner({'userProfileId':value.get('user_profile_id')},scope)
+            data=self._send(tool,arguments,snapshot,validate)
             fetched=datetime.now(timezone.utc).isoformat(timespec='microseconds')
         with self._lock:
             if not self._current(snapshot) or self.current_producer()!=scope:

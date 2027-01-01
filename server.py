@@ -4490,6 +4490,7 @@ def _daily_summary(rows: dict[date, list[dict]], target: date) -> dict[str, obje
         "activeCalories": nested_number("calories", "burnedActive"),
         "restingCalories": nested_number("calories", "burnedResting"),
         "previousDayRestingCalories": previous_day_resting_calories,
+        "energyPending": any(row.get("energyPending") is True for row in current),
         "totalCalories": nested_number("calories", "burnedTotal"),
         "minHeartRate": nested_number("heartRate", "minValue"),
         "maxHeartRate": nested_number("heartRate", "maxValue"),

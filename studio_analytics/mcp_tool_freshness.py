@@ -24,6 +24,7 @@ TOOLS = {
 # The run view reads postExerciseRecovery from get_training_readiness, dated
 # weight from the body profile, elevation, and same-day recovery context.
 REVISION_ONLY = {
+    'nutrition': ('prior_summary',),
     'activity': ('readiness_scores', 'profile_body', 'hill_score', 'sleep', 'hrv_raw', 'daily_summary'),
     'overview': ('training_status_load', 'vo2max'),
     'training': ('sleep', 'hrv_raw', 'daily_summary', 'endurance_score', 'running_tolerance'),

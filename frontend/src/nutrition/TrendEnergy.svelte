@@ -19,7 +19,7 @@
 <article class="panel daily-energy" aria-labelledby="daily-energy-heading">
  <header>
   <h3 id="daily-energy-heading">Dnevna potrošnja</h3>
-  <time datetime={date}>{estimate?'Procjena za cijeli dan':'Garmin · '+(!day?'Učitavanje':total==null?'Nedostupno':day.status==='partial'?'Djelomično':day.provisional?'Dosad':'Cijeli dan')}</time>
+  <time datetime={date}>{estimate?'Procjena za cijeli dan':'Garmin · '+(!day?'Učitavanje':total==null?'Nedostupno':day.awaitingConfirmation?'Čeka se potvrda potrošnje':day.status==='partial'?'Djelomično':day.provisional?'Dosad':'Cijeli dan')}</time>
  </header>
  <div class="readings">
   <div><span class="active">Aktivno</span><b>{fmt(active)} <small>kcal</small></b></div>

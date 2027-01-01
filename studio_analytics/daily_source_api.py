@@ -307,6 +307,10 @@ def read_local_api(core, path, params, scope, *, directory=None):
         selected = archive.choose_producer(candidates)
         if selected:
             rows.append(_dto(source, day, selected['fields']))
+            if source == 'dailySummaries' and selected['producer'] == 'mcp' and day == str(last):
+                from nutrition.mcp_daily_energy import awaiting_confirmation
+                if awaiting_confirmation(core, scope, day, candidates['mcp'], candidates_by_day, directory=folder):
+                    rows[-1]['energyPending'] = True
             stamps.extend(archive._instant(v['fetchedAt']) for v in selected['stamps'].values())
     if not rows:
         return None

@@ -88,6 +88,9 @@ export async function discard(scope:string,slot:string,token:string){
     r.onsuccess=()=>{if(r.result?.token===token)store.delete(id);done()};
   });
 }
+export async function discardSlot(scope:string,slot:'offline-day'){
+  await transaction<void>((store,done)=>{store.delete(scope+'/'+slot);done()});
+}
 export async function draftDates(scope:string){
   if(!scope)return [];
   return transaction<string[]>((store,done)=>{

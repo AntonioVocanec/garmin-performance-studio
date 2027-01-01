@@ -118,6 +118,9 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         strictExecutionOrder: true,
+        // Keep shared Svelte exports deterministic across independent builds.
+        // Otherwise short identifiers can reshuffle every dependent hash.
+        minifyInternalExports: false,
         codeSplitting: {
           groups: [
             {

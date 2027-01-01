@@ -10,6 +10,7 @@
   import {situation,arrange} from './day13';
   import {weekContext} from './weekApi';
   import {scopeOf} from './vault132';
+  import {observeDay} from '../offlineDay';
   import {watchSelectedRatio} from './selectedRatio';
   import {watchArchive} from './archive132';
   import SectionLine from './SectionLine.svelte';
@@ -43,6 +44,7 @@
     if(primaryRatio?.key===ratioKey && !profile.hidden.includes('opterecenje'))data.status.ratio=primaryRatio.value;
     return data;
   });
+  $effect(()=>observeDay(s,t));
   const future=$derived(day>s.today);
   const media=window.matchMedia(layoutQuery);
   const initial=readProfiles();

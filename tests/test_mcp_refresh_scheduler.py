@@ -345,7 +345,7 @@ class DailyRegistry(unittest.TestCase):
         mcp.refresh_permission.return_value = mcp.producer_lease.return_value = nullcontext()
         mcp.current_producer.return_value = scope
         mcp.marker_current.return_value = True
-        mcp.stamps.return_value = ('2025-10-25T22:14:00Z', '2025-10-25T22:15:00Z')
+        mcp.stamps.return_value = ('2025-10-26T09:14:00Z', '2025-10-26T09:15:00Z')
         job = jobs.daily_job(core, mcp, lambda: scope, 'prior_summary', 'get_user_summary', prior=True)
         for changes in (dict(activeKilocalories=None), dict(bmrKilocalories=0, totalKilocalories=0),
                         dict(totalKilocalories=2500), dict(bmrKilocalories=350, totalKilocalories=350),
@@ -354,14 +354,14 @@ class DailyRegistry(unittest.TestCase):
                 mcp.read_bound.return_value = {**raw, **changes}
                 outcome = job.run()
                 self.assertEqual((outcome.state, outcome.evidence.coverage), ('deferred', 'partial'))
-                self.assertEqual(outcome.retry_after, 6*3600+45*60)  # fall-back before 06:00 local
+                self.assertEqual(outcome.retry_after, 3600+45*60)  # 10:15 local until noon
                 sqlite.assert_not_called()
                 self.assertEqual(jobs._prior_candidates(core, scope, day), before)
         # A patchwork of individually plausible post-midnight fields is not a single response.
         save(day, '2025-10-25T22:10:00Z', restingCalories=1800, totalCalories=1800)
         self.assertTrue(jobs._needs_prior_summary(core, scope, day))
         mcp.read_bound.return_value = raw
-        mcp.stamps.return_value = ('2025-10-26T05:00:00Z', '2025-10-26T05:00:01Z')
+        mcp.stamps.return_value = ('2025-10-26T11:00:00Z', '2025-10-26T11:00:01Z')
         self.assertEqual(job.run().state, 'received')
         sqlite.assert_called_once()
         mcp.read_bound.reset_mock()
@@ -431,8 +431,8 @@ class DailyRegistry(unittest.TestCase):
             with patch.object(r,'root',return_value=folder),patch.object(core,'ARCHIVE_PATH',db),patch.object(core,'iso_today',return_value=date.fromisoformat(day)),patch.object(core.garmin_mcp_source,'client',mcp),patch.object(core,'_json_request',side_effect=AssertionError('Network forbidden')):
                 core.initialize_archive()
                 service=create(core,mcp,enabled=True)
-                self.assertEqual(service.status()['registered'],18)
-                self.assertEqual(set(service.jobs),{'daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones','endurance_score','settings_profile','profile_race','profile_body'})
+                self.assertEqual(service.status()['registered'],19)
+                self.assertEqual(set(service.jobs),{'device_upload','daily_summary','heart_rate','sleep','steps','stress_battery','prior_summary','vo2max','weight','hill_score','pulse_ox','readiness_scores','recent_activity','running_tolerance','running_hr_zones','endurance_score','settings_profile','profile_race','profile_body'})
                 for key,tool in DAILY_TOOLS:
                     self.assertIn(daily_job(core,mcp,mcp.current_scope,key,tool).run().state,('received','empty'))
                 self.assertEqual(mcp.probes,1);self.assertEqual(mcp.calls,[tool for key,tool in DAILY_TOOLS])

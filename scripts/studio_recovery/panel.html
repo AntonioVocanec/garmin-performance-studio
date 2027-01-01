@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pristup Studiju</title>
+  <style nonce="__NONCE__">
+    :root{color-scheme:light dark;--bg:#f1f0ec;--panel:#fff;--line:#d5d4cf;--text:#181817;--mute:#5d5c59;--accent:#126d58}
+    @media(prefers-color-scheme:dark){:root{--bg:#171716;--panel:#222221;--line:#414140;--text:#f7f6f3;--mute:#c1bfba;--accent:#95e4cd}}
+    *{box-sizing:border-box}
+    body{margin:0;color:var(--text);background:var(--bg);font:1rem/1.5 system-ui,sans-serif}
+    main{max-width:31rem;margin:clamp(16px,9vh,110px) auto;padding:1.15rem}
+    header{display:flex;align-items:center;gap:.65rem;color:var(--mute);font-size:.875rem;font-weight:600;margin:0 0 1.75rem}
+    svg{width:34px;height:34px;fill:none;stroke:var(--text);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    h1{font-size:clamp(1.55rem,4vw,2rem);line-height:1.16;letter-spacing:-.037em;margin:0}
+    h2{font-size:1.13rem;margin:0}
+    p{margin:.65rem 0;color:var(--mute)}
+    section,dialog{color:inherit;background:var(--panel);border-radius:16px;border:1px solid var(--line);padding:1.15rem;margin:1.1rem auto}
+    dialog{margin:auto;max-width:min(90vw,26rem)}
+    dialog::backdrop{background:#12121299}
+    button,a,input{font:inherit;font-weight:600;color:inherit;text-align:center;min-height:46px;padding:.65rem 1rem;margin-top:.7rem;
+      width:100%;border:1px solid var(--line);border-radius:11px;background:transparent;display:block;text-decoration:none}
+    button,a{cursor:pointer;transition:opacity .15s ease-out}
+    button:hover,a:hover{text-decoration:underline}
+    button:disabled{opacity:.55;cursor:progress}
+    :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+    .primary{background:var(--text);color:var(--bg);border-color:transparent}
+    input,output{letter-spacing:.16em;font-size:1.25rem;font-variant-numeric:tabular-nums}
+    output{color:var(--accent);display:block;text-align:center;margin-top:.6rem;font-weight:700}
+    [hidden]{display:none!important}
+    #message{font-size:.92rem;text-align:center;min-height:1.4rem}
+  </style>
+</head>
+<body>
+  <main>
+    <header><svg aria-hidden="true" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="8"/><path d="M6 17h5l4-9 4.5 16 3-7H26"/></svg> Garmin Performance Studio</header>
+    <div role="status" aria-atomic="true"><h1 id="status">Provjeravam Studio…</h1><p id="reason"></p></div>
+    <button id="prepare" class="primary" type="button" hidden>Pokreni Studio</button>
+    <a id="open" class="primary" hidden>Otvori Studio</a>
+    <button id="check" type="button">Ponovno provjeri</button>
+    <section id="pairing" hidden>
+      <h2>Upari ovaj preglednik</h2>
+      <p>Upari samo osobni uređaj. Ovdje ćeš moći potvrditi pokretanje zaustavljenog Studija.</p>
+      <label id="code-entry" hidden>Na računalu otvori lokalni pokretač pa odaberi „Prikaži kod za mobitel”.
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8 znamenki" aria-label="Kod za uparivanje">
+      </label>
+      <button id="pair" type="button">Upari uređaj</button>
+    </section>
+    <section id="paired" hidden>
+      <h2>Upareni uređaj</h2>
+      <div id="computer" hidden>
+        <p>Za mobitel otvori isti pokretač putem privatne veze. Kod vrijedi tri minute za jedno uparivanje.</p>
+        <button id="invite" type="button">Prikaži kod za mobitel</button>
+        <output id="pin"></output>
+      </div>
+      <button id="revoke" type="button">Ukloni uparivanje</button>
+    </section>
+    <p id="message" role="status"></p>
+    <dialog id="question" aria-labelledby="confirm-title">
+      <h2 id="confirm-title"></h2><p id="confirm-text"></p>
+      <button id="confirm" type="button" class="primary"></button>
+      <button id="cancel" type="button">Odustani</button>
+    </dialog>
+  </main>
+  <script nonce="__NONCE__">
+    const el=id=>document.getElementById(id);
+    const labels={
+      running:['Studio radi','Možeš nastaviti s pregledom dana.'],
+      maintenance:['Studio se održava','Pokretanje je zaključano do završetka radova ili objave.'],
+      busy:['Sinkronizacija je u tijeku','Studio radi. Pričekaj završetak obnove podataka.'],
+      stopped:['Studio je zaustavljen','Pokretanje zahtijeva potvrdu na uparenom uređaju.'],
+      starting:['Studio se pokreće','Za nekoliko trenutaka ponovno ćemo provjeriti vezu.'],
+      unknown:['Stanje nije potvrđeno','Pokretanje je zaključano. Provjeri je li računalo dostupno i je li veza aktivna.']
+    };
+    let paired=false,local=false,busy=false,next=0,pinTimer=0;
+    async function call(name,data){
+      const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),19000);
+      try{
+        const opts={cache:'no-store',redirect:'error',signal:abort.signal,credentials:'same-origin'};
+        if(data)Object.assign(opts,{method:'POST',headers:{'Content-Type':'application/json','X-Studio-Confirm':'1'},body:JSON.stringify(data)});
+        const reply=await fetch('/studio-recovery/'+name,opts);
+        if(!reply.ok)throw Error();
+        return await reply.json();
+      }finally{clearTimeout(timer)}
+    }
+    function display(key){
+      const state=labels[key]||labels.unknown;
+      el('status').textContent=state[0];el('reason').textContent=state[1];
+      el('open').hidden=!['running','busy'].includes(key);
+      el('prepare').hidden=!paired||key!=='stopped';
+      el('pairing').hidden=paired||!['running','stopped','busy'].includes(key);
+      el('code-entry').hidden=local;el('paired').hidden=!paired;
+      el('computer').hidden=!local;el('revoke').textContent=local?'Ukloni sva uparivanja':'Ukloni ovaj uređaj';
+      clearTimeout(next);
+      if(key==='starting')next=setTimeout(refresh,4000);
+    }
+    async function sync(){
+      const [device,info]=await Promise.all([call('session'),call('status')]);
+      if(info.service!=='studio-recovery')throw Error();
+      local=device.local;paired=device.paired;
+      el('open').href=local?'http://127.0.0.1:8787/':'/';
+      display(info.state);
+    }
+    async function perform(fn){
+      if(busy)return;
+      busy=true;
+      el('message').textContent='';
+      document.querySelectorAll('main>button,section button').forEach(button=>button.disabled=true);
+      try{await fn()}catch{
+        el('message').textContent='Postupak nije potvrđen. Provjeri vezu ili kod za uparivanje.';
+        display('unknown');
+      }finally{
+        busy=false;
+        document.querySelectorAll('button').forEach(button=>button.disabled=false);
+      }
+    }
+    function ask(title,text,action,accept){
+      el('confirm-title').textContent=title;el('confirm-text').textContent=text;el('confirm').textContent=action;
+      el('confirm').onclick=()=>{el('question').close();void perform(accept)};
+      el('question').showModal();el('cancel').focus();
+    }
+    function refresh(){return perform(sync)}
+    el('check').onclick=refresh;
+    el('cancel').onclick=()=>el('question').close();
+    el('pair').onclick=()=>perform(async()=>{
+      await call('pair',local?{}:{code:el('code').value.trim()});el('code').value='';
+      await sync();el('message').textContent=paired?'Uparivanje je potvrđeno.':'Preglednik mora dopustiti kolačiće.';
+    });
+    el('invite').onclick=()=>perform(async()=>{
+      el('pin').textContent=(await call('invite',{})).code;
+      clearTimeout(pinTimer);pinTimer=setTimeout(()=>el('pin').textContent='',180000);
+    });
+    el('revoke').onclick=()=>ask(el('revoke').textContent+'?','Za ponovno pokretanje trebat će novo uparivanje.','Ukloni',async()=>{
+      await call('revoke',{});el('pin').textContent='';await sync();
+    });
+    el('prepare').onclick=()=>perform(async()=>{
+      const {challenge}=await call('prepare',{});
+      ask('Pokrenuti Studio?','Otvorit će se postojeći poslužitelj na tvojem računalu. Potvrda vrijedi jednu minutu.','Potvrdi pokretanje',async()=>{
+        const result=await call('start',{challenge,confirm:true});display(result.state);
+      });
+    });
+    window.addEventListener('pageshow',e=>{if(e.persisted)void refresh()});
+    void refresh();
+  </script>
+</body>
+</html>

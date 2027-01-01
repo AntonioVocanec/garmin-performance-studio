@@ -155,7 +155,7 @@ def _prior_energy_ok(day, candidates, zone, rest, active, total):
             and not prior_rest_unreliable(rest, archive._day(day), candidates, zone))
 
 
-def _needs_prior_summary(core, owner, day, candidates=None):
+def _needs_prior_summary(core, owner, day, candidates=None, *, threshold=None):
     from . import daily_source_archive as archive
     if candidates is None:
         candidates = _prior_candidates(core, owner, day)
@@ -167,6 +167,8 @@ def _needs_prior_summary(core, owner, day, candidates=None):
     stamps = {(fields[key]['requestedAt'], fields[key]['fetchedAt']) for key in keys}
     requested = archive._instant(fields['restingCalories']['requestedAt'])
     if len(stamps) != 1 or requested.astimezone(core.LOCAL_TZ).date() <= archive._day(day):
+        return True
+    if threshold is not None and requested < threshold:
         return True
     return not _prior_energy_ok(day, candidates, core.LOCAL_TZ, *(fields[key]['value'] for key in keys))
 
@@ -274,7 +276,7 @@ def _sleep_wait(core,observation,stamps):
     return max(0,min(1800,(next_day.astimezone(timezone.utc)-fetched.astimezone(timezone.utc)).total_seconds()))
 
 
-def daily_job(core, mcp, scope, key, tool, *, prior=False):
+def daily_job(core, mcp, scope, key, tool, *, prior=False, watch=None):
     def run():
         from . import daily_source_api as adapter, health
         if mcp.tools is None or tool not in mcp.tools:
@@ -286,9 +288,16 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
             today = core.iso_today()
             day = str(today-timedelta(days=1) if prior else today)
             if prior:
+                from .mcp_watch_sync import morning_threshold
+                now = datetime.now(timezone.utc)
+                threshold = morning_threshold(core, owner, today, watch, now)
                 candidates = _prior_candidates(core, owner, day)
-                if not _needs_prior_summary(core, owner, day, candidates):
+                if not _needs_prior_summary(core, owner, day, candidates, threshold=threshold):
                     return Outcome('empty',evidence=Observation(changed=False,coverage='current',source_day=day,records=0))
+                if now < threshold:
+                    # The next regular cycle can use fresh sleep or upload evidence.
+                    # No reservation or retry hold before a real source request.
+                    return Outcome('empty',evidence=Observation(changed=False,coverage='provisional',source_day=day,records=0))
             if mcp.current_producer() != owner:
                 # One verification via the existing generation. The central
                 # adapter can reuse its exact dated summary once for this read.
@@ -314,6 +323,7 @@ def daily_job(core, mcp, scope, key, tool, *, prior=False):
                     from . import daily_source_archive as archive
                     calories = data[0].get('calories', {})
                     if (archive._instant(stamps[0]).astimezone(core.LOCAL_TZ).date() <= archive._day(day)
+                            or archive._instant(stamps[0]) < threshold
                             or _short_wellness_interval(raw)
                             or not _prior_energy_ok(day, candidates, core.LOCAL_TZ, calories.get('burnedResting'),
                                                     calories.get('burnedActive'), calories.get('burnedTotal'))):
@@ -385,8 +395,11 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None, ratio_service=N
     def available():
         return (mcp.session is not None and mcp.tools is not None and
                 mcp.current_scope() is not None and mcp.guard.blocked() is None)
-    registry = tuple(daily_job(core,mcp,mcp.current_scope,key,tool) for key,tool in DAILY_TOOLS)
-    registry += (daily_job(core,mcp,mcp.current_scope,'prior_summary','get_user_summary',prior=True),
+    from .mcp_watch_sync import WatchSync
+    watch = WatchSync(core,mcp) if enabled and jobs is None else None
+    registry = (watch.job,) if watch else ()
+    registry += tuple(daily_job(core,mcp,mcp.current_scope,key,tool) for key,tool in DAILY_TOOLS)
+    registry += (daily_job(core,mcp,mcp.current_scope,'prior_summary','get_user_summary',prior=True,watch=watch),
                  vo2_job(core,mcp,mcp.current_scope),)
     from nutrition.local_garmin import weight_job
     from . import mcp_hill_refresh
@@ -476,11 +489,12 @@ def create(core, mcp, *, enabled=False, jobs=None, history=None, ratio_service=N
         return None
     telemetry=getattr(mcp,'refresh_telemetry_snapshot',None)
     fast=FAST_SINGLE_READS
-    if enabled:fast=fast|PROFILE_SINGLE_READS
+    if enabled:fast=fast|PROFILE_SINGLE_READS|{'device_upload'}
     if extended:fast=fast|COMPANION_SINGLE_READS
     worker=ServerRefresh(Path(str(core.ARCHIVE_PATH) + '-mcp-refresh.json'),
                          selected,
                          enabled=enabled, available=available,
+                         watch=watch,
                          fast_keys=fast.intersection(job.key for job in selected) if jobs is None else (),
                          pacing_snapshot=(lambda reset: _pacing_snapshot(mcp,reset)) if jobs is None else None,
                          binding_ready=binding_ready if binding_keys else None,

@@ -31,21 +31,42 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+async function offlineEntry(original) {
+  const cached = await (await caches.open(CACHE_NAME)).match('/');
+  if (!cached) return original || Response.error();
+  const html = await cached.text();
+  // Only this response is marked. Do not poison the next online navigation
+  // with a failed preload of lazy chunks (WebKit retains those failures).
+  return new Response(html.replace('<html lang="hr"', '<html data-studio-fallback lang="hr"'), {
+    headers: {'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'},
+  });
+}
+
+function navigated(live) {
+  return live.then(response => [502,503,504].includes(response.status)
+    ? offlineEntry(response) : response, () => offlineEntry());
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")
+      || url.pathname.startsWith("/studio-recovery")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).then((response) => {
-        if (response.ok && url.pathname !== "/training-offline.html") {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
-        }
-        return response;
-      }).catch(async () => (await caches.match(url.pathname === "/training-offline.html" ? url.pathname : "/")) || Response.error()),
-    );
+    if (url.pathname !== "/" && url.pathname !== "/index.html") {
+      if (url.pathname === "/training-offline.html")
+        event.respondWith(fetch(request).catch(async () => (await caches.match(url.pathname)) || Response.error()));
+      return;
+    }
+    const live = fetch(request);
+    event.waitUntil(live.then(async response => {
+      if(response.ok && !response.redirected && response.headers.get('content-type')?.startsWith('text/html')){
+        const copy = response.clone();
+        await (await caches.open(CACHE_NAME)).put("/", copy);
+      }
+    }).catch(()=>undefined));
+    event.respondWith(navigated(live));
     return;
   }
 

@@ -3,6 +3,7 @@ import { prepareDiary } from "./lib/nutritionApi";
 import { getBloodLabReports, getDashboard, readLabRevision, zagrebToday } from "./lib/api";
 import "./styles.css";
 import "./studioDesign.css";
+import "./offlineDay";
 
 
 const today = zagrebToday();
@@ -17,9 +18,13 @@ if (clock.dateTime !== date) {
 const daily = document.documentElement.hasAttribute("data-daily-entry");
 const profileEntry=document.documentElement.hasAttribute("data-profile-entry");
 const status = document.getElementById("startup-status")!;
+status.dataset.booted='yes';
 const controller = new AbortController();
-const labEntry = !daily && ["#blood-labs", "#view-lab"].includes(location.hash);
-const response = daily || labEntry || profileEntry ? null : getDashboard(date, false, controller.signal);
+// The OS can report no internet while loopback and the private network
+// still work. Only a response served as a fallback should suppress imports.
+const unavailable = document.documentElement.hasAttribute('data-studio-fallback');
+const labEntry = !unavailable && !daily && ["#blood-labs", "#view-lab"].includes(location.hash);
+const response = unavailable || daily || labEntry || profileEntry ? null : getDashboard(date, false, controller.signal);
 if (response) status.dataset.waiting = "Učitavam pregled…";
 // The response may reject before the renderer is mounted.
 void response?.catch(() => {});
@@ -31,21 +36,21 @@ const initial = { date, controller, response, linkedRun, lab, labRevision };
 export type InitialDashboard = Omit<typeof initial, 'linkedRun' | 'lab' | 'labRevision'> & {labRevision?: typeof labRevision; linkedRun?: typeof linkedRun; lab?: typeof lab};
 
 // Fetch only the selected renderer in parallel with navigation. Mounting still belongs to main.
-const main = import("./main");
+const main = unavailable ? null : import("./main");
 const firstView = {
-  overview: !daily && ['', '#overview-today', '#view-overview'].includes(location.hash)
+  overview: !unavailable && !daily && ['', '#overview-today', '#view-overview'].includes(location.hash)
     ? import('./overview/mount') : null,
   lab: labEntry ? import('./legacy/lab') : null,
-  dashboard: daily || profileEntry ? null : import("./legacy/dashboard"),
-  diary: daily && ["#nutrition-overview", "#nutrition-diary", "#view-nutrition"].includes(location.hash)
+  dashboard: unavailable || daily || profileEntry ? null : import("./legacy/dashboard"),
+  diary: !unavailable && daily && ["#nutrition-overview", "#nutrition-diary", "#view-nutrition"].includes(location.hash)
     ? Promise.resolve().then(() => prepareDiary(date, controller))
     : null,
-  nutrition: daily ? import("./nutrition/NutritionShell.svelte") : null,
+  nutrition: !unavailable && daily ? import("./nutrition/NutritionShell.svelte") : null,
 };
 export type FirstView = typeof firstView;
 // The view owner handles errors, even when a chunk fails before main finishes loading.
 for (const pending of Object.values(firstView)) void pending?.catch(() => {});
-void main.then(({ mountDashboard }) => mountDashboard(initial, firstView)).catch(() => {
+void main?.then(({ mountDashboard }) => mountDashboard(initial, firstView)).catch(() => {
   controller.abort();
   window.dispatchEvent(new Event(profileEntry ? "profile:initial-error" : daily ? "nutrition:initial-error" : "dashboard:initial-error"));
 });

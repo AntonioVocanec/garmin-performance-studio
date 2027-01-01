@@ -93,7 +93,7 @@ class ServerRefresh:
     def __init__(self, path, jobs=(), *, enabled=False, available=lambda: False,
                  clock=time.time, monotonic=time.monotonic, sleep=asyncio.sleep, initial_delay=CHECK_INTERVAL,
                  fast_keys=(), pacing_snapshot=None, binding_ready=None, binding_keys=(), idle_tail=None, idle_tail_ready=None,
-                 transport_snapshot=None):
+                 transport_snapshot=None, watch=None):
         self.path = _plain(Path(path))
         jobs = tuple(jobs)
         if (len(jobs) > MAX_JOBS or len({j.key for j in jobs}) != len(jobs) or
@@ -107,6 +107,7 @@ class ServerRefresh:
         self.pacing_snapshot=pacing_snapshot
         self.transport_snapshot=transport_snapshot
         self.binding_ready=binding_ready
+        self.watch=watch
         self.idle_tail=idle_tail
         self.idle_tail_ready=idle_tail_ready
         self.binding_keys=frozenset(binding_keys)
@@ -198,6 +199,13 @@ class ServerRefresh:
                 if until>now and key not in interest:interest[key]=(2,rank)
         if not self._binding_ready():
             return 0
+        if self.watch:
+            # First after the normal cold-start owner proof. The actual
+            # protected ledger is still checked immediately before admission.
+            for i in range(index, len(due)):
+                if due[i].key == 'device_upload':
+                    due.insert(index, due.pop(i))
+                    return promoted
         ready = self.clock() + max(0, self._next_dispatch - now)
         waiting = {due[i].key: i for i in range(index, len(due))
                    if self._deadlines.get(due[i].key, 0) <= ready}
@@ -216,6 +224,13 @@ class ServerRefresh:
             if promoted < 2 and key in interest:
                 eligible.append((interest[key], i))
         chosen = min(eligible)[1] if eligible else oldest
+        if self.watch and due[chosen].key == 'prior_summary':
+            # This cycle's sleep should be visible before yesterday is tested.
+            chosen = next((i for i in range(index,len(due)) if due[i].key=='sleep'),chosen)
+        if self.watch and self.watch.checked and 'recent_activity' in waiting:
+            # A new run can precede the device timestamp. Prefer its catalogue
+            # when ready, without making other readers wait for its deadline.
+            chosen = waiting['recent_activity']
         if chosen != index:
             due.insert(index, due.pop(chosen))
         return 0 if chosen == oldest else promoted + 1
@@ -698,13 +713,25 @@ class ServerRefresh:
                     self.last_state = 'deferred'
                     return 0
                 due = [first] + [j for j in due if j is not first]
-            promoted = 0
-            for index in range(len(due)):
+            if self.watch:
+                self.watch.start_cycle()
+            promoted = index = 0
+            wake = set()
+            skipped = []
+            while index < len(due):
                 promoted = self._prioritize(due, index, promoted)
                 job = due[index]
+                index += 1
                 if reconnect is not None and reconnect.is_set():
                     break
-                wait = await finish_local_thread(self._deadline_wait, job, manual)
+                if self.watch and not manual and self.watch.skip(job.key,self.clock(),self._ledger_jobs.get(job.key,{})):
+                    # Do not advance the ledger, publish a change or claim a fetch.
+                    skipped.append(job)
+                    eligible -= 1
+                    with self._guard:self._active_progress['eligible'] = eligible
+                    continue
+                early = manual or job.key in wake
+                wait = await finish_local_thread(self._deadline_wait, job, early)
                 if wait is None:
                     continue
                 gap = max(wait, self._next_dispatch - self.monotonic())
@@ -725,18 +752,43 @@ class ServerRefresh:
                     break
                 begin=self.monotonic()
                 wait_ms=max(0,int((self.clock()-max(started,self._deadlines.get(job.key,0)))*1000))
-                result,before,after,attempt,finished,calls,response_bytes = await finish_local_thread(self._invoke_paced, job, manual)
+                result,before,after,attempt,finished,calls,response_bytes = await finish_local_thread(self._invoke_paced, job, early)
                 self._complete_pacing(job,before,after,result)
                 self.last_state = result.state
                 self._record_job(job,result,before,after,attempt,finished,calls,response_bytes,
                                  self.monotonic()-begin,wait_ms)
+                if self.watch:
+                    # Measure quiet windows from the admitted cycle. Counting
+                    # from the last paced reader can cost another whole cycle.
+                    self.watch.completed(job.key,result,started if finished is not None else None)
+                    activity = (job.key == 'recent_activity' and result.evidence
+                                and result.evidence.event == 'activity')
+                    if ((job.key == 'device_upload' or activity) and self.watch.valid()
+                            and not self.watch.unchanged and not manual):
+                        # The catalogue was not ready when these were skipped.
+                        # No earlier provider request was made for these jobs.
+                        if skipped:
+                            due[index:index] = skipped
+                            eligible += len(skipped)
+                            skipped.clear()
+                        # A positive upload can shorten a successful adaptive
+                        # window (sleep). Never shorten a retry or a daily limit.
+                        for item in self.jobs.values():
+                            prior = self._ledger_jobs.get(item.key)
+                            if (item not in due and item.interval == CHECK_INTERVAL and prior
+                                    and prior['state'] in ('received','empty')
+                                    and prior['manualAfter'] <= self.clock()):
+                                wake.add(item.key)
+                                due.append(item)
+                                eligible += 1
+                        with self._guard:self._active_progress['eligible'] = eligible
                 count += 1
                 # Count only a recorded outcome, never elapsed pacing or skipped work.
                 with self._guard:
                     self._active_progress['processed'] = count
                 if result.state in ('blocked', 'failed') or not self._binding_ready():
                     break
-            if (self.idle_tail is not None and admitted and not manual and count==len(due)
+            if (self.idle_tail is not None and admitted and not manual and count==eligible
                     and self.last_state not in ('blocked','failed') and self._binding_ready()
                     and (reconnect is None or not reconnect.is_set())
                     and not any(item['state'] in ('admitted','blocked','failed') for item in self._ledger_jobs.values())):

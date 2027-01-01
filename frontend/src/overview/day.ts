@@ -26,7 +26,7 @@ export type Snapshot = {
   payload: DashboardPayload;
   today: string;
   movement: ReturnType<typeof overviewActivity> | null;
-  calories: {active:number|null;resting:number|null;total:number|null;isToday:boolean} | null;
+  calories: {active:number|null;resting:number|null;total:number|null;isToday:boolean;pending?:boolean} | null;
   insight: {title:string;copy:string;hrv:string;status:string;sleepMedian:number|null;
     hrvMedian:number|null;restingMedian:number|null;week:boolean} | null;
 };

@@ -12,6 +12,7 @@ test('installed shell survives HTTP cache eviction and ignores an incomplete rel
  const server=createServer(async(req,res)=>{
    if(!online){req.socket.destroy();return}
    const u=new URL(req.url!,'http://127.0.0.1');
+   if(u.pathname==='/index.html'){res.writeHead(503,{'Cache-Control':'no-store'});res.end('Temporary outage');return}
    if(u.pathname.startsWith('/api/')){res.writeHead(503,{'Content-Type':'application/json'});res.end('{"ok":false,"error":"Synthetic unavailable"}');return}
    const file=path.resolve(site,'.'+(u.pathname==='/'?'/index.html':decodeURIComponent(u.pathname)));
    if(!file.startsWith(site+path.sep)){res.writeHead(404);res.end();return}
@@ -38,7 +39,11 @@ test('installed shell survives HTTP cache eviction and ignores an incomplete rel
    expect(urls).toEqual(expect.arrayContaining(pinned));
    expect(urls.some(x=>x.startsWith('/api/'))).toBe(false);
    const cdp=await context.newCDPSession(page);await cdp.send('Network.clearBrowserCache');online=false;
-   await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('.navigation-dock').getByRole('tab',{name:'Laboratorij'})).toBeVisible();
+   await page.reload({waitUntil:'domcontentloaded'});
+   await expect(page.locator('html')).toHaveAttribute('data-studio-fallback','');
+   await expect(page.locator('#offline-disclosure summary')).toBeVisible();
+   await expect(page.getByRole('button',{name:'Pokušaj ponovno'})).toBeVisible();
+   expect(page.url()).toContain('#blood-labs');
    online=true;mode='broken';
    await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('meta[name=qa-release]')).toHaveAttribute('content','broken');
    // Force the next working navigation to race with any delayed cache attempt for the rejected release.
@@ -46,7 +51,13 @@ test('installed shell survives HTTP cache eviction and ignores an incomplete rel
    // A clearly incomplete release received after a healthy one must not supersede it.
    let requested=false;const flag=(req:any)=>{if(req.url==='/assets/required-missing-QA.js')requested=true};server.on('request',flag);
    mode='broken';await page.reload();await expect.poll(()=>requested).toBe(true);await cdp.send('Network.clearBrowserCache');online=false;await page.reload({waitUntil:'domcontentloaded'});
-   await expect(page.locator('meta[name=qa-release]')).toHaveAttribute('content','new');await expect(page.locator('.navigation-dock')).toBeVisible();
+   await expect(page.locator('meta[name=qa-release]')).toHaveAttribute('content','new');
+   await expect(page.locator('#offline-disclosure summary')).toBeVisible();
+   online=true;mode='new';await page.reload();await expect(page.locator('.navigation-dock')).toBeVisible();
+   await page.goto(origin+'/index.html#blood-labs',{waitUntil:'domcontentloaded'});
+   await expect(page.locator('html')).toHaveAttribute('data-studio-fallback','');
+   await expect(page.locator('#offline-disclosure summary')).toBeVisible();
+   await expect(page.locator('meta[name=qa-release]')).toHaveAttribute('content','new');
    const info=await report();expect(info.urls.some(x=>x.startsWith('/api/'))).toBe(false);
  }finally{await context.close();server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()))}
 });

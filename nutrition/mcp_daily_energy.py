@@ -31,6 +31,32 @@ def prior_rest_unreliable(rest, day, candidates, zone):
     return len(reference) >= 3 and rest < median(reference) / 2
 
 
+def awaiting_confirmation(core, owner, day, fields, candidates, *, directory=None):
+    """Keep intraday evidence visible without closing an unfinished MCP day."""
+    from datetime import datetime, time, timezone
+    from studio_analytics.daily_source_archive import _day, _instant
+    from studio_analytics.mcp_watch_sync import recorded_wake
+    keys = ('restingCalories', 'activeCalories', 'totalCalories')
+    if not any(k in fields for k in keys):
+        return False
+    target, today = _day(day), core.iso_today()
+    if target >= today:
+        return False
+    if any(k not in fields for k in keys):
+        return True
+    stamps = {(fields[k]['requestedAt'], fields[k]['fetchedAt']) for k in keys}
+    requested = _instant(fields['totalCalories']['requestedAt'])
+    if len(stamps) != 1 or requested.astimezone(core.LOCAL_TZ).date() <= target:
+        return True
+    if (not energy_sum_matches(*(fields[k]['value'] for k in keys))
+            or prior_rest_unreliable(fields['restingCalories']['value'], target, candidates, core.LOCAL_TZ)):
+        return True
+    if target == today - timedelta(days=1):
+        wake = recorded_wake(core, owner, today, datetime.now(timezone.utc), directory=directory)
+        return requested < (wake or datetime.combine(today, time(4), core.LOCAL_TZ))
+    return False
+
+
 def _profile_id(value):
     if type(value) is int and value > 0:
         return str(value)

@@ -1,5 +1,6 @@
 <script lang="ts">
   import {options13} from './day13';
+  import {enableOfflineDay,removeOfflineDay,offlineEnabled,offlineAvailable,offlineStatus} from '../offlineDay';
   const extraKeys=['bb','hrv','loss'] as const;
   import Mark from './Mark.svelte';
   import {catalog, cards, indicators, signals, defaultProfile, METRIC_LIMIT, move, toggle, normalize,
@@ -130,6 +131,14 @@
           </label>
         {/each}
       {:else}
+        <h3>Dan bez veze</h3>
+        <p>Na ovom uređaju možeš spremiti zadnji otvoreni dan, sažetak aktivnosti i plan treninga. Dostupni su do 14 dana svima koji mogu otvoriti ovaj preglednik.</p>
+        {#if $offlineEnabled}
+          <button type="button" class="v1-link" onclick={()=>void removeOfflineDay()}>Obriši sažetak i isključi spremanje</button>
+        {:else}
+          <button type="button" class="v1-link" disabled={!$offlineAvailable} onclick={enableOfflineDay}>Uključi spremanje na ovom uređaju</button>
+        {/if}
+        <p role="status">{$offlineStatus || (!$offlineAvailable?'Otvori dan s podacima za spremanje.':$offlineEnabled?'Spremanje je uključeno.':'Spremanje je isključeno.')}</p>
         <h3>Ritam dnevnog sažetka</h3>
         {#each periods as [key,title,values]}
           <label class="row config">{title}

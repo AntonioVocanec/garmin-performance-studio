@@ -15,7 +15,7 @@ from studio_analytics.health import instant
 from studio_analytics.training import read_activities
 from studio_analytics.overview_runna import visible_plan
 from studio_analytics.local_mcp_refresh import RefreshJob, Outcome, Observation
-from .mcp_daily_energy import energy_sum_matches, prior_rest_unreliable
+from .mcp_daily_energy import awaiting_confirmation, energy_sum_matches, prior_rest_unreliable
 
 INCOMPLETE = {'ok': False, 'freshness': 'unavailable', '_noSourceRead': True}
 _ENERGY = frozenset({'activeCalories', 'restingCalories', 'totalCalories'})
@@ -62,8 +62,8 @@ def daily_summaries(core, first, last):
             if end == last:
                 break
             start = end + timedelta(days=1)
-        grouped, evidence, sources, stamps = {}, {}, {}, []
-        unconfirmed = []
+        grouped, evidence, sources, stamps, fetched = {}, {}, {}, [], {}
+        unconfirmed, pending = [], []
         today = str(core.iso_today())
         for day, by_producer in candidates.items():
             if day < str(first):
@@ -76,14 +76,19 @@ def daily_summaries(core, first, last):
                 grouped[day] = {key: entry['value'] for key, entry in energy.items()}
                 sources[day] = {key: producer for key in energy}
                 evidence[day] = {key: entry['requestedAt'] for key, entry in energy.items()}
-                if producer == 'mcp' and day < today and 'restingCalories' in energy:
-                    rest = grouped[day]['restingCalories']
-                    stamps_for_day = {(v['requestedAt'], v['fetchedAt']) for v in energy.values()}
-                    inconsistent = _ENERGY <= energy.keys() and (
-                        len(stamps_for_day) != 1 or not energy_sum_matches(
-                            rest, grouped[day]['activeCalories'], grouped[day]['totalCalories']))
-                    if inconsistent or prior_rest_unreliable(rest, archive._day(day), candidates, core.LOCAL_TZ):
-                        unconfirmed.append(day)
+                fetched[day] = archive._iso(min(archive._instant(v['fetchedAt']) for v in energy.values()))
+                if producer == 'mcp' and day < today:
+                    # Preserve the independently observed resting base for a
+                    # provisional goal, even if yesterday's total is pending.
+                    if 'restingCalories' in energy:
+                        rest = grouped[day]['restingCalories']
+                        inconsistent = _ENERGY <= energy.keys() and (
+                            len({(v['requestedAt'], v['fetchedAt']) for v in energy.values()}) != 1
+                            or not energy_sum_matches(rest, grouped[day]['activeCalories'], grouped[day]['totalCalories']))
+                        if inconsistent or prior_rest_unreliable(rest, archive._day(day), candidates, core.LOCAL_TZ):
+                            unconfirmed.append(day)
+                    if awaiting_confirmation(core,scope,day,energy,candidates,directory=directory):
+                        pending.append(day)
                 stamps.extend(archive._instant(entry['fetchedAt']) for entry in energy.values())
                 break
         # The existing single-profile SQLite archive has the same immutable
@@ -111,6 +116,7 @@ def daily_summaries(core, first, last):
             if 'totalCalories' in entry:
                 continue
             entry['totalCalories']=value
+            fetched.setdefault(day, archive._iso(stamp))
             sources.setdefault(day,{})['totalCalories']='legacy:dailySummaries'
             stamps.append(stamp)
         if not grouped:
@@ -118,7 +124,8 @@ def daily_summaries(core, first, last):
         rows=[dto._dto('dailySummaries',day,fields) for day,fields in sorted(grouped.items())]
         return {'ok': True, 'data': rows, '_fetchedAt':archive._iso(min(stamps)),
                 'freshness':'stale', 'partial':True, '_noSourceRead':True,
-                '_dailyEvidence':evidence,'_fieldSources':sources,'_unconfirmedEnergy':unconfirmed}
+                '_dailyEvidence':evidence,'_dailyFetchedAt':fetched,'_fieldSources':sources,
+                '_unconfirmedEnergy':unconfirmed,'_pendingEnergy':pending}
     return _local(core, read) or dict(INCOMPLETE)
 
 
@@ -133,7 +140,8 @@ def finalized(source, day, field, zone):
 def provisional_expenditure(source, day, zone):
     """Keep intraday observations visible without treating them as a final balance."""
     fields = source.get('_dailyEvidence', {}).get(day, {})
-    return any(not finalized(source, archive._day(day), field, zone) for field in fields)
+    return day in source.get('_pendingEnergy', ()) or any(
+        not finalized(source, archive._day(day), field, zone) for field in fields)
 
 
 def activities(core, day):

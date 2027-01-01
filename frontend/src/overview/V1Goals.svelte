@@ -67,6 +67,9 @@
 {#if s.movement?.partial}
   <p class="v1-note">{s.movement?.partial?'Intenzitet · dostupno '+fmt(s.movement.days)+'/7 dana. ':''}</p>
 {/if}
+{#if s.calories && !s.calories.isToday && s.payload.date<s.today}
+  <p class="v1-note" role="status">{s.calories.pending?'Privremena potrošnja':'Ukupna potrošnja'} · <strong>{fmt(s.calories.total,' kcal')}</strong>{s.calories.pending?' · čeka se potvrda Garmina.':''}</p>
+{/if}
 <details class="energy"><summary>Aktivna potrošnja · {fmt(s.calories?.active,' kcal')}</summary>
   <p>Garminov dnevni sažetak može kasniti za treningom. Kalorije aktivnosti već mogu biti uključene u taj zbroj.</p>
 </details>

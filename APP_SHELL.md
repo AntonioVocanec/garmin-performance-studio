@@ -1,5 +1,13 @@
 # App Shell i navigacija
 
+## Kad se dan ne učita
+
+„Pokušaj ponovno” provjerava dostupnost poslužitelja i pristup susjednom pokretaču. Nakon povratka veze otvara isti prikaz. Kôdovi 502, 503 i 504 za dokument otvaraju spremljenu javnu stranicu za oporavak kad je dostupna. Odbijen pristup ostaje odbijen. Ni API ni pokretač ne spremaju se u javnu predmemoriju.
+
+„Otvori dan bez veze” prikazuje zadnji raspoloživi sažetak dana za čitanje s datumom i vremenom spremanja. Pod Pregled → Prilagodi → Prikaz spremanje se uključuje izričito po pregledniku. Spremaju se koraci, aktivne kalorije, osnovni plan i aktivnosti bez GPS-a i bilješki. Čuva se jedan sažetak do 14 dana u postojećem lokalnom spremištu. Korisnik ga može obrisati i bez mreže. Svatko tko ima pristup tom otključanom profilu preglednika može pročitati sažetak. Ne uključuj ga na dijeljenom uređaju.
+
+Ako Studio nije pokrenut, pristup na uparenom uređaju i postupak za vrijeme radova opisani su u [održavanju](MAINTENANCE.md).
+
 ## Ikona Studija
 
 Izvornik je `public/icons/garmin-studio.svg`. Nakon izmjene pokreni `pnpm icons:pwa` za veličine 180, 192, 512 i izrezivu inačicu 512. Uskladi verzije izvornika u HTML-u, manifestu i oba service workera. Za ovu inačicu vrijedi `?v=6`. Provjeri prikaz u kartici, puni i kružni izrez, postojeću instalaciju, novu instalaciju i ponovno otvaranje izvan mreže. Operacijski sustav upravlja trenutkom osvježavanja prečaca.

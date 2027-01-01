@@ -58,7 +58,8 @@ def energy_context(payload, today):
         reason = 'timeout'
     elif unavailable or selected_missing or workout_status == 'unavailable':
         reason = 'unavailable'
-    return {'date':day,'availabilityReason':reason,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable or selected_missing else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today),'history':[] if unavailable else normalized.get('energyHistory',[]),'nextRun':normalized.get('runnaSchedule',{}).get('nextRun'),
+    return {'date':day,'availabilityReason':reason,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable or selected_missing else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today) or bool(source.get('awaitingConfirmation')),
+            'awaitingConfirmation':bool(source.get('awaitingConfirmation')),'history':[] if unavailable else normalized.get('energyHistory',[]),'nextRun':normalized.get('runnaSchedule',{}).get('nextRun'),
             'workouts':workouts,'workoutStatus':workout_status}
 
 
@@ -98,11 +99,12 @@ def _daily_goal(core, day, source, today):
     # turn it into a completed target until the source confirms active energy
     # after midnight. A missing prior-day base remains genuinely unknown.
     resting, active, target = _daily_energy_parts(summary)
-    awaiting_close = day < today and target is not None and not local_garmin.finalized(
-        source, day, 'activeCalories', core.LOCAL_TZ)
+    awaiting_close = day < today and target is not None and (
+        not local_garmin.finalized(source, day, 'activeCalories', core.LOCAL_TZ)
+        or (str(day) in source.get('_pendingEnergy', ()) and summary.get('restingCalories') is not None))
     return {**result, 'restingCalories':resting, 'activeCalories':active, 'targetCalories':target,
             'provisional':result['provisional'] or awaiting_close,
-            'daysUsed':int(resting is not None), 'fetchedAt':source.get('_fetchedAt'),
+            'daysUsed':int(resting is not None), 'fetchedAt':source.get('_dailyFetchedAt',{}).get(str(day),source.get('_fetchedAt')),
             'status':'missingBase' if resting is None else 'missingActivity' if active is None else 'available'}
 
 
@@ -290,7 +292,9 @@ def attach_energy_routes(router,core,service,run):
                                     'fieldSources': summary.get('_fieldSources',{}).get(row['calendarDate'],{})})
             return energy_context({
                 'date': str(date),
-                'sources': {'activities': activity, 'dailySummaries': {**summary,'fetchedAt':summary.get('_fetchedAt')}},
+                'sources': {'activities': activity, 'dailySummaries': {**summary,
+                    'fetchedAt':summary.get('_dailyFetchedAt',{}).get(str(date)),
+                    'awaitingConfirmation':date<core.iso_today() and local_garmin.provisional_expenditure(summary, str(date), core.LOCAL_TZ)}},
                 'normalized': {'dailySummary': normalized, 'activitiesOnDate': activity.get('data', []),
                                'energyHistory': history, 'runnaSchedule': {'nextRun': None if daily else local_garmin.next_run(core)}},
             }, core.iso_today()) | {'continuation':None,'continuationDeferred':False,

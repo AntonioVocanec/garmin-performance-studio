@@ -1092,7 +1092,8 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     const asFinite=value=>value==null||value===""||!Number.isFinite(Number(value))?null:Number(value);
     const active=asFinite(summary.activeCalories),isToday=selectedDate===zagrebToday();
     const resting=isToday?asFinite(summary.previousDayRestingCalories):asFinite(summary.restingCalories);
-    return {active,resting,total:active==null||resting==null?null:active+resting,isToday};
+    const sum=active==null||resting==null?null:active+resting;
+    return {active,resting,total:isToday?sum:asFinite(summary.totalCalories)??sum,isToday,pending:summary.energyPending===true};
   };
   const renderActivityGoals=(movement,summary,selectedDate)=>{
     const {steps,stepGoal,minutes,goal,partial,days,complete}=movement;

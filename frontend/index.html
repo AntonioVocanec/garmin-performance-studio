@@ -15,6 +15,19 @@
     (() => {
       // Apply the stored choice before the first paint, even on a deep link.
       const root = document.documentElement;
+      // WebKit can remember a failed preload even after a reload. Retry the
+      // exact hashed entry once, including imports from other chunks.
+      try {
+        const failed = sessionStorage.getItem('gps-failed-entry');
+        if (failed) sessionStorage.removeItem('gps-failed-entry');
+        if (failed && /^\/assets\/frontend-[\w-]{8}\.js$/.test(failed) &&
+            !root.hasAttribute('data-studio-fallback')) {
+          const map = document.createElement('script');
+          map.type = 'importmap';
+          map.textContent = JSON.stringify({imports:{[failed]:failed+'?retry='+Date.now()}});
+          document.head.append(map);
+        }
+      } catch { /* An ordinary reload still works without session storage. */ }
       const chrome = document.querySelector('meta[name="theme-color"]');
       function setTheme(light) {
         root.dataset.studioTheme = light ? 'light' : 'dark';
@@ -53,6 +66,7 @@
       const overview = ['', '#overview-today', '#view-overview'].includes(hash);
       const styles = daily ? 'meta[name="gps-diary-style"]' : 'meta[name="gps-dashboard-style"]' +
         (overview ? ',meta[name="gps-overview-style"]' : '');
+      if(root.hasAttribute('data-studio-fallback'))return;
       for (const style of document.querySelectorAll(styles)) {
         const hint = document.createElement('link');
         hint.rel = 'preload';
@@ -101,7 +115,26 @@
     #startup-status time { margin-top: .35rem; }
     .startup-note { margin: 1rem 0 0; min-height: 1.55em; }
     #startup-status [hidden] { display: none; }
-    #startup-status button { min-height: 44px; margin-top: 1rem; }
+    #startup-status {align-items:safe center}
+    #startup-status .startup-content {max-width:100%;margin:auto}
+    #startup-status :is(button,a,summary) {
+      display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+      box-sizing:border-box;font:inherit;font-weight:600;font-size:.9rem;cursor:pointer;
+      text-decoration:none;color:var(--text);border-radius:11px;padding:.65rem .95rem;
+    }
+    #startup-status :is(button,a) {margin-top:1rem;border:1px solid var(--line);background:var(--bg)}
+    #startup-status :is(button,a,summary):focus-visible {outline:2px solid currentColor;outline-offset:3px}
+    #startup-status #startup-recovery {color:var(--bg);background:var(--text)}
+    #startup-status :is(summary,#startup-newtab){color:var(--muted)}
+    #startup-status :is(button,a,summary):hover {text-decoration:underline}
+    #startup-status button:disabled{opacity:.6;cursor:progress}
+    #startup-status details{margin-top:.75rem}
+    #startup-status #offline-day{padding:1rem;text-align:left;border:1px solid var(--line);
+      border-radius:14px;overflow-wrap:anywhere;line-height:1.55;font-size:.94rem}
+    #offline-day :is(h2,h3,p) {margin:.3rem 0}
+    #offline-day small {color:var(--muted)}
+    #offline-day h2 {font-size:1.1rem}
+    #offline-day h3 {margin-top:1rem;font-size:.95rem}
     @media (prefers-reduced-motion: reduce) { .startup-rings i::after { animation: none; } }
   </style>
 </head>
@@ -115,7 +148,12 @@
         <p class="startup-note"></p>
       </div>
       <button class="btn" type="button" hidden>Pokušaj ponovno</button>
-      <a href="/training-offline.html" hidden>Otvori trening bez veze</a>
+      <a id="startup-recovery" hidden referrerpolicy="no-referrer">Pokreni Studio</a>
+      <a id="startup-newtab" hidden target="_blank" rel="noopener noreferrer">Otvori u novoj kartici</a>
+      <details id="offline-disclosure" hidden>
+        <summary>Otvori dan bez veze</summary>
+        <div id="offline-day" role="status">Za lokalni sažetak prvo otvori Studio dok imaš vezu i uključi spremanje u postavkama Pregleda.</div>
+      </details>
     </div>
   </div>
   <script>
@@ -147,25 +185,86 @@
         return (view ? view === 'nutrition' : daily) ? 'nutrition' : 'dashboard';
       }
       function clearTimers() { timers.forEach(clearTimeout); }
+      const title=gate.querySelector('.startup-title');
+      const launch=gate.querySelector('#startup-recovery');
+      const newTab=gate.querySelector('#startup-newtab');
+      const offline=gate.querySelector('#offline-disclosure');
+      const local=['127.0.0.1','localhost'].includes(location.hostname) && location.port==='8787';
+      const helper=new URL('/studio-recovery/',local?'http://127.0.0.1:8791':location.origin);
+      launch.href=helper.href;
+      let serial=0;
+      async function json(url) {
+        const cancel=new AbortController();
+        const limit=setTimeout(()=>cancel.abort(),url instanceof URL?9500:4500);
+        try{
+          const reply=await fetch(url,{cache:'no-store',redirect:'error',credentials:'omit',
+            signal:cancel.signal,referrerPolicy:'no-referrer'});
+          return reply.ok && reply.headers.get('content-type')?.includes('application/json') ? await reply.json():null;
+        }catch{return null}
+        finally{clearTimeout(limit)}
+      }
+      async function inspect(reopen) {
+        const attempt=++serial;
+        retry.disabled=true;
+        launch.hidden=newTab.hidden=true;
+        note.textContent='Provjeravam vezu sa Studijem…';
+        const [health,control]=await Promise.all([
+          json('/api/health'),json(new URL('status',helper))
+        ]);
+        if(!gate.isConnected || attempt!==serial)return;
+        retry.disabled=false;
+        const state=control?.service==='studio-recovery'?control.state:'';
+        title.textContent='Dan se nije učitao';
+        if(state==='maintenance'){
+          title.textContent='Studio se održava';
+          note.textContent='U tijeku je rad na Studiju. Pokretanje je privremeno zaključano. Možeš otvoriti spremljeni dan.';
+        }else if(typeof health?.ok==='boolean' && typeof health.baseUrlConfigured==='boolean'){
+          if(reopen){
+            retry.disabled=true;note.textContent='Veza je uspostavljena. Otvaram Studio…';
+            if(!gate.dataset.booted){
+              const src=document.querySelector('link[rel="modulepreload"][href^="/assets/frontend-"]')?.getAttribute('href');
+              try{if(src)sessionStorage.setItem('gps-failed-entry',src)}catch{/* storage unavailable */}
+            }
+            location.reload();return;
+          }
+          note.textContent='Studio je dostupan. Pokušaj ponovno ili otvori istu stranicu u novoj kartici.';
+          newTab.href=location.href;
+          newTab.hidden=false;
+        }else if(state==='stopped'){
+          title.textContent='Studio je zaustavljen';
+          note.textContent='Pokretanje treba potvrditi na uparenom uređaju.';
+          launch.hidden=false;
+        }else if(state==='starting'||state==='busy'){
+          title.textContent=state==='starting'?'Studio se pokreće':'Studio je zauzet';
+          note.textContent='Pričekaj trenutak pa ponovno provjeri vezu.';
+        }else if(state==='unknown'||state==='running'){
+          note.textContent='Ne mogu sigurno potvrditi da je Studio zaustavljen. Pokretanje je zaključano.';
+        }else{
+          note.textContent=navigator.onLine?'Studio nije dostupan. Provjeri je li računalo uključeno i postoji li privatna veza.':'Nema mrežne veze. Otvori spremljeni dan ili pokušaj ponovno kad se veza vrati.';
+        }
+      }
       function failed() {
         clearTimers();
         reveal();
+        if(!retry.hidden)return;
         gate.querySelector('.startup-rings').hidden = true;
-        gate.querySelector('.startup-title').textContent = 'Dan se nije učitao';
-        note.textContent = navigator.onLine ? 'Pokušaj ponovno učitati odabrani dan.' : 'Provjeri mrežnu vezu pa pokušaj ponovno.';
-        retry.hidden = false;
-        gate.querySelector('a').hidden = false;
+        title.textContent = 'Dan se nije učitao';
+        retry.hidden=offline.hidden=false;
+        document.querySelector('.app-frame')?.setAttribute('inert','');
+        void inspect(false);
       }
-      retry.onclick = () => location.reload();
-      if (!navigator.onLine) failed();
+      retry.onclick=()=>void inspect(true);
+      window.addEventListener('online',()=>{if(!retry.hidden)void inspect(false)}, {signal:events.signal});
       after(150, reveal);
       after(3000, () => { note.textContent = gate.dataset.waiting || 'Učitavamo aplikaciju…'; });
       after(45000, failed);
+      if(document.documentElement.hasAttribute('data-studio-fallback'))failed();
       for (const scope of ['dashboard', 'nutrition','profile']) {
         window.addEventListener(scope + ':initial-ready', () => {
           if (owner() !== scope) return;
           clearTimers();
           events.abort();
+          document.querySelector('.app-frame')?.removeAttribute('inert');
           gate.remove();
           document.querySelector('main.shell').removeAttribute('aria-busy');
         }, {signal:events.signal});

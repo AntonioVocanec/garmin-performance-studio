@@ -85,7 +85,9 @@ export function expenditure(energy:Energy|null) {
   const valid=energy?.status==='unavailable'?null:energy;
   const active=amount(valid?.activeCalories), rest=amount(valid?.restingCalories);
   const sum=active!==null && rest!==null?amount(active+rest):null;
-  const total=sum??amount(valid?.totalCalories);
+  // Garmin can round the two parts independently from its final daily total.
+  const reported=amount(valid?.totalCalories);
+  const total=valid?.provisional ? sum??reported : reported??sum;
   const slices:Slice[]=[];
   if(sum!==null && rest!==null && active!==null) {
     slices.push({name:'Mirovanje',kcal:rest,color:'mint'});

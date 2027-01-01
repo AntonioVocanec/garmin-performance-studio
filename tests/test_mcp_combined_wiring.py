@@ -333,7 +333,7 @@ class CombinedWiring(TestCase):
                 if extended:jobs.update({'training_status_load','running_economy','hrv_raw','hydration_raw','ecg_listing','ecg_waveform',
                                          'profile_gear','profile_records','fitness_age','fitness_age_history','health_status'})
                 self.assertEqual(len(jobs),26 if extended else 15)
-                jobs.update({'settings_profile','profile_race','profile_body'})
+                jobs.update({'settings_profile','profile_race','profile_body','device_upload'})
                 self.assertTrue(service.enabled);self.assertEqual(service.status()['registered'],len(jobs))
                 self.assertEqual(set(service.jobs),jobs)
                 self.assertGreater(service._next_local-service.monotonic(),590)
@@ -382,6 +382,9 @@ class CombinedWiring(TestCase):
                       'get_sleep_data','get_daily_steps','get_stress_data','get_weigh_ins']
                 self.assertCountEqual(expected[at:],tail)
                 expected[at:]=tail
+                # The sleep record precedes the prior-day confirmation.
+                expected.remove('get_sleep_data')
+                expected.insert(expected.index('get_user_summary',2),'get_sleep_data')
                 self.assertEqual(calls,expected)
                 for key, interval in [('settings_profile',86400),('profile_race',3600),('profile_body',3600)]:
                     self.assertEqual((service.jobs[key].interval,service.jobs[key].manual_interval),(interval,interval))

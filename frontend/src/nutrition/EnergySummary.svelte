@@ -36,8 +36,13 @@
  <div class="context">
    {#if pending}Učitavam Garminove podatke…
    {:else if summary.spent.active!==null}<span>Aktivno · {fmt(summary.spent.active)} kcal</span>{/if}
+   {#if !pending && energy?.awaitingConfirmation}
+     <span role="status">Privremena potrošnja{summary.spent.total!==null?' · '+fmt(summary.spent.total)+' kcal':''}. Čeka se potvrda Garmina.</span>
+   {:else if !pending && energy && !energy.provisional && summary.spent.total!==null}
+     <span>Ukupna potrošnja · {fmt(summary.spent.total)} kcal</span>
+   {/if}
    {#if !diary.complete}<span>Dnevnik je nepotpun</span>{/if}
-   {#if diary.calorieGoalProvisional && amount(diary.targets.calories)!==null}<span>Privremeni cilj i razlika – čeka se Garminova potvrda.</span>{/if}
+   {#if diary.calorieGoalProvisional && amount(diary.targets.calories)!==null && !energy?.awaitingConfirmation}<span>Privremeni cilj i razlika – čeka se Garminova potvrda.</span>{/if}
  </div>
  {#if missingEnergy.length}
    <div class="energy-warning" role="status" aria-label="Nedostaju kalorije">

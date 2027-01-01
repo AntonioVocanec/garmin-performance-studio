@@ -2,6 +2,44 @@
 
 Za svaki novi alat i nadogradnju primijeni [pravila razvoja i evidenciju poboljšanja](METODE_RAZVOJA.md). Prije završetka dopuni zapis o metodi i provjerama te potvrdi usklađenost s privatnim Wikijem.
 
+## Nedostupan Studio i planirano održavanje
+
+Gumb „Pokušaj ponovno” provjerava lokalnu vezu i stanje Studija. Ako aplikacija radi, ponovno otvara odabrani prikaz. Ako se stranica nikad nije učitala na tom uređaju, bez mreže se ni zaslon oporavka ne može preuzeti. Za taj slučaj unaprijed spremi poveznicu na pokretač.
+
+- Na računalu otvori [Pristup Studiju](http://127.0.0.1:8791/studio-recovery/). Odaberi „Upari uređaj” i odaberi „Prikaži kod za mobitel”.
+- Na mobitelu otvori putanju `/studio-recovery/` na istoj privatnoj HTTPS adresi Studija. Upari ga kodom s računala. Kod vrijedi tri minute za najviše pet pokušaja. Uparivanje vrijedi 90 dana u tom pregledniku. S računala se mogu ukloniti sva uparivanja.
+- Gumb za pokretanje radi samo kad je potvrđeno da je Studio zaustavljen. Nakon potvrde poziva postojeći Windows zadatak samo jednom. U slučaju nejasnog odgovora ne ponavljaj radnju naslijepo. Provjeri stanje. Ako Studio radi, korisnik se može vratiti u aplikaciju. Pokretač ne gasi procese.
+- Pokretač se otvara uz prijavu istog korisnika u Windows. Računalo mora biti uključeno, a korisnik prijavljen. Za pristup s mobitela potrebna je privatna Tailscale veza. Ograničenja su vezana uz lokalni račun, postojeći zadatak i provjereni poslužitelj. Ne uključuj Funnel.
+
+### Prije planirane pauze
+
+Za ovaj postupak i dalje vrijedi odobrenje opsega i povratka iz lokalnog AGENTS.md. Ako je pokretač instaliran, nakon završetka redovnog ciklusa, prije odobrenog zaustavljanja obavezno uključi održavanje. Uporabi samo instalirani lokalni primjerak.
+
+```powershell
+$recovery = Join-Path $env:LOCALAPPDATA 'Garmin Performance Studio\Privatni podaci\studio-recovery\controller.py'
+py -3.14 -I -B -X utf8 $recovery begin
+if ($LASTEXITCODE) { throw 'Održavanje nije potvrđeno' }
+(Invoke-RestMethod -Uri 'http://127.0.0.1:8791/studio-recovery/status' -NoProxy).state
+```
+
+Pričekaj potvrdu `maintenance`. Ponovno provjeri mirovanje radnika. Oznaka održavanja blokira pokretanje iz preglednika, a radnik se pauzira zasebnim postojećim postupkom. Ne prepisuj oznaku ručno. Tijekom službene objave i povrata isti pokretač automatski poštuje zaključavanje iz `production_publish.py`.
+
+Po završetku, prekidu ili otkazivanju vrati odobreno izdanje i provjeri da radi prije uklanjanja oznake.
+
+```powershell
+py -3.14 -I -B -X utf8 $recovery end
+if ($LASTEXITCODE) { throw 'Provjeri oznaku održavanja' }
+(Invoke-RestMethod -Uri 'http://127.0.0.1:8791/studio-recovery/status' -NoProxy).state
+```
+
+Očekuje se `running` ili `busy`. Kod sukoba, promjene zadatka, neprovjerenog izdanja ili neriješenog dohvata sačuvaj zaštite i primijeni dijagnostiku u nastavku. Ne briši red, evidenciju zahtjeva, brojač ni stanje prijave.
+
+### Jutarnja potvrda prethodnog dana
+
+Radnik nakon vezanja računa čita `get_device_last_used` u postojećem desetominutnom ciklusu. Promjena vremena prijenosa dopušta obnovu dostupnih mjerenja u tom prolazu. Ostaju rokovi za ponavljanje, ograničenja izvora i zaseban ritam profila. Uspješna potpuna mjerenja sa sata mogu pri istoj oznaci preskočiti dva prolaza. Ručna obnova, katalog aktivnosti i jučerašnji sažetak ostaju neovisni. Nepouzdana oznaka ukida preskakanje.
+
+Prvi valjani završetak sna na današnji datum otvara provjeru jučerašnjeg sažetka, uključujući noću već pročitan zbroj. Ako zapisa sna nema, zamjenski okidač je prvi evidentirani današnji prijenos od 04:00 po zagrebačkom vremenu. U odsutnosti obaju signala koristi se prvi slobodan ciklus od 10:00. Naknadni završetak sna može zahtijevati novu potvrdu. Nepotpuni odgovori ne zatvaraju dan. Pregled i Prehrana razlikuju privremenu potrošnju od potvrđene, a zasebni prehrambeni cilj zadržava svoja pravila.
+
 ## Pregled V1.1
 
 [Provjere i tehnologije](PREGLED_V1.md) · [Revizija](PREGLED_V1_REVIZIJA.md) · [Kontrolni popis](PREGLED_V1_TODO.md). Za dnevnu procjenu provjeriti obuhvat aktivnosti, izvorne procjene, stvarnu nulu i prikaz bez procjena. Za mjerenje učinka koristiti odvojeno prvo i ponovljeno otvaranje.

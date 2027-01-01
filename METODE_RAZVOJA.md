@@ -31,6 +31,12 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2027-01-01 | Jutarnja provjera i oporavak Studija
+
+- Prije odobrene pauze provjeri miran ciklus. Kad je pokretač instaliran, u privatnom direktoriju studio-recovery pozovi controller.py begin i potvrdi održavanje. Po povratku provjeri Studio, pozovi end i ponovno potvrdi redovni rad. Vidi MAINTENANCE.md. Uparivanje i potvrda pokreću samo zaustavljen Studio. Prekid veze ili 502–504 otvaraju spremljenu stranicu. Sažetak se sprema uz privolu po uređaju i može se obrisati.
+- MCP u prvom dopuštenom ciklusu nakon kraja sna provjerava jučerašnji sažetak. Bez sna koristi jutarnji prijenos, a bez obaju signala prijepodnevnu provjeru. get_device_last_used mijenja red čitanja samo uz valjan dokaz. Zaštite, ručna obnova i nove aktivnosti ostaju neovisne. Pregled i Prehrana odvajaju privremenu potrošnju od potvrđene.
+- Vite čuva interna imena radi ponovljivosti. Neovisna izgradnja uspoređuje svaku datoteku. Provjeriti obje teme, prekid i povrat veze, ažuriranje nakon buđenja, registraciju i povrat pokretača u izolaciji. GPS-20270101-wake-recovery-01 objavljen je na obje adrese. Prošle su 2143 provjere i 492 kombinacije prikaza prije i poslije objave. Potvrđeno je 30 poslova i privatni pokretač u tri preglednika. Wiki gps-studio-oporavak-20270101.
+
 ### 2026-12-31 | AI recepti, Analiza, ikona i dnevnik
 
 - AiRecipeChat i nutrition/ai_chat.py vežu razgovore na potvrđene prijedloge. Dvije nove tablice čuvaju veze s pregledima i odabrane preferencije. Prije slanja bira se kontekst i provjerava revizija. Provjereni nastavak na drugom uređaju, sukob, prekid mreže i migracija na kopiji. Ugovor je u `AI_RECEPTI.md`. Pri obnovi kartice položaj se vraća jednom kad razgovor bude spreman. Fokus se premješta na zadnji odgovor samo pri izboru iz Povijesti.
@@ -56,13 +62,8 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 - PreviousMeals, nutrition/models.py i service.py skaliraju izvorne kalorije. Odabir i izostavljeni ID-jevi jednom pokrivaju obrok. Samo odabrano mijenja zalihe. test_eaten_recipe_repeat i nutrition-quick-log.spec.ts provjeravaju povijest, zalihe, izračun i ponovljeni zahtjev. Ukupno 1720 provjera bez grešaka i 492 kombinacije prikaza. gps-prethodni-obroci-20261231.
 
 ### 2026-12-30 | Analiza trčanja
-- GPS-20261230-run-recovery-01 objavljen i provjeren na obje adrese. run_recovery_time koristi jednoznačno očitanje nakon vježbe do 120 s iz mcp_health_metrics. Laps odvaja redni broj od osi, Puls označava FIT zone. studioDesign povezuje teme. Arhiva, Python, Node, Svelte, build i E2E. Vidi gps-run-analysis-cleanup-20261230.
-- GPS-20261230-run-clean-01 objavljen. RunAnalysis čuva raspon kroz četiri kartice i dohvaća vjetar jednom. Svelte, build, tri preglednika i obje adrese. Vidi gps-run-analysis-cleanup-20261230.
-- GPS-20261230-run-wind-01 objavljen. run_local_weather spaja FIT i GPS po UTC, run_queue obnavlja vrijeme bez promjene MCP-a. Vjetar po km uz 95 % pokrića. Dopuna, 163 Python, 8 Node, Svelte, build i 78 E2E. Vidi gps-run-sauna-20261230.
-- GPS-20261230-run-sauna-01 i GPS-20261230-laps-mobile-01 objavljeni. Profil, kapacitet, saldo 7+ dana, puls/RPE, teme, mobilni Laps, kontinuitet saune i graf studije. Testovi, build, E2E, pikseli i obje adrese. Vidi gps-run-sauna-20261230.
-- GPS-20261230-run-series-01 objavljen. run_insights_api i run_insights_fit vežu sažetak i profil. MCP čita četiri polja dinamike. Kod ponovljenog početka provjeri rubne uzorke, trajanje i duljinu. 155 Python, 6 FIT, 19 Node, 72 E2E. Vidi gps-activity-overview-20261228.
-- GPS-20261230-watch-laps-01 objavljen. get_activity_splits, profil i zbrojevi. run_insights_api i Laps odvajaju neusklađene dionice od karte i izračuna. Cijeli katalog, usporedbe i 202 testa.
-- GPS-20261230-run-analysis-01 objavljen (eafd7915). RunAnalysis, OSM, grafovi i dionice. API provjerava profil, ID, datum i sport. 181 E2E i obje adrese. Vidi gps-activity-overview-20261228.
+
+- [Dionice, FIT, oporavak, uvjeti i prikaz](gps-metode-razvoja-analiza-30.md).
 
 ### 2026-12-29 | Privatne GPS putanje
 

@@ -61,6 +61,7 @@ test('only complete active workout calories can partition daily active energy',(
     expect(spent.slices.map(s=>s.kcal)).toEqual([1370,600]);
   }
   expect(expenditure({...source,status:'unavailable'}).total).toBeNull();
+  expect(expenditure({...source,provisional:false,totalCalories:1971}).total).toBe(1971);
   expect(expenditure({...source,activeCalories:null,restingCalories:null}).slices.map(s=>s.kcal)).toEqual([1970]);
 });
 test('calendar week crosses DST, skips unconfirmed balances and preserves zero',()=>{
