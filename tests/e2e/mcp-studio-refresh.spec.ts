@@ -40,8 +40,9 @@ async function setup(page:Page) {
   });
   await page.route(/\/api\/nutrition\/(diary|energy)\?/,async r=>{
     hints.push(r.request().headers()['x-studio-tool']);
+    const snapshot=headers();
     const response=await r.fetch();
-    await r.fulfill({response,headers:{...response.headers(),...headers()}});
+    await r.fulfill({response,headers:{...response.headers(),...snapshot}});
   });
   await page.route('**/api/source-refresh',r=>{
     checks.push(r.request().method()+' '+r.request().headers()['x-studio-tool']);
@@ -249,9 +250,16 @@ for(const [id,tool] of Object.entries(routes)){
   test('passive same-day publication updates '+id,async({page})=>{
     const s=await setup(page);
     const nutrition=tool==='nutrition';
-    const ready=nutrition?page.waitForResponse(r=>r.url().includes('/api/nutrition/energy?')&&r.ok()):null;
+    // A request alone doesn't prove the diary and the energy data arrived.
+    const delivered=(revision:string)=>Promise.all((nutrition?['diary','energy']:[]).map(async part=>{
+      const response=await page.waitForResponse(r=>r.request().method()==='GET'&&
+        r.url().includes('/api/nutrition/'+part+'?')&&r.headers()['x-studio-revision']===revision);
+      expect(response.ok()).toBe(true);
+      expect(await response.finished()).toBeNull();
+    }));
+    const ready=delivered('1/0/1');
     await page.goto('/#'+id);
-    if(ready)expect(await (await ready).finished()).toBeNull();
+    await ready;
     const view=nutrition?'nutrition':tool==='overview'?'overview':'performance';
     await expect(page.locator('main.shell')).toHaveAttribute('data-active-view',view);
     const count=()=>nutrition?s.count('nutrition/diary')+s.count('nutrition/energy'):s.count('dashboard');
@@ -268,8 +276,10 @@ for(const [id,tool] of Object.entries(routes)){
     if(id==='run-analysis')await expect(catalog).toContainText('Trčanje u parku');
     const prior=count(), beforeDetail=detail?s.count(detail):0;
     await page.evaluate(()=>{window.addEventListener('analytics:dashboard',()=>document.body.dataset.readNew='1',{once:true})});
+    const updated=delivered('2/0/2');
     s.next();await s.pulse();
     await expect.poll(count,{timeout:3500}).toBeGreaterThan(prior);
+    await updated;
     if(!nutrition)await expect(page.locator('body')).toHaveAttribute('data-read-new','1',{timeout:3500});
     if(detail)await expect.poll(()=>s.count(detail),{timeout:3500}).toBeGreaterThan(beforeDetail);
     if(id==='run-analysis')await expect(catalog).toContainText('Intervali u parku');

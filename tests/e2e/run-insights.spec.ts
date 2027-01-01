@@ -77,6 +77,34 @@ async function openAnalysis(page:Page,width:number,aligned=false,beforeOpen?:()=
   return {panel,detail,calls,errors,external};
 }
 
+test.describe('Izravno otvaranje Analize',()=>{
+  test.use({hasTouch:true});
+  for(const [width,method] of [[390,'tap'],[1440,'click']] as const)for(const name of ['Karta','Graf']){
+    test(name+' ostaje u vidljivom dijelu nakon prvog odabira na '+width,async({page})=>{
+      const {detail,errors,external}=await openAnalysis(page,width,true);
+      const target=name==='Karta'?detail.locator('.map-card button').first():
+        detail.getByRole('button',{name:'Udaljenost',exact:true});
+      const shortcut=detail.getByRole('button',{name,exact:true});
+      await expect(page.locator('#startup-status')).toBeHidden();
+      await page.evaluate(async()=>{
+        await document.fonts.ready;
+        document.querySelector('#app-content')!.scrollTo({top:0,behavior:'instant'});
+      });
+      await shortcut[method]();
+      // Let the browser settle before inspecting the destination. An early
+      // geometry read can itself change fragment alignment in WebKit.
+      await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      await expect(target).toBeFocused();
+      await expect(target).toBeInViewport({ratio:1});
+      await page.locator('.dashboard-tabs').getByRole('tab',{name:'Pregled',exact:true}).click();
+      const links=page.locator('.navigation-dock .quick-nav-links');
+      await links.locator('a[href="#day-flow"]').click();
+      await expect(page.locator('#day-flow')).toBeInViewport();
+      expect([...errors,...external]).toEqual([]);
+    });
+  }
+});
+
 test('Podloga se vraća nakon ponovne veze sa Studijem bez učitavanja stranice',async({page})=>{
   let hits=0,available=false;
   const {detail,errors,external}=await openAnalysis(page,390,false,async()=>{

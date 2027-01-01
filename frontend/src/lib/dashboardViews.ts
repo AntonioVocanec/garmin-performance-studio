@@ -658,7 +658,12 @@ export function initializeDashboardViews(): void {
       updateEdges();
     });
   };
-  new ResizeObserver(alignQuickNav).observe(quickNavLinks);
+  // WebKit can deliver a zero size while training moves the shortcuts
+  // between hosts. Realign when their contents or visibility change instead.
+  new MutationObserver(alignQuickNav).observe(quickNav, {
+    childList:true, subtree:true, attributeFilter:["hidden","data-folded","data-v1-hidden"]
+  });
+  void document.fonts.ready.then(alignQuickNav);
   const setCurrentSection = (targetId: string | null) => {
     const nutritionActive = targetId ? sectionViews[targetId] === "nutrition" : location.hash === "#view-nutrition";
     const view = viewFromHash(location.hash) ?? activeView;
@@ -885,6 +890,16 @@ export function initializeDashboardViews(): void {
     });
   };
   document.getElementById("activity-details")?.addEventListener("focusin", alignToolAnchor);
+  // A shortcut scrolls before transferring focus. Give WebKit the new
+  // position immediately, before it can restore the old #run-analysis offset.
+  const analysis = document.getElementById("run-analysis");
+  analysis?.addEventListener("focusin", event => {
+    if (!analysis.matches(":target") || !(event.target instanceof Element) || !event.target.closest("#tijek")) return;
+    rememberToolAnchor(analysis);
+    // Apply the new scroll margin before WebKit finishes the focus event.
+    // Deferring this layout lets the native fragment scroll win the first click.
+    void analysis.getBoundingClientRect();
+  });
   for (const panel of [panels.get("performance"), panels.get("nutrition"), overviewPanel]) {
     panel?.addEventListener("pointerover", alignToolAnchor, {passive:true});
     panel?.addEventListener("pointerdown", alignToolAnchor, {passive:true});

@@ -19,7 +19,8 @@ for(const key of ['Alt+ArrowLeft','Alt+ArrowRight'] as const) test('dock yields 
 });
 test('unmodified arrow, Home, End still own dashboard roving focus',async({page})=>{
   await mockDashboardApi(page);await page.goto('/#overview-today');
-  const dock=page.locator('.navigation-dock'),home=dock.locator('#dashboard-tab-overview'),last=dock.locator('#dashboard-tab-lab');
+  const dock=page.locator('.navigation-dock'),home=dock.locator('#dashboard-tab-overview'),last=dock.locator('#dashboard-tab-profile');
   await home.focus();await page.keyboard.press('End');await expect(last).toBeFocused();await expect(last).toHaveAttribute('aria-selected','true');
+  await page.keyboard.press('ArrowLeft');await expect(dock.locator('#dashboard-tab-lab')).toBeFocused();
   await page.keyboard.press('ArrowLeft');await expect(dock.locator('#dashboard-tab-nutrition')).toBeFocused();await page.keyboard.press('Home');await expect(home).toBeFocused();await expect(home).toHaveAttribute('aria-selected','true');
 });
