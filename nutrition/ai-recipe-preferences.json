@@ -1,4 +1,20 @@
 {
+  "bases": [
+    {"id":"rice", "label":"Riža", "terms":"riže|rice|basmati|arborio|carnaroli"},
+    {"id":"beans", "label":"Grah", "terms":"graha|pasulj|beans|bean|cannellini"},
+    {"id":"pasta", "label":"Tjestenina", "terms":"tjestenine|testenina|pasta|špageti|špagete|spaghetti|makaroni|macaroni|penne|fusilli|farfalle|tagliatelle|linguine|rigatoni|rezanci|noodles"},
+    {"id":"lentils", "label":"Leća", "terms":"leće|sočivo|lentils|lentil"},
+    {"id":"couscous", "label":"Kus-kus", "terms":"kuskus|couscous|cous cous"},
+    {"id":"potato", "label":"Krumpir", "terms":"krumpira|krumpiri|krompir|potato|potatoes"},
+    {"id":"chickpeas", "label":"Slanutak", "terms":"slanutka|leblebija|chickpea|chickpeas|garbanzo"},
+    {"id":"quinoa", "label":"Kvinoja", "terms":"kvinoje|quinoa"},
+    {"id":"bulgur", "label":"Bulgur", "terms":"bulgura|bulghur"},
+    {"id":"oats", "label":"Zob", "terms":"zobi|zobene pahuljice|ovsene pahuljice|oats|oatmeal|oat"},
+    {"id":"barley", "label":"Ječam", "terms":"ječma|ječmena kaša|ječmena krupica|geršl|barley"},
+    {"id":"buckwheat", "label":"Heljda", "terms":"heljde|heljdina kaša|buckwheat"},
+    {"id":"polenta", "label":"Palenta", "terms":"palente|kukuruzna krupica|polenta|cornmeal"},
+    {"id":"yam", "label":"Batat", "terms":"batata|slatki krumpir|sweet potato|sweet potatoes"}
+  ],
   "groups": [
     {
       "id": "preparation",

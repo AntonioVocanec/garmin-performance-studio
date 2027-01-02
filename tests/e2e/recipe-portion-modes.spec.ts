@@ -18,5 +18,6 @@ test('AI portion choice submits only chosen mode and retains the returned draft'
  await page.route('**/api/nutrition/ai/preview',async route=>{const brief=route.request().postDataJSON();expect(brief.portionMode).toBe('ai');expect(brief).not.toHaveProperty('portions');await route.fulfill({json:{ok:true,data:{previewId:'fixture',brief,staticInstructions:'Test'}}})});
  await page.goto('/#nutrition-ai-recipes');await page.getByRole('button',{name:'Postavke recepta'}).click();
  await page.getByLabel('Način određivanja porcija').selectOption('ai');
+ await page.getByRole('button',{name:'Tekst',exact:true}).click();
  await page.getByRole('button',{name:/Prikaži sadržaj za slanje/}).click();await expect(page.getByText(/AI prijedlog porcija/)).toBeVisible();
 });

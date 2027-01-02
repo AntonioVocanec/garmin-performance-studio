@@ -7,10 +7,10 @@ from decimal import Decimal, ROUND_DOWN
 from datetime import datetime, timedelta, timezone, time as day_time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from fastapi import Header
+from fastapi import Header, Response
 from pydantic import ValidationError
 from . import ai_chat, models as m
-from .ai_preferences import preference_instructions
+from .ai_preferences import CATALOG, preference_instructions
 from .repository import DomainError, digest, dumps, now, one, rows, uid
 from .engine import decimal, fixed, text
 
@@ -101,6 +101,32 @@ def normalized_food_name(name):
     return ' '.join(re.findall(r'[^\W_]+', value))
 
 
+_BASE_TERMS = {
+    item['id']: tuple(' ' + normalized_food_name(word) + ' ' for word in [item['label'], *item['terms'].split('|')])
+    for item in CATALOG['bases']
+}
+
+
+def recipe_base_id(name, search_name=''):
+    """Local hints for the picker and its feedback, never a food or allergy match."""
+    for value in (name, search_name):
+        if not value:
+            continue
+        text = ' ' + normalized_food_name(value) + ' '
+        if re.search(r' (?:vinegar|ocat|oil|ulje|milk|mlijeko|starch|skrob|sauce|umak|powder|prahu|'
+                     r'vanilla|vanilija|coffee|kava|green beans|mahune|cocoa|cacao|flour|brasno|'
+                     r'paste|pasta od|curry pasta|curry paste|pasta za) ', text):
+            continue
+        if re.search(r' (?:sweet potatoes|sweet potato|slatki krumpir|batat|batata) ', text):
+            return 'yam'
+        if ' garbanzo ' in text:
+            return 'chickpeas'
+        for key, terms in _BASE_TERMS.items():
+            if any(term in text for term in terms):
+                return key
+    return None
+
+
 def available_recipe_stock(db, service, foods):
     by_id = {food['id']:food for food in foods}
     amounts = {}
@@ -111,7 +137,7 @@ def available_recipe_stock(db, service, foods):
     return amounts
 
 
-def strict_stock_preview(db, service):
+def strict_stock_preview(db, service, *, allow_empty=False):
     foods = service.foods(db)
     available = available_recipe_stock(db, service, foods)
     profile = service.profile(db)
@@ -126,9 +152,13 @@ def strict_stock_preview(db, service):
             continue
         stock.append({'stockRef':len(stock)+1,'foodId':food['id'],'name':food['name'],
                       'quantity':text(amount),'unit':food['unit'],'state':food['state']})
-    if not stock:
+    if not stock and not allow_empty:
         raise DomainError('Trenutačno nema raspoloživih namirnica za recept samo iz zaliha.',422)
     return stock
+
+
+def stock_bases(stock):
+    return sorted({key for item in stock if (key := recipe_base_id(item['name']))})
 
 
 def stock_review(ingredients, portions, availability):
@@ -186,6 +216,8 @@ def match_creative_ingredients(db, service, ingredients, foods, stock):
             for name in (ingredient.name, ingredient.searchName):
                 candidates.update(by_name.get((normalized_food_name(name), ingredient.state, ingredient.unit), {}))
         item = ingredient.model_dump(exclude={'stockRef'})
+        if base_id := recipe_base_id(ingredient.name, ingredient.searchName):
+            item['baseId'] = base_id
         if len(candidates) != 1:
             matches.append({**item, 'foodId':None, 'match':'ambiguous' if candidates else 'unmatched'})
             continue
@@ -333,7 +365,7 @@ def request_recipes(key,model,items,*,creative=False,review=None):
     if creative and items.get('stockItems'):
         instructions += STOCK_INSTRUCTIONS
     if creative and items.get('context'):
-        instructions += ai_chat.INSTRUCTIONS
+        instructions += ai_chat.instructions(items['context'])
     definitions = [('AICreativeIngredient','quantity'), ('AICreativeProposal','portions')] if creative else [
         ('AIIngredient','quantity'), ('AIProposal','portions')]
     payload = {'brief': items, 'draft': review} if review is not None else items
@@ -464,6 +496,14 @@ def attach_ai_routes(router,core,service,run):
     @router.get('/ai/status')
     def status():return {'ok':True,'data':{'configured':bool(core.OPENAI_API_KEY),'model':model,'message':'Ključ nije provjera kvote. Prvo postavi dnevni budžet i potvrdi pregled.'}}
 
+    @router.get('/ai/stock-bases')
+    def available_bases(response: Response):
+        response.headers['Cache-Control'] = 'private, no-store'
+        def work():
+            with core.archive_connection() as db:
+                return stock_bases(strict_stock_preview(db, service, allow_empty=True))
+        return run(work)
+
     @router.post('/ai/preview')
     def preview(body:m.AIPreview | m.AICreativeBrief):
         def work():
@@ -481,6 +521,8 @@ def attach_ai_routes(router,core,service,run):
                         payload['contextHash'] = digest(context)
                     stock = strict_stock_preview(db,service) if body.stockOnly else None
                     if stock is not None:
+                        if body.chat and body.chat.bases and set(body.chat.bases.use).difference(stock_bases(stock)):
+                            raise DomainError('Odabrana osnova nije dostupna u zalihama. Ponovno odaberi osnovu ili preskoči kartice.', 422)
                         payload['stock'] = stock
                     db.execute('INSERT INTO nutrition_ai_requests VALUES (?,?,?,?,?,?,?,NULL)',
                                (preview_id, 'preview:'+preview_id, digest(payload), 'preview', now(), 0, dumps(payload)))
@@ -491,7 +533,7 @@ def attach_ai_routes(router,core,service,run):
                         preview['staticInstructions'] += STOCK_INSTRUCTIONS
                     if context:
                         preview['context'] = context
-                        preview['staticInstructions'] += ai_chat.INSTRUCTIONS
+                        preview['staticInstructions'] += ai_chat.instructions(context)
                     return preview
                 inventory=service.inventory(db);items=[];mapping={};lot_ids={}
                 for lot_id in set(body.lotIds):
@@ -530,6 +572,8 @@ def attach_ai_routes(router,core,service,run):
                     context = ai_chat.approved_context(db, chat)
                     if digest(context) != payload['contextHash']:
                         raise DomainError('Podaci za slanje su se promijenili. Pripremi novi pregled.')
+                    if chat.bases and 'stock' in payload and strict_stock_preview(db, service) != payload['stock']:
+                        raise DomainError('Zalihe su se promijenile. Pripremi novi pregled prije slanja.')
                 if not creative and not payload.get('lotIds'):
                     raise DomainError('Osvježi pregled zalihe i potvrdi slanje.')
                 db.execute("UPDATE nutrition_ai_requests SET state='used' WHERE id=?",(body.previewId,))

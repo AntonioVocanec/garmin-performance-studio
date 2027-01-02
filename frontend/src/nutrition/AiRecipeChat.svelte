@@ -1,10 +1,12 @@
 <script lang="ts">
  import {onMount,tick} from 'svelte';
  import {nutritionApi as api,mealLabels,recipeMethodLabels,fmt,substitutionSteps,substitutionMinutes,
-   type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,type AiHistory,type AiPreview,type AiTurn} from '../lib/nutritionApi';
+   type AiRecipeBrief,type AiRecipeBases,type AiRecipeDraft,type AiSubstitutionOption,type AiHistory,type AiPreview,type AiTurn} from '../lib/nutritionApi';
  import {massPortions} from '../lib/recipePortions';
  import {foodStateLabels} from '../lib/foodSearch';
  import {newRecipeChat,recipeForm,type RecipeChatSession} from './recipeChat';
+ import {baseIssues,baseList,identifiedBases,readAutoCards,saveAutoCards} from './recipeBases';
+ import RecipeBasePicker from './RecipeBasePicker.svelte';
  import aiPreferenceCatalog from '../../../nutrition/ai-recipe-preferences.json';
  import PanelNotice from '../lib/PanelNotice.svelte';
 
@@ -22,7 +24,12 @@
  const last=$derived(session.turns.at(-1));
  let preview=$state<AiPreview|null>(null),confirmed=$state(false),retry=$state(false);
  let stage=$state<'preview'|'sending'|null>(null),settings=$state(false);
- let includeRecipe=$state(true),skipped=$state<string[]>([]);
+ let includeRecipe=$state(false),skipped=$state<string[]>([]);
+ let autoCards=$state(readAutoCards()),settingUnsaved=$state(false);
+ let mode=$state<'cards'|'text'|null>(null),picking=$state(false);
+ let choices=$state<AiRecipeBases|undefined>();
+ const cards=$derived(!includeRecipe&&(mode==='cards'||(mode===null&&autoCards&&!form.notes.trim())));
+ const previous=$derived(identifiedBases(last?.drafts[0]?.recipe.ingredients??[]).slice(0,2));
  let history=$state<AiHistory>({threads:[],tastes:{revision:0,items:[]}});
  let panel=$state<'history'|'tastes'>('history'),query=$state('');
  let loading=$state(false),opening=$state(false),saving=$state(false);
@@ -73,8 +80,21 @@
    section.scrollIntoView({block:target==='pending'?'nearest':'start'});
    if(target!=='pending')element.focus({preventScroll:true});
  }
+ function resetChoices(){
+   mode=null;includeRecipe=false;choices=undefined;picking=false;
+ }
+ function chooseMode(value:'cards'|'text'){
+   mode=value;
+   if(value==='text'){choices=undefined;void focusInput()}
+   invalidate();
+ }
+ function changeDefault(){
+   autoCards=!autoCards;
+   settingUnsaved=!saveAutoCards(autoCards);
+   mode=null;choices=undefined;invalidate();
+ }
  function start(){
-   invalidate();session=newRecipeChat();settings=false;skipped=[];includeRecipe=true;
+   invalidate();session=newRecipeChat();settings=false;skipped=[];resetChoices();
    modal.close();
    void focusInput();
  }
@@ -105,7 +125,7 @@
      const latest=result.turns.at(-1);
      if(!latest||result.threadId!==id)throw Error('Ovaj razgovor nije dostupan.');
      session={threadId:id,turns:result.turns,form:restore?form:recipeForm(latest.brief)};
-     invalidate();skipped=[];includeRecipe=true;settings=false;
+     invalidate();skipped=[];resetChoices();settings=false;
      // A tab reload restores the saved reading position. Only an explicit
      // history selection should move focus and scroll to the latest reply.
      if(!restore){modal.close();await reveal('answer')}
@@ -147,6 +167,7 @@
    }
  }
  function applyDraftSubstitution(draft:AiRecipeDraft,index:number,option:AiSubstitutionOption){
+   if(last?.drafts[0]?.id===draft.id){choices=undefined;invalidate()}
    const original=draft.recipe;
    session.undo={id:draft.id,recipe:original};
    draft.recipe={...original,ingredients:[
@@ -156,19 +177,27 @@
  }
  function undoDraftSubstitution(draft:AiRecipeDraft){
    if(session.undo?.id!==draft.id)return;
+   if(last?.drafts[0]?.id===draft.id){choices=undefined;invalidate()}
    draft.recipe=session.undo.recipe;
    session.undo=undefined;
  }
- async function previewAi(event:SubmitEvent){
+ function previewAi(event:SubmitEvent){
    event.preventDefault();
+   if(blocked||invalid||stage||preview||picking)return;
+   if(cards){picking=true;return}
+   void preparePreview();
+ }
+ async function preparePreview(selection?:AiRecipeBases){
+   picking=false;
    if(blocked||invalid||stage||preview)return;
+   choices=selection;
    invalidate();
    const revision=version;
   const brief:AiRecipeBrief={...(form.portionMode==='count'?{portions:form.portions.trim()}:form.portionMode==='mass'?{portionMode:'mass' as const,portions:mass!.count,cookedMassGrams:form.cookedMass.trim().replace(',','.'),portionMassGrams:form.servingMass.trim().replace(',','.') }:{portionMode:'ai' as const}),kcalPerPortion:form.calories,maxMinutes:form.minutes,
     method:form.method||undefined,category:form.meal,
     notes:form.notes.trim(),
     preferences:form.preferences.length?form.preferences:undefined,stockOnly:form.stockOnly?true:undefined};
-   const chat={items:selected,...(last?{threadId:session.threadId,lastRequestId:last.requestId,includeRecipe}:{})};
+   const chat={items:selected,...(selection?{bases:selection}:{}),...(last?{threadId:session.threadId,lastRequestId:last.requestId,includeRecipe}:{})};
    stage='preview';
    await action(()=>api<AiPreview>('/ai/preview','POST',{...brief,chat}),{
      status:'Pripremam naputke…',reloadAfterSuccess:false,isCurrent:()=>version===revision,
@@ -187,8 +216,8 @@
      apply:result=>{
        const requestId=result.requestId;
        session.threadId??=requestId;
-       session.turns.push({requestId,createdAt:new Date().toISOString(),brief,drafts:result.drafts});
-       preview=null;confirmed=false;includeRecipe=true;skipped=[];settings=false;
+       session.turns.push({requestId,createdAt:new Date().toISOString(),brief,bases:choices,drafts:result.drafts});
+       preview=null;confirmed=false;resetChoices();skipped=[];settings=false;
        void reveal('answer');
      },
    });
@@ -214,13 +243,17 @@
    {:else if name==='check'}<path d="m5 12 4 4L19 6"/>
    {:else if name==='x'}<path d="m6 6 12 12M6 18 18 6"/>
    {:else if name==='chef'}<path d="M5 14a5 5 0 1 1 3-9 5 5 0 0 1 8 0 5 5 0 1 1 3 9l-1 7H6l-1-7m1 3h12M9 10l1 3m5-3-1 3"/>
+   {:else if name==='cards'}<rect x="7" y="4" width="13" height="16" rx="3"/><path d="M4.5 6 2 7l2 11"/>
+   {:else if name==='text'}<path d="M4 5h16M4 12h16M4 19h10"/>
    {:else}<path d="M5 18 18 5M6 5h12v12"/>{/if}
   </svg>
 {/snippet}
 
-{#snippet message(brief:AiRecipeBrief)}
+{#snippet message(brief:AiRecipeBrief,bases?:AiRecipeBases)}
  <div class="user-message" aria-label="Tvoja poruka">
    <p>{brief.notes||'Predloži mi recept.'}</p>
+   {#if bases?.use.length}<small>Želim · {baseList(bases.use)}</small>{/if}
+   {#if bases?.avoid.length}<small>Ovaj put bez · {baseList(bases.avoid)}</small>{/if}
    <small>{recipeCategories[brief.category]??mealLabels[brief.category]??brief.category} · {brief.portionMode==='ai'?'AI odabire porcije':portions(brief.portions??'2')}
     {#if brief.maxMinutes!=null} · do {brief.maxMinutes} min{/if}</small>
  </div>
@@ -246,12 +279,19 @@
    {#if opening}<p role="status">Otvaram razgovor…</p>{/if}
    {#each session.turns as turn (turn.requestId)}
     <div class="turn">
-      {@render message(turn.brief)}
+      {@render message(turn.brief,turn.bases)}
       <section class="assistant" tabindex="-1" aria-label="Odgovor na upit" data-chat="answer">
        <div class="byline">{@render symbol('chef',21)} AI recepti <span>· OpenAI</span></div>
        {#each turn.drafts as draft (draft.id)}
          {@const saved=!!draft.saved||!!adoptedDrafts[draft.id]}
          <h3>{draft.recipe.name}</h3>
+         {@const issues=baseIssues(turn.bases,draft.recipe.ingredients)}
+         {#if issues.length}
+           <div class="nutrition-notice" role="status">
+             <strong>Provjeri odabrane osnove</strong>
+             {#each issues as issue (issue)}<p>{issue}</p>{/each}
+           </div>
+         {/if}
          <p class="meta">{draft.recipe.portionMode==='ai'?'Prijedlog AI-ja · ':''}{portions(draft.recipe.portions)}
            {#if draft.recipe.minutes!=null} · {draft.recipe.minutes} min{/if}
            {#if draft.recipe.method&&draft.recipe.method!=='other'} · {recipeMethodLabels[draft.recipe.method]}{/if}
@@ -301,11 +341,11 @@
            <p class="recipe-note">Za zamjenu se AI-ju šalju sastojci, količine i upute ovog recepta.</p>
          {#await import('./AiIngredientSubstitution.svelte')}
      <PanelNotice/>
-     {:then tool}<tool.default source={{draftId:draft.id}} recipe={draft.recipe} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
+     {:then tool}<tool.default source={{draftId:draft.id}} recipe={draft.recipe} disabled={blocked||!!stage} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
      {:catch}<PanelNotice failed/>{/await}
          {/if}
        {#if session.undo?.id===draft.id&&!saved}
-         <button type="button" class="btn" onclick={()=>undoDraftSubstitution(draft)}>Poništi zamjenu</button>
+         <button type="button" class="btn" disabled={blocked||!!stage} onclick={()=>undoDraftSubstitution(draft)}>Poništi zamjenu</button>
        {/if}
        {#if saved}
          <a class="btn" href="#nutrition-recipes">Idi na spremljene recepte</a>
@@ -319,7 +359,7 @@
 
    {#if stage==='sending'&&preview}
      <div class="turn" data-chat="pending">
-       {@render message(preview.brief)}
+       {@render message(preview.brief,choices)}
        <div class="pending" role="status">
          {@render symbol('chef',22)} AI sastavlja recept…
          <span aria-hidden="true"><i></i><i></i><i></i></span>
@@ -338,6 +378,13 @@
          <ul aria-label="Brzi naputci za slanje">{#each preview.quickInstructions as instruction}<li>{instruction}</li>{/each}</ul>
        {/if}
        {#if brief.notes}<p>{brief.notes}</p>{/if}
+       {#if preview.context?.bases}
+         {@const picked=preview.context.bases}
+         <div class="base-summary">
+           {#if picked.use.length}<p>Želim · <strong>{picked.use.join(', ')}</strong></p>{/if}
+           {#if picked.avoid.length}<p>Ovaj put bez · <strong>{picked.avoid.join(', ')}</strong></p>{/if}
+         </div>
+       {/if}
        {#if preview.stockItems}
          <details open>
            <summary>Samo iz mojih zaliha · {preview.stockItems.length} namirnica za slanje</summary>
@@ -377,9 +424,11 @@
        <div class="load-error">{loadError} <button type="button" class="plain" disabled={loading} onclick={()=>session.threadId&&!last?openThread(session.threadId,true):refresh()}>Pokušaj ponovno</button></div>
      {/if}
      {#if last}
-       <label class="nutrition-check context"><input type="checkbox" bind:checked={includeRecipe}/>
-        Uključi prethodni recept · {last.drafts[0]?.recipe.name}
-       </label>
+       <div class="intent" role="group" aria-label="Vrsta upita">
+         <button type="button" class="plain" disabled={blocked||!!stage} aria-pressed={!includeRecipe} onclick={()=>{resetChoices();invalidate()}}>Novo jelo</button>
+         <button type="button" class="plain" disabled={blocked||!!stage} aria-pressed={includeRecipe} onclick={()=>{resetChoices();includeRecipe=true;invalidate();void focusInput()}}>Doradi recept</button>
+       </div>
+       {#if includeRecipe}<p class="caption">Dorađuješ · {last.drafts[0]?.recipe.name}</p>{/if}
      {/if}
      {#if history.tastes.items.length}
        <div class="remembered" role="group" aria-label="Preferencije za ovu poruku">
@@ -397,6 +446,11 @@
      {/if}
      <div class="settings" hidden={!settings}>
        <h4>Postavke recepta</h4>
+       <div class="cards-setting">
+         <div><strong>Kartice za izbor osnove</strong><small>Otvori ih kad pošaljem praznu poruku na ovom uređaju.</small></div>
+         <button type="button" role="switch" aria-label="Kartice za izbor osnove" disabled={blocked||!!stage} aria-checked={autoCards} onclick={changeDefault}><span></span></button>
+       </div>
+       {#if settingUnsaved}<p role="status">Preglednik ne dopušta spremanje. Odabir vrijedi dok je prikaz otvoren.</p>{/if}
      <div class="nutrition-fields">
        <label>Način određivanja porcija<select bind:value={form.portionMode}><option value="count">Zadani broj porcija</option><option value="mass">Prema masi gotovog jela</option><option value="ai">AI prijedlog</option></select></label>
        {#if form.portionMode==='count'}<label>Broj porcija<input required oninvalid={()=>settings=true} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} bind:value={form.portions}/></label>{:else if form.portionMode==='mass'}<label>Masa gotovog jela (g)<input required oninvalid={()=>settings=true} inputmode="decimal" bind:value={form.cookedMass}/></label><label>Masa jedne porcije (g)<input required oninvalid={()=>settings=true} inputmode="decimal" bind:value={form.servingMass}/></label>{#if mass}<p>{mass.whole} punih porcija{#if mass.remainder} + {fmt(mass.remainder,3)} g ostatka{/if}</p>{/if}{:else}<p class="quiet">AI predlaže porcije prema sastojcima i vrsti jela. Nakon pripreme možeš ih izračunati iz stvarne mase.</p>{/if}
@@ -420,31 +474,42 @@
        <p class="error" role="alert">Za pripremu bez kuhanja promijeni način pripreme ili ukloni naputak „Bez kuhanja”.</p>
      {/if}
      <div class="write">
+       {#if !includeRecipe}
+         <div class="method" role="group" aria-label="Način odabira">
+           <button type="button" class="plain" disabled={blocked||!!stage} aria-pressed={cards} onclick={()=>chooseMode('cards')}>{@render symbol('cards',17)} Kartice</button>
+           <button type="button" class="plain" disabled={blocked||!!stage} aria-pressed={!cards} onclick={()=>chooseMode('text')}>{@render symbol('text',17)} Tekst</button>
+         </div>
+       {/if}
        <textarea aria-label="Naputci za AI" rows="1" maxlength="1500" bind:this={input} bind:value={form.notes}
-         oninput={fit} onkeydown={keys} placeholder={last?'Što želiš promijeniti?':'Opiši jelo ili navedi sastojke…'}></textarea>
+         oninput={fit} onkeydown={keys} placeholder={includeRecipe?'Što želiš promijeniti?':cards?'Pošalji bez teksta ili opiši jelo…':'Opiši jelo ili navedi sastojke…'}></textarea>
        <div class="actions">
          <button type="button" class="plain adjust" aria-label="Postavke recepta" aria-expanded={settings} onclick={()=>{
            settings=!settings;if(settings)void tick().then(()=>composer.querySelector('.settings')?.scrollIntoView({block:'nearest'}));
          }}>{@render symbol('options')} <span>{recipeCategories[form.meal]??mealLabels[form.meal]??form.meal} · {form.portionMode==='count'?portions(form.portions):form.portionMode==='mass'?'Po masi':'AI'}</span></button>
          <button type="button" class="plain tastes" aria-label="Moje preferencije" title="Moje preferencije" aria-haspopup="dialog" disabled={blocked||loading}
            onclick={()=>preferences()}>{@render symbol('save')}<span>Moje preferencije</span></button>
-         <button type="submit" class="send" disabled={blocked||invalid||!!preview||!!stage} aria-label={sendLabel} title={sendLabel}>
+         <button type="submit" class="send" disabled={blocked||invalid||!!preview||!!stage} aria-label={sendLabel} aria-haspopup={cards?'dialog':undefined} title={cards?'Odaberi osnovu jela':sendLabel}>
            {@render symbol('send',22)}
          </button>
        </div>
      </div>
      {#if stage==='preview'}<p class="caption" role="status">Pripremam pregled poruke…</p>
-     {:else if !preview}<p class="caption">{retry?'Pripremi novi pregled pa ponovno potvrdi slanje.':'Prije slanja OpenAI-ju vidjet ćeš i potvrditi sadržaj.'}</p>{/if}
+     {:else if !preview}<p class="caption">{retry?'Pripremi novi pregled pa ponovno potvrdi slanje.':cards?'Prvo odaberi osnovu jela, zatim potvrdi slanje.':'Prije slanja OpenAI-ju vidjet ćeš i potvrditi sadržaj.'}</p>{/if}
    </form>
    {#if starter&&!settings}
      <div class="starters">
        {#each intro as [label,note]}
-         <button type="button" class="plain" onclick={()=>{form.notes=note;invalidate();void focusInput()}}>{label} {@render symbol('open',15)}</button>
+         <button type="button" class="plain" onclick={()=>{form.notes=note;mode=null;choices=undefined;invalidate();void focusInput()}}>{label} {@render symbol('open',15)}</button>
        {/each}
      </div>
    {/if}
   </div>
 </article>
+
+{#if picking}
+  <RecipeBasePicker {previous} initial={choices} stockOnly={form.stockOnly} round={session.turns.length}
+    oncancel={()=>picking=false} onchoose={preparePreview}/>
+{/if}
 
 <dialog bind:this={modal} class="chat-dialog" aria-label={panel==='history'?'Povijest razgovora':'Moje preferencije'}
   onclose={()=>{panelOpen=false;if(opening)version++}}
@@ -548,7 +613,21 @@
  .consent summary{cursor:pointer;font-weight:600;min-height:36px}
  .consent p,.consent li,.nutrition-check{font-size:14px}
  .ai-stock-preview{max-height:14rem;overflow:auto}
- .context,.remembered,.remember{justify-self:start}
+ .remembered,.remember{justify-self:start}
+ .intent,.method{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+ .intent{justify-content:center}
+ .intent button{border-radius:0;color:var(--ui-soft);border-bottom:2px solid transparent}
+ .intent [aria-pressed=true]{color:var(--ui-ink);border-color:var(--ui-action)}
+ .write .method button{background:transparent;color:var(--ui-soft);padding-inline:13px;font-size:14px}
+ .write .method [aria-pressed=true]{background:var(--ui-selected);color:var(--ui-ink)}
+ .cards-setting{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--ui-edge);font-size:14px}
+ .cards-setting small{display:block;color:var(--ui-soft);font-size:var(--studio-label)}
+ .cards-setting button{flex:none;display:grid;align-items:center;min-height:44px;background:transparent;padding:0;border:0;cursor:pointer}
+ .cards-setting span{display:block;width:46px;padding:4px;border-radius:20px;box-sizing:border-box;background:var(--ui-selected);box-shadow:inset 0 0 0 1px var(--ui-stroke)}
+ .cards-setting span::before{content:'';display:block;width:19px;height:19px;border-radius:50%;background:var(--ui-ink)}
+ .cards-setting [aria-checked=true] span{background:var(--ui-action);box-shadow:none}
+ .cards-setting [aria-checked=true] span::before{background:var(--ui-on-action);margin-left:auto}
+ .base-summary{border-block:1px solid var(--ui-edge);padding-block:10px;display:grid;gap:4px}
  .remembered{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
  .remembered button{gap:6px;padding:6px 12px;min-height:40px;font-size:var(--studio-label);color:var(--ui-soft);border:1px solid var(--ui-edge);text-align:left}
  .remembered button[aria-pressed=true]{color:var(--ui-ink);background:var(--ui-raised);border-color:var(--ui-stroke)}

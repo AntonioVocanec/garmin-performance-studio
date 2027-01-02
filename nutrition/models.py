@@ -1,5 +1,5 @@
 from pydantic_core import PydanticCustomError
-from .ai_preferences import CATALOG as AI_PREFERENCES, validate_preferences
+from .ai_preferences import BASE_LABELS, CATALOG as AI_PREFERENCES, validate_preferences
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated, Literal
@@ -564,15 +564,30 @@ class AITasteEdit(AITastes):
     revision: int = Field(strict=True, ge=0)
 
 
+class AIRecipeBases(Input):
+    use: list[str] = Field(max_length=2)
+    avoid: list[str] = Field(max_length=len(BASE_LABELS))
+
+    @model_validator(mode='after')
+    def validate_choices(self):
+        ids = self.use + self.avoid
+        if not ids or len(set(ids)) != len(ids) or not set(ids) <= BASE_LABELS.keys():
+            raise ValueError('Odaberi različite osnove s popisa.')
+        return self
+
+
 class AIChatContext(AITastes):
     threadId: str | None = Field(default=None, min_length=1, max_length=64)
     lastRequestId: str | None = Field(default=None, min_length=1, max_length=64)
     includeRecipe: bool = Field(default=False, strict=True)
+    bases: AIRecipeBases | None = None
 
     @model_validator(mode='after')
     def validate_thread(self):
         if bool(self.threadId) != bool(self.lastRequestId) or (self.includeRecipe and not self.threadId):
             raise ValueError('Odaberi razgovor iz povijesti.')
+        if self.includeRecipe and self.bases:
+            raise ValueError('Osnove se biraju samo za novo jelo.')
         return self
 
 

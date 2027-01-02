@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 CATALOG = json.loads(Path(__file__).with_name('ai-recipe-preferences.json').read_text(encoding='utf-8'))
+BASE_LABELS = {item['id']: item['label'] for item in CATALOG['bases']}
 PREFERENCES = {item['id']:item for group in CATALOG['groups'] for item in group['items']}
 
 

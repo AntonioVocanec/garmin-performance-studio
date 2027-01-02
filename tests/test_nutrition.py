@@ -3082,6 +3082,111 @@ class NutritionTests(unittest.TestCase):
         self.addCleanup(lookup.stop)
         return endpoints, mock
 
+    def test_ai_recipe_bases_recognize_food_without_condiments(self):
+        from nutrition.ai import recipe_base_id
+        for name, search, expected in [
+            ('Integralna tjestenina', 'Whole wheat spaghetti', 'pasta'),
+            ('Penne', '', 'pasta'), ('Curry pasta', 'Red curry paste', None),
+            ('Pasta od češnjaka', 'Garlic paste', None), ('Pasta od rajčice', '', None),
+            ('Rižin ocat', 'Rice vinegar', None), ('Kava u zrnu', 'coffee beans', None),
+            ('Crvena leća', 'dry lentils', 'lentils'), ('Sočivo', '', 'lentils'),
+            ('Prilog', 'Couscous, dry', 'couscous'), ('Kus kus', '', 'couscous'),
+            ('Slatki krumpir', 'sweet potato', 'yam'), ('Slanutak', 'garbanzo beans', 'chickpeas'),
+            ('Zobene pahuljice', 'rolled oats', 'oats'), ('Grah', '', 'beans'),
+        ]:
+            with self.subTest(name=name):
+                self.assertEqual(recipe_base_id(name, search), expected)
+
+    def test_ai_recipe_bases_match_strict_stock_and_recheck_before_send(self):
+        from fastapi import Response
+        from nutrition.models import AICreativeBrief
+        routes, provider = self.chat_fixture()
+        self.food = self.service.save_food(Food(name='Grah', source='Synthetic', allergensKnown=True,
+                                                allergens=['peanut']).model_dump())
+        self.receipt('other-stock', '70')
+        response = Response()
+        self.assertEqual(routes['/ai/stock-bases'](response)['data'], ['oats'])
+        self.assertIn('no-store', response.headers['cache-control'])
+        def prepare(key):
+            body = AICreativeBrief(category='lunch', portions=2, stockOnly=True,
+                                   chat={'items': [], 'bases': dict(use=[key], avoid=[])})
+            return routes['/ai/preview'](body)['data']
+        with self.assertRaises(HTTPException):
+            prepare('beans')
+        preview = prepare('oats')
+        self.assertEqual(preview['context']['bases']['use'], ['Zob'])
+        self.assertEqual(len(preview['stockItems']), 1)
+        self.service.save_profile(Profile(effectiveDate='2026-11-14', expectedVersion=1, allergens=['peanut'], excludedFoods=['oats'],
+                                          aiDailyRequests=3, aiDailyTokens=24000).model_dump())
+        self.assertEqual(routes['/ai/stock-bases'](Response())['data'], [])
+        with self.assertRaises(HTTPException):
+            routes['/ai/generate'](AIGenerate(previewId=preview['previewId'], confirmation=True), 'stale-stock')
+        provider.assert_not_called()
+
+    def test_ai_recipe_bases_validate_both_lists_and_mode(self):
+        from nutrition.models import AIChatContext
+        from pydantic import ValidationError
+
+        def choices(use, avoid):
+            return dict(use=use, avoid=avoid)
+
+        for invalid in (
+            choices([], []), choices(['beans'] * 2, []), choices([], ['rice'] * 2),
+            choices(['pasta'], ['pasta']), choices(['pasta', 'lentils', 'rice'], []),
+            choices(['rice'], ['other']), choices(['arbitrary prompt'], []),
+            dict(choices([], ['beans']), extra='x'),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                AIChatContext(items=[], bases=invalid)
+        with self.assertRaises(ValidationError):
+            AIChatContext(items=[], threadId='t', lastRequestId='r', includeRecipe=True,
+                          bases=choices(['rice'], []))
+        for valid in [choices(['beans'], []), choices([], ['lentils', 'pasta'])]:
+            self.assertEqual(AIChatContext(items=[], bases=valid).bases.model_dump(), valid)
+
+    def test_ai_recipe_bases_are_scoped_to_one_preview_and_both_provider_steps(self):
+        from fastapi import Response
+        from nutrition.models import AICreativeBrief
+        routes, provider = self.chat_fixture()
+
+        def prepare(**chat):
+            brief = AICreativeBrief(category='lunch', portions=2, chat={'items': [], **chat})
+            return routes['/ai/preview'](brief)['data']
+
+        def send(preview, key):
+            return routes['/ai/generate'](AIGenerate(previewId=preview['previewId'], confirmation=True), key)['data']
+
+        root = send(prepare(), 'first')['requestId']
+        bases = dict(use=['rice', 'beans'], avoid=['pasta', 'lentils'])
+        context = {'bases': {'use': ['Riža', 'Grah'], 'avoid': ['Tjestenina', 'Leća']}}
+        preview = prepare(threadId=root, lastRequestId=root, bases=bases)
+        self.assertEqual(provider.call_count, 2)
+        self.assertEqual(preview['context'], context)
+        self.assertNotIn('chat', preview['brief'])
+        self.assertNotIn('previousRecipe', preview['staticInstructions'])
+        self.assertIn('bases.use', preview['staticInstructions'])
+        self.assertIn('bases.avoid', preview['staticInstructions'])
+        second = send(preview, 'second')
+        self.assertEqual(second, send(preview, 'second'))
+        self.assertEqual(provider.call_count, 4)
+        for i in [2, 3]:
+            body = json.loads(provider.call_args_list[i].args[0].data)
+            data = json.loads(body['input'])
+            self.assertEqual(data.get('brief', data)['context'], context)
+            self.assertNotIn(root, body['input'])
+            self.assertNotIn('previousRecipe', body['instructions'])
+            self.assertIn('bases.avoid', body['instructions'])
+            if i == 2:
+                self.assertEqual(body['instructions'], preview['staticInstructions'])
+        turns = routes['/ai/conversations/{thread_id}'](root, Response())['data']['turns']
+        self.assertNotIn('bases', turns[0])
+        self.assertEqual(turns[-1]['bases'], bases)
+        next_turn = dict(threadId=root, lastRequestId=second['requestId'])
+        self.assertNotIn('context', prepare(**next_turn))
+        revision = prepare(**next_turn, includeRecipe=True)
+        self.assertIn('previousRecipe', revision['staticInstructions'])
+        self.assertEqual(set(revision['context']), {'previousRecipe'})
+
     def test_ai_chat_context_is_approved_scoped_and_replayed_once(self):
         from fastapi import Response
         from nutrition.models import AICreativeBrief, AITasteEdit

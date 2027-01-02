@@ -77,6 +77,7 @@ export interface AiRecipeBrief {
   stockOnly?:true;
 }
 export interface AiRecipeIngredient {
+  baseId?:string;
   name:string;
   searchName:string;
   quantity:string;
@@ -158,6 +159,7 @@ export interface AiRecipeDraft {
     targets:{kcalPerPortion:number|null;budget:string|null};
   };
 }
+export interface AiRecipeBases {use:string[];avoid:string[]}
 export interface AiPreview {
   previewId:string;
   brief:AiRecipeBrief;
@@ -166,6 +168,7 @@ export interface AiPreview {
   stockItems?:{stockRef:number;name:string;quantity:string;unit:string;state:string}[];
   context?:{
     tastes?:string[];
+    bases?:AiRecipeBases;
     previousRecipe?:{name:string;portions:string;ingredients:{name:string;quantity:string;unit:string}[];steps:string[]};
   };
 }
@@ -177,6 +180,7 @@ export interface AiTurn {
   requestId:string;
   createdAt:string;
   brief:AiRecipeBrief;
+  bases?:AiRecipeBases;
   drafts:AiRecipeDraft[];
 }
 export interface RecentFood {foodId:string;quantity:string;unit:string;meals:Record<string,string>}

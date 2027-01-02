@@ -65,6 +65,8 @@ test('Razgovor pamti odabrane preferencije, šalje samo pregled i nastavlja povi
   await page.getByLabel(/Potvrđujem slanje/).check();
   await button('Generiraj recept').click();
   await expect(page.locator('.pending')).toBeVisible();
+  await expect(button('Kartice')).toBeDisabled();
+  await expect(button('Tekst')).toBeDisabled();
   await expect(page.locator('.user-message')).toContainText('Prilog za dvije osobe.');
   unlock();
   await expect(page.locator('.assistant h3')).toHaveText(title);
@@ -78,6 +80,7 @@ test('Razgovor pamti odabrane preferencije, šalje samo pregled i nastavlja povi
   await page.locator('.threads button').first().click();
   await expect(page.locator('.user-message')).toContainText('Prilog za dvije osobe.');
   await page.getByRole('button',{name:omit,exact:true,pressed:true}).click();
+  await button('Doradi recept').click();
   await message.fill('Može krumpir?');
   await message.press('Enter');
   await expect(preview).toContainText('Prethodni recept · '+title);
@@ -244,6 +247,7 @@ test('strict stock preview shows quantities and offers a smaller recipe after sh
   const stock=page.getByRole('checkbox',{name:'Samo iz mojih zaliha',exact:true});
   await expect(stock).not.toBeChecked();
   await stock.check();
+  await page.getByRole('button',{name:'Tekst',exact:true}).click();
   await page.getByRole('button',{name:'Prikaži sadržaj za slanje'}).click();
   await expect(page.getByRole('list',{name:'Zalihe za slanje'})).toContainText('Mrkva · 150 g');
   await page.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();

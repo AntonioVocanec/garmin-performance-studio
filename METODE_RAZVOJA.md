@@ -31,6 +31,12 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### OTKOR · Osnova AI recepta (2. 1. 2027.)
+
+AiRecipeChat i RecipeBasePicker odvajaju novi upit od dorade. Kartice su zadane za praznu poruku i mogu se isključiti. U nutrition/ai.py osnove prolaze iste provjere zaliha kao pregled. ai_chat i models vežu izbor uz jednu potvrdu. Bez nove pohrane osim postavke uređaja. Probu s odgodom i pomicanjem gumba ponoviti u tri preglednika. Detalji u AI_RECEPTI.md i gps-ai-osnove-20270102.
+
+GPS-20270102-recipe-bases-01 objavljen i provjeren. Prošlo je 220 testova Prehrane, 141 scenarij i 15 provjera rasporeda. Objavljene datoteke provjerene s probnom poviješću na oba pristupa.
+
 ### 2027-01-02 | OTKOR, sučelje, radar, lokalna mjerenja i San
 
 - P3 je ujednačio tipografiju, zaobljenja i boje kroz studioPalette.css, charts.ts i plots.js. Obavijesti Treninga koriste zajednički stil bez ukrasnih pruga. Kalendar Prehrane na uskom zaslonu stavlja tjedni podatak ispod datuma. Oprema u training/navigation.js odvaja aktivne, umirovljene i nepoznate stavke uz pretragu i tipkovnicu.
@@ -90,9 +96,7 @@ Arhive u repozitoriju i privatnom Wikiju imaju jednake nazive i sadržaj.
 
 ### OTKOR · MCP i Energija (2. 1. 2027.)
 
-- Ocjenu uspona u mcp_hill_refresh i hill_dated_archive mijenjati samo potpunom revizijom istog izvora uz provjeru stanja prije poziva. U mcp_activity_refresh usporediti jedan neprekinuti napor sa sažetkom, a u mcp_activity_details provjeriti svaku sekundu sobne vožnje kod ponovljenog vremena početka.
-- U mcp_profile_companion_contract i mcp_profile_extra zadržati izvorni datum, a oznaku odgovora FIT-a provjeriti nakon čitanja, uz istu sesiju i račun. EnergySummary odvaja mirovanje i aktivnost od prilagodbe cilja. U WebKitu provjeriti pritisak i otpuštanje na istom gumbu grafa aktivnosti i Hill Scorea.
-- GPS-20270102-mcp-energy-01 objavljen i provjeren. Prošlo je 1.105 testova i 330 scenarija. U redovnom ciklusu sva tri posla uspješna, bez odgoda. Datum starijeg mjerenja ostaje vidljiv.
+Tri MCP posla i prikaz mirovanja, provjereno i objavljeno. [Metoda i provjere](gps-metode-razvoja-mcp-energija-02.md).
 
 ## Provjere
 
