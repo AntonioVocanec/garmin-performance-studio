@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {isolatedTest} from './isolated-api';
 import {mockDashboardApi} from './fixtures';
 
 // These routes own the day mock, including its PUT. A controlling worker
@@ -28,7 +29,7 @@ for (const [width,kcal,target,remaining,caption] of [
     });
     await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{
       date:width===320?'1999-01-01':new URL(route.request().url()).searchParams.get('date'),
-      status:'available',activeCalories:width===1440?0:701,provisional:true,
+      status:'available',activeCalories:width===1440?0:701,restingCalories:width===836?null:1055,provisional:true,
       workoutStatus:width===1440?'available':'partial',workouts:width===1440?[]:[
         {name:'Road Cycling',type:'road_biking',activeCalories:null,calories:258},
         {name:'Jutarnje trčanje',type:'running',activeCalories:0,calories:220},
@@ -62,6 +63,9 @@ for (const [width,kcal,target,remaining,caption] of [
       await expect(card.locator('.context')).toContainText('Aktivno · '+(width===1440?0:701)+' kcal');
     }
     const workouts=card.getByRole('region',{name:'Kalorije po aktivnosti'});
+    await expect(card.locator('dl[aria-label="Osnova dnevnog cilja"]')).toHaveCount(0);
+    if(width===320||width===836)await expect(card.locator('.context')).not.toContainText('Mirovanje ·');
+    else await expect(card.locator('.context')).toContainText('Mirovanje · 1.055 kcal');
     if(width===320){
       await expect(workouts).toContainText('Treninzi nisu dostupni.');
     }else if(width===1440){
@@ -121,7 +125,7 @@ for (const [width,kcal,target,remaining,caption] of [
   });
 }
 
-test('completed diary shows its streak, week and both averages with historical goals', async({page,request,browserName},info)=>{
+isolatedTest('completed diary shows its streak, week and both averages with historical goals', async({page,request,browserName},info)=>{
   const [monday,tuesday,wednesday]=browserName==='firefox'
     ? ['2025-02-10','2025-02-11','2025-02-12']
     : ['2024-01-15','2024-01-16','2024-01-17'];
@@ -212,7 +216,7 @@ test('compact diary summaries keep exact progress and put source coverage in det
   await expect(page.locator('#fiber-details')).toContainText('Potpuni podaci za 2 od 3 unosa');
 });
 
-test('shows known fiber with partial coverage, including recorded zero',async({page,request})=>{
+isolatedTest('shows known fiber with partial coverage, including recorded zero',async({page,request})=>{
   const create=async(path:string,data:object)=>{
     const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
     expect(response.ok(),await response.text()).toBe(true);

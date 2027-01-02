@@ -189,7 +189,9 @@ def _check_bound(core,mcp,owner,marker,stamps,directory=None):
 
 
 def _projection(key,raw,args):
-    if not isinstance(raw,dict) or raw.get('contract')!=contract.CONTRACTS[key] or raw.get('coverage') not in COVERAGES:
+    if not isinstance(raw,dict) or raw.get('contract')!=contract.CONTRACTS[key]:
+        raise ValueError('Unknown MCP profile contract')
+    if raw.get('coverage') not in COVERAGES and not (key=='fitness_age' and raw.get('coverage')=='stale'):
         raise ValueError('Unknown MCP profile contract')
     allowed={'contract','profileId','coverage','items',*args}
     if key=='profile_gear':allowed.add('hasMore')
@@ -209,8 +211,12 @@ def _projection(key,raw,args):
         if not rows and coverage=='current' or rows and coverage=='confirmed_empty':
             raise ValueError('Contradictory official-record result')
     elif key=='fitness_age':
-        if coverage!='current' or not isinstance(rows,list) or len(rows)!=1:raise ValueError('Date not verified')
-        _canonical_dated(key,rows[0],args['date'])
+        if coverage not in ('current','stale') or not isinstance(rows,list) or len(rows)!=1:raise ValueError('Date not verified')
+        expected=contract.day(args['date'])
+        if coverage=='stale':
+            expected-=timedelta(days=1)
+            if not isinstance(rows[0],dict) or not rows[0].get('lastUpdated'):raise ValueError('Missing source stamp')
+        _canonical_dated(key,rows[0],expected)
     else:
         expected=contract.project_range(rows,**args,kind=key)
         if expected['items']!=rows or coverage=='current' and expected['coverage']!='current' or coverage=='confirmed_empty' and rows:
@@ -281,6 +287,11 @@ def capture(core,mcp,key,raw,owner,marker,stamps,args,*,directory=None):
     if ((key in DATED and any(contract.day(r['calendarDate'])>core.iso_today() for r in rows)) or
             (key=='profile_records' and any(contract.day(r['date'])>core.iso_today() for r in rows))):
         raise ValueError('Future source date')
+    if key=='fitness_age' and coverage=='stale':
+        # A successful read of yesterday's detail is evidence of its source day,
+        # never a new record for today or permission to rewrite yesterday.
+        if contract.day(args['date'])!=core.iso_today():return CaptureResult('deferred','unknown')
+        return CaptureResult('received','stale',False,0,rows[0]['calendarDate'])
     root=retention.root() if directory is None else directory
     with mcp.producer_lease(owner),retention._lock(root):
         _check_bound(core,mcp,owner,marker,stamps,directory)

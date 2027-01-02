@@ -52,7 +52,7 @@ for (const width of [390,1366]) {
   const panel=page.locator('#training-readiness-root');
   await expect(panel.getByText('Mjerenja spremnosti',{exact:true})).toBeVisible();
   await expect(panel).not.toContainText(/primarni tracker|UTC|Personal API|MCP/);
-  await expect(panel.getByText(/06:31 Budenje: 59 \/ 100/)).toBeVisible();
+  await expect(panel.getByText(/06:31 Buđenje: 59 \/ 100/)).toBeVisible();
   await expect(panel.locator('.tr-factors')).toHaveCount(0);
  });
  test('reported tolerance stays separate from existing native graph '+width,async({page})=>{

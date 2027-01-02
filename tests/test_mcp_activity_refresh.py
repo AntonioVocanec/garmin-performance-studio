@@ -111,6 +111,62 @@ class Activity(unittest.TestCase):
         self.mcp.onread=change
         self.assertEqual(self.run_slot().state,'deferred')
         self.assertFalse(self.store.path(old,'metrics').exists());self.assertEqual(self.row()['durationSeconds'],901)
+    def continuous(self):
+        lap={'type':'INTERVAL_ACTIVE','distance':3000,'duration':900,
+             'startTimeGMT':DAY.isoformat()+'T09:00:00Z','endTimeGMT':DAY.isoformat()+'T09:15:00Z'}
+        return {'activityId':321,'splits':[lap,dict(lap,type='RWD_RUN')]}
+
+    def test_single_active_and_run_walk_layer_are_one_complete_run_not_intervals(self):
+        from studio_analytics.mcp_activity_refresh import activity_completeness
+        self.mcp.raw['get_activity_typed_splits']=self.continuous()
+        for _ in range(4):self.run_slot()
+        self.assertEqual(self.run_slot().state,'received')
+        row=self.row();entry=read_record(core,'321',self.scope)
+        self.assertEqual(entry['attempts']['typed']['state'],'verified')
+        self.assertEqual(entry['actualBlocks'],[])
+        self.assertEqual(len(entry['splits']),3)
+        self.assertEqual(len(read_typed(core,'321',self.scope)['data']['splits']),2)
+        self.assertEqual(activity_completeness(row,self.store.read(row),self.scope)['stages']['typed'],'verified')
+        self.clock.advance(7*3600)
+        for _ in range(4):self.run_slot()
+        self.assertEqual(self.mcp.calls.count('get_activity_typed_splits'),1)
+
+    def test_older_partial_rechecked_against_own_summary_without_new_download(self):
+        from studio_analytics.mcp_activity_refresh import activity_completeness
+        for _ in range(3):self.run_slot()
+        row=self.row();entry=read_record(core,'321',self.scope)
+        entry['typedSplits'],entry['typedDTO'],entry['actualBlocks']=typed_for(row,self.continuous())
+        entry['attempts']['typed']={'state':'partial','retryAt':0,'fetchedAt':self.clock.stamps()[1]}
+        self.store.update(row,mcpActivity=entry)
+        saved=self.store.read(row)
+        self.assertNotIn('typed',list(_missing(row,saved,self.scope,self.clock.wall)))
+        self.assertEqual(activity_completeness(row,saved,self.scope)['stages']['typed'],'verified')
+        self.assertTrue(read_typed(core,'321',self.scope)['ok'])
+        self.assertEqual(self.store.read(row),saved)
+        self.assertNotIn('get_activity_typed_splits',self.mcp.calls)
+        self.assertFalse(read_typed(core,'321',(self.scope[0],'a'*64))['ok'])
+        # A newer unsuccessful check must not promote a previously retained row.
+        entry['attempts']['typed']['checkedAt']=self.clock.stamps()[1]
+        self.store.update(row,mcpActivity=entry)
+        self.assertIn('typed',list(_missing(row,self.store.read(row),self.scope,self.clock.wall)))
+        self.assertTrue(read_typed(core,'321',self.scope)['partial'])
+        for attempts in (['invalid'],{'typed':True},{'summary':True,'typed':{'state':'partial'}}):
+            malformed=deepcopy(saved)
+            malformed['mcpActivity']['attempts']=attempts
+            self.assertNotEqual(activity_completeness(row,malformed,self.scope)['stages']['typed'],'verified')
+
+    def test_single_unmatched_or_incomplete_typed_rows_remain_partial(self):
+        for _ in range(3):self.run_slot()
+        row=self.row()
+        for edit in ({'type':'INTERVAL_WARMUP'},{'type':'INTERVAL_UNKNOWN'},{'duration':600},
+                     {'distance':2000},{'startTimeGMT':None},{'endTimeGMT':'2026-12-24T11:15:00Z'},
+                     {'startTimeGMT':'2026-12-24T09:05:00Z'},{'duration':None}):
+            raw=self.continuous();raw['splits'][0].update(edit)
+            with self.subTest(edit=edit):
+                self.clock.advance(1)
+                self.assertFalse(_apply(core,self.store,row,'typed',raw,self.mcp,self.mcp.marker(),self.scope,self.clock.stamps()[1],lambda:self.clock.wall))
+                self.assertTrue(read_typed(core,'321',self.scope)['partial'])
+
     def test_unknown_typed_taxonomy_partial_no_invented_blocks(self):
         self.run_slot();row=self.row();raw=deepcopy(self.mcp.raw['get_activity_typed_splits']);raw['splits'][1]['type']='INTERVAL_UNKNOWN'
         projections,dto,blocks=typed_for(row,raw)

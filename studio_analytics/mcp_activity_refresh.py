@@ -20,7 +20,7 @@ from .run_purpose import _save
 from .run_queue import read_state
 from .run_review import execution
 from .mcp_activity_details import (FIT_MAX_SECONDS, FIT_CHART_PARAMS, fit_args, fit_trace, fit_chart, sets_for,
-    RICH_FIT_TOOL, rich_fit_applicable, collect_fit_pages, fit_trace_rich, rich_fit)
+    RICH_FIT_TOOL, rich_fit_applicable, collect_fit_pages, fit_trace_rich, rich_fit, utc)
 from .mcp_activity_gear_companion_contract import TOOL as RICH_GEAR_TOOL, validate_envelope
 
 NAME='mcp-activity-cadence.json'
@@ -265,6 +265,37 @@ def typed_for(row,raw):
     return views,dto,LocalRuns.measured(actual) if actual else []
 
 
+def _continuous_run(row,entry,dto=None):
+    """A complete continuous run has no interval sequence. Run/walk overlays overlap it."""
+    attempts=entry.get('attempts') or {}
+    summary=entry.get('summaryDTO')
+    if not isinstance(attempts,dict) or not isinstance(attempts.get('summary'),dict):return False
+    if dto is None:
+        last=attempts.get('typed')
+        if not isinstance(last,dict) or last.get('state') not in ('partial','verified') or 'checkedAt' in last:return False
+        dto=entry.get('typedDTO')
+    if (not row.get('isRun') or attempts['summary'].get('state')!='verified'
+            or not isinstance(summary,dict) or not isinstance(dto,dict)
+            or not activity_id(row.get('id')) or dto.get('activityId')!=str(row['id'])):return False
+    parts=dto.get('splits')
+    if not isinstance(parts,list) or not 1<=len(parts)<=1000:return False
+    active=None
+    for part in parts:
+        if not isinstance(part,dict):return False
+        if part.get('type') in ('RWD_RUN','RWD_WALK','RWD_STAND'):continue
+        if active is not None or part.get('type')!='INTERVAL_ACTIVE':return False
+        active=part
+    if active is None:return False
+    start,end=utc(active.get('startTimeGMT')),utc(active.get('endTimeGMT'))
+    origin=utc(summary.get('startTimeGMT'));elapsed=number(summary.get('elapsedDuration'),1,604800)
+    metres=number(active.get('distance'),.01);timer=number(active.get('duration'),.01,604800)
+    if None in (start,end,origin,elapsed,metres,timer):return False
+    if end<=start or timer>end-start+3 or abs(start-origin)>1 or abs(end-origin-elapsed)>2:return False
+    return all(number(n,.01) is not None and abs(n-value)<=max(2,.001*n)
+               for n,value in ((row.get('distanceMeters'),metres),(summary.get('distance'),metres),
+                               (row.get('durationSeconds'),timer),(summary.get('duration'),timer)))
+
+
 def gear_for(row,raw):
     if not isinstance(raw,list) or not 0<len(raw)<=50:raise ValueError('Unverified gear')
     names=[]
@@ -323,6 +354,7 @@ def _missing(row,saved,scope,now,advertised=None):
         status=verdicts.get(key,{}); due=status.get('retryAt',0)
         if number(due,0,2**53) is None:continue
         if status.get('state') in ('verified','bounded') or number(due,0,2**53) is not None and due>now:continue
+        if key=='typed' and _continuous_run(row,entry):continue
         if key=='fit' and status.get('state')=='confirmed-absent' and status.get('contract')==rich_fit.CONTRACT:continue
         # Already complete native measurements are retained, not re-downloaded.
         known=legacy.get(key)
@@ -373,7 +405,7 @@ def activity_completeness(row,saved,scope,advertised=None):
     stages={
         'summary':stage('summary',summary_ok,True,bool(legacy.get('summary'))),
         'splits':stage('splits',bool(entry.get('splitDTOs')),split_expected or split_unknown,bool(legacy.get('splits'))),
-        'typed':stage('typed',bool(entry.get('actualBlocks')),typed_expected,bool(saved.get('actualBlocks'))),
+        'typed':'verified' if _continuous_run(row,entry) else stage('typed',bool(entry.get('actualBlocks')),typed_expected,bool(saved.get('actualBlocks'))),
         'fit':stage('fit',fit_valid,timed_activity,bool(legacy.get('track'))),
         'gear':stage('gear',bool(entry.get('gearRich') or entry.get('gear')),gear_expected,bool(legacy.get('gear'))),
         'sets':stage('sets',bool(entry.get('sets')),sets_expected,bool(legacy.get('sets'))),
@@ -435,7 +467,7 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock,completed_at=None):
             if expected is not None and (any(v is None for v in vals) or abs(sum(v for v in vals if v is not None)-expected)>max(4,.01*abs(expected))):verified=False
     elif key=='typed':
         fields['typedSplits'],fields['typedDTO'],fields['actualBlocks']=typed_for(row,raw)
-        verified=bool(fields['actualBlocks'])  # raw segments remain partial if exact execution fails
+        verified=bool(fields['actualBlocks'])
     elif key=='gear':
         if isinstance(raw,dict):
             rich=validate_envelope(raw,row['id'])
@@ -493,6 +525,8 @@ def _apply(core,store,row,key,raw,mcp,marker,scope,at,clock,completed_at=None):
                                   (saved.get('multisport') or {}).get('track')):
                     raise ValueError('Activity summary/trace changed')
                 entry=dict(old or {'schema':1,'scope':list(scope)}); attempts=dict(entry.get('attempts') or {})
+                if key=='typed' and not verified:
+                    verified=_continuous_run(row,entry,fields['typedDTO'])
                 attempts[key]={'state':'verified' if verified else 'partial','fetchedAt':at,'retryAt':0 if verified else clock()+DETAIL_RETRY}
                 if key=='fit' and fields['fitTrace'].get('version')==2:
                     attempts[key]['contract']=rich_fit.CONTRACT
@@ -853,6 +887,9 @@ def read_typed(core,aid,scope):
     if entry.get('actualBlocks') and isinstance(entry.get('typedDTO'),dict):
         return {'ok':True,'_noSourceRead':True,'data':entry['typedDTO']}
     attempt=(entry.get('attempts') or {}).get('typed',{})
+    if attempt.get('state') in ('partial','verified'):
+        with core.archive_connection() as db:row=_current(db,str(aid))
+        if row and _continuous_run(row,entry):return {'ok':True,'_noSourceRead':True,'data':entry['typedDTO']}
     if attempt.get('state')=='confirmed-absent':return {'ok':False,'status':404,'_noSourceRead':True}
     # An already supplemented legacy geometry contains no source timestamps.
     # Do not invent a typed DTO from it or hide the previously available

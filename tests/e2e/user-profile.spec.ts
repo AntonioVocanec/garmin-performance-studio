@@ -47,9 +47,11 @@ test('Fitness Age uses the dated Garmin observation and BMI supports hover, keyb
  for(const mobile of [false,true]){
   const context=await browser.newContext({viewport:{width:mobile?390:1366,height:900},hasTouch:mobile,serviceWorkers:'block'});
   try{
-   const p=await context.newPage();await mockDashboardApi(p);await p.route('**/api/analytics/user-profile',r=>r.fulfill({json:profile}));
+   const p=await context.newPage();await p.clock.setFixedTime(new Date('2026-12-24T11:00:00+01:00'));
+   await mockDashboardApi(p);await p.route('**/api/analytics/user-profile',r=>r.fulfill({json:profile}));
    await p.goto(baseURL+'/#view-profile');
    const fitness=p.locator('.person-fitness');await expect(fitness).toContainText('23 god.');await expect(fitness).toContainText('23. 12. 2026.');
+   await expect(fitness).toContainText('Još nema današnjeg mjerenja.');
    const bmi=p.locator('.bmi-button'),range=p.locator('#profile-bmi-range');await expect(bmi).toContainText('24,7');await expect(range).toBeHidden();
    if(mobile){await bmi.tap();await expect(range).toBeVisible();await bmi.tap();await expect(range).toBeHidden();await bmi.tap();}
    else {await bmi.hover();await expect(range).toBeVisible();await p.locator('.person-head').first().hover();await expect(range).toBeHidden();await bmi.focus();await bmi.press('Enter');await expect(range).toBeVisible();}

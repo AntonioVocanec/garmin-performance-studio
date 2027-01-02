@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test'
 import {mockDashboardApi,dashboardPayload} from './fixtures'
+test.use({serviceWorkers:'block'})
 const day='2026-12-24'
 const activity={id:'321',date:day,startedAt:day+' 09:00:00',name:'Sinteticki Tempo',type:'running',isRun:true,isSauna:false,trainingLoad:0,distanceMeters:3000,durationSeconds:900}
 for(const width of [390,1366])test(`local MCP structured measurements remain passive ${width}`,async({page})=>{

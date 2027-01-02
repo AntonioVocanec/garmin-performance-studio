@@ -127,6 +127,10 @@ export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
   const target=mode==='target';
   const adjustment=target?dailyAdjustment(diary):0;
   const base=adjustment?amount(diary.targets.maintenanceCalories):goal;
+  // Only the dated goal knows the full resting allowance. Today's watch reading is still accumulating.
+  const goalBasis=target && garmin && parts && amount(parts.restingCalories)!==null &&
+    amount(parts.activeCalories)!==null && parts.restingCalories+parts.activeCalories===base ?
+    {rest:parts.restingCalories,active:parts.activeCalories,total:base} : null;
   const actual=adjustment?comparison(intake,base):null;
   const maintenance=actual && {
     label:actual.delta===null?'Do održavanja':actual.delta>0?'Iznad održavanja':actual.delta===0?'Na održavanju':'Do održavanja',
@@ -156,12 +160,11 @@ export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
       ' · '+(macros.every(m=>m.kcal===null)?'—':display(macroTotal)+' kcal')+
       '. Udjeli su procjena prema poznatim gramima. Vlakna, polioli, alkohol i zaokruživanje mogu objasniti razliku prema deklaraciji.'},
     target?{title:'Dnevni cilj',value:goal,source:goalSource,
-      slices:adjustedSlices??(goal===null?[]:garmin && parts && amount(parts.restingCalories)!==null && amount(parts.activeCalories)!==null &&
-        parts.restingCalories+parts.activeCalories===base?
-        [{name:'Baza mirovanja',kcal:parts.restingCalories,color:'mint'},{name:'Aktivno',kcal:parts.activeCalories,color:'cyan'}]:
+      slices:adjustedSlices??(goal===null?[]:goalBasis?
+        [{name:'Baza mirovanja',kcal:goalBasis.rest,color:'mint'},{name:'Aktivno',kcal:goalBasis.active,color:'cyan'}]:
         [{name:'Dnevni cilj',kcal:goal,color:'cyan'}]),
       reference:adjustment && base!==null?'Procjena održavanja · '+display(base)+' kcal':undefined,
-      note:detail+(garmin?(parts?
+      note:detail+(garmin?(goalBasis?
         'Mirovanje prethodnog dana i aktivne kalorije odabranog dana. Treninzi su već uključeni.':'Garminov izračun za odabrani datum.'):
         'Vrijedi cilj iz profila za odabrani datum. Aktivne kalorije ne dodaju se automatski.')}:
     {title:'Potrošnja',value:spent.total,slices:spent.slices,source:spendSource,
@@ -173,5 +176,5 @@ export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
         'Uneseno '+display(intake)+' kcal − '+(target?'cilj ':'potrošnja ')+display(ref)+' kcal. '+status+
         '. Prsten prikazuje zajednički dio i razliku na skali veće vrijednosti.'},
   ];
-  return {rings,rows,status,spent,goalSource,maintenance,percent:percent(intake,ref)};
+  return {rings,rows,status,spent,goalSource,goalBasis,maintenance,percent:percent(intake,ref)};
 }

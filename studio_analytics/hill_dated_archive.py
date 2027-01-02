@@ -90,15 +90,37 @@ def store(p, observations):
     with _LOCK:
         old=_load(dst);new=dict(old)
         for r in observations:_merge(new,_verified(r))
-        if new==old:return 0
-        data=json.dumps(dict(contract=CONTRACT,observations=[new[d] for d in sorted(new)]),separators=(',',':'),allow_nan=False).encode()
-        if len(data)>2097152:raise ValueError('Archive size limit')
-        fd,name=tempfile.mkstemp(prefix=dst.name+'.',dir=dst.parent)
-        try:
-            with os.fdopen(fd,'wb') as out:out.write(data);out.flush();os.fsync(out.fileno())
-            os.replace(name,dst)
-        finally:Path(name).unlink(missing_ok=True)
-        return sum(old.get(d)!=r for d,r in new.items())
+        return _commit(dst,old,new)
+
+def refresh_recent_mcp(p, observations, before):
+    """Only the live job may accept a complete correction from the same producer."""
+    dst=Path(p)
+    with _LOCK:
+        old=_load(dst);new=dict(old);conflicts=0
+        for item in observations:
+            row=_verified(item)
+            if not row or row['source']!=MCP:raise ValueError('Invalid MCP Hill observation')
+            day=row['date'];existing=old.get(day)
+            if existing==row:continue
+            if existing!=before.get(day):
+                conflicts+=1;continue
+            if existing and existing['source']==MCP and all(row[k] is not None for k in KEYS):
+                new[day]=row
+            else:
+                try:_merge(new,row)
+                except ValueError:conflicts+=1
+        return _commit(dst,old,new),conflicts
+
+def _commit(dst,old,new):
+    if new==old:return 0
+    data=json.dumps(dict(contract=CONTRACT,observations=[new[d] for d in sorted(new)]),separators=(',',':'),allow_nan=False).encode()
+    if len(data)>2097152:raise ValueError('Archive size limit')
+    fd,name=tempfile.mkstemp(prefix=dst.name+'.',dir=dst.parent)
+    try:
+        with os.fdopen(fd,'wb') as out:out.write(data);out.flush();os.fsync(out.fileno())
+        os.replace(name,dst)
+    finally:Path(name).unlink(missing_ok=True)
+    return sum(old.get(d)!=r for d,r in new.items())
 
 def read_window(p,day,vo2_days=()):
     end=_date(day);start=str(end-timedelta(days=364));by_day=_load(p)

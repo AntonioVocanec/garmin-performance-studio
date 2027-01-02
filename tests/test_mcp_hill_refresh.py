@@ -79,6 +79,52 @@ class HillRefresh(TestCase):
         hill.store(self.path,[hill._make('2020-02-28',dict(score=55,strength=44,endurance=40),hill.CACHED)])
         self.assertEqual(self.capture(),'deferred');out=self.read()
         self.assertEqual(out['2020-02-28']['score'],55);self.assertEqual(out['2020-02-27']['score'],50)
+
+    def test_complete_recalculation_of_yesterday_refreshes_once_without_weakening_history(self):
+        self.raw['daily_scores'][0]['endurance']=45
+        self.raw['daily_scores'].append(dict(date='2020-02-29',overall=53,strength=41,endurance=44))
+        self.raw.update(latest_date='2020-02-29',latest_overall_score=53,latest_strength_score=41,latest_endurance_score=44)
+        self.assertEqual(self.capture(),'received')
+        before=self.read()
+        self.raw['daily_scores'][0]['strength']=40
+        newer=hill_rows(self.raw,'2020-02-27','2020-02-29')
+        with self.assertRaises(ValueError):hill.store(self.path,newer)
+        self.assertEqual(r._capture_one(hill,self.path,newer)['conflicts'],1)
+        with patch.object(r,'root',return_value=self.folder):
+            change=self.job.run()
+            after=self.path.read_bytes()
+            same=self.job.run()
+        self.assertEqual(change.state,'received')
+        self.assertTrue(change.evidence.changed)
+        self.assertEqual((change.evidence.source_day,change.evidence.records,change.evidence.coverage),('2020-02-29',3,'current'))
+        self.assertFalse(same.evidence.changed)
+        self.assertEqual(self.path.read_bytes(),after)
+        self.assertEqual(self.mcp.calls,3)
+        before['2020-02-28']['strength']=40
+        self.assertEqual(self.read(),before)
+
+    def test_recalculation_does_not_replace_a_conflict_with_incomplete_or_contradictory_rows(self):
+        self.raw['daily_scores'][0]['endurance']=45
+        self.assertEqual(self.capture(),'received')
+        old=self.path.read_bytes()
+        self.raw['daily_scores'][0].update(strength=41,endurance=None)
+        self.assertEqual(self.capture(),'deferred')
+        self.assertEqual(self.path.read_bytes(),old)
+        self.raw['daily_scores'][0]['endurance']=45
+        self.raw['daily_scores'].append(dict(self.raw['daily_scores'][0],strength=42))
+        self.assertEqual(self.capture(),'deferred')
+        self.assertEqual(self.path.read_bytes(),old)
+
+    def test_a_change_during_fetch_is_never_overwritten(self):
+        self.assertEqual(self.capture(),'received')
+        read=self.mcp.read_bound
+        def race(*args):
+            hill.store(self.path,[hill._make('2020-02-28',dict(score=52,strength=0,endurance=46),hill.MCP)])
+            self.raw['daily_scores'][0].update(strength=44,endurance=45)
+            return read(*args)
+        self.mcp.read_bound=race
+        self.assertEqual(self.capture(),'deferred')
+        self.assertEqual(self.read()['2020-02-28']['endurance'],46)
     def test_rejects_malformed_and_empty_never_erases(self):
         old=self.path.read_bytes();self.raw['daily_scores']=[dict(date='2020-02-29',overall=52,source_date='2020-02-27')]
         self.assertEqual(self.capture(),'deferred');self.assertEqual(self.path.read_bytes(),old)

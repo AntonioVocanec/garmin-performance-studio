@@ -302,8 +302,12 @@ def fitness_item(raw,*,details):
     return result
 
 
-def project_fitness_detail(raw,requested):
-    day(requested);item=fitness_item(raw,details=True)
+def project_fitness_detail(raw,requested,*,allow_previous=False):
+    target=day(requested);item=fitness_item(raw,details=True)
+    # The detail service can return its last dated observation until today's
+    # measurement is ready. Carry its own timestamp, never relabel the row.
+    if allow_previous and 'lastUpdated' in item and day(item['calendarDate'])==target-timedelta(days=1):
+        return {'date':requested,'items':[item],'coverage':'stale'}
     if item['calendarDate']!=requested:raise ValueError('Different Fitness Age date')
     return {'date':requested,'items':[item],'coverage':'current'}
 
@@ -417,7 +421,7 @@ def _encode(key,raw,args,before,after):
     try:
         if key=='profile_gear':result=project_gear(raw,**args)
         elif key=='profile_records':result=project_records(raw)
-        elif key=='fitness_age':result=project_fitness_detail(raw,args['date'])
+        elif key=='fitness_age':result=project_fitness_detail(raw,args['date'],allow_previous=args['date']==str(Day.today()))
         else:result=project_range(raw,**args,kind=key)
     except (ValueError,TypeError,OverflowError):
         # No successful-looking empty after a malformed DTO.

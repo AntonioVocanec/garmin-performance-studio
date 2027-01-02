@@ -105,7 +105,9 @@
     <div class="person-actions"><button class="btn" type="button" onclick={close} disabled={saving}>Odustani</button><button class="btn save" type="submit" disabled={saving}>Spremi</button></div>
    </form>{:else}
    <div class="person-fields"><div><small>Datum rođenja</small><b>{profile.personal.birthDate?showDate(profile.personal.birthDate):'—'}</b></div><div><small>Dob</small><b>{profile.age==null?'—':profile.age+' god.'}</b></div><div><small>Spol</small><b>{sexText(profile.personal.sex)}</b></div><div><small>Visina</small><b>{profile.personal.heightCm==null?'—':fmt(profile.personal.heightCm)+' cm'}</b></div></div>
-   <div class="person-fitness"><small>Dob kondicije (Fitness Age)</small><b>{profile.fitnessAge?fmt(profile.fitnessAge.years,0)+' god.':'—'}</b><span>{profile.fitnessAge?'Garmin · '+showDate(profile.fitnessAge.date):'Nema potvrđenog podatka.'}</span></div>
+   <div class="person-fitness"><small>Dob kondicije (Fitness Age)</small><b>{profile.fitnessAge?fmt(profile.fitnessAge.years,0)+' god.':'—'}</b><span>{profile.fitnessAge?'Garmin · '+showDate(profile.fitnessAge.date):'Nema potvrđenog podatka.'}</span>
+    {#if profile.fitnessAge && profile.fitnessAge.date < zagrebToday()}<span>Još nema današnjeg mjerenja.</span>{/if}
+   </div>
    <p class="person-note">VO₂ Max: {#if band&&refSex}<b>{refSex==='male'?'muškarci':'žene'} {band}–{band+9} god.</b> <span>· {sourceBand}</span>{:else}<span>Unesi datum rođenja i spol.</span>{/if}</p>
    {/if}
   </article>

@@ -248,7 +248,7 @@ RUN_DYNAMICS=(
 RICH_FIELDS={key:(unit,lo,hi) for key,_,unit,lo,hi in RICH_FIELD_MAP+RUN_DYNAMICS}
 
 
-def _short_running_tail(row,summary,records,start,elapsed,timer,distance):
+def _exact_unpaused_session(row,summary,records,start,elapsed,timer,distance):
     """A repeated session stamp can leave less than two seconds after the last whole-second record."""
     # Require the entire unpaused, one-Hz sequence and independent totals.
     # Use the session clock only for its end. Never create an extra sample.
@@ -293,21 +293,25 @@ def fit_trace_rich(row,summary,raw):
         start=utc(item['start_time']);end=utc(item['timestamp'])
         elapsed=item['total_elapsed_time'];timer=item['total_timer_time'];distance=item['total_distance']
         sport=item['sport'];sub=item['sub_sport']
-        # Some running watches repeat start_time in session.timestamp. Only
-        # accept an independently bounded single run, never shift samples.
-        if (row.get('isRun') and len(sessions)==1 and sport=='running'
+        # Some watches repeat start_time in session.timestamp. An indoor ride
+        # requires the exact subtype and stricter independent bounds than a run.
+        running=row.get('isRun') and sport=='running'
+        indoor=(not row.get('isRun') and row.get('type')=='indoor_cycling'
+                and sport=='cycling' and sub=='indoor_cycling')
+        if ((running or indoor) and len(sessions)==1
                 and start is not None and end==start and num(elapsed,3,RICH_FIT_MAX_SECONDS) is not None):
             first,last=utc(records[0][1]),utc(records[-1][1])
             expected=utc(summary.get('startTimeGMT'))
             expected_time=num(summary.get('elapsedDuration'),1,RICH_FIT_MAX_SECONDS)
-            if (first is not None and last is not None and expected is not None and expected_time is not None
+            if (running and first is not None and last is not None and expected is not None and expected_time is not None
                     and abs(first-start)<=1 and abs(expected-start)<=1
                     and abs(last-start-elapsed)<=1 and abs(expected_time-elapsed)<=1
                     and _near(distance,row.get('distanceMeters'),1) and _near(records[-1][2],distance,1)
                     and _near(timer,row.get('durationSeconds'),1)):
                 end=last
-            elif (start==first==expected and last is not None and 1<elapsed-(last-start)<2
-                  and _short_running_tail(row,summary,records,start,elapsed,timer,distance)):
+            elif (start==first==expected and last is not None and 0<=elapsed-(last-start)<2
+                  and (indoor or elapsed-(last-start)>1)
+                  and _exact_unpaused_session(row,summary,records,start,elapsed,timer,distance)):
                 end=start+elapsed
         if (type(sport) is not str or (sport not in MULTISPORT_SPORTS if multi else sport!=source_sport and not (source_sport=='hiking' and sport=='walking'))
                 or sub is not None and not (type(sub) is str and re.fullmatch('[a-z0-9_]{1,60}',sub) or type(sub) is int and 0<=sub<=254)

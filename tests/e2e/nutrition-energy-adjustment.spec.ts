@@ -17,6 +17,12 @@ test('prilagođeni cilj i održavanje imaju neovisne razlike na obje strane cilj
       calorieGoalProvisional:true,goalParts:{restingCalories:2087,activeCalories:730,daysUsed:1},
       targets:{calories:String(goal),calorieGoalMode:'garmin',calorieAdjustment:String(adjustment),maintenanceCalories:'2817'}} as Diary;
     const summary=energySummary(data,energy,'target');
+    expect(summary.goalBasis).toEqual({rest:2087,active:730,total:2817});
+    expect(energySummary({...data,goalParts:{restingCalories:1100,activeCalories:730,daysUsed:1}},energy,'target').goalBasis).toBeNull();
+    expect(energySummary({...data,goalParts:undefined},energy,'target').goalBasis).toBeNull();
+    const atRest={...data,targets:{...data.targets,maintenanceCalories:'2087',calories:String(2087+adjustment)},
+      goalParts:{restingCalories:2087,activeCalories:0,daysUsed:1}};
+    expect(energySummary(atRest,null,'target').goalBasis).toEqual({rest:2087,active:0,total:2087});
     expect(summary.rings[1].value).toBe(goal);
     expect(summary.rings[1].slices.map(s=>s.kcal)).toEqual([Math.min(2817,goal),300]);
     expect(summary.rings[2].value).toBe(Math.abs(gap));
@@ -77,6 +83,11 @@ for(const width of [320,390,1280]){
     const check=async(goal:string,remaining:string,maintenance:string,title='Do cilja',label='Do održavanja')=>{
       const third=card.locator('.donut').nth(2);
       await expect(card.locator('.ring .reading strong')).toHaveText([Number(intake).toLocaleString('hr-HR'),goal,remaining]);
+      const basis=card.locator('dl[aria-label="Osnova dnevnog cilja"]');
+      await expect(basis.locator('dt')).toHaveText(['Mirovanje','Aktivno','Održavanje']);
+      await expect(basis.locator('dd')).toHaveText(['2.087 kcal',active+' kcal',(2087+active).toLocaleString('hr-HR')+' kcal']);
+      await expect(card.locator('.energy-center')).toContainText('prethodnog dana');
+      expect(await basis.evaluate(node=>Array.from(node.querySelectorAll('dt,dd')).every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
       await expect(card.locator('.ring .title').last()).toHaveText(title);
       await expect(card.locator('.maintenance')).toHaveCount(1);
       await expect(third.locator('.maintenance span')).toHaveText(label);
@@ -161,6 +172,7 @@ for(const width of [320,390,1280]){
     await expect(dialog.locator('.calorie-goal-values dd').last()).toHaveText('2.917 kcal');
     await save();
     await expect(card.locator('.ring .reading strong')).toHaveText(['998','2.917','−1.919']);
+    await expect(card.locator('dl[aria-label="Osnova dnevnog cilja"] dd')).toHaveText(['2.087 kcal','830 kcal','2.917 kcal']);
     await expect(card.locator('.maintenance')).toHaveCount(0);
     // A saved future preference belongs only to that and subsequent days.
     const profile=(await (await request.get('/api/nutrition/profile')).json()).data;

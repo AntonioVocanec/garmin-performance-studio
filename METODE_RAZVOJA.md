@@ -88,6 +88,12 @@ Arhive u repozitoriju i privatnom Wikiju imaju jednake nazive i sadržaj.
 - [Prehrana, mirovanje prethodnog dana i Race Predictor od 27. prosinca](gps-metode-razvoja-prehrana-race-27.md)
 - [Osobni rekordi, Overview i sinkronizacija od 28. prosinca](gps-metode-razvoja-28.md)
 
+### OTKOR · MCP i Energija (2. 1. 2027.)
+
+- Ocjenu uspona u mcp_hill_refresh i hill_dated_archive mijenjati samo potpunom revizijom istog izvora uz provjeru stanja prije poziva. U mcp_activity_refresh usporediti jedan neprekinuti napor sa sažetkom, a u mcp_activity_details provjeriti svaku sekundu sobne vožnje kod ponovljenog vremena početka.
+- U mcp_profile_companion_contract i mcp_profile_extra zadržati izvorni datum, a oznaku odgovora FIT-a provjeriti nakon čitanja, uz istu sesiju i račun. EnergySummary odvaja mirovanje i aktivnost od prilagodbe cilja. U WebKitu provjeriti pritisak i otpuštanje na istom gumbu grafa aktivnosti i Hill Scorea.
+- GPS-20270102-mcp-energy-01 objavljen i provjeren. Prošlo je 1.105 testova i 330 scenarija. U redovnom ciklusu sva tri posla uspješna, bez odgoda. Datum starijeg mjerenja ostaje vidljiv.
+
 ## Provjere
 
 Za promjenu odaberi primjenjive provjere prema riziku. Usporedi prvo otvaranje, ponovno učitavanje, prvi prijelaz i povratak na otvoreni tab. Razlikuj prikaz sučelja od spremnosti podataka. Navedi preglednik, uređaj ili simulaciju, broj ponavljanja, medijan, spore slučajeve i pogreške. Provjeri brzo mijenjanje datuma i kartica, prekid veze, spremanje i prikaz nakon ažuriranja gdje su relevantni.

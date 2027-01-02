@@ -58,6 +58,52 @@ def validation(raw,seconds=900,distance=3000,sport='running'):
 
 
 class FitWire(TestCase):
+    def indoor(self):
+        raw,_=collected(*wire(sport='cycling'))
+        raw['sessions'][0][2]=stamp(0)
+        raw['sessions'][0][4]='indoor_cycling'
+        raw['sessions'][0][5:7]=[900.212,900.212]
+        row=dict(id='321',type='indoor_cycling',isRun=False,durationSeconds=900.21201,distanceMeters=3000.0001)
+        summary=dict(startTimeGMT=stamp(0),elapsedDuration=900.212,duration=900.212,distance=3000)
+        return row,summary,raw
+
+    def test_indoor_bike_repeated_start_uses_independent_session_time_and_exact_samples(self):
+        row,summary,raw=self.indoor()
+        trace=fit_trace_rich(row,summary,raw)
+        self.assertEqual(trace['sessionTimestampGmt'],START)
+        self.assertAlmostEqual(trace['endGmt'],START+900.212)
+        self.assertEqual(trace['sessions'][0]['endGmt'],trace['endGmt'])
+        self.assertEqual([s[0] for s in trace['samples']],[START+i for i in range(901)])
+        self.assertEqual(trace['samples'][-1][1],3000)
+        self.assertTrue(fit_chart(trace,'321',FIT_CHART_PARAMS,validate_only=True))
+
+    def test_indoor_bike_clock_exception_rejects_mismatches_and_any_other_sport(self):
+        for edit in (
+            lambda a,b,r:a.update(type='cycling'),
+            lambda a,b,r:a.update(type='road_biking'),
+            lambda a,b,r:a.update(distanceMeters=2999.9),
+            lambda a,b,r:a.update(durationSeconds=900.1),
+            lambda a,b,r:b.update(startTimeGMT=stamp(1)),
+            lambda a,b,r:b.update(duration=900.1),
+            lambda a,b,r:b.update(elapsedDuration=900.1),
+            lambda a,b,r:b.update(distance=3000.2),
+            lambda a,b,r:r['records'][150].__setitem__(1,stamp(149)),
+            lambda a,b,r:r['records'][-1].__setitem__(2,2999.9),
+            lambda a,b,r:r['sessions'][0].__setitem__(2,stamp(1)),
+            lambda a,b,r:r['sessions'][0].__setitem__(3,'running'),
+            lambda a,b,r:r['sessions'][0].__setitem__(4,'generic'),
+            lambda a,b,r:r['sessions'][0].__setitem__(6,890),
+            lambda a,b,r:r['sessions'][0].__setitem__(7,None),
+        ):
+            row,summary,raw=self.indoor()
+            edit(row,summary,raw)
+            with self.assertRaises(ValueError):fit_trace_rich(row,summary,raw)
+        row,summary,raw=self.indoor()
+        raw['records']=raw['records'][:-2]
+        raw['recordCount']=len(raw['records'])
+        raw['records'][-1][2]=3000
+        with self.assertRaises(ValueError):fit_trace_rich(row,summary,raw)
+
     def test_exact_unpaused_run_with_short_unsampled_tail(self):
         from studio_analytics.run_insights_fit import pulse_zones, projection
         raw,_=collected(*wire())
@@ -211,6 +257,28 @@ class FitWorker(TestCase):
     job=baseline.Activity.job
     run_slot=baseline.Activity.run_slot
     row=baseline.Activity.row
+
+    def test_indoor_ride_with_repeated_start_completes_and_reopens_without_provider(self):
+        self.mcp.raw['get_activities']['activities'][0].update(type='indoor_cycling',duration_seconds=900.212)
+        self.mcp.raw['get_activity'].update(type='indoor_cycling',duration_seconds=900.212,elapsed_duration_seconds=900.212)
+        opened,pages=wire(sport='cycling')
+        session=pages[-1]['sessions'][0]
+        session[2]=stamp(0)
+        session[4:7]=['indoor_cycling',900.212,900.212]
+        self.enable(opened,pages)
+        for _ in range(6):self.run_slot()
+        row=self.row()
+        calls=list(self.mcp.calls)
+        self.assertNotIn('get_activity_typed_splits',calls)
+        entry=read_record(core,'321',self.scope)
+        self.assertEqual(entry['attempts']['fit']['state'],'verified')
+        self.assertEqual(len(entry['splits']),3)
+        chart=read_exact(core,'activity-service/activity/321/details',FIT_CHART_PARAMS,self.scope)
+        self.assertEqual(len(chart['data']['activityDetailMetrics']),901)
+        self.assertEqual(self.mcp.calls,calls)
+        self.clock.advance(7*3600)
+        self.assertNotIn('fit',_missing(row,self.store.read(row),self.scope,self.clock.wall,self.mcp.tools))
+        self.assertEqual(sum('token' not in args for args in self.rich_calls),1)
 
     def test_new_run_progresses_from_laps_to_dynamics_without_extra_download(self):
         from studio_analytics import run_insights_api, run_insights_catalog

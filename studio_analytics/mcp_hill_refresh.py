@@ -4,7 +4,7 @@ Uses the existing account-bound daily Hill archive and its conflict-protecting
 writer. Exact dates only; weekly aggregates/latest summary are not observations.
 """
 from datetime import datetime, timedelta, timezone
-from .local_mcp_refresh import RefreshJob, Outcome
+from .local_mcp_refresh import RefreshJob, Outcome, Observation
 from . import hill_dated_archive as hill, period_archive_retention as retention
 
 TOOL = 'get_hill_score'
@@ -45,7 +45,6 @@ def _verified_archive(folder, db, owner):
     path = retention._plain(folder / hill.private_destination().name)
     if not path.is_file():
         raise ValueError('Hill archive not provisioned')
-    hill._load(path)
     return path
 
 
@@ -69,7 +68,7 @@ def hill_job(core, mcp, scope):
                 return Outcome('blocked')
             try:
                 with retention._lock(folder):
-                    _verified_archive(folder, core.ARCHIVE_PATH, owner)
+                    before = hill._load(_verified_archive(folder, core.ARCHIVE_PATH, owner))
             except (OSError, ValueError, TypeError):
                 try:
                     with retention._lock(folder):
@@ -98,14 +97,18 @@ def hill_job(core, mcp, scope):
                         path = _verified_archive(folder, core.ARCHIVE_PATH, owner)
                         if scope() != owner or not mcp.marker_current(marker):
                             return Outcome('blocked')
-                        result = retention._capture_one(hill, path, rows)
+                        if end != core.iso_today():
+                            return Outcome('deferred')
+                        changed, conflicts = hill.refresh_recent_mcp(path, rows, before)
                 except (OSError, ValueError, TypeError):
                     return Outcome('deferred')
-                # Preserve conflicting confirmed native observations, never report a
-                # complete successful import when a returned row was not retained.
-                if result['conflicts']:
-                    return Outcome('deferred')
-            return Outcome('received' if rows else 'empty')
+            # A conflicting native row still prevents a complete import.
+            coverage = ('confirmed_empty' if not rows else 'partial' if conflicts or rows[-1]['date']!=through
+                        or any(row[k] is None for row in rows for k in hill.KEYS) else 'current')
+            evidence = Observation(changed=bool(changed), coverage=coverage, fetched_at=stamps[1],
+                                   source_day=rows[-1]['date'] if rows and not conflicts else None,
+                                   records=len(rows)-conflicts)
+            return Outcome('deferred' if conflicts else 'received' if rows else 'empty', evidence=evidence)
     return RefreshJob('hill_score', 600, run, retry=1800)
 
 

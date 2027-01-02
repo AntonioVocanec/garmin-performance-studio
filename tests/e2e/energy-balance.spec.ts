@@ -1,9 +1,13 @@
 import {expect,test,type Page} from '@playwright/test';
+import {isolatedTest} from './isolated-api';
 import {mockDashboardApi} from './fixtures';
 import {shift} from '../../frontend/src/lib/analyticsApi';
 import {goalPercentage,goalGap,comparison,energySummary,expenditure,macroRows,percent} from '../../frontend/src/lib/energyBalance';
 import {weekSummary} from '../../frontend/src/lib/energyWeek';
 import type {Diary, Energy} from '../../frontend/src/lib/nutritionApi';
+
+// Route mocks must own the responses even after our service worker takes control.
+test.use({serviceWorkers:'block'});
 
 function diary(date:string,kcal:string|null='2460') {
   const nutrients={kcal,protein:'119',carbs:'310',fat:'88',fiber:'38'};
@@ -134,7 +138,7 @@ test('all widths, segment tooltip and dialog, daily goal only, no weekly report 
   await page.goto('/#nutrition-overview');
   const rings=page.locator('.donut'),week=page.locator('.energy-week');
   await expect(rings.locator('strong')).toHaveText(['2.460','2.300','+160']);
-  await expect(page.locator('.context')).toContainText('600');
+  await expect(page.locator('.energy-center .basis dd')).toHaveText(['1.700 kcal','600 kcal','2.300 kcal']);
   await expect(week).toHaveCount(0);
   expect(calls.filter(s=>s.includes('analytics')||s.includes('expenditure'))).toEqual([]);
   const old=calls.length;
@@ -306,6 +310,7 @@ test('date changes ignore late responses, warm dates and forced refresh keep the
   });
   await page.goto('/#nutrition-overview');
   await expect(page.locator('.energy-center .context')).toContainText('Aktivno · 500 kcal');
+  await expect(page.locator('.energy-center .basis dd').nth(1)).toHaveText('600 kcal');
   const select=async(day:string)=>{
     const date=page.locator('#date');
     await date.fill(day);await date.dispatchEvent('change');
@@ -331,7 +336,7 @@ test('date changes ignore late responses, warm dates and forced refresh keep the
   await refresh.click();
   await expect(shown).toContainText('Aktivno · 900 kcal');
 });
-test('real API and energy rings agree after logging, editing, reversing and changing the week',async({page,request})=>{
+isolatedTest('real API and energy rings agree after logging, editing, reversing and changing the week',async({page,request})=>{
   await mockDashboardApi(page);
   await page.route('**/api/nutrition/energy?**',r=>r.fulfill({json:{ok:true,data:energy(query(r.request().url()))}}));
   await page.route('**/api/nutrition/trends/expenditure?**',r=>r.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
@@ -376,7 +381,7 @@ test('real API and energy rings agree after logging, editing, reversing and chan
   await expect(history.first().locator('td').first()).toHaveText('2022-10-20');
 });
 test('touch access and over-scale macros remain readable on mobile',{tag:'@touch'},async({browser,browserName},info)=>{
-  const page=await browser.newPage({viewport:{width:360,height:800},hasTouch:true,baseURL:info.project.use.baseURL as string});
+  const page=await browser.newPage({viewport:{width:360,height:800},hasTouch:true,serviceWorkers:'block',baseURL:info.project.use.baseURL as string});
   try{
     await setup(page);
     await page.route('**/api/nutrition/diary?**',r=>{

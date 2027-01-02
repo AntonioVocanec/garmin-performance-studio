@@ -871,13 +871,13 @@ export function initializeDashboardViews(): void {
   const alignToolAnchor = (event: PointerEvent | FocusEvent) => {
     const control = event.target;
     if (!(control instanceof Element) || !control.closest("button,summary,input,label,a.analysis-link")) return;
-    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#sleep-analysis,#running-comparison,#run-analysis,#activity-details,#nutrition-overview,#day-weather):target");
+    const target = control.closest<HTMLElement>(":is(#pulse-ox-acclimation,#training-readiness,#sleep-analysis,#running-comparison,#run-analysis,#activity-details,#hill-score,#nutrition-overview,#day-weather):target");
     if (!target) return;
     // A previous entry's offset must not pull the toolbar out from under a press.
     if (target.id === "nutrition-overview" && !control.closest(diaryButtons)) return;
     if (target.id === "day-weather" && !control.closest(".radar")) return;
-    // Both the activity choice and the link below it can jump back to the fragment.
-    if (target.id === "activity-details" && !control.closest("#activity-list button.activity-select,#activity-conditions-root a.analysis-link")) return;
+    // The FIT metric picker can also move back to the fragment between press and release.
+    if (target.id === "activity-details" && !control.closest("#activity-list button.activity-select,#activity-conditions-root a.analysis-link,#activity-trace-metrics button[data-activity-trace-metric]")) return;
     if (event.type === "pointerdown" || target.id === "activity-details") noteUserScroll();
     if (event.type !== "focusin") return rememberToolAnchor(target);
     // Let native Tab navigation finish. WebKit may leave the focused row below the scrollport.

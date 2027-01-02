@@ -205,6 +205,62 @@ class Archive(unittest.TestCase):
         return local.capture(self.core,self.mcp,key,raw,self.owner,self.mcp.marker(),stamps,args,directory=self.dir)
     def read_snapshot(self,key,day=None):return local._read(self.core,self.owner,key,day,self.dir)
 
+    def test_age_job_separates_successful_prior_read_from_today_observation(self):
+        args={'date':DAY}
+        job=local.make_job(self.core,self.mcp,self.mcp.current_scope,'fitness_age')
+        row=fitness(PRIOR,lastUpdated=PRIOR+'T21:45:00.0')
+        self.sdk.fitness=row
+        self.save('fitness_age',{'date':PRIOR})
+        before=self.read_snapshot('fitness_age',PRIOR)
+        self.mcp.response=self.response('fitness_age',args)
+        self.assertEqual(self.mcp.response['coverage'],'stale')
+        self.assertEqual(self.mcp.response['items'],[row])
+        self.assertEqual(self.mcp.response['date'],DAY)
+        result=job.run()
+        self.assertEqual((result.state,result.evidence.coverage,result.evidence.source_day),('received','stale',PRIOR))
+        self.assertEqual((result.evidence.changed,result.evidence.records),(False,0))
+        self.assertIsNotNone(result.evidence.fetched_at)
+        self.assertEqual(self.read_snapshot('fitness_age',PRIOR),before)
+        self.assertIsNone(self.read_snapshot('fitness_age',DAY))
+        self.assertEqual(len(self.mcp.calls),1)
+        self.sdk.fitness=fitness(DAY,lastUpdated=DAY+'T09:05:00.0')
+        self.mcp.response=self.response('fitness_age',args)
+        current=job.run()
+        self.assertEqual((current.state,current.evidence.coverage,current.evidence.source_day),('received','current',DAY))
+        self.assertEqual((current.evidence.changed,current.evidence.records),(True,1))
+        self.assertEqual(self.read_snapshot('fitness_age',DAY)['data']['calendarDate'],DAY)
+        self.assertEqual(len(self.mcp.calls),2)
+
+    def test_age_job_rejects_unconfirmed_stale_results(self):
+        args={'date':DAY}
+        job=local.make_job(self.core,self.mcp,self.mcp.current_scope,'fitness_age')
+        previous=fitness(PRIOR,lastUpdated=PRIOR+'T09:20:00')
+        prior=dict(self.response('fitness_age',args),coverage='stale',items=[previous])
+        older=str(TODAY-timedelta(days=2))
+        for data in (dict(prior,items=[]),dict(prior,items=[previous,previous]),dict(prior,date=PRIOR),
+                     dict(prior,items=[fitness(PRIOR)]),dict(prior,items=[dict(previous,calendarDate=DAY)]),
+                     dict(prior,items=[fitness(older,lastUpdated=older+'T09:20:00')]),
+                     dict(prior,items=[fitness(DAY,lastUpdated=DAY+'T09:20:00')]),
+                     dict(prior,coverage='current'),dict(prior,coverage='unknown',items=[])):
+            self.mcp.response=data
+            self.assertEqual(job.run().state,'deferred')
+        self.assertIsNone(self.read_snapshot('fitness_age',DAY))
+        self.assertIsNone(self.read_snapshot('fitness_age',PRIOR))
+
+    def test_age_companion_never_explains_unknown_or_wrong_dates_as_yesterday(self):
+        older=str(TODAY-timedelta(days=2))
+        for raw in (fitness(PRIOR),fitness(older,lastUpdated=older+'T10:00:00'),
+                    fitness(DAY,lastUpdated=PRIOR+'T10:00:00'),{'lastUpdated':PRIOR+'T10:00:00'},
+                    {'fitnessAge':'invalid','lastUpdated':PRIOR+'T09:00:00'}):
+            self.sdk.fitness=raw
+            result=self.response('fitness_age',{'date':DAY})
+            self.assertEqual((result['coverage'],result['items']),('unknown',[]))
+        self.sdk.fitness={'lastUpdated':PRIOR+'T10:00:00','fitnessAge':26.375}
+        result=self.response('fitness_age',{'date':DAY})
+        self.assertEqual(result['coverage'],'stale')
+        self.assertEqual(result['items'],[dict(self.sdk.fitness,calendarDate=PRIOR)])
+        self.assertEqual(len(self.sdk.calls),6)
+
     def test_gear_multi_page_restart_and_previous_snapshot(self):
         self.assertEqual(self.save('profile_gear',dict(start=0,limit=100)).state,'received')
         first=local.gear_inventory(self.core,self.owner)
