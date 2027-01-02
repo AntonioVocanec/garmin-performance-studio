@@ -173,7 +173,7 @@ const $=id=>document.getElementById(id), dateInput=$("date");
     $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${racePrediction(item.timeSeconds,item.label)}</b></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
   });
   const runRecords=mount(RunRecords,{target:$("run-records-root")});
-  const chartColors={cyan:"#69d7ef",blue:"#78bce8",sky:"#8eb0ee",violet:"#b9a2fa",plum:"#c79be8",slate:"#91aebb",teal:"#5bb6d0"};
+  const chartColors={cyan:"var(--ui-blue)",blue:"#78bce8",sky:"var(--ui-teal)",violet:"var(--ui-violet)",plum:"#c79be8",slate:"#91aebb",teal:"#5bb6d0"};
   // The navigation shell owns the selected date, including during module import.
   const escapeHtml=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   const num=(value,digits=0)=>{
@@ -440,7 +440,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
       disposeChartsInside(chart);
       if(available>=2){
         renderLineChart("skin-temperature-chart",history,"deviationC",{
-          color:"#f2a98b",height:170,unit:" °C",referenceLine:{value:0},dateKey:"date",
+          color:"var(--ui-orange)",height:170,unit:" °C",referenceLine:{value:0},dateKey:"date",
           formatValue:value=>`${value>0?"+":value<0?"−":""}${num(Math.abs(value),1)}`,
           ariaLabel:"Garminovo noćno odstupanje temperature kože od osobne baze tijekom 28 noći",sourceLabel:"Garmin Connect",
         },"Odstupanje od osobne baze");
@@ -524,10 +524,8 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
   const renderGarminProfile=(data,partial=false)=>{
     const gear=data.gear||{},items=Array.isArray(gear.items)?gear.items:[],active=items.filter(item=>String(item.status).toLowerCase()==="active"),retired=items.filter(item=>String(item.status).toLowerCase()==="retired"),unknown=items.filter(item=>!["active","retired"].includes(String(item.status).toLowerCase())),overLimit=active.filter(item=>Number(item.usagePercent)>=100).length;
     const inventoryUnavailable=(!data.gear||gear.available===false)&&!items.length;
-    const chips=inventoryUnavailable?['<span class="gear-summary-chip">Podaci o opremi nisu dostupni.</span>']:[`<span class="gear-summary-chip">${num(active.length)} aktivnih komada</span>`,`<span class="gear-summary-chip">${num(retired.length)} umirovljenih</span>`];
-    if(unknown.length)chips.push(`<span class="gear-summary-chip">${num(unknown.length)} nepoznat status</span>`);
-    if(overLimit)chips.push(`<span class="gear-summary-chip alert">${num(overLimit)} na ili iznad praga</span>`);
-    $("gear-inventory-summary").innerHTML=`<div>${chips.join("")}</div><span class="badge">Garmin Connect</span>`;
+    const warning=overLimit?`<span class="gear-summary-chip alert">${num(overLimit)} na ili iznad praga</span>`:"";
+    $("gear-inventory-summary").innerHTML=`<span class="badge">Garmin Connect</span>${warning}`;
     const gearCard=(item,isRetired=false)=>{
       const statusLabel=isRetired?"Umirovljena":String(item.status).toLowerCase()==="active"?"Aktivna":"Nepoznat status";
       const pct=Number(item.usagePercent),used=item.totalDistanceKm,max=item.maximumDistanceKm,remaining=item.remainingDistanceKm,durationUsed=item.usedDurationSeconds,durationMax=item.maximumDurationSeconds;
@@ -545,10 +543,10 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     };
     $("gear-active-list").innerHTML=active.length?active.map(item=>gearCard(item)).join(""):inventoryUnavailable?'<div class="empty-chart">Podaci o opremi nisu dostupni.</div>':'<div class="empty-chart">Nema aktivne opreme u Garmin Connectu.</div>';
     $("gear-active-count").textContent=inventoryUnavailable?"—":num(active.length);
-    $("gear-retired-details").hidden=inventoryUnavailable;
+    $("gear-tabs").hidden=inventoryUnavailable;
     $("gear-retired-count").textContent=inventoryUnavailable?"—":num(retired.length);
     $("gear-retired-list").innerHTML=retired.length?retired.map(item=>gearCard(item,true)).join(""):'<div class="empty-chart">Nema umirovljene opreme u Garmin Connectu.</div>';
-    $("gear-unknown-details").hidden=!unknown.length;
+    $("gear-tab-unknown").hidden=!unknown.length;
     $("gear-unknown-count").textContent=num(unknown.length);
     $("gear-unknown-list").innerHTML=unknown.map(item=>gearCard(item)).join("");
 
@@ -572,7 +570,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
       $("weight-change").textContent=body.changeKg==null?"":`${Number(body.changeKg)>0?"+":Number(body.changeKg)<0?"−":""}${num(Math.abs(Number(body.changeKg)),1)} kg od prethodnog vaganja`;
       $("weight-context").textContent=latest?`${num(body.sampleCount)} vaganja u dostupnoj povijesti${body.previous?.date?` · prethodno ${fmtDate(body.previous.date)}`:""}`:"Garmin nema spremljena vaganja u ovom razdoblju.";
       const weightChart=$("weight-chart");disposeChartsInside(weightChart);
-      if(history.filter(row=>row.weightKg!=null).length>=2)renderLineChart("weight-chart",history,"weightKg",{color:"#69d7ef",unit:" kg",height:150,dateKey:"date",formatValue:value=>num(value,1),ariaLabel:"Garminova spremljena vaganja kroz dostupnu povijest",sourceLabel:"Garmin Connect"},"Tjelesna masa");
+      if(history.filter(row=>row.weightKg!=null).length>=2)renderLineChart("weight-chart",history,"weightKg",{color:"var(--ui-blue)",unit:" kg",height:150,dateKey:"date",formatValue:value=>num(value,1),ariaLabel:"Garminova spremljena vaganja kroz dostupnu povijest",sourceLabel:"Garmin Connect"},"Tjelesna masa");
       else weightChart.innerHTML=history.length?'<div class="empty-chart">Dostupno je jedno vaganje; trend će se prikazati nakon sljedećeg.</div>':'<div class="empty-chart">Garmin nema vaganja za odabrano razdoblje.</div>';
       $("weight-history").innerHTML=history.length?history.slice(-6).reverse().map(row=>`<div class="weight-history-item"><span>${escapeHtml(fmtDate(row.date))}</span><b>${row.weightKg==null?"—":`${num(row.weightKg,1)} kg`}</b></div>`).join(""):'<div class="quiet">Nema dodatnih mjerenja.</div>';
   }
@@ -627,10 +625,10 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     showEconomy(target,"loading");
     ecgSelectionController?.abort();ecgReadingsById=new Map();ecgDetailsById.clear();selectedEcgId=null;$("ecg-readings").innerHTML='<div class="loading">Učitavam dostupna očitanja…</div>';
     $("gear-inventory-summary").innerHTML='<div class="loading">Učitavam Garminovu opremu…</div>';
-    $("gear-retired-details").hidden=true;
+    $("gear-tabs").hidden=true;
     $("gear-retired-list").replaceChildren();
     $("gear-active-count").textContent="—";
-    $("gear-unknown-details").hidden=true;
+    $("gear-tab-unknown").hidden=true;
     $("gear-unknown-list").replaceChildren();
     $("gear-unknown-count").textContent="—";
     $("gear-retired-count").textContent="—";
@@ -1237,8 +1235,8 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     if(mode==="load"){
       points=source.load;unit="load";sourceLabel="Lokalna arhiva Garminovih aktivnosti";
       series=[
-        {key:"run7d",joinMeasured:true,areaOpacity:.10,label:"Trčanje · 7 d",color:"#79bbf6",formatValue:value=>num(value,1)},
-        {key:"run42d",joinMeasured:true,areaOpacity:.09,label:"Trčanje · 42 d",color:"#b9a2fa",formatValue:value=>num(value,1)},
+        {key:"run7d",joinMeasured:true,areaOpacity:.10,label:"Trčanje · 7 d",color:"var(--ui-blue)",formatValue:value=>num(value,1)},
+        {key:"run42d",joinMeasured:true,areaOpacity:.09,label:"Trčanje · 42 d",color:"var(--ui-violet)",formatValue:value=>num(value,1)},
         {key:"allActivity7d",joinMeasured:true,areaOpacity:.045,label:"Sve · 7 d",color:chartColors.sky,formatValue:value=>num(value,1),initiallySelected:false},
         {key:"allActivity42d",joinMeasured:true,areaOpacity:.045,label:"Sve · 42 d",color:chartColors.plum,formatValue:value=>num(value,1),initiallySelected:false},
       ];
@@ -1248,10 +1246,10 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
       const daily=days===7;
       points=source.growth;endDateKey="end";sourceLabel="Lokalna arhiva Garminovih trčanja";
       if(mode==="distance"){
-        unit="km";series=[{key:"distanceKm",label:daily?"Dnevna kilometraža":"Tjedna kilometraža",color:"#69d7ef",formatValue:value=>value>0&&value<.05?kmNumber(value):num(value,1)}];
+        unit="km";series=[{key:"distanceKm",label:daily?"Dnevna kilometraža":"Tjedna kilometraža",color:"var(--ui-blue)",formatValue:value=>value>0&&value<.05?kmNumber(value):num(value,1)}];
         note="Tjedni zbrojevi uključuju samo dane unutar odabranog raspona. Nula označava potvrđenu odsutnost kilometraže, a bez potvrde vrijednost ostaje prazna.";
       }else{
-        unit="/km";series=[{key:"avgPaceSecondsPerKm",label:"Prosječni tempo",color:"#b9a2fa",formatValue:value=>pace(value).replace("/km","")}];
+        unit="/km";series=[{key:"avgPaceSecondsPerKm",label:"Prosječni tempo",color:"var(--ui-violet)",formatValue:value=>pace(value).replace("/km","")}];
         note="Tempo je ukupno trajanje podijeljeno s ukupnom udaljenošću trčanja. Bez potvrđenih mjerenja nema točke.";
       }
     }
@@ -1416,7 +1414,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
   const activityMetric=(label,value)=>`<div class="activity-stat"><b>${value}</b><span>${label}</span></div>`;
   const activityTraceMetrics=[
     {key:"heartRate",label:"Puls",unit:"bpm",color:chartColors.sky,title:"Puls tijekom aktivnosti",format:value=>num(value,0)},
-    {key:"paceSecondsPerKm",label:"Tempo",unit:"/km",color:"#b9a2fa",title:"Tempo tijekom trčanja",format:value=>pace(value).replace("/km","")},
+    {key:"paceSecondsPerKm",label:"Tempo",unit:"/km",color:"var(--ui-violet)",title:"Tempo tijekom trčanja",format:value=>pace(value).replace("/km","")},
     {key:"powerWatts",label:"Snaga",unit:"W",color:chartColors.cyan,title:"Snaga tijekom aktivnosti",format:value=>num(value,0)},
   ];
   const watchChip=$("activity-watch-effort"),watchExplanation=$("activity-watch-explanation");
@@ -1656,16 +1654,16 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     host.innerHTML=cards.join("")||'<div class="quiet">Nema događaja za usporedbu.</div>';
   };
   const correlationMetricDefs=[
-    {key:"sleepHours",label:"Trajanje sna",unit:"h",color:"#b9a2fa",format:value=>num(value,1)},
+    {key:"sleepHours",label:"Trajanje sna",unit:"h",color:"var(--ui-violet)",format:value=>num(value,1)},
     {key:"hrv",label:"HRV",unit:"ms",color:chartColors.cyan,format:value=>num(value,0)},
     {key:"restingHeartRate",label:"Puls u mirovanju",unit:"bpm",color:chartColors.blue,format:value=>num(value,0)},
     {key:"stress",label:"Garmin stres",unit:"razina",color:chartColors.plum,format:value=>num(value,0)},
-    {key:"bodyBattery",label:"Body Battery",unit:"bodova",color:"#69d7ef",format:value=>num(value,0)},
-    {key:"steps",label:"Koraci",unit:"koraka",color:"#69d7ef",format:value=>num(value,0)},
+    {key:"bodyBattery",label:"Body Battery",unit:"bodova",color:"var(--ui-blue)",format:value=>num(value,0)},
+    {key:"steps",label:"Koraci",unit:"koraka",color:"var(--ui-blue)",format:value=>num(value,0)},
     {key:"runLoad7d",label:"Trkački load · 7 dana",unit:"load",color:chartColors.slate,format:value=>num(value,1)},
     {key:"skinTemperature",label:"Temperatura kože",unit:"°C od baze",color:chartColors.violet,format:value=>`${value>0?"+":value<0?"−":""}${num(Math.abs(value),2)}`},
-    {key:"rpe",label:"Osobni RPE",unit:"ocjena",color:"#69d7ef",format:value=>num(value,0)},
-    {key:"fatigue",label:"Osobni umor",unit:"ocjena",color:"#b9a2fa",format:value=>num(value,0)},
+    {key:"rpe",label:"Osobni RPE",unit:"ocjena",color:"var(--ui-blue)",format:value=>num(value,0)},
+    {key:"fatigue",label:"Osobni umor",unit:"ocjena",color:"var(--ui-violet)",format:value=>num(value,0)},
     {key:"soreness",label:"Bolnost mišića",unit:"ocjena",color:chartColors.plum,format:value=>num(value,0)},
     {key:"mood",label:"Raspoloženje",unit:"ocjena",color:chartColors.teal,format:value=>num(value,0)},
   ];
@@ -1940,7 +1938,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     const debtRows=(d.history||[]).map(x=>({date:x.date,debtHours:x.debtAfterSeconds==null?null:Number(x.debtAfterSeconds)/3600}));renderLineChart("debt-history-chart",debtRows,"debtHours",{color:chartColors.slate,height:115,formatValue:x=>num(x,1),unit:" h",ariaLabel:"Kumulativni manjak sna",sourceLabel:"Garmin Sleep Need"},"Sleep debt");
     const sleepRows=(s.history||[]).map(x=>({date:x.date,hours:x.totalSeconds==null?null:Number(x.totalSeconds)/3600}));
     const sleepReference=baselineReference(n.personalRecoveryBaseline?.sleep,3600,1," h");
-    renderLineChart("sleep-chart",sleepRows,"hours",{color:"#b9a2fa",height:130,unit:" h",formatValue:x=>num(x,1),referenceLine:sleepReference||undefined,ariaLabel:"Trajanje sna po noći uz osobni medijan prethodnih 28 dana kada ima dovoljno mjerenja",sourceLabel:"Garmin"},"San");
+    renderLineChart("sleep-chart",sleepRows,"hours",{color:"var(--ui-violet)",height:130,unit:" h",formatValue:x=>num(x,1),referenceLine:sleepReference||undefined,ariaLabel:"Trajanje sna po noći uz osobni medijan prethodnih 28 dana kada ima dovoljno mjerenja",sourceLabel:"Garmin"},"San");
     $("sleep-night").textContent=`${fmtIsoDay(s.date)} · ${sleepTime}`;const stageValues=[s.deepSeconds,s.remSeconds,s.lightSeconds,s.awakeSeconds],stages=stageValues.map(value=>value==null?null:Number(value)),allStagesAvailable=stages.every(value=>value!=null&&Number.isFinite(value)),stageTotal=stages.reduce((x,y)=>x+(y!=null&&Number.isFinite(y)?y:0),0);$("architecture").innerHTML=stages.map(v=>`<i style="width:${allStagesAvailable&&stageTotal&&v!=null?Math.max(0,v)/stageTotal*100:0}%"></i>`).join("");["deep","rem","light","awake"].forEach((id,i)=>$(id).textContent=duration(stages[i]));
     $("hrv").textContent=hrv==null?"—":`${num(hrv)} ms`;$("hrv-status").textContent=r.hrvStatus||"—";$("rhr").textContent=r.restingHeartRate==null?"—":`${num(r.restingHeartRate)} / ${num(r.restingHeartRate7d)} bpm`;$("stress").textContent=r.stressLevel==null?"—":`${num(r.stressLevel)} · odmor ${r.restStressSeconds==null?"—":num(r.restStressSeconds/864)}%`;$("resp-spo2").textContent=`${r.sleepRespiration==null?"—":`${num(r.sleepRespiration,1)} /min`} · ${r.sleepSpO2==null?"—":`${num(r.sleepSpO2)}%`}`;$("day-resp-spo2").textContent=`${r.dailyRespiration==null?"—":`${num(r.dailyRespiration,1)} /min`} · ${r.dailySpO2==null?"—":`${num(r.dailySpO2)}%`}`;$("health-snapshot").textContent=hs.date?`${fmtIsoDay(hs.date)} ${fmtDateTime(hs.time)} · ${num(hs.heartRate)} bpm / ${num(hs.rmssdHrv)} ms / ${num(hs.spo2)}%`:"Nema zdravstvenog sažetka u zadnjih 7 dana";$("steps").textContent=r.steps==null?"—":`${num(r.steps)} / ${num(r.stepGoal)}`;$("calories").textContent=`${r.activeCalories==null?"—":num(r.activeCalories)} / ${r.totalCalories==null?"—":num(r.totalCalories)} kcal`;const hydrationSource=sources.dailySummaries,hydrationValue=r.hydrationMl,hydrationUnavailable=hydrationSource?.ok===false||sources.hydration?.ok===false,hydrationText=hydrationValue!=null?`${num(hydrationValue)} ml`:hydrationUnavailable?"Nije dostupno":hydrationSource?.partial?"Nije zabilježeno · djelomični podaci":"Nije zabilježeno";$("hydration").textContent=`${hydrationText} / ${r.hydrationGoalMl==null?"—":`${num(r.hydrationGoalMl)} ml`}`;$("intensity-minutes").textContent=`${num(r.moderateMinutes7d)} / ${num(r.vigorousMinutes7d)} min`;
     $("calories-label").textContent=dayCalories.isToday?"Aktivne / ukupno procijenjeno kcal":"Aktivne / ukupno kcal";
@@ -1954,7 +1952,7 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
     const batteryChart=$("body-battery-day-chart");disposeChartsInside(batteryChart);
     if(batteryPoints.length>=2){
       $("body-battery-day-note").textContent=`Uzorci ${batteryHistory.startTime}–${batteryHistory.latestTime} · ${num(batteryHistory.sampleCount)} zapisa · Garmin charge ${num(r.bodyBatteryCharged)} / drain ${num(r.bodyBatteryDrained)}.`;
-      renderIntradayLineChart("body-battery-day-chart",batteryPoints,"level",{color:"#69d7ef",height:155,ariaLabel:`Garmin Body Battery tijekom dana ${payload.date}`,sourceLabel:"Garmin"},"Body Battery");
+      renderIntradayLineChart("body-battery-day-chart",batteryPoints,"level",{color:"var(--ui-blue)",height:155,ariaLabel:`Garmin Body Battery tijekom dana ${payload.date}`,sourceLabel:"Garmin"},"Body Battery");
     }else{
       batteryChart.innerHTML='<div class="empty-chart">'+(batteryPoints.length===1?"Dostupan je jedan uzorak; za krivulju su potrebna barem dva.":"Garminovi vremenski uzorci nisu dostupni za ovaj dan.")+'</div>';
       $("body-battery-day-note").textContent=batteryPoints.length===1?`Dostupan je 1 uzorak u ${batteryHistory.startTime}.`:`Nema mjerenja za taj dan.`;
@@ -1976,9 +1974,9 @@ let ecgSelectionController=null,selectedEcgId=null,chosenEcgId=null,ecgReadingsB
              <h4 id="${id}-title">${title}${unit ? ` <small>· ${unit}</small>` : ""}</h4>
              <div id="${id}" class="chart-wrap"></div>
            </section>`).join("")}</div>`;
-      renderLineChart("recovery-sleep-chart",sleepTrend,"hours",{color:"#b9a2fa",height:145,unit:" h",formatValue:x=>num(x,1),referenceLine:sleepTrendReference||undefined,ariaLabel:"Trajanje sna i osobni medijan prethodnih 28 dana kada ima dovoljno mjerenja",sourceLabel:"Garmin"},"San");
+      renderLineChart("recovery-sleep-chart",sleepTrend,"hours",{color:"var(--ui-violet)",height:145,unit:" h",formatValue:x=>num(x,1),referenceLine:sleepTrendReference||undefined,ariaLabel:"Trajanje sna i osobni medijan prethodnih 28 dana kada ima dovoljno mjerenja",sourceLabel:"Garmin"},"San");
       renderLineChart("recovery-hrv-chart",trend,"hrv",{color:chartColors.cyan,height:145,unit:" ms",formatValue:x=>num(x,0),referenceLine:hrvReference||undefined,ariaLabel:"HRV i osobni medijan prethodnih 28 dana kada ima dovoljno mjerenja",sourceLabel:"Garmin"},"HRV");
-      renderLineChart("recovery-battery-chart",trend,"bodyBattery",{color:"#69d7ef",height:145,formatValue:x=>num(x,0),ariaLabel:"Body Battery tijekom oporavka",sourceLabel:"Garmin"},"Body Battery");
+      renderLineChart("recovery-battery-chart",trend,"bodyBattery",{color:"var(--ui-blue)",height:145,formatValue:x=>num(x,0),ariaLabel:"Body Battery tijekom oporavka",sourceLabel:"Garmin"},"Body Battery");
       renderLineChart("recovery-rhr-chart",trend,"restingHeartRate",{color:chartColors.blue,height:145,unit:" bpm",formatValue:x=>num(x,0),referenceLine:rhrReference||undefined,ariaLabel:"Puls u mirovanju i osobni medijan prethodnih 28 dana kada ima dovoljno mjerenja",sourceLabel:"Garmin"},"Puls u mirovanju");
     }else recoveryChart.innerHTML='<div class="empty-chart">Nema dovoljno HRV i sleep povijesti za trend.</div>';
     renderLineChart("stress-trend-chart",trend,"stress",{color:chartColors.plum,height:140,formatValue:x=>num(x,0),ariaLabel:"Garminov dnevni prosječni stres tijekom 56 dana",sourceLabel:"Garmin"},"Dnevni Garmin stress");

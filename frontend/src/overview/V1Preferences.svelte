@@ -125,7 +125,7 @@
         {/each}
         {#each extraKeys as key}
           <label class="row config">{indicators[key][0]}
-            <select style="max-width:60%;padding:8px;background:#10252c;color:inherit" data-extra={key} bind:value={profile.detail[key]}>
+            <select style="max-width:60%;padding:8px;background:var(--ui-raised);color:inherit" data-extra={key} bind:value={profile.detail[key]}>
               {#each options13[key] as option,i}<option value={i}>{option}</option>{/each}
             </select>
           </label>
@@ -142,7 +142,7 @@
         <h3>Ritam dnevnog sažetka</h3>
         {#each periods as [key,title,values]}
           <label class="row config">{title}
-            <select style="padding:9px;background:#10252c;color:inherit;border-radius:8px" data-timing={key} bind:value={profile.timing[key]}>
+            <select style="padding:9px;background:var(--ui-raised);color:inherit;border-radius:var(--studio-ui-radius-control)" data-timing={key} bind:value={profile.timing[key]}>
               {#each values as n}<option value={n}>{key==='evening'?n/60+':00':n+' min'}</option>{/each}
             </select>
           </label>
@@ -168,7 +168,7 @@
 <style>
   .tools,.segment,.tabs,.row,.icon,.grip,.switch,.arrow,.segment button{display:flex;align-items:center;gap:var(--studio-ui-space-2,8px)}
   .tools{justify-content:space-between}
-  .segment{background:var(--ui-inset);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+  .segment{background:var(--ui-inset);border:1px solid var(--line);border-radius:var(--studio-ui-radius-card);padding:3px;gap:3px}
   .segment button,.tabs button{flex:auto;min-height:40px;padding:6px 12px;color:var(--muted);justify-content:center;gap:6px;font-size:14px;font-weight:625;border-radius:9px}
   .segment button[aria-pressed=true]{color:var(--mint);background:var(--ui-raised);box-shadow:inset 0 0 0 1px var(--ui-stroke)}
   .tabs{margin-top:14px;border-bottom:1px solid var(--line)}
@@ -191,7 +191,7 @@
   .grip :global(svg){stroke-width:3}
   .arrow{justify-content:center;width:37px;height:38px;border-radius:var(--studio-ui-radius-control,10px);background:var(--ui-raised);color:var(--ui-blue)}
   .switch{flex:none;width:44px;height:40px;margin-left:4px;position:relative;isolation:isolate}
-  .switch:before{content:'';position:absolute;inset:7px 0;border-radius:20px;background:var(--ui-soft);z-index:-1}
+  .switch:before{content:'';position:absolute;inset:7px 0;border-radius:var(--studio-ui-radius-dialog);background:var(--ui-soft);z-index:-1}
   .switch i{width:20px;height:20px;border-radius:50%;background:var(--ui-soft);margin-left:3px;transition:transform .13s ease}
   .switch[aria-checked=true]:before{background:var(--ui-green)}
   .switch[aria-checked=true] i{background:var(--ui-raised);transform:translateX(18px)}

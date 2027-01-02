@@ -133,7 +133,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  --ui-wash:rgb(255 254 234 / 5%);
  --ui-focus:#a6d4ff;
  --studio-font:"DM Sans Variable",system-ui,sans-serif;
+ /* Text and plotted values share this scale, including the offline views. */
+ --studio-axis:.75rem;
  --studio-label:.8125rem;
+ --studio-caption:.875rem;
+ --studio-control:1rem;
+ --studio-number:1.5rem;
+ --studio-emphasis:1.75rem;
+ --studio-figure:2rem;
+ --studio-result:2.25rem;
+ --studio-score:3rem;
+ --studio-score-max:4rem;
+ --studio-score-hero:5.625rem;
+ --studio-ui-radius-line:2px;
+ --studio-ui-radius-mark:4px;
+ --studio-ui-radius-inner:6px;
+ --studio-ui-radius-control:9px;
+ --studio-ui-radius-filter:10px;
+ --studio-ui-radius-selection:11px;
+ --studio-ui-radius-card:14px;
+ --studio-ui-radius-dialog:16px;
+ --studio-ui-radius-round:999px;
  --studio-body:.9375rem;
  --studio-lead:1.125rem;
  --studio-section:1.25rem;

@@ -106,9 +106,9 @@ export function nutrientSummary(days:TrendDay[],key:TrendMetricKey,diaryBasis=fa
 export function nutrientStatus(rule:TrendMetric['rule'],difference:number|null){
   if(difference===null)return {text:'',color:null};
   const rounded=Math.round(Math.abs(difference)*10)/10;
-  if(rounded===0)return {text:'Na cilju',color:rule==='minimum'?'#81dfac':null};
-  if(rule==='minimum'&&difference>0)return {text:'Cilj dosegnut',color:'#81dfac'};
-  if(rule==='maximum'&&difference>0)return {text:'Iznad cilja',color:'#ff9c9c'};
+  if(rounded===0)return {text:'Na cilju',color:rule==='minimum'?'var(--ui-green)':null};
+  if(rule==='minimum'&&difference>0)return {text:'Cilj dosegnut',color:'var(--ui-green)'};
+  if(rule==='maximum'&&difference>0)return {text:'Iznad cilja',color:'var(--ui-rose)'};
   return {text:difference>0?'Iznad cilja':'Ispod cilja',color:null};
 }
 

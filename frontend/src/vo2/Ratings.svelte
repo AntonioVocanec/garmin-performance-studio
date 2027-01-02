@@ -75,7 +75,7 @@
   .vo-ratings{border-top:1px solid var(--ps-line,var(--ui-edge));padding-top:14px;margin-top:16px;min-width:0;color:var(--ui-ink);container:vo-ratings / inline-size}
   header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:0 0 8px;min-height:var(--studio-ui-touch,44px)}
   header>span:first-child{display:grid}
-  header b[data-actual-class]{border:1px solid color-mix(in srgb,var(--tone) 45%,transparent);background:color-mix(in srgb,var(--tone) 9%,transparent);border-radius:999px;padding:3px 8px}
+  header b[data-actual-class]{border:1px solid color-mix(in srgb,var(--tone) 45%,transparent);background:color-mix(in srgb,var(--tone) 9%,transparent);border-radius:var(--studio-ui-radius-round);padding:3px 8px}
   small,.reference-tag,label,p{color:var(--ui-soft);font-size:.83rem} b[data-actual-class]{color:light-dark(color-mix(in srgb,var(--tone) 43%,#060805),var(--tone));font-size:.87rem}
   header,.content{max-inline-size:44rem}
   .content p{margin:0 0 10px}
@@ -91,8 +91,8 @@
   .sample>div{justify-content:space-between}.sample-grade{color:light-dark(color-mix(in srgb,var(--sample-tone) 43%,#060805),var(--sample-tone))}
   .sample input{width:100%;margin:0;height:32px;accent-color:light-dark(color-mix(in srgb,var(--sample-tone) 43%,#060805),var(--sample-tone))}
   .sample .sample-footer{gap:3px 6px}
-  .sample-footer small{font-size:.76rem;line-height:1.28;max-inline-size:100%}
-  .sample-footer button{font-size:.78rem;padding-inline:7px;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+  .sample-footer small{font-size:var(--studio-label);line-height:1.28;max-inline-size:100%}
+  .sample-footer button{font-size:var(--studio-label);padding-inline:7px;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
   .device-reference{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-inline-size:0;
     container:vo-profile / inline-size;overflow-wrap:anywhere;
     inline-size:min(100%,36rem);margin:0 0 12px;padding:10px;border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-card,14px);background:var(--ui-panel)}

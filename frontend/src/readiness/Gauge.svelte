@@ -50,5 +50,5 @@
 <style>
   svg { display: block; width: min(100%, 235px); height: auto; margin: auto; }
   text { text-anchor: middle; fill: var(--ui-soft); font-size: 14px; font-weight: 550; }
-  .value { fill: var(--ui-ink); font-size: 68px; font-weight: 650; letter-spacing: -.035em; }
+  .value { fill: var(--ui-ink); font-size: var(--studio-score-max); font-weight: 650; letter-spacing: -.035em; }
 </style>

@@ -222,7 +222,7 @@
  .selection.current:focus-within{outline:2px solid var(--mint);outline-offset:2px}
  .caption{display:flex;align-items:center;gap:4px 14px;min-width:0;line-height:1.28}
  .caption small{color:var(--mint);font-size:13px;font-weight:600;white-space:nowrap}
- .caption strong{font-size:clamp(14px,1.2vw,17px);letter-spacing:-.02em;overflow-wrap:anywhere}
+ .caption strong{font-size:clamp(var(--studio-caption),1.2vw,var(--studio-lead));letter-spacing:-.02em;overflow-wrap:anywhere}
  #izbor .pager select{width:100%;min-width:0;font-size:15px;text-overflow:ellipsis;cursor:pointer}
  #izbor .current select{position:absolute;inset:0;opacity:0;height:100%}
  #izbor .date-field.mini input:focus{inset-inline:auto 0;opacity:1;width:155px;z-index:2;padding:0 6px}
@@ -230,7 +230,7 @@
  @container run-view (max-width:820px){
   .caption{display:block}
   .caption small,.caption strong{display:block}
-  .caption small{font-size:12px}
+  .caption small{font-size:var(--studio-label)}
   .selection.current{padding:5px 8px}
   .compact .caption small{display:none}
   .compact .caption strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

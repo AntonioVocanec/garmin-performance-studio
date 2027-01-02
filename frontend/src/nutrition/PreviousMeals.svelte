@@ -230,7 +230,7 @@
  .past-meals{container-type:inline-size;color:var(--text);font-variant-numeric:tabular-nums}
  .past-meals p.destination{color:var(--muted);font-size:.875rem;margin:.5rem 0 1rem}
  .destination strong{color:var(--text);font-weight:600}
- .past-meals h4{margin:0;line-height:1.35;letter-spacing:-.02em;font-size:1.05rem;font-weight:650}
+ .past-meals h4{margin:0;line-height:1.35;letter-spacing:-.02em;font-size:var(--studio-lead);font-weight:650}
  h4::first-letter{text-transform:uppercase}
  .past-meals small,.identity span{display:block;color:var(--muted);font-size:.83rem;line-height:1.35;margin-top:.18rem}
  .previous-meals-list{display:grid;list-style:none;padding:0;gap:1rem;margin:0}
@@ -261,7 +261,7 @@
  .identity span{color:var(--text);font-weight:500}
  .amount{position:relative;display:flex;align-items:center;min-width:0}
  .amount span{position:absolute;inset-inline-end:.65rem;pointer-events:none;color:var(--muted);font-size:.83rem}
- .past-meals .amount input{box-sizing:border-box;width:7rem;max-width:100%;min-width:0;min-height:44px;font:inherit;font-size:1rem;font-variant-numeric:tabular-nums;text-align:right;padding:.45rem 2.45rem .45rem .4rem}
+ .past-meals .amount input{box-sizing:border-box;width:7rem;max-width:100%;min-width:0;min-height:44px;font:inherit;font-size:var(--studio-control);font-variant-numeric:tabular-nums;text-align:right;padding:.45rem 2.45rem .45rem .4rem}
  .past-meals .amount input[aria-invalid=true]{border-color:var(--red)}
  .past-meals .amount:has(.portion) input{width:8.5rem;padding-right:4rem}
  .past-meals .invalid{grid-column:2/-1;color:var(--red);margin:0}
@@ -284,7 +284,7 @@
    .identity span{font-size:.83rem}
    .calories{font-size:.83rem}
    .source-heading,.summary{flex-wrap:wrap}
-   .sum strong{font-size:1rem}
+   .sum strong{font-size:var(--studio-control)}
  }
  @media(prefers-reduced-motion:reduce){.past-meals :is(.omit,.restore,.pick,.back){transition:none}}
 </style>

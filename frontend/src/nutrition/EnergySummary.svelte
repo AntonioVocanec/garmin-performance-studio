@@ -89,7 +89,7 @@
  .energy-warning span {color:var(--muted)}
  dialog {width:min(30rem,calc(100% - 2rem));font-variant-numeric:tabular-nums}
  header,.segment {display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
- .total {font-size:1.8rem;font-weight:650}
+ .total {font-size:var(--studio-emphasis);font-weight:650}
  .segment {padding:.7rem .3rem;border-bottom:1px solid var(--line);font-size:var(--nutrition-text-detail,var(--text-detail))}
  .chosen {background:color-mix(in srgb,var(--cyan) 10%,transparent)}
  i {display:inline-block;margin-right:.45rem;width:.6rem;height:.6rem;border-radius:50%}

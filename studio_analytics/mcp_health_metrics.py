@@ -195,7 +195,7 @@ def capture_bound(core, mcp, tool, day, raw, owner, marker, stamps, *, directory
     return {'observed':observed,'saved':saved,'changed':changed,'coverage':coverage,'measurementAt':instant}
 
 
-def _local_range(core, first, last, source, owner, current_scope, directory=None):
+def _local_range(core, first, last, source, owner, current_scope, directory=None, *, include_latest=False):
     """Current verified local pin, not a requirement for network availability."""
     if owner is None or current_scope()!=owner:
         return None
@@ -215,7 +215,10 @@ def _local_range(core, first, last, source, owner, current_scope, directory=None
             stamps.extend(archive._instant(v['fetchedAt']) for v in entry['stamps'].values())
     if not selected or current_scope()!=owner:
         return None
-    return selected, archive._iso(min(stamps))
+    # The oldest stamp still bounds coverage. A label for the most recent
+    # successful read must not imply that every day in the range was updated.
+    result = (selected, archive._iso(min(stamps)))
+    return (*result, archive._iso(max(stamps))) if include_latest else result
 
 
 def nightly_measurements(core, through, owner, current_scope, *, directory=None):
@@ -228,10 +231,10 @@ def nightly_measurements(core, through, owner, current_scope, *, directory=None)
     if type(through) is not date or through>core.iso_today():
         return None
     first = through-timedelta(days=55)
-    result = _local_range(core,str(first),str(through),'healthStatus',owner,current_scope,directory)
+    result = _local_range(core,str(first),str(through),'healthStatus',owner,current_scope,directory,include_latest=True)
     if result is None:
         return None
-    rows, stamp = result
+    rows, stamp, latest = result
     days = []
     measured = 0
     for n in range(56):
@@ -254,7 +257,7 @@ def nightly_measurements(core, through, owner, current_scope, *, directory=None)
         days.append(row)
     if not measured or current_scope()!=owner:
         return None
-    return {'ok':True,'through':str(through),'days':days,'fetchedAt':stamp,'stale':True,
+    return {'ok':True,'through':str(through),'days':days,'fetchedAt':stamp,'latestFetchedAt':latest,'stale':True,
             'measuredOnly':True,'baselinesAvailable':False,'partial':True,'_noSourceRead':True}
 
 
@@ -308,12 +311,12 @@ def readiness_scores(core, first, last, owner, current_scope, *, directory=None)
     No assumed UTC order, primary tracker, raw recovery minutes, valid sleep,
     long feedback or reconstructed readiness factor grade.
     """
-    result = _local_range(core,str(first),str(last),'readinessScores',owner,current_scope,directory)
+    result = _local_range(core,str(first),str(last),'readinessScores',owner,current_scope,directory,include_latest=True)
     if result is None:
         return None
-    rows, stamp = result
-    return {'ok':True,'data':[{'date':day,**fields} for day,fields in sorted(rows.items())],
-            'fetchedAt':stamp,'freshness':'stale','partial':True,'_noSourceRead':True,
+    rows, stamp, latest = result
+    return {'ok':True,'through':str(last),'data':[{'date':day,**fields} for day,fields in sorted(rows.items())],
+            'fetchedAt':stamp,'latestFetchedAt':latest,'freshness':'stale','partial':True,'_noSourceRead':True,
             'primaryTrackerKnown':False,'utcTimestampsKnown':False,'fullFactorsAvailable':False}
 
 

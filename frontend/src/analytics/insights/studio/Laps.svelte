@@ -229,9 +229,9 @@
   .laps { container-type:inline-size; color:var(--ui-ink); font-variant-numeric:tabular-nums }
   .heading, .options, .pair, label, .guide, .gap, .compare { display:flex; align-items:center }
   .heading { justify-content:space-between; flex-wrap:wrap; gap:8px }
-  h2 { font-size:19px; line-height:1.35; letter-spacing:-.03em; margin:0 }
+  h2 { font-size:var(--studio-section); line-height:1.35; letter-spacing:-.03em; margin:0 }
   .options, .guide { gap:12px; flex-wrap:wrap }
-  p, dt, thead th, small { color:var(--ui-soft); font-size:12px; line-height:1.5; font-weight:500; margin:12px 0 0 }
+  p, dt, thead th, small { color:var(--ui-soft); font-size:var(--studio-label); line-height:1.5; font-weight:500; margin:12px 0 0 }
   strong { color:var(--ui-ink); font-weight:650 }
   .guide { margin:12px 0 10px; gap:6px; font-size:13px }
   .guide span { margin-left:8px }
@@ -239,11 +239,11 @@
   .slow { color:var(--ui-rose) }
   button, select { font:inherit; font-size:13px; font-weight:600; color:inherit; cursor:pointer; padding:0; background:none; border:none; min-height:36px }
   .reset, .swap { color:var(--ui-teal) }
-  .swap { min-width:32px; font-size:21px }
+  .swap { min-width:32px; font-size:var(--studio-section) }
   .compare, select { border:1px solid var(--ui-edge); border-radius:9px; background:var(--ui-raised); padding:0 12px; gap:8px; color-scheme:var(--ui-scheme)}
   .compare:hover, .compare[aria-expanded=true], select:hover { border-color:var(--ui-teal); color:var(--ui-teal) }
   button:focus-visible, select:focus-visible { outline:2px solid var(--ui-green); outline-offset:2px }
-  .comparison { margin-top:14px; padding:14px; border:1px solid var(--ui-edge); background:var(--ui-panel); border-radius:12px }
+  .comparison { margin-top:14px; padding:14px; border:1px solid var(--ui-edge); background:var(--ui-panel); border-radius:var(--studio-ui-radius-card) }
   .pair, label { gap:8px }
   label { min-width:0; font-size:13px; color:var(--ui-teal); font-weight:700 }
   select { min-width:0; max-width:100%; color:var(--ui-ink) }
@@ -265,15 +265,15 @@
   .selected button { color:var(--ui-teal); box-shadow:inset 3px 0 var(--ui-teal) }
   .diff { width:25% }
   .gap { justify-content:flex-end; gap:6px }
-  .kind { color:var(--ui-blue); font-size:11px; font-weight:600; margin-right:auto }
+  .kind { color:var(--ui-blue); font-size:var(--studio-axis); font-weight:600; margin-right:auto }
   .kind[data-kind=work] { color:var(--ui-teal) }
   .kind[data-kind=recovery] { color:var(--ui-yellow) }
   .kind[data-kind=rest] { color:var(--ui-soft) }
   .gap > span:last-child { min-width:42px }
-  .bar { flex:1; position:relative; height:7px; background:var(--ui-edge); border-radius:4px }
+  .bar { flex:1; position:relative; height:7px; background:var(--ui-edge); border-radius:var(--studio-ui-radius-mark) }
   .bar::after { content:''; position:absolute; top:-3px; left:50%; height:13px; width:1px; background:var(--ui-soft) }
-  .bar i { position:absolute; height:100%; left:50%; background:currentColor; border-radius:0 4px 4px 0 }
-  .bar i.left { left:auto; right:50%; border-radius:4px 0 0 4px }
+  .bar i { position:absolute; height:100%; left:50%; background:currentColor; border-radius:0 var(--studio-ui-radius-mark) var(--studio-ui-radius-mark) 0 }
+  .bar i.left { left:auto; right:50%; border-radius:var(--studio-ui-radius-mark) 0 0 var(--studio-ui-radius-mark) }
   .extra small { display:none }
   .mobile-laps { display:none }
   @container (max-width:760px) {
@@ -284,9 +284,9 @@
     th, td, th:first-child, .diff { width:auto; padding:0; border:none }
     thead tr { padding:7px 0 }
     thead .extra, thead span { display:none }
-    .extra { font-size:12px; margin-top:2px }
+    .extra { font-size:var(--studio-label); margin-top:2px }
     .extra:nth-child(6) { grid-column:2 }
-    .extra small { display:block; font-size:11px; margin:0 }
+    .extra small { display:block; font-size:var(--studio-label); margin:0 }
     .gap { padding-left:8px; gap:2px }
     .gap > span:last-child { min-width:35px }
     .selected button { box-shadow:inset 2px 0 var(--ui-teal) }
@@ -294,13 +294,13 @@
   @container (max-width:415px) {
     .heading { align-items:flex-start }
     .options { gap:8px }
-    .compare, select { font-size:12px; padding:0 7px }
+    .compare, select { font-size:var(--studio-label); padding:0 7px }
     .pair, label { gap:4px }
     .comparison { padding:10px }
-    table { font-size:12px }
+    table { font-size:var(--studio-label) }
     tr { grid-template-columns:23px 1.22fr 1fr 1fr 1.28fr }
-    .extra { font-size:11px }
-    .guide { font-size:12px; gap:5px }
+    .extra { font-size:var(--studio-label) }
+    .guide { font-size:var(--studio-label); gap:5px }
     .guide span { margin-left:2px }
     .gap { padding-left:3px }
   }
@@ -323,23 +323,23 @@
       align-items:center; gap:4px 6px; padding:9px 5px;
       text-align:right; font-size:14px; line-height:1.35; overflow-wrap:anywhere;
     }
-    .mobile-head { color:var(--ui-soft); font-weight:550; font-size:12px; padding-block:4px 8px }
+    .mobile-head { color:var(--ui-soft); font-weight:550; font-size:var(--studio-label); padding-block:4px 8px }
     .mobile-head span:first-child { text-align:center }
     .mobile-laps summary { list-style:none; cursor:pointer; min-height:54px }
     summary::-webkit-details-marker { display:none }
-    .mobile-laps summary:focus-visible { outline:2px solid var(--ui-teal); outline-offset:-2px; border-radius:8px }
+    .mobile-laps summary:focus-visible { outline:2px solid var(--ui-teal); outline-offset:-2px; border-radius:var(--studio-ui-radius-control) }
     .mobile-laps summary svg { color:var(--ui-soft); grid-column:5; grid-row:1 / 3 }
     details[open] summary svg { transform:rotate(180deg); color:var(--ui-teal) }
     .lap-number { display:grid; place-items:center; grid-row:1 / 3; min-height:30px; border-radius:9px;
       background:var(--ui-raised); color:var(--ui-blue); font-size:13px; font-weight:650 }
-    .mobile-laps .gap { grid-column:2 / 5; font-size:12px; padding:0; gap:7px; flex-wrap:nowrap }
+    .mobile-laps .gap { grid-column:2 / 5; font-size:var(--studio-label); padding:0; gap:7px; flex-wrap:nowrap }
     .mobile-laps .gap > span:last-child { min-width:40px }
     .mobile-laps .bar { flex:1; order:0; height:5px }
     .mobile-laps .bar::after { top:-2px; height:9px }
     .mobile-laps details[open] { background:var(--ui-panel); border-radius:10px; padding-bottom:10px }
     .mobile-laps dl { grid-template-columns:repeat(4,minmax(0,1fr)); margin:0 10px; gap:8px; border-top:1px solid var(--ui-edge); padding-top:9px }
     .mobile-laps dd { font-size:14px; overflow-wrap:anywhere }
-    .mobile-laps button { color:var(--ui-teal); background:var(--ui-raised); min-height:44px; margin:10px 10px 0; width:calc(100% - 20px); border-radius:8px }
+    .mobile-laps button { color:var(--ui-teal); background:var(--ui-raised); min-height:44px; margin:10px 10px 0; width:calc(100% - 20px); border-radius:var(--studio-ui-radius-control) }
     .mobile-laps .selected .lap-number { color:var(--ui-bg); background:var(--ui-teal) }
     .laps .pair { display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr) }
     .laps .pair label { grid-column:auto }

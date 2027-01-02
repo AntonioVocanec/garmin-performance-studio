@@ -224,20 +224,55 @@ function createLayout(){
   archiveBlock.oninput=()=>{page=0;list()}
   const gear=$('gear-overview')
   gear.querySelector('.gear-inventory-panel').prepend(div('ps-gear',`<label>${icon('search')}<input type="search" placeholder="Pronađi opremu" aria-label="Pronađi opremu"></label><span role="status"></span>`))
-  $('ps-gear').oninput=filterGear
-  new MutationObserver(filterGear).observe($('gear-active-list'),{childList:true})
-  new MutationObserver(filterGear).observe($('gear-retired-list'),{childList:true})
-  new MutationObserver(filterGear).observe($('gear-unknown-list'),{childList:true})
+  const tabs=$('gear-tabs')
+  tabs.addEventListener('click',event=>{
+    const button=event.target.closest('[role=tab]')
+    if(button)filterGear(button)
+  })
+  tabs.addEventListener('keydown',event=>{
+    const keys=['ArrowRight','ArrowLeft','Home','End']
+    if(!keys.includes(event.key)||event.altKey||event.metaKey||event.ctrlKey)return
+    const buttons=[...tabs.querySelectorAll('button:not([hidden])')]
+    const i=buttons.indexOf(event.target)
+    if(i<0)return
+    event.preventDefault()
+    const to=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+      (i+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length
+    filterGear(buttons[to])
+    buttons[to].focus()
+  })
+  $('ps-gear').oninput=()=>filterGear()
+  const changed=new MutationObserver(()=>filterGear())
+  for(const key of ['active','retired','unknown'])changed.observe($('gear-'+key+'-list'),{childList:true})
   filterGear()
   initialized=true
 
 }
-function filterGear(){
-  const text=$('ps-gear').querySelector('input').value.trim().toLocaleLowerCase('hr')
-  const cards=[...document.querySelectorAll('#gear-active-list .gear-card, #gear-retired-list .gear-card, #gear-unknown-list .gear-card')]
-  $('ps-gear').hidden=!cards.length
-  for(const node of cards)node.hidden=!!text&&!node.textContent.toLocaleLowerCase('hr').includes(text)
-  $('ps-gear').querySelector('span').textContent=text?'Pronađeno '+cards.filter(n=>!n.hidden).length:''
+function filterGear(requested){
+  const search=$('ps-gear')
+  const text=search.querySelector('input').value.trim().toLocaleLowerCase('hr')
+  const tabs=$('gear-tabs')
+  const sections=[...tabs.querySelectorAll('button')].map(tab=>{
+    const panel=$(tab.getAttribute('aria-controls'))
+    const cards=[...panel.querySelectorAll('.gear-card')]
+    const matches=cards.filter(node=>{
+      node.hidden=!!text&&!node.textContent.toLocaleLowerCase('hr').includes(text)
+      return !node.hidden
+    }).length
+    return {tab,panel,matches,total:cards.length}
+  })
+  search.hidden=!sections.some(group=>group.total)
+  // Search all statuses and open the matching tab. Keep an explicit choice on refresh.
+  const available=sections.filter(group=>!group.tab.hidden)
+  let current=available.find(({tab})=>requested?tab===requested:tab.getAttribute('aria-selected')==='true')
+  if(!current || tabs.hidden)current=available[0]
+  if(!requested && text && !current.matches)current=available.find(group=>group.matches)||current
+  for(const group of sections){
+    group.panel.hidden=group!==current
+    group.tab.tabIndex=group===current?0:-1
+    group.tab.setAttribute('aria-selected',String(group===current))
+  }
+  search.querySelector('span').textContent=text?'Pronađeno '+current.matches:''
 }
 
 // Do not realign the rail between pointerdown and the browser's click.

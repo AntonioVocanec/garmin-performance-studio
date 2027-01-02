@@ -321,9 +321,9 @@
   .vo-head{position:relative;overflow:hidden;background:var(--ui-panel);display:flex;gap:5%;align-items:center}
   .vo-art{position:absolute;inset:0 0 0 auto;width:46%;mask-image:linear-gradient(to right,transparent,#000 66%)}
   .vo-reading,.vo-change{position:relative;font-size:14px;color:var(--ui-ink)}
-  .vo-change div{font-weight:660;font-size:24px;color:var(--ps-mint,var(--ui-teal))}
-  h2{margin:0;font:inherit;font-size:17px;font-weight:650;letter-spacing:-.3px}
-  .vo-value{font-size:42px;font-weight:650;letter-spacing:-1px;line-height:1.28;color:var(--ui-ink)}
+  .vo-change div{font-weight:660;font-size:var(--studio-number);color:var(--ps-mint,var(--ui-teal))}
+  h2{margin:0;font:inherit;font-size:var(--studio-lead);font-weight:650;letter-spacing:-.3px}
+  .vo-value{font-size:var(--studio-score);font-weight:650;letter-spacing:-1px;line-height:1.28;color:var(--ui-ink)}
   .vo-value small{font-size:15px;color:var(--ui-teal)}
   .vo-tools{margin:18px 0 12px}
   button,summary{cursor:pointer;font:inherit;font-weight:620}
@@ -343,18 +343,18 @@
   .vo-legend{font-weight:600;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap;justify-content:flex-start}
   .vo-plot span{white-space:nowrap}
   i{background:var(--ui-teal);width:10px;height:10px;border-radius:50%}
-  .vo-plot{position:relative;height:184px;margin:26px 20px 46px 52px;font-size:12px;color:var(--ui-soft)}
+  .vo-plot{position:relative;height:184px;margin:26px 20px 46px 52px;font-size:var(--studio-label);color:var(--ui-soft)}
   .vo-line{position:absolute;width:100%;border-top:1px solid var(--ui-edge)}
   .vo-line span{position:absolute;right:calc(100% + 10px);transform:translateY(-50%)}
   .vo-tick{position:absolute;top:calc(100% + 9px);transform:translateX(-50%)}
-  .vo-chart-grade{font-size:.84rem;color:light-dark(color-mix(in srgb,var(--vo-tone) 43%,#060805),var(--vo-tone));border:1px solid color-mix(in srgb,var(--vo-tone) 50%,transparent);border-radius:999px;padding:2px 8px}
+  .vo-chart-grade{font-size:.84rem;color:light-dark(color-mix(in srgb,var(--vo-tone) 43%,#060805),var(--vo-tone));border:1px solid color-mix(in srgb,var(--vo-tone) 50%,transparent);border-radius:var(--studio-ui-radius-round);padding:2px 8px}
   .vo-data{position:absolute;overflow:visible}
   .vo-data line[data-join]{stroke:var(--vo-tone)}
   .vo-data polygon[data-vo-area]{fill:var(--vo-tone)}
   input{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);margin:0;opacity:0;cursor:crosshair}
   .vo :focus-visible,.vo-plot:focus-within{outline:3px solid var(--ui-yellow);outline-offset:4px}
   .vo-selector{background:var(--ui-raised);border-radius:var(--studio-ui-radius-card,14px);text-align:center;margin-bottom:10px}
-  .vo-selector button{font-size:24px;min-width:46px}
+  .vo-selector button{font-size:var(--studio-number);min-width:46px}
   .vo-point-rating{margin-inline-start:6px}
   strong{color:var(--ui-yellow);margin-left:10px}
   .vo-hint button{white-space:nowrap}
@@ -380,7 +380,7 @@
     .vo-head{align-items:start;gap:var(--studio-ui-space-2,8px);flex-direction:column}
     .vo-art{width:48%;opacity:.4}
     .vo-change{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
-    .vo-change div{font-size:16px}
+    .vo-change div{font-size:var(--studio-control)}
     .vo-reading{font-size:13px}
     .vo-plot{height:160px;margin-left:44px}
     .vo-selector{font-size:13px;gap:3px}.vo-selector strong{display:block;margin:0}

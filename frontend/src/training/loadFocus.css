@@ -47,7 +47,7 @@
 #load-focus-tool > .panel-title > #garmin-load-focus-feedback[data-lf-tone] {
   color:var(--lf-category-ink);
 }
-#load-focus-tool h3 {font-size:clamp(1.05rem,2vw,1.35rem);line-height:1.28;margin:0}
+#load-focus-tool h3 {font-size:clamp(var(--studio-lead),2vw,var(--studio-section));line-height:1.28;margin:0}
 #load-focus-tool h4 {font-size:clamp(.95rem,2vw,1.12rem);line-height:1.35;margin:0 0 .45rem}
 #load-focus-tool .lf-date {font-size:.83rem;color:var(--ui-soft);margin:.28rem 0 .85rem}
 #load-focus-tool .lf-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--ui-edge);background:var(--ui-panel);border-radius:var(--studio-ui-radius-card,14px);margin:0 0 16px}
@@ -80,7 +80,7 @@
   #load-focus-tool .load-focus-bands,#load-focus-tool .lf-training {grid-template-columns:minmax(0,1fr)}
 }
 @container load-focus (max-width:315px) {
-  #load-focus-tool .lf-tabs button {font-size:.77rem;padding-inline:3px}
+  #load-focus-tool .lf-tabs button {font-size:var(--studio-label);padding-inline:3px}
   #load-focus-tool .lf-training > section {padding:8px}
 }
 
@@ -89,13 +89,13 @@
   background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-control,10px);
 }
 #load-focus-tool .lf-estimate .lf-band-legend {margin:0;color:var(--ui-ink);font-size:.88rem}
-#load-focus-tool .lf-band-legend i {flex-basis:19px;height:7px;border-radius:2px;background:var(--ui-soft);border:1px dashed var(--ui-green)}
-#load-focus-tool .lf-estimate-source {margin:.28rem 0 0;color:var(--ui-soft);font-size:.78rem;line-height:1.35}
+#load-focus-tool .lf-band-legend i {flex-basis:19px;height:7px;border-radius:var(--studio-ui-radius-line);background:var(--ui-soft);border:1px dashed var(--ui-green)}
+#load-focus-tool .lf-estimate-source {margin:.28rem 0 0;color:var(--ui-soft);font-size:var(--studio-label);line-height:1.35}
 #load-focus-tool .lf-estimate-summary {display:flex;align-items:baseline;gap:.26rem .55rem;flex-wrap:wrap;line-height:1.4;margin:.48rem 0 0;color:var(--ui-soft);font-size:.82rem}
 #load-focus-tool .lf-estimate-summary strong {color:var(--ui-ink);font-variant-numeric:tabular-nums}
-#load-focus-tool .lf-band-position {font-size:.77rem}
-#load-focus-tool .lf-estimate-day {color:var(--ui-soft);font-size:.76rem;flex-basis:100%}
-#load-focus-tool .lf-estimate .lf-band-coverage {font-size:.77rem;margin:.5rem 0 0}
+#load-focus-tool .lf-band-position {font-size:var(--studio-label)}
+#load-focus-tool .lf-estimate-day {color:var(--ui-soft);font-size:var(--studio-label);flex-basis:100%}
+#load-focus-tool .lf-estimate .lf-band-coverage {font-size:var(--studio-label);margin:.5rem 0 0}
 #load-focus-tool .tl-range-tip-note {display:block;margin-top:.25em;color:var(--ui-soft);line-height:1.35}
 @container load-focus (max-width:315px) {
   #load-focus-tool .lf-estimate {padding:.57rem .55rem}
@@ -106,7 +106,7 @@
   padding:.65rem .75rem;margin:.75rem 0;background:var(--ui-raised);color:var(--ui-soft);font-size:.84rem;line-height:1.45}
 #load-focus-tool .lf-focus-explanation p {margin:.3rem 0}
 #load-focus-tool .lf-focus-explanation strong {color:var(--ui-ink)}
-#load-focus-tool .lf-focus-explanation .lf-focus-explanation-source {margin:0 0 .45rem;font-size:.74rem;letter-spacing:.025em;color:var(--ui-soft)}
+#load-focus-tool .lf-focus-explanation .lf-focus-explanation-source {margin:0 0 .45rem;font-size:var(--studio-label);letter-spacing:.025em;color:var(--ui-soft)}
 
 
 #load-focus-tool .lf-periods {
@@ -114,7 +114,7 @@
   margin:.45rem 0 .7rem;
 }
 #load-focus-tool .lf-periods button {
-  min-width:0;min-height:var(--studio-ui-touch,44px);padding:.35rem .15rem;font-size:clamp(.65rem,2.7vw,.85rem);
+  min-width:0;min-height:var(--studio-ui-touch,44px);padding:.35rem .15rem;font-size:var(--studio-axis);
   line-height:1.13;white-space:normal;
 }
 #load-focus-tool .lf-periods button[aria-pressed=true] {

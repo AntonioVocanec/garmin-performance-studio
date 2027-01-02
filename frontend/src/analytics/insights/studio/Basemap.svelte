@@ -103,9 +103,9 @@
   .ruler,.status,.osm-credit{position:absolute;z-index:1;bottom:0;background:var(--ui-panel);
     font:500 12px/1.35 var(--studio-font);color:var(--ui-ink);white-space:nowrap;pointer-events:none}
   .ruler{left:10px;bottom:7px;text-align:center;border:solid var(--ui-ink);border-width:0 1px 2px;padding:1px 0}
-  .osm-credit{right:0;pointer-events:auto;padding:3px 6px;border-radius:4px 0 0 0;text-decoration:none}
+  .osm-credit{right:0;pointer-events:auto;padding:3px 6px;border-radius:var(--studio-ui-radius-mark) 0 0 0;text-decoration:none}
   .osm-credit:hover,.osm-credit:focus-visible{text-decoration:underline;color:var(--ui-action);outline-offset:-2px}
-  .status{padding:3px 8px;left:0;border-radius:0 4px 0 0}
+  .status{padding:3px 8px;left:0;border-radius:0 var(--studio-ui-radius-mark) 0 0}
   .problem{z-index:2;display:flex;align-items:center;gap:4px 10px;justify-content:space-between;flex-wrap:wrap;
     white-space:normal;right:0;border-top:1px solid var(--ui-edge);padding:3px 6px 3px 12px}
   .problem.partial{bottom:29px}

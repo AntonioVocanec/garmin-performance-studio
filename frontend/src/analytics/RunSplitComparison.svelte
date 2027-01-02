@@ -180,13 +180,13 @@
  .controls{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:.65rem;align-items:end}
  label{display:grid;gap:.3rem;min-width:0;color:var(--muted);font-size:var(--text-caption)}
  .controls select,button{padding:.45rem .65rem;border-radius:.65rem;border:1px solid var(--line);min-height:var(--studio-ui-touch,44px);background:var(--bg);color:var(--text);font:inherit;font-weight:600;cursor:pointer}
- .controls select{font-size:1rem;width:100%;min-width:0}
+ .controls select{font-size:var(--studio-control);width:100%;min-width:0}
  button{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;background:var(--surface)}
  button:hover{border-color:var(--cyan);color:var(--cyan)}
  button:focus-visible,select:focus-visible,h4:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  .back{justify-self:start}
  .comparison p{margin:0;font-size:var(--text-caption);line-height:1.5}
- .comparison .summary{background:var(--surface-hi);border-radius:.8rem;color:var(--text);font-size:var(--studio-ui-text-detail,var(--text-detail));padding:.85rem 1rem}
+ .comparison .summary{background:var(--surface-hi);border-radius:var(--studio-ui-radius-card);color:var(--text);font-size:var(--studio-ui-text-detail,var(--text-detail));padding:.85rem 1rem}
  .comparison .warning{margin-top:.55rem}
  .warning b,.head{color:var(--amber)}
  .tail{color:var(--mint)}

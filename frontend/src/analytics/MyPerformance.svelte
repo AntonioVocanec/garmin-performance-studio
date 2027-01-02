@@ -297,7 +297,7 @@
  summary,.record{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center}
  .record{color:inherit;font:inherit;text-align:left;width:100%;font-size:.87rem}
  .record span{gap:.15rem}.record[aria-expanded=true]{border-color:var(--cyan)}
- .row{display:grid;grid-template-columns:1.25fr 1fr 1fr .95fr;gap:.3rem;align-items:center;font-size:clamp(.78rem,1.5vw,.94rem);font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line);padding-bottom:.55rem}
+ .row{display:grid;grid-template-columns:1.25fr 1fr 1fr .95fr;gap:.3rem;align-items:center;font-size:clamp(var(--studio-label),1.5vw,var(--studio-body));font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line);padding-bottom:.55rem}
  .row>*:not(:first-child){text-align:right}
  @media(max-width:540px){.row small{display:block}.row{line-height:1.35}.record span:last-child{font-size:.8rem}}
 </style>

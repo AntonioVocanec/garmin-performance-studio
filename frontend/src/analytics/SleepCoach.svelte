@@ -96,7 +96,7 @@
 
 <style>
   .sleep-coach{display:grid;grid-template-columns: minmax(0,.86fr) minmax(350px,1.14fr);gap:var(--sleep-gap);padding-top:var(--sleep-gap)}
-  .sleep-coach .recommendation{display:block;font-weight:625;font-size:clamp(2rem,4.7cqi,3.8rem);line-height:1.12;letter-spacing:-.036em;margin-top:18px}
+  .sleep-coach .recommendation{display:block;font-weight:625;font-size:clamp(var(--studio-figure),4.7cqi,var(--studio-score-max));line-height:1.12;letter-spacing:-.036em;margin-top:18px}
   .sleep-coach p,.rhythm p{max-width:60ch;margin-top:10px;color:var(--ui-soft)}
   .sleep-coach .past{font-size:.875rem;margin-top:18px}
   .need-chart{padding-block:26px 12px}

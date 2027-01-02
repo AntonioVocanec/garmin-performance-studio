@@ -2,7 +2,11 @@
 const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
-const colors = ['#078477', '#8b81e8', '#de8455'];
+const colors = ['var(--ui-teal)', 'var(--ui-violet)', 'var(--ui-orange)'];
+// Only plain hex and Studio's named colours may reach the SVG attributes.
+const plotInk = value => typeof value === 'string' &&
+  (/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value) ||
+   /^var\(--ui-(?:blue|teal|violet|green|yellow|orange|rose|bluegrey)\)$/.test(value));
 const dot = v => Math.round(v * 100) / 100;
 let sequence = 0;
 
@@ -37,7 +41,7 @@ export function plot({id, labels, axisLabels, series, unit='', digits=0, kind='l
   const rows = series.map(({name, color, values}, k) => {
     const data = labels.map((_,i) => Number.isFinite(values[i]) ? values[i] : null);
     return {
-      name, color:/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color) ? color : colors[k%colors.length],
+      name, color:plotInk(color) ? color : colors[k%colors.length],
       data, values:data.map(v => v == null ? '—' : String(print(v)) + (unit ? ' ' + unit : ''))
     };
   });
@@ -45,7 +49,7 @@ export function plot({id, labels, axisLabels, series, unit='', digits=0, kind='l
   if (!points.length&&!showEmptyReference) return '<div class="tl-plot-empty">Nema mjerenja za odabrano razdoblje.</div>';
   const printBound=typeof band?.format==='function'?band.format:print;
   const range = !bars && band ? {
-    name: band.name, color:/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(band.color) ? band.color : '#79a888',
+    name: band.name, color:plotInk(band.color) ? band.color : 'var(--ui-green)',
     opacity:Number.isFinite(band.opacity)?clamp(band.opacity,.1,.6):.29,
     curved:band.curved===true?true:undefined,
     days:labels.map((_,i) => {

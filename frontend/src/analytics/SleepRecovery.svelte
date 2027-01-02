@@ -10,7 +10,7 @@
   import SleepInterpretation from './SleepInterpretation.svelte';
   import SleepCoach from './SleepCoach.svelte';
   import SleepHistory from './SleepHistory.svelte';
-  import {elapsed,factors,insight,measurements,qualified,recordedAt,time,type Period,type SleepReport} from './sleep';
+  import {elapsed,factors,insight,measurements,qualified,recordedAt,time,type Period,type SleepReport,type SavedNight} from './sleep';
 
   const periods = [[1,'1 dan'],[7,'7 dana'],[28,'4 tjedna'],[365,'1 godina']] as const;
   let period=$state<Period>(1);
@@ -29,6 +29,12 @@
   let key='', resume=false;
   const future=$derived(day>zagrebToday());
   const current=$derived(data?.date===day?data:undefined);
+  const saved=$derived(current?.savedInterpretation?.date===day?current.savedInterpretation:undefined);
+  function keepAnswer(value:SavedNight){
+    if(data?.date===value.date && value.date===day && period===1){
+      data={...data,savedInterpretation:value,interpretationUnavailable:false};
+    }
+  }
   const isOpen=()=>viewIsActive('performance')&&!document.hidden&&
     document.querySelector<HTMLDetailsElement>('#sleep-analysis-panel')?.open;
   async function load(force=false){
@@ -105,9 +111,9 @@
   <div class="sleep-tabs" role="group" aria-label="Analiza sna">
     <button type="button" aria-pressed={!coaching} onclick={()=>coaching=false}>Ocjena sna</button>
     <button type="button" aria-pressed={coaching} onclick={()=>coaching=true}>Sleep Coach</button>
-    {#if period===1&&current&&(current.summary.totalSeconds||current.summary.score!=null||current.summary.interval||current.details.timeline)}
+    {#if period===1&&current&&(saved||current.summary.totalSeconds||current.summary.score!=null||current.summary.interval||current.details.timeline)}
       <button type="button" class="explain" bind:this={aiButton} aria-expanded={explain}
-        aria-controls={explain?'sleep-interpretation':undefined} onclick={()=>explain=!explain}>AI tumačenje</button>
+        aria-controls={explain?'sleep-interpretation':undefined} onclick={()=>explain=!explain}>AI tumačenje{#if saved} <span>{saved.changed?'Starije':'Spremljeno'}</span>{/if}</button>
     {/if}
   </div>
   <div class="sleep-status" role="status" aria-live="polite">
@@ -119,8 +125,11 @@
     {@const s=current.summary}
     {@const d=current.details}
     {@const hasNight=!!s.totalSeconds || s.score!=null || !!d.timeline || !!s.interval}
-    {#if explain&&period===1&&hasNight}
-      {#key current.date}<SleepInterpretation day={current.date} close={dismiss}/>{/key}
+    {#if period===1&&current.interpretationUnavailable}
+      <p class="sleep-status" role="status">Spremljeno tumačenje nije moguće učitati. <button class="sleep-link" type="button" onclick={()=>load(true)}>Pokušaj ponovno</button></p>
+    {/if}
+    {#if explain&&period===1&&(saved||hasNight)}
+      {#key current.date}<SleepInterpretation day={current.date} {saved} {hasNight} onSaved={keepAnswer} close={dismiss}/>{/key}
     {/if}
     {#if period!==1}
       <SleepHistory rows={current.history} {coaching} open={date=>{period=1;changeDate(date);void load()}}/>
@@ -226,6 +235,12 @@
   .sleep-tabs button[aria-pressed=true]{color:var(--ui-ink);border-bottom-color:currentColor}
   .sleep-tool :global(.night-sr){position:absolute;height:1px;width:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .sleep-tabs button.explain{color:var(--ui-action);margin-inline-start:auto}
+  .explain span{font-size:var(--studio-label);color:var(--ui-soft);font-weight:550;margin-inline-start:6px}
+  @container(max-width:500px){
+    .sleep-tabs{align-items:stretch}
+    .sleep-tabs button.explain{display:grid;align-content:center;justify-items:center;gap:0}
+    .explain span{margin-inline-start:0;line-height:1.3}
+  }
   .sleep-tabs button.explain[aria-expanded=true]{border-bottom-color:currentColor}
   @container(max-width:390px){
     .sleep-tabs{gap:0 12px;justify-content:space-between}
@@ -237,7 +252,7 @@
   .night-layout{display:grid;grid-template-columns: minmax(0, .86fr) minmax(370px,1.14fr);gap:var(--sleep-gap);padding-top:var(--sleep-gap)}
   .night-summary{display:flex;flex-direction:column;justify-content:center;align-items:start;gap:clamp(14px,2cqi,24px)}
   .night-grade{gap:16px;align-items:baseline}
-  .night-grade strong{font-size:clamp(2.75rem,6.6cqi,4.35rem);font-weight:620;letter-spacing:-.038em;line-height:1.05}
+  .night-grade strong{font-size:clamp(var(--studio-score),6.6cqi,var(--studio-score-max));font-weight:620;letter-spacing:-.038em;line-height:1.05}
   .night-grade span{margin-left:3px;font-size:1.15rem;font-weight:520;color:var(--ui-soft);letter-spacing:-.015em}
   .night-grade b{font-size:var(--studio-lead);font-weight:620}
   .night-totals,.night-readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:100%}

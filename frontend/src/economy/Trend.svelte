@@ -109,7 +109,7 @@
 
 <style>
   .key-help{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .field{--economy-tone:var(--source-tone);margin:24px 23px 12px 42px;font-size:12px;color:var(--ui-soft);container-type:inline-size}
+  .field{--economy-tone:var(--source-tone);margin:24px 23px 12px 42px;font-size:var(--studio-label);color:var(--ui-soft);container-type:inline-size}
   :global([data-studio-theme=light]) .field{--economy-tone:color-mix(in srgb,var(--source-tone) 52%,var(--ui-ink))}
   .field polyline{stroke:var(--economy-tone)}
   .field stop{stop-color:var(--economy-tone)}
@@ -120,7 +120,7 @@
   svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   i{position:absolute;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:var(--ui-panel);border:2px solid var(--economy-tone)}
   .dense i:not(.chosen,.reference){width:3px;height:3px;border:0;background:var(--economy-tone)}
-  .reference{width:12px;height:12px;border-radius:2px;transform:translate(-50%,-50%) rotate(45deg);background:var(--ui-violet);border-color:var(--ui-edge);outline:1px solid var(--ui-violet);z-index:1}
+  .reference{width:12px;height:12px;border-radius:var(--studio-ui-radius-line);transform:translate(-50%,-50%) rotate(45deg);background:var(--ui-violet);border-color:var(--ui-edge);outline:1px solid var(--ui-violet);z-index:1}
   .chosen{background:var(--economy-tone);border:2px solid var(--ui-edge);box-shadow:0 0 0 2px var(--economy-tone),0 0 0 6px color-mix(in srgb,var(--economy-tone) 15%,transparent);width:13px;height:13px;z-index:2}
   .chosen.reference{outline:2px solid var(--ui-violet);outline-offset:2px;box-shadow:none}
   i.inherited-point,.dense i.inherited-point:not(.chosen){border:1.5px dashed var(--ui-soft);background:var(--ui-panel);width:8px;height:8px}

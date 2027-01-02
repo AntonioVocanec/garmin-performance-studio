@@ -24,11 +24,11 @@
  <p>Potpuna evidencija za sve makronutrijente (uključujući EU podatke za UH), vlakna, tri zdravstvene usporedbe i opterećenje · {coverage.allRequired}/{expected}.</p>
 </details>
 <style>
- .coverage {padding:1rem;border-radius:.75rem;background:var(--surface-hi)}
+ .coverage {padding:1rem;border-radius:var(--studio-ui-radius-card);background:var(--surface-hi)}
  .coverage p {margin:.3rem 0;color:var(--muted);font-size:.875rem}
  .total {display:flex;align-items:baseline;justify-content:space-between;gap:.6rem}
  .total p,.total strong {color:var(--text);font-weight:650}
- .total strong {font-size:1.5rem;white-space:nowrap}.total small {font-size:.95rem;color:var(--muted)}
+ .total strong {font-size:var(--studio-number);white-space:nowrap}.total small {font-size:var(--studio-body);color:var(--muted)}
  .coverage progress {display:block;width:100%;margin:.6rem 0;accent-color:var(--mint)}
  table {min-width:0;width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
  caption {text-align:start;margin:.45rem 0 .75rem;color:var(--muted)}

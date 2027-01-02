@@ -189,7 +189,7 @@
  .meal-rename .rename-icon {min-width:var(--nutrition-touch,44px);padding-inline:.35rem}
  .meal-switch {
    grid-column:3;display:grid;place-items:center;
-   min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;border:0;border-radius:.5rem;
+   min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;border:0;border-radius:var(--studio-ui-radius-control);
    color:var(--text);background:transparent;
  }
  .meal-switch:hover {background:var(--surface)}
@@ -197,5 +197,5 @@
  .switch-track::before {content:'';width:1rem;height:1rem;border-radius:50%;background:var(--text)}
  .meal-switch[aria-checked=true] .switch-track {justify-content:flex-end;background:var(--cyan)}
  .meal-switch[aria-checked=true] .switch-track::before {background:var(--bg)}
- fieldset {min-width:0;margin:0;padding:.6rem;display:grid;gap:.45rem;border:1px solid var(--line);border-radius:.5rem}
+ fieldset {min-width:0;margin:0;padding:.6rem;display:grid;gap:.45rem;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control)}
 </style>

@@ -380,7 +380,7 @@
   .catalog-row[data-catalog-pending] {min-height:74px;grid-template-columns:44px minmax(0,1fr) 44px}
   .catalog-row[data-catalog-pending] .identity {grid-column:2}
   .identity {display:grid;grid-template-columns:minmax(0,1fr) 10px;align-items:center;gap:3px 12px;
-    min-height:var(--nutrition-touch,44px);padding:2px 6px 2px 0;text-align:left;border-radius:6px;touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
+    min-height:var(--nutrition-touch,44px);padding:2px 6px 2px 0;text-align:left;border-radius:var(--studio-ui-radius-inner);touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
   .identity::after {content:"";border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;
     grid-row:1/3;grid-column:2;transform:rotate(45deg)}
   .expanded .identity::after {transform:rotate(225deg);border-color:var(--cyan)}

@@ -121,7 +121,7 @@
 </details>
 <style>
  .delta{margin:.65rem 0}.delta div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem;margin:.5rem 0}
- .delta span{background:color-mix(in srgb,var(--ui-blue) 5.5%,transparent);padding:.45rem .25rem;border-radius:.5rem;text-align:center}.delta b{display:block;color:var(--mint)}
+ .delta span{background:color-mix(in srgb,var(--ui-blue) 5.5%,transparent);padding:.45rem .25rem;border-radius:var(--studio-ui-radius-control);text-align:center}.delta b{display:block;color:var(--mint)}
  .caution{padding:.55rem .7rem;border-left:3px solid var(--cyan);background:color-mix(in srgb,var(--ui-blue) 6%,transparent)}
  .matrix{display:grid;grid-template-columns:1.35fr repeat(4,1fr);gap:.6rem .24rem;align-items:center;margin:.55rem 0;overflow-wrap:anywhere}
  .matrix strong{color:var(--mint)}.compare{font-size:inherit}

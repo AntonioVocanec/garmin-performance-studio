@@ -25,7 +25,7 @@
    margin:1rem 0;padding:.75rem 0;font-variant-numeric:tabular-nums}
  .heading {min-width:0;overflow-wrap:anywhere}
  time {color:var(--mint);font-size:var(--studio-ui-text-detail,var(--text-detail));font-weight:600}
- .heading h4 {font-size:clamp(1.15rem,2vw,1.42rem);line-height:1.28;margin:.3rem 0 0;letter-spacing:-.02em}
+ .heading h4 {font-size:clamp(var(--studio-lead),2vw,var(--studio-number));line-height:1.28;margin:.3rem 0 0;letter-spacing:-.02em}
  .action :global(a) {display:inline-flex;align-items:center;min-height:var(--studio-ui-touch,44px);color:var(--cyan);text-underline-offset:.2rem}
  dl {display:flex;flex-wrap:wrap;gap:.6rem 1rem;margin:0}
  dl div {display:grid;align-content:start;gap:.2rem;padding-left:.8rem;border-left:2px solid var(--line)}
@@ -35,6 +35,6 @@
   .workout {grid-template-columns:minmax(0,1fr);margin:.5rem 0;padding:.6rem 0 .25rem;gap:.75rem}
   dl {gap:.6rem;justify-content:space-between}
   dl div {padding:0;border:0}
-  dd {font-size:.98rem}
+  dd {font-size:var(--studio-control)}
  }
 </style>

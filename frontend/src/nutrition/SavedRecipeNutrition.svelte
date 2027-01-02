@@ -144,7 +144,7 @@
  .portion-summary > button {justify-self:start}
  .summary-grid {display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);border:1px solid var(--line);border-radius:.7rem;overflow:hidden}
  .energy {display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:.18rem;padding:clamp(.65rem,2vw,1.05rem);border-inline-end:1px solid var(--line);background:var(--surface);min-width:0}
- .energy strong {font-size:clamp(1.9rem,5vw,3rem);line-height:1.04;color:var(--cyan);overflow-wrap:anywhere;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+ .energy strong {font-size:clamp(var(--studio-figure),5vw,var(--studio-score));line-height:1.04;color:var(--cyan);overflow-wrap:anywhere;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
  .energy small,.energy span:last-child,.summary-nutrients .sub {color:var(--muted)}
  .summary-nutrients {padding:.55rem .65rem}
  .nutrient-row {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.15rem .65rem;padding:.25rem 0}
@@ -155,7 +155,7 @@
  @container (max-width: 24rem) {
    .summary-grid {grid-template-columns:1fr}
    .energy {flex-direction:row;align-items:baseline;justify-content:flex-start;flex-wrap:wrap;gap:.45rem;border:0;border-bottom:1px solid var(--line)}
-   .energy strong {margin-left:auto;font-size:1.55rem}
+   .energy strong {margin-left:auto;font-size:var(--studio-number)}
  }
  dd {font-variant-numeric:tabular-nums;font-weight:600}
  .nutrient-dialog {width:min(35rem,calc(100% - 1.5rem));max-height:calc(100dvh - 2rem);background:var(--surface);color:var(--text);overflow:auto}

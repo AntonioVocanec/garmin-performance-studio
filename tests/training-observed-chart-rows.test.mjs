@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {plot} from '../frontend/src/training/plots.js'
 import {observedChartRows} from '../frontend/src/training/observedChartRows.js'
 import {rangeModel} from '../frontend/src/training/nativePerformanceModel.js'
 import {trainingDays} from '../frontend/src/training/loadFocusModel.js'
@@ -26,4 +27,16 @@ test('Acute/chronic and ratio end independently; a static range cannot turn a mi
 })
 test('No observations means an empty chart, not a trailing placeholder; false and strings are not readings',()=>{
  assert.deepEqual(observedChartRows([{date:'2026-12-24',score:null},{date:'2026-12-25',score:false},{date:'2026-12-26',score:'0'}],['score']),[])
+})
+
+test('SVG series and range bands accept only supported Studio ink and literal hex',()=>{
+ const chart=color=>plot({id:'progress',labels:['a','b'],
+   series:[{name:'Tempo',values:[1,2],color}],
+   band:{name:'Raspon',color,values:[{min:0,max:2}]}})
+ for (const ink of ['var(--ui-blue)','var(--ui-violet)','#a86','#91cbff']) {
+   assert.equal(chart(ink).split(ink).length-1,2)
+ }
+ for (const other of ['var(--unrelated)','url(example)','var(--ui-blue) text','invalid']) {
+   assert.ok(!chart(other).includes(other))
+ }
 })

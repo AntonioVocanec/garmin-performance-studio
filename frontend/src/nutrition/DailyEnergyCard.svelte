@@ -192,8 +192,8 @@
   .scale {height:7px;background:var(--line);border-radius:var(--nutrition-radius-control,10px);position:relative;display:flex;margin-block:4px}
   .scale::before {content:'';position:absolute;left:50%;top:-3px;bottom:-3px;border-left:2px solid var(--text);z-index:1}
   .scale.overflow::after {content:'›';position:absolute;right:-6px;top:50%;transform:translateY(-56%);font-weight:bold;font-size:1.15rem;color:var(--accent)}
-  .scale i {background:var(--accent);filter:saturate(.55);border-radius:0 6px 6px 0}
-  .macro progress {appearance:none;height:100%;width:50%;border:0;border-radius:6px 0 0 6px;overflow:hidden;background:transparent}
+  .scale i {background:var(--accent);filter:saturate(.55);border-radius:0 var(--studio-ui-radius-inner) var(--studio-ui-radius-inner) 0}
+  .macro progress {appearance:none;height:100%;width:50%;border:0;border-radius:var(--studio-ui-radius-inner) 0 0 var(--studio-ui-radius-inner);overflow:hidden;background:transparent}
   progress::-webkit-progress-bar {background:transparent}
   progress::-webkit-progress-value {background:var(--accent)}
   progress::-moz-progress-bar {background:var(--accent)}

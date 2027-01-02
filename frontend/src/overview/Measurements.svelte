@@ -150,7 +150,7 @@
   .compact .ov-switch button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
   dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:var(--studio-ui-space-4,16px);margin:18px 0 8px}
   dt,.ov-measure small,.ov-zone span {color:var(--ui-soft);font-size:13px;font-weight:450}
-  dd{margin:5px 0 0;font-weight:650;line-height:1.35;font-size:17px}
+  dd{margin:5px 0 0;font-weight:650;line-height:1.35;font-size:var(--studio-lead)}
   dt i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
   .ov-stages{display:flex;height:7px;overflow:hidden;border-radius:var(--studio-ui-radius-card,14px);margin:16px 0;gap:2px}
   .ov-zone {display:grid;grid-template-columns:24px minmax(0,86px) 1fr auto;align-items:center;gap:var(--studio-ui-space-tight,10px);font-size:14px;padding-block:6px}

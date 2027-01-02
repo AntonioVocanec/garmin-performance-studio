@@ -119,7 +119,7 @@
  h4,p,ul {margin:0}
  form {margin:.3rem 0}
  form button {justify-self:start}
- .stock-preview {display:grid;gap:.4rem;padding:.65rem .75rem;border:1px solid var(--line);border-radius:.5rem}
+ .stock-preview {display:grid;gap:.4rem;padding:.65rem .75rem;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control)}
  .stock-preview small {display:block;color:var(--muted)}
  li {overflow-wrap:anywhere}
 </style>

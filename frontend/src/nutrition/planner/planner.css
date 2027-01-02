@@ -74,15 +74,15 @@ button:disabled {
   cursor: default;
 }
 h1 {
-  font-size: 23px;
+  font-size: var(--studio-number);
   letter-spacing: -0.6px;
 }
 h2 {
-  font-size: 21px;
+  font-size: var(--studio-section);
   letter-spacing: -0.45px;
 }
 h3 {
-  font-size: 16px;
+  font-size: var(--studio-control);
 }
 h4 {
   font-size: 15px;
@@ -141,7 +141,7 @@ article,
 dialog {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 19px;
+  border-radius: var(--studio-ui-radius-dialog);
   padding: 22px;
 }
 .top {
@@ -164,7 +164,7 @@ dialog {
   min-width: 44px;
   padding: 6px;
   color: var(--cyan);
-  font-size: 21px;
+  font-size: var(--studio-section);
 }
 .metrics {
   display: grid;
@@ -185,24 +185,24 @@ dialog {
   box-shadow: inset 0 -2px var(--purple);
 }
 .metrics b {
-  font-size: 19px;
+  font-size: var(--studio-section);
 }
 .metrics .unit {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--studio-label);
 }
 .track {
   position: relative;
   display: block;
   height: 5px;
-  border-radius: 4px;
+  border-radius: var(--studio-ui-radius-mark);
   background: var(--ui-edge);
   margin: 3px 0;
   overflow: hidden;
 }
 .track i {
   display: block;
-  border-radius: 4px;
+  border-radius: var(--studio-ui-radius-mark);
   height: 100%;
   background: var(--accent);
 }
@@ -261,7 +261,7 @@ details p {
   padding: 4px;
   gap: 4px;
   background: var(--ui-inset);
-  border-radius: 12px;
+  border-radius: var(--studio-ui-radius-card);
 }
 .seg button {
   flex: 1;
@@ -346,7 +346,7 @@ details p {
   font-weight: 630;
 }
 .pick .tick {
-  font-size: 17px;
+  font-size: var(--studio-lead);
   color: var(--cyan);
 }
 .pick img,
@@ -361,7 +361,7 @@ details p {
   min-width: 0;
 }
 .chosen {
-  font-size: 16px;
+  font-size: var(--studio-control);
   margin-bottom: 12px;
 }
 .chosen strong {
@@ -375,7 +375,7 @@ details p {
   padding: 8px 2px;
   text-align: center;
   width: 78px;
-  font-size: 16px;
+  font-size: var(--studio-control);
 }
 #portionrow {
   font-size: 14px;
@@ -430,7 +430,7 @@ details p {
   color: var(--cyan);
 }
 .delta.head {
-  font-size: 12px;
+  font-size: var(--studio-label);
   color: var(--muted);
 }
 .delta.focus {
@@ -453,7 +453,7 @@ details p {
   background: var(--cyan);
   color: var(--ui-bg);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--studio-ui-radius-card);
   font-weight: 650;
   width: 100%;
   min-height: 46px;
@@ -504,7 +504,7 @@ dialog small {
     gap: 12px;
   }
   .metrics b {
-    font-size: 17px;
+    font-size: var(--studio-lead);
   }
   .pick {
     grid-template-columns: 27px 1fr 14px;
@@ -523,7 +523,7 @@ dialog small {
     font-size: 14px;
   }
   .brand small {
-    font-size: 12px;
+    font-size: var(--studio-label);
   }
   .path {
     margin: 13px 0 8px;
@@ -541,7 +541,7 @@ dialog small {
     font-size: 20px;
   }
   h2 {
-    font-size: 19px;
+    font-size: var(--studio-section);
   }
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -563,10 +563,10 @@ dialog small {
     padding: 8px 10px;
   }
   .metrics .unit {
-    font-size: 12px;
+    font-size: var(--studio-label);
   }
   .metrics b {
-    font-size: 16px;
+    font-size: var(--studio-control);
   }
   .work {
     grid-template-columns: 100%;
@@ -600,7 +600,7 @@ dialog small {
   }
   .pick small {
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--studio-label);
   }
   .pick img {
     width: 29px;
@@ -643,7 +643,7 @@ dialog small {
     padding: 11px;
   }
   .delta {
-    font-size: 12px;
+    font-size: var(--studio-label);
     gap: 2px;
   }
   .metrics button:first-child small {
@@ -742,7 +742,7 @@ dialog small {
   .delta > *:first-child {
     grid-column: 1/-1;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--studio-label);
   }
   .delta > *:nth-child(2) {
     text-align: left;
@@ -794,14 +794,14 @@ dialog small {
 .progress {
   position: relative;
   background: var(--ui-raised);
-  border-radius: 4px;
+  border-radius: var(--studio-ui-radius-mark);
   overflow: hidden;
 }
 .progress i {
   display: block;
   background: var(--accent);
   height: 5px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 var(--studio-ui-radius-mark) var(--studio-ui-radius-mark) 0;
 }
 .progress i:first-child {
   opacity: 0.42;
@@ -863,11 +863,11 @@ dialog small {
 }
 .lookup input {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--studio-control);
 }
 .lookup button {
   min-width: 44px;
-  font-size: 21px;
+  font-size: var(--studio-section);
 }
 #swap {
   padding: 16px;
@@ -920,7 +920,7 @@ dialog .swapline {
 }
 .fh {
   display: block;
-  font-size: 12px;
+  font-size: var(--studio-label);
   margin: 9px 0;
 }
 #swap .qty {
@@ -954,10 +954,10 @@ dialog .swapline {
     font-size: 13px;
   }
   #fmethod {
-    font-size: 16px;
+    font-size: var(--studio-control);
   }
   #fhint {
-    font-size: 12px;
+    font-size: var(--studio-label);
   }
 }
 @media (max-width: 380px) {
@@ -965,7 +965,7 @@ dialog .swapline {
     width: 100%;
   }
   .swapline small {
-    font-size: 12px;
+    font-size: var(--studio-label);
   }
 }
 
@@ -992,7 +992,7 @@ dialog .swapline {
   padding: 12px 14px;
   background: var(--ui-raised);
   border: 1px solid var(--ui-edge);
-  border-radius: 12px;
+  border-radius: var(--studio-ui-radius-card);
 }
 .kbox .chosen {
   margin: 0;
@@ -1118,7 +1118,7 @@ dialog .swapline {
   padding: 10px 14px 14px;
   border: 1px solid var(--ui-edge);
   background: var(--ui-panel);
-  border-radius: 12px;
+  border-radius: var(--studio-ui-radius-card);
   margin: 12px 0;
   scroll-margin-top: 12px;
 }
@@ -1180,14 +1180,14 @@ dialog .swapline {
 }
 #prep summary {
   font-weight: 650;
-  font-size: 16px;
+  font-size: var(--studio-control);
 }
 #naming label {
   display: block;
   margin: 14px 0 8px;
 }
 #vname {
-  font-size: 16px;
+  font-size: var(--studio-control);
   cursor: text;
 }
 #naming .fh,
@@ -1255,7 +1255,7 @@ dialog .fh {
   padding: 7px 11px;
   background: var(--ui-raised);
   margin: 8px 0;
-  border-radius: 4px;
+  border-radius: var(--studio-ui-radius-mark);
 }
 .guide {
   margin-top: 14px;
@@ -1315,7 +1315,7 @@ dialog .fh {
   font-size: 13px;
   background: var(--ui-raised);
   color: var(--ui-soft);
-  border-radius: 6px;
+  border-radius: var(--studio-ui-radius-inner);
 }
 .tag b {
   color: var(--ui-ink);
@@ -1332,13 +1332,13 @@ dialog .fh {
   resize: vertical;
   min-height: 84px;
   font: inherit;
-  font-size: 16px;
+  font-size: var(--studio-control);
   line-height: 1.42;
   padding: 8px;
   border: 1px solid var(--ui-edge);
   color: var(--ui-ink);
   background: var(--ui-inset);
-  border-radius: 8px;
+  border-radius: var(--studio-ui-radius-control);
 }
 .guide textarea:focus {
   outline: 2px solid var(--cyan);
@@ -1458,7 +1458,7 @@ dialog .fh {
 
 .ni-history :is(h3, h4) {
   color: var(--nh-ink);
-  font-size: 16px;
+  font-size: var(--studio-control);
   font-weight: 650;
   letter-spacing: -0.015em;
 }
@@ -1515,7 +1515,7 @@ dialog .fh {
   margin: 0;
   padding: 5px 1px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--studio-ui-radius-control);
   background: transparent;
   color: var(--nh-muted);
   font-weight: 600;
@@ -1575,7 +1575,7 @@ dialog .fh {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   background: var(--nh-bg);
-  border-radius: 12px;
+  border-radius: var(--studio-ui-radius-card);
   border: 1px solid var(--nh-line);
 }
 
@@ -1600,20 +1600,20 @@ dialog .fh {
 
 .ni-history .nh-score b {
   display: inline-block;
-  font-size: 23px;
+  font-size: var(--studio-number);
   line-height: 1.15;
   letter-spacing: -0.03em;
   margin-right: 3px;
 }
 
 .ni-history .nh-score span {
-  font-size: 16px;
+  font-size: var(--studio-control);
   letter-spacing: normal;
 }
 
 .ni-history .nh-track {
   height: 5px;
-  border-radius: 6px;
+  border-radius: var(--studio-ui-radius-inner);
   background: var(--nh-line);
   margin: 10px 0;
 }
@@ -1750,7 +1750,7 @@ dialog .fh {
   }
   .ni-history select {
     min-height: 44px;
-    font-size: 16px;
+    font-size: var(--studio-control);
   }
 }
 

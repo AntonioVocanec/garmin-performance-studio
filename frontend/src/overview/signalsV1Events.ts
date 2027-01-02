@@ -8,7 +8,7 @@ export const groups=[
   {label:'San i odmor',color:'var(--ui-violet)',icon:'moon'},
   {label:'Aktivnosti',color:'var(--ui-green)',icon:'run'},
   {label:'Dnevnik',color:'var(--ui-yellow)',icon:'pen'},
-  {label:'Unosi',color:'#80cfff',icon:'drop'}
+  {label:'Unosi',color:'var(--ui-blue)',icon:'drop'}
 ];
 type Group=0|1|2|3;
 export type FlowEntry={

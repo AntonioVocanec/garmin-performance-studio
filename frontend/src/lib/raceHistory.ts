@@ -1,8 +1,8 @@
 export const raceDistances = [
-  { key:'time5K', label:'5 km', prediction:'5K', km:5, color:'#69d7ef' },
-  { key:'time10K', label:'10 km', prediction:'10K', km:10, color:'#a3dfae' },
-  { key:'timeHalfMarathon', label:'Polumaraton', prediction:'Half marathon', km:21.0975, color:'#bea7ff' },
-  { key:'timeMarathon', label:'Maraton', prediction:'Marathon', km:42.195, color:'#f5c27b' },
+  { key:'time5K', label:'5 km', prediction:'5K', km:5, color:'var(--ui-blue)' },
+  { key:'time10K', label:'10 km', prediction:'10K', km:10, color:'var(--ui-green)' },
+  { key:'timeHalfMarathon', label:'Polumaraton', prediction:'Half marathon', km:21.0975, color:'var(--ui-violet)' },
+  { key:'timeMarathon', label:'Maraton', prediction:'Marathon', km:42.195, color:'var(--ui-yellow)' },
 ] as const;
 export type RaceKey = typeof raceDistances[number]['key'];
 export type RaceHistory = {through:string;from:string;rows:Array<{date:string}&Partial<Record<RaceKey,number>>>;source:string;partial:boolean};
@@ -92,7 +92,7 @@ export function createRaceHistory(root:HTMLElement,showCards:(selection:RaceSele
       });
     };
     for(const point of points){
-      const circle=svgEl('circle',{cx:x(point),cy:y(point.value),r:2.6,fill:metric.color,stroke:'#10191f','stroke-width':.8,'data-date':point.date,tabindex:0,role:'img','aria-label':`${labelDate(point.date)}: ${prediction(point)}`});
+      const circle=svgEl('circle',{cx:x(point),cy:y(point.value),r:2.6,fill:metric.color,stroke:'var(--ui-inset)','stroke-width':.8,'data-date':point.date,tabindex:0,role:'img','aria-label':`${labelDate(point.date)}: ${prediction(point)}`});
       const title=svgEl('title');title.textContent=`${labelDate(point.date)} · ${prediction(point)}`;circle.append(title);
       circle.addEventListener('keydown',event=>{const e=event as KeyboardEvent,index=points.indexOf(point),next=e.key==='Home'?0:e.key==='End'?points.length-1:e.key==='ArrowLeft'?Math.max(0,index-1):e.key==='ArrowRight'?Math.min(points.length-1,index+1):-1;if(next<0)return;e.preventDefault();inspect(points[next]);(svg.querySelectorAll('circle')[next] as SVGCircleElement)?.focus({preventScroll:true});});
       circle.addEventListener('pointerenter',()=>inspect(point));circle.addEventListener('focus',()=>inspect(point));circle.addEventListener('click',()=>inspect(point));svg.append(circle);

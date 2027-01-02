@@ -18,7 +18,11 @@
     const rows=new Map(yearHistory.map(r=>[r.date,{...r}]));
     for(const r of snapshot?.days??[]){
       const old=rows.get(r.date);rows.set(r.date,{date:r.date,
-        score:r.score??old?.score??null,strength:r.strength??old?.strength??null,endurance:r.endurance??old?.endurance??null,vo2:old?.vo2??r.vo2??null});
+        // A confirmed dated score owns its components, even when one is missing.
+        score:old?.score??r.score??null,
+        strength:old?.score!=null?old.strength:r.strength??old?.strength??null,
+        endurance:old?.score!=null?old.endurance:r.endurance??old?.endurance??null,
+        vo2:old?.vo2??r.vo2??null});
     }
     return [...rows.values()].sort((a,b)=>a.date.localeCompare(b.date));
   });
@@ -50,6 +54,8 @@
   let manualEnd = $state('');
   let manualMetric = $state<Metric>('score');
   const personalDays = $derived(windowDays(source, sourceEnd, personalSpan));
+  const profileDays = $derived(snapshot && snapshot.end<sourceEnd
+    ? windowDays(source,snapshot.end,personalSpan) : personalDays);
   const personalChartDays = $derived(!standalone && snapshot ? observedHillDays(personalDays, personalMetric) : personalDays);
   const personalDay = $derived(personalChartDays.some(d => d.date === personalDate) ? personalDate :
     personalChartDays.filter(d => d[!standalone && snapshot ? personalMetric : "score"] != null).at(-1)?.date ?? personalDays.filter(d => d.score != null).at(-1)?.date ?? sourceEnd);
@@ -252,7 +258,14 @@
     <p class="hill-history-note">{#if personalSpan>90}Godisnja arhiva prikazuje rezultat i sastavnice kad postoje. Profili aktivnosti nisu godisnje arhivirani.{:else}Arhiva prikazuje dostupne rezultate bez profila pojedinih aktivnosti.{/if}{#if !archiveOnly} <button type="button" onclick={()=>selectSpan(90)}>Profili za 90 dana</button>{/if}</p>
   {:else if snapshot}
     <div hidden={useCustom}>
-      <HillPersonal {snapshot} days={personalDays} selected={personalDay} onSelect={date => {chartDate = ''; personalDate = date;}} />
+      {#if snapshot.end<sourceEnd}
+        <p class="hill-history-note">Ocjena i graf uključuju novija mjerenja. Profili aktivnosti dostupni su do {dayLabel(snapshot.end,true)}</p>
+      {/if}
+      <HillPersonal {snapshot} days={profileDays} selected={personalDay} onSelect={date => {
+        chartDate = '';
+        if(!personalDays.some(row=>row.date===date))chosenSpan=90;
+        personalDate = date;
+      }} />
     </div>
   {/if}
 

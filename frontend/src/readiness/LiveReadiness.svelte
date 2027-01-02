@@ -4,11 +4,11 @@
   import { viewIsActive } from '../lib/dashboardViews';
   import { onRemoteNutritionChange } from '../lib/dailyNutritionCache';
   import TrainingReadiness from './TrainingReadiness.svelte';
-  import type { Archive } from './readiness';
+  import { contextName, scoreArchive, type Archive, type LocalScores } from './readiness';
 
   type Result = {
     snapshot: Archive|null, refreshing: boolean, stale: boolean, message: string|null, retryAfter:number;
-    snapshotSource?:string; scopeAvailable?:boolean; _noSourceRead?:boolean; localMeasurements?:{data:Array<{date:string;producer?:string;readings:Array<{timestampLocal:string;context:string;score:number}>}>} | null
+    snapshotSource?:string; scopeAvailable?:boolean; _noSourceRead?:boolean; localMeasurements?:LocalScores|null
   };
   let report = $state.raw<Result>();
   let snapshot = $state.raw<Archive>();
@@ -19,7 +19,10 @@
   let controller: AbortController | undefined;
   const pending = $derived(!failed && report?.refreshing);
   const localRows = $derived(report?.scopeAvailable===false ? [] : report?.localMeasurements?.data??[]);
-  const contextName = (v:string)=>({AFTER_WAKEUP_RESET:'Budenje',AFTER_POST_EXERCISE_RESET:'Nakon aktivnosti',UPDATE_REALTIME_VARIABLES:'Tijekom dana'}[v]??'Mjerenje');
+  let history = $state(false);
+  const recent = $derived(report?.scopeAvailable && report._noSourceRead && report.localMeasurements
+    ? scoreArchive(report.localMeasurements) : null);
+  const active = $derived(recent && (!snapshot || !history) ? recent : snapshot);
   const visible = () => !document.hidden && viewIsActive('performance') &&
     document.querySelector<HTMLDetailsElement>('#training-readiness-panel')?.open;
 
@@ -38,7 +41,10 @@
         failed = 'Dio podataka o spremnosti nije dostupan.';
         return;
       }
-      if (result._noSourceRead && result.scopeAvailable===false) snapshot=undefined;
+      if (result._noSourceRead && (!result.scopeAvailable || !result.snapshot)) {
+        snapshot=undefined;
+        history=false;
+      }
       else if (result.snapshot && result.snapshot.syncedAt !== snapshot?.syncedAt) snapshot = result.snapshot;
       report = result;
       failed = '';
@@ -90,12 +96,12 @@
       <p class="warning">Prikazujemo zadnje dostupne podatke.</p>
     {:else if !snapshot && !localRows.length && report}
       <p class="warning">Podaci o spremnosti trenutno nisu dostupni.</p>
-    {:else if !snapshot && localRows.length}
+    {:else if !snapshot && !recent && localRows.length}
       <p>Detaljna analiza trenutno nije dostupna.</p>
     {/if}
   </div>
 {#if localRows.length}
-  <details open={!snapshot} class="readiness-measurements">
+  <details open={!snapshot && !recent} class="readiness-measurements">
     <summary>Mjerenja spremnosti</summary>
     {#each [...localRows].reverse() as day}
       <div class="readiness-day">
@@ -111,9 +117,15 @@
     Osvježi spremnost{!pending && wait>0 ? ' ('+wait+' s)' : ''}
   </button>
 </div>
-{#if snapshot}
-  {#key snapshot.days[0].date}
-    <TrainingReadiness archive={snapshot}/>
+{#if recent && snapshot}
+  <div class="studio-source-tabs" role="group" aria-label="Izvor spremnosti">
+    <button type="button" aria-pressed={!history} onclick={()=>history=false}>Očitanja</button>
+    <button type="button" aria-pressed={history} onclick={()=>history=true}>Detaljna arhiva</button>
+  </div>
+{/if}
+{#if active}
+  {#key String(!!active.scoresOnly)+active.days[0].date}
+    <TrainingReadiness archive={active}/>
   {/key}
 {/if}
 

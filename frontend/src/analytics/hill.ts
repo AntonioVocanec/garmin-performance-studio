@@ -1,12 +1,12 @@
 import { shift } from '../lib/analyticsApi';
 
 export const zones = [
-  { start: 1, end: 24, name: 'Rekreacijski', color: '#ff8686' },
-  { start: 25, end: 49, name: 'Izazivač', color: '#ffaf64' },
-  { start: 50, end: 69, name: 'Trenirani trkači', color: '#6fe3ab' },
-  { start: 70, end: 84, name: 'Dobri trkači', color: '#73bbff' },
-  { start: 85, end: 94, name: 'Iskusni trkači', color: '#c19aff' },
-  { start: 95, end: 100, name: 'Elitni trkači', color: '#ff91cd' },
+  { start: 1, end: 24, name: 'Rekreacijski', color: 'var(--ui-rose)' },
+  { start: 25, end: 49, name: 'Izazivač', color: 'var(--ui-orange)' },
+  { start: 50, end: 69, name: 'Trenirani trkači', color: 'var(--ui-green)' },
+  { start: 70, end: 84, name: 'Dobri trkači', color: 'var(--ui-blue)' },
+  { start: 85, end: 94, name: 'Iskusni trkači', color: 'var(--ui-violet)' },
+  { start: 95, end: 100, name: 'Elitni trkači', color: 'var(--ui-action)' },
 ];
 
 export function zoneOf(score: number | null) {
@@ -15,10 +15,10 @@ export function zoneOf(score: number | null) {
 }
 
 export const metrics = {
-  score: { name: 'Hill Score', color: '#66e0ec', note: 'Ukupni rezultat' },
-  strength: { name: 'Snaga', color: '#ffbd7c', note: 'Intenzivni napori na uzbrdici' },
-  endurance: { name: 'Izdržljivost', color: '#81e1b4', note: 'Održavanje napora na duljem usponu' },
-  vo2: { name: 'VO₂ max', color: '#c6a9ff', note: 'Trkački VO₂ max u ml/kg/min' },
+  score: { name: 'Hill Score', color: 'var(--ui-teal)', note: 'Ukupni rezultat' },
+  strength: { name: 'Snaga', color: 'var(--ui-yellow)', note: 'Intenzivni napori na uzbrdici' },
+  endurance: { name: 'Izdržljivost', color: 'var(--ui-green)', note: 'Održavanje napora na duljem usponu' },
+  vo2: { name: 'VO₂ max', color: 'var(--ui-violet)', note: 'Trkački VO₂ max u ml/kg/min' },
 };
 export type Metric = keyof typeof metrics;
 export type Reading = { date: string } & Record<Metric, number | null>;

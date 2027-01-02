@@ -32,7 +32,7 @@ function paint(host,m) {
   chart.innerHTML=plot({id:'acute-history-band',labels:chartRows.map(r=>long.format(stamp(r.date))),
     axisLabels:chartRows.map(r=>short.format(stamp(r.date))),unit:'bod.',height:172,
     series:[{name:'Garmin Acute Load',color:'#d1f4ff',values:chartRows.map(r=>r.acute)}],
-    band:{name:'Optimalni raspon',color:'#66d888',opacity:.38,curved:true,format:v=>score.format(v),
+    band:{name:'Optimalni raspon',color:'var(--ui-green)',opacity:.38,curved:true,format:v=>score.format(v),
       values:chartRows.map(r=>r.band?{...r.band,note:r.bandState?position[r.bandState]:'Nema potvrđenog Acute Loada za usporedbu.'}:null)},
     showEmptyReference:true,connectMissing:true,avoidAxisLabelOverlap:true})
   host.replaceChildren(header,picker,chart,label,context)

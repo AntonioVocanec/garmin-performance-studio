@@ -111,7 +111,7 @@ a.fl-event{text-decoration:none;box-sizing:border-box}
   .flow .fl-event{grid-template-columns:38px 28px minmax(0,1fr) 12px;gap:7px}
   .fl-event i{width:28px;height:28px}
   .fl-event b{font-size:14px}
-  .fl-event time,.fl-event small{font-size:12px}
+  .fl-event time,.fl-event small{font-size:var(--studio-label)}
   .fl-item:before{left:59px}
   .fl-actions{margin-left:80px}
 }
@@ -119,8 +119,8 @@ a.fl-event{text-decoration:none;box-sizing:border-box}
   .fl-event>:global(svg){display:none}
   .fl-filters button{padding-inline:6px}
   .flow .fl-event{grid-template-columns:37px 28px minmax(0,1fr)}
-  .fl-item .fl-analysis{font-size:12px}
+  .fl-item .fl-analysis{font-size:var(--studio-label)}
 }
-.fl-event time small{display:block;color:var(--muted);font-size:11px;white-space:nowrap}
+.fl-event time small{display:block;color:var(--muted);font-size:var(--studio-label);white-space:nowrap}
 .fl-item{border-radius:var(--studio-ui-radius-control,10px)}
 </style>

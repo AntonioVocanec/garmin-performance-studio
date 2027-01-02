@@ -241,10 +241,11 @@ test('no sleep never implies a zero, failed and late responses cannot leak the w
 const report={ok:true,date,model:'test-model',approval:'a'.repeat(64),
   content:JSON.stringify({summary:{score:86,totalSeconds:27600},timelineSeconds:{levels:[[0,1200,1]]},
     metrics:{avgOvernightHrv:75},coachForNextNight:{actual:455}})};
-const answer={ok:true,date,model:report.model,analysis:{overview:'Ocjena sna je 86.',phases:'Tijekom noći bilo je nekoliko kraćih buđenja.',
+const answer={ok:true,date,model:report.model,saved:true,savedAt:'2026-01-02T08:13:00Z',changed:false,
+  fields:['summary','metrics','timelineSeconds','coachForNextNight'],analysis:{overview:'Ocjena sna je 86.',phases:'Tijekom noći bilo je nekoliko kraćih buđenja.',
   nextStep:'Za iduću noć planiraj 7 h 35 min sna.',limits:'Faze su procjena sata.'}};
 
-for(const width of [320,390,1366])test('AI izvještaj samo na zahtjev, uz potvrdu i bez trajnog odgovora · '+width,async({page},info)=>{
+for(const width of [320,390,1366])test('AI izvještaj samo na zahtjev, uz potvrdu i lokalno spremanje · '+width,async({page},info)=>{
   const {errors}=await setup(page);
   await page.setViewportSize({width,height:900});
   const actions:string[]=[];
@@ -286,10 +287,15 @@ for(const width of [320,390,1366])test('AI izvještaj samo na zahtjev, uz potvrd
   send();
   await expect(section).toContainText(answer.analysis.nextStep);
   await expect(section).toContainText('Garmin Connect');
+  await expect(section).toContainText('Spremljeno u OTKOR-u');
+  await expect(panel.getByRole('button',{name:/AI tumačenje.*Spremljeno/})).toBeVisible();
   await section.screenshot({path:info.outputPath('sleep-answer.png')});
   expect(await section.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(text=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes(text)),answer.analysis.overview)).toBe(false);
-  await page.locator('#date').evaluate((e:HTMLInputElement)=>{e.value='2026-01-01';e.dispatchEvent(new Event('change',{bubbles:true}))});
+  await command(page,'Zatvori').click();
+  await panel.getByRole('button',{name:/AI tumačenje.*Spremljeno/}).click();
+  await expect(section).toContainText(answer.analysis.nextStep);
+  await selectNight(page,'2026-01-01');
   await expect(section).toHaveCount(0);
   await expect(panel).not.toContainText(answer.analysis.nextStep);
   expect(actions).toEqual(['preview','preview','confirm']);
@@ -313,4 +319,52 @@ test('AI prekid traži ponovni pregled bez automatskog slanja',async({page})=>{
   await panel.getByRole('button',{name:'Ponovno pregledaj izvještaj'}).click();
   await expect(panel.getByRole('button',{name:/Pošalji/})).toBeVisible();
   expect(actions).toEqual(['preview','confirm','preview']);
+});
+
+for(const width of [320,390,1440])test('Spremljeno tumačenje pripada odabranoj noći i ostaje nakon neuspjeha '+width,async({page})=>{
+  const {errors}=await setup(page);
+  await page.setViewportSize({width,height:900});
+  const actions:string[]=[];
+  const old='2026-01-01';
+  let changed=false;
+  await page.route('**/api/analytics/sleep?**',r=>{
+    const params=new URL(r.request().url()).searchParams;
+    if(params.get('date')!==old||params.get('period')!=='1')return r.fallback();
+    return r.fulfill({json:{...night(old),savedInterpretation:{...answer,date:old,changed}}});
+  });
+  await page.route('**/api/analytics/sleep/interpret',r=>{
+    const action=r.request().headers()['x-studio-sleep'];
+    actions.push(action);
+    if(action==='preview')return r.fulfill({json:{...report,date:old}});
+    return r.fulfill({status:502,json:{ok:false,error:'Neuspjela nova analiza.'}});
+  });
+  await page.goto('/#sleep-analysis');
+  await expect(command(page,'AI tumačenje')).toBeVisible();
+  await selectNight(page,old);
+  const panel=page.locator('#sleep-interpretation');
+  await page.getByRole('button',{name:/AI tumačenje.*Spremljeno/}).press('Enter');
+  await expect(panel).toContainText(answer.analysis.overview);
+  await expect(panel.locator('time')).toHaveAttribute('datetime',answer.savedAt);
+  await expect(panel.locator('textarea')).toHaveCount(0);
+  await command(page,'Danas').click();
+  await expect(panel).toHaveCount(0);
+  await expect(command(page,'AI tumačenje')).toBeVisible();
+  await page.reload();
+  await expect(command(page,'AI tumačenje')).toBeVisible();
+  changed=true;
+  await selectNight(page,old);
+  await page.getByRole('button',{name:/AI tumačenje.*Starije/}).click();
+  await expect(panel).toContainText('Podaci o snu naknadno su se promijenili');
+  await expect(panel).toContainText(answer.analysis.overview);
+  expect(actions).toEqual([]);
+  await command(page,'Pripremi novo tumačenje').click();
+  await expect(panel).toContainText('zamijenit će spremljeno');
+  expect(actions).toEqual(['preview']);
+  await panel.getByRole('button',{name:/Pošalji OpenAI/}).click();
+  await expect(panel).toContainText('Neuspjela nova analiza.');
+  await command(page,'Prikaži spremljeno tumačenje').click();
+  await expect(panel).toContainText(answer.analysis.overview);
+  expect(actions).toEqual(['preview','confirm']);
+  expect(await page.locator(tool).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(errors).toEqual([]);
 });

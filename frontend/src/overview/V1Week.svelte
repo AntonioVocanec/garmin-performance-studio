@@ -292,13 +292,13 @@
 .v1-week :global(svg),.wk-modal :global(svg){flex:none}
 .wk-label .wk-info{width:32px;height:36px;margin-inline:-6px;display:grid;place-items:center}
 .wk-info:hover,.wk-actions a:hover,.wk-actions button:hover{filter:brightness(1.2)}
-.wk-what small{font-size:11px;color:var(--muted);margin-left:auto}
+.wk-what small{font-size:var(--studio-axis);color:var(--muted);margin-left:auto}
 .wk-stats dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .wk-stats dt{line-height:1.28}
 .wk-note button{min-height:40px;color:var(--mint);text-decoration:underline}
 .wk-actions a,.wk-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:var(--studio-ui-radius-control,10px);gap:6px;padding:8px 14px;background:var(--ui-raised);font-weight:600;font-size:14px;color:var(--mint);text-decoration:none}
 .wk-actions .wk-primary{background:var(--lime);color:var(--ui-bg)}
-.wk-help h3,.wk-modal section h3{font-size:17px;margin-bottom:6px}
+.wk-help h3,.wk-modal section h3{font-size:var(--studio-lead);margin-bottom:6px}
 .wk-help p,.wk-modal section p:not(.wk-note){color:var(--ui-soft);line-height:1.55}
 .wk-modal section{border-top:1px solid var(--line);padding-block:14px}
 .wk-modal section p{margin:5px 0}
@@ -311,7 +311,7 @@
 .wk-head{padding-right:40px;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}
 .wk-label{gap:var(--studio-ui-space-tight,10px);flex-wrap:wrap}
 .wk-label :global(svg){color:var(--mint)}
-.wk-label h2{font-size:21px}
+.wk-label h2{font-size:var(--studio-section)}
 .wk-label>span{font-size:14px;color:var(--muted);margin-left:5px}
 .wk-options{padding:3px;gap:2px;background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-card,14px)}
 .wk-options button{padding:8px 15px;color:var(--muted);font-size:13px;font-weight:600;min-height:36px;border-radius:var(--studio-ui-radius-control,10px)}
@@ -328,7 +328,7 @@
 .wk-day:hover{background:color-mix(in srgb,var(--wk-color) 13%,var(--ui-panel));border-color:var(--wk-color)}
 .wk-date{min-width:0;gap:5px;color:var(--muted);font-size:13px;font-weight:550}
 .wk-date b{font-weight:650;color:var(--ui-ink)}
-.wk-date i{font-style:normal;color:var(--wk-color);font-size:12px;margin-left:auto}
+.wk-date i{font-style:normal;color:var(--wk-color);font-size:var(--studio-axis);margin-left:auto}
 .wk-what{min-width:0;color:var(--wk-color);font-size:15px;letter-spacing:-.02em}
 .wk-what strong{font-weight:630}
 .wk-off strong{font-size:14px;font-weight:530}
@@ -336,7 +336,7 @@
 .wk-stats>div{border-left:1px solid var(--line);padding-left:clamp(10px,2.1cqw,38px)}
 .wk-stats>div:first-child{padding-left:1px;border:none}
 .wk-stats dt{color:var(--muted);font-size:13px;margin-bottom:2px}
-.wk-stats dd{font-size:clamp(17px,1.56cqw,22px);font-weight:650;letter-spacing:-.03em;line-height:1.23}
+.wk-stats dd{font-size:clamp(var(--studio-lead),1.56cqw,var(--studio-number));font-weight:650;letter-spacing:-.03em;line-height:1.23}
 .wk-stats>div:last-child dd{font-size:clamp(15px,1.47cqw,20px)}
 .wk-stats>div:nth-child(2) dd{color:var(--mint)}
 .wk-stats>div:nth-child(3) dd{color:var(--lime)}
@@ -344,7 +344,7 @@
 .wk-paging{justify-content:space-between;text-align:center}
 .wk-paging button{display:grid;place-items:center;min-height:var(--studio-ui-touch,44px);width:44px;flex:none;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control,10px);color:var(--mint)}
 .wk-paging button:disabled{opacity:.32;cursor:default}
-.wk-paging h3{font-size:19px}
+.wk-paging h3{font-size:var(--studio-section)}
 .wk-paging h3:first-letter{text-transform:uppercase}
 .wk-status{background:color-mix(in srgb,var(--wk-color) 8%,transparent);color:var(--wk-color);font-weight:640;margin:16px 0;padding:13px;border-radius:var(--studio-ui-radius-control,10px)}
 
@@ -352,11 +352,11 @@
 
 :global([data-density="compact"]) .wk-days{margin:9px 0}
 :global([data-density="compact"]) .wk-day{gap:5px;min-height:59px;padding-block:6px}
-:global([data-density="compact"]) .wk-stats dd{font-size:16px}
+:global([data-density="compact"]) .wk-stats dd{font-size:var(--studio-control)}
 @container(max-width:1060px){
   .wk-day{padding:9px 10px;gap:7px;min-height:67px}
   .wk-what{font-size:14px;gap:5px}
-  .wk-date i{font-size:11px}
+  .wk-date i{font-size:var(--studio-axis)}
 }
 @container(max-width:890px){
   .wk-date i{display:none}
@@ -372,36 +372,36 @@
 }
 @container(max-width:700px){
   .wk-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--studio-ui-space-2,8px);padding:8px 1px;text-align:center}
-  .wk-what,.wk-date{flex-direction:column;gap:3px;font-size:12px}
-  .wk-off strong{font-size:12px}
+  .wk-what,.wk-date{flex-direction:column;gap:3px;font-size:var(--studio-axis)}
+  .wk-off strong{font-size:var(--studio-axis)}
   .wk-date b{font-size:15px}
-  .wk-date span{font-size:11px}
+  .wk-date span{font-size:var(--studio-axis)}
   .wk-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:11px 0}
   .wk-stats>div:nth-child(4){padding-left:0;border:none}
   .wk-stats>div:nth-child(5){grid-column:span 2}
-  .wk-stats dt{font-size:12px}
-  .wk-stats dd{font-size:16px}
+  .wk-stats dt{font-size:var(--studio-axis)}
+  .wk-stats dd{font-size:var(--studio-control)}
 }
 @container(max-width:490px){
   .wk-label{gap:5px 8px}
-  .wk-label h2{font-size:19px}
+  .wk-label h2{font-size:var(--studio-section)}
   .wk-label>span{flex:1 0 100%;font-size:13px}
-  .wk-options button{font-size:12px;line-height:1.24;min-height:41px;padding:4px 2px}
+  .wk-options button{font-size:var(--studio-axis);line-height:1.24;min-height:41px;padding:4px 2px}
   .wk-days{gap:4px;margin:11px 0}
   .wk-day{border-radius:var(--studio-ui-radius-control,10px)}
   .wk-what strong{display:none}
-  .wk-what strong.distance{display:block;max-width:100%;font-size:11px;white-space:normal;line-height:1.15}
+  .wk-what strong.distance{display:block;max-width:100%;font-size:var(--studio-axis);white-space:normal;line-height:1.15}
   .wk-day{padding-inline:1px;justify-content:start}
   .wk-what :global(svg){width:17px;height:17px}
 }
 @container(max-width:320px){
-  .wk-options button{font-size:11px}
-  .wk-stats dt{font-size:11px}
+  .wk-options button{font-size:var(--studio-axis)}
+  .wk-stats dt{font-size:var(--studio-axis)}
   .wk-stats dd{font-size:14px}
   .wk-days{gap:2px}
-  .wk-date span{font-size:10px}
+  .wk-date span{font-size:var(--studio-axis)}
   .wk-stats>div{padding-left:6px}
 }
-@container(max-width:895px){.wk-what strong{font-size:12px}}
-@container(max-width:730px){.wk-what strong{font-size:11px}}
+@container(max-width:895px){.wk-what strong{font-size:var(--studio-label)}}
+@container(max-width:730px){.wk-what strong{font-size:var(--studio-label)}}
 </style>

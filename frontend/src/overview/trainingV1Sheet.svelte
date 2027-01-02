@@ -26,13 +26,13 @@
 <style>
   dialog.training-dialog{
     margin:auto;position:fixed;inset:0;padding:0;max-width:none;width:min(670px,calc(100vw - 22px));max-height:90dvh;
-    border-radius:18px;border:1px solid var(--ui-edge);background:var(--ui-panel);color:var(--ui-ink);box-shadow:0 20px 70px #0009;
+    border-radius:var(--studio-ui-radius-dialog);border:1px solid var(--ui-edge);background:var(--ui-panel);color:var(--ui-ink);box-shadow:var(--ui-popup);
     overscroll-behavior:contain;overflow:auto;line-height:1.45;overflow-wrap:anywhere;letter-spacing:normal
   }
   dialog::backdrop{background:var(--ui-scrim);backdrop-filter:blur(4px)}
   .summary{display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-panel,14px);border-bottom:1px solid var(--line);padding:12px 20px;position:sticky;top:0;background:var(--ui-panel);z-index:3}
-  .summary h2{margin:0;font-size:21px;line-height:1.2;font-weight:650;letter-spacing:-.03em}
+  .summary h2{margin:0;font-size:var(--studio-section);line-height:1.2;font-weight:650;letter-spacing:-.03em}
   button.dismiss{width:42px;height:42px;flex-shrink:0;display:grid;place-items:center;padding:0;background:var(--ui-raised);border:0;border-radius:var(--studio-ui-radius-card,14px);color:var(--ui-blue)}
   .body{padding:20px}
-  @media(max-width:600px){.summary{padding:10px 14px}.summary h2{font-size:19px}.body{padding:14px}}
+  @media(max-width:600px){.summary{padding:10px 14px}.summary h2{font-size:var(--studio-section)}.body{padding:14px}}
 </style>

@@ -190,7 +190,7 @@
      target:Number(chartGoal.targetKg),
      baseline:chartGoal.startedOn>=start?Number(chartGoal.startKg):undefined,
    }:undefined;
-   charts?.renderNutritionSeries('nutrition-weight-chart',filteredWeight,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
+   charts?.renderNutritionSeries('nutrition-weight-chart',filteredWeight,[{key:'weightKg',label:'Tjelesna masa',color:'var(--ui-blue)'}],
      'kg','Vaganja','records',{allowSingle:true,weightRange,weightGoal});
  });
  $effect(()=>{
@@ -203,8 +203,8 @@
        intake:summary.value,target:summary.target,
        comparisonTarget:note?null:summary.target,intakeNote:note};
    });
-   charts?.renderNutritionSeries('nutrition-macro-chart',points,[{key:'intake',label:metric.label,color:'#69d7ef'},
-     {key:'target',label:'Cilj',color:'#b9a2fa',dashed:true}],unitFor(metric.key),metric.label,'days',
+   charts?.renderNutritionSeries('nutrition-macro-chart',points,[{key:'intake',label:metric.label,color:'var(--ui-blue)'},
+     {key:'target',label:'Cilj',color:'var(--ui-violet)',dashed:true}],unitFor(metric.key),metric.label,'days',
      {allowSingle:true,buckets:grouping!=='day',bucketsLabel:groupedLabel,
        intakeStack:{intakeKey:'intake',targetKey:'comparisonTarget',aboveColor:nutrientStatus(metric.rule,1).color??'#6097dc'}});
  });
@@ -216,14 +216,14 @@
    const energyChartPoints=dailyColumns?energyPoints.map(point=>({
      ...point, comparableExpenditure:point.balance===null?null:point.expenditure,
    })):points;
-   charts?.renderNutritionSeries('nutrition-energy-chart',energyChartPoints,[{key:'intake',label:'Unos',color:'#69d7ef'},
-     {key:'expenditure',label:'Garmin ukupno',color:'#b9a2fa',dashed:dailyColumns},
+   charts?.renderNutritionSeries('nutrition-energy-chart',energyChartPoints,[{key:'intake',label:'Unos',color:'var(--ui-blue)'},
+     {key:'expenditure',label:'Garmin ukupno',color:'var(--ui-violet)',dashed:dailyColumns},
      ...(dailyColumns?[{key:'goal',label:'Cilj',color:'#f4c66b',referenceOnly:true}]:[])],'kcal','Unos i potrošnja','days',
      {...chartOptions,...(dailyColumns?{allowSingle:true,extraColumns:[
        {label:'Bilanca',value:point=>typeof point.delta==='number'?display(point.delta,true)+' kcal':'—'},
        {label:'Dnevnik',value:point=>String(point.state)},
      ],intakeStack:{
-       intakeKey:'intake',targetKey:'comparableExpenditure',aboveColor:'#ff9c9c',aboveLabel:'Iznad potrošnje',
+       intakeKey:'intake',targetKey:'comparableExpenditure',aboveColor:'var(--ui-rose)',aboveLabel:'Iznad potrošnje',
      }}:{})});
  });
  let detail=$state(''),selected=$state(''),fromSwap=$state(false);
@@ -488,7 +488,7 @@ button{min-height:var(--nutrition-touch,44px);min-width:0;border:1px solid trans
 .datepick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .datepick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .chev{flex-shrink:0;color:var(--cyan)}.chev.down{transform:rotate(90deg)}.chev.left{transform:rotate(180deg)}.chev.up{transform:rotate(-90deg)}
-.segments{display:flex;background:var(--bg);border-radius:13px;gap:2px;padding:3px}
+.segments{display:flex;background:var(--bg);border-radius:var(--studio-ui-radius-card);gap:2px;padding:3px}
 .segments button{font-weight:560;font-size:.84rem;border-color:transparent;color:var(--muted);padding:4px 11px}
 .segments button[aria-pressed=true]{color:var(--cyan);background:var(--ui-raised);border-color:var(--ui-edge)}
 .segments.periods button[aria-pressed=true]{box-shadow:inset 0 -2px var(--cyan)}
@@ -507,17 +507,17 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .context .ico{display:grid;place-items:center;color:var(--cyan)}
 .context:nth-of-type(2) .ico{color:var(--mint)}
 .context-text b{font-size:.9rem;font-weight:600}
-.context-text small{margin-top:2px;font-size:.78rem}
+.context-text small{margin-top:2px;font-size:var(--studio-label)}
 .context-n{font-size:1.13rem;line-height:1.28;white-space:nowrap;letter-spacing:-.02em;font-weight:655;text-align:right}
-.context-n small{display:inline;font-size:.77rem;letter-spacing:0}
+.context-n small{display:inline;font-size:var(--studio-label);letter-spacing:0}
 .reveal{border-radius:var(--nutrition-radius-card,14px);background:var(--ui-inset);margin-top:8px;padding:clamp(12px,2cqi,19px);font-size:.9rem}
 .compare{margin:0 0 10px}
 .mass-grid{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 0 3px;gap:4px}
 .mass-grid span{color:var(--muted);font-size:.8rem}
-.mass-grid b{display:block;font-size:1.08rem;color:var(--text)}
+.mass-grid b{display:block;font-size:var(--studio-lead);color:var(--text)}
 .matrix>div{display:grid;grid-template-columns:1.1fr 1.4fr 1.4fr .88fr;gap:5px;text-align:right;padding:.55rem 0;align-items:center;border-bottom:1px solid var(--line);font-size:.89rem}
 .matrix>div>*:first-child{text-align:left}
-.matrix>div:first-child,.matrix>div:last-child{font-size:.78rem;color:var(--muted)}
+.matrix>div:first-child,.matrix>div:last-child{font-size:var(--studio-label);color:var(--muted)}
 .matrix>div:last-child{border:0}
 .matrix>div b:last-child{color:var(--cyan)}
 .chart-heading{padding-top:1rem;border-top:1px solid var(--line);margin:1rem 0 .85rem}
@@ -528,13 +528,13 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .energy-results>div+div{border-color:var(--mint)}
 .energy-results h5{font-size:.89rem;color:var(--muted);margin:0 0 3px}
 .today-goal{font-variant-numeric:tabular-nums;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
-.today-goal h4{margin:0;font-size:1rem}
+.today-goal h4{margin:0;font-size:var(--studio-control)}
 .today-goal span,.today-goal p,.balance-math summary{font-size:var(--nutrition-text-detail,var(--text-detail))}
 .today-goal span,.balance-math summary{color:var(--cyan)}
 .today-goal strong{display:block;font-size:1.28rem;margin-top:6px}
 .today-goal p{margin:3px 0 0}
 .balance-math summary{cursor:pointer;min-height:var(--nutrition-touch,44px);padding:10px 0}
-.energy-results strong{font-size:1rem}
+.energy-results strong{font-size:var(--studio-control)}
 .energy-results p{font-size:var(--text-caption);margin:2px 0 0}
 .energy-results>div{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 @container(max-width:50rem){
@@ -551,27 +551,27 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 }
 @container(max-width:38rem){
  .pagebar{margin-bottom:7px;gap:0;font-size:.79rem}
- .pagebar label{font-size:.77rem}
+ .pagebar label{font-size:var(--studio-label)}
  .mainrange{margin:8px 0 12px;padding-bottom:9px}
  .composition{border-radius:var(--nutrition-radius-card,14px)}
  .periods button{white-space:normal;line-height:1.2;padding:3px 1px}
- .periods button span{display:block;font-size:.74rem}
+ .periods button span{display:block;font-size:var(--studio-label)}
  .segments.filter button{padding:4px 2px;font-size:.81rem}
  .energy-results{grid-template-columns:1fr}
- .context-n{font-size:1.03rem}
- .context-text small{font-size:.75rem}
+ .context-n{font-size:var(--studio-control)}
+ .context-text small{font-size:var(--studio-label)}
  .context-text b{font-size:.85rem}
  .context{gap:7px;padding:8px 9px}
  .context svg{width:18px}
  .context .chev{width:14px}
- .kpi-foot,.kpi-foot .text-btn{font-size:.75rem}
+ .kpi-foot,.kpi-foot .text-btn{font-size:var(--studio-label)}
  .kpi-foot{margin:5px 0 8px;gap:0}
- .matrix>div{font-size:.79rem}.matrix>div:first-child,.matrix>div:last-child,.matrix small{font-size:.72rem}
+ .matrix>div{font-size:var(--studio-label)}.matrix>div:first-child,.matrix>div:last-child,.matrix small{font-size:var(--studio-label)}
  .title h3{font-size:1.13rem}
  .matrix>div{grid-template-columns:1.15fr 1fr 1fr .95fr}
  .matrix>div:first-child>*{max-width:68px;justify-self:end}
  .matrix>div:first-child>*:first-child{justify-self:start}
- .chart-heading h3{font-size:1rem}
+ .chart-heading h3{font-size:var(--studio-control)}
  .reveal h3{font-size:.95rem}
 }
 @container(max-width:28rem){
@@ -584,16 +584,16 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 @container(max-width:22rem){
  .kpi-foot{margin:10px 0 2px}.kpi-foot .text-btn{margin:0 auto}
  .context .ico{display:none}.context{grid-template-columns:1fr auto auto}
- .context-text small{font-size:.72rem}
+ .context-text small{font-size:var(--studio-label)}
  .reveal{padding:9px}
  .datepick{gap:0}
- .matrix>div{font-size:.74rem}
- .title h3{font-size:1.03rem}
- .dates{font-size:.73rem}
+ .matrix>div{font-size:var(--studio-label)}
+ .title h3{font-size:var(--studio-control)}
+ .dates{font-size:var(--studio-label)}
 }
 .trends{container-type:inline-size;font-variant-numeric:tabular-nums;min-width:0;--violet:var(--ui-violet);--mint:var(--ui-green)}
 .composition{display:block;min-width:0}
-.title h3{margin:0;font-size:clamp(1.05rem,3cqi,1.35rem)}
+.title h3{margin:0;font-size:clamp(var(--studio-lead),3cqi,var(--studio-section))}
 .trends button:disabled{opacity:.5;cursor:default}
 .trends button:focus-visible,.datepick label:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
 .shortcut,.stat-note{display:inline-flex;align-items:center;gap:6px;color:var(--cyan);padding:2px}
@@ -602,7 +602,7 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .context[aria-expanded=true]{grid-row:1}
 .contexts .context{grid-row:1}
 .contexts .reveal :global(.daily-energy){background:transparent;padding:0;border:none}
-.contexts .reveal :global(.daily-energy .readings b),.contexts .reveal :global(.daily-energy .readings strong){font-size:1.2rem}
+.contexts .reveal :global(.daily-energy .readings b),.contexts .reveal :global(.daily-energy .readings strong){font-size:var(--studio-section)}
 .contexts .reveal :global(.daily-energy .forecast){padding:.75rem}
 .compare p,.weight p{margin:8px 0}
 .mainrange .dates,.weight small,.chart-heading span{font-size:var(--text-caption);color:var(--muted)}

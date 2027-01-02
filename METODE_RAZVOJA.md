@@ -31,6 +31,15 @@ Ovo pravilo vrijedi za svaki novi alat, poboljšanje, ispravak i novu metodu u P
 
 ## Izmjene
 
+### 2027-01-02 | OTKOR, sučelje, radar, lokalna mjerenja i San
+
+- P3 je ujednačio tipografiju, zaobljenja i boje kroz studioPalette.css, charts.ts i plots.js. Obavijesti Treninga koriste zajednički stil bez ukrasnih pruga. Kalendar Prehrane na uskom zaslonu stavlja tjedni podatak ispod datuma. Oprema u training/navigation.js odvaja aktivne, umirovljene i nepoznate stavke uz pretragu i tipkovnicu.
+- WeatherRadar.svelte i radarForecast.ts koriste istu paletu, prozirnost i legendu za snimke i prognozu. Pretvorba intenziteta služi samo boji. Ne mijenjati količine, vremena ili oznaku izvora. V1Weather zadržava visinu satne prognoze i dok se podaci učitavaju.
+- LiveReadiness i HillLive biraju novija datirana očitanja, a detaljne stare izvještaje prikazuju zasebno. Health Status i Spremnost dobivaju latestFetchedAt iz mcp_health_metrics.py i mcp_profile_extra.py. Za pokrivenost ostaje stariji fetchedAt. Nema promjene MCP radnika.
+- U app.py i sleep_ai.py pregled prije slanja mora proći zaštitu iz private_history_requests.py, uključenu i u instalaciju. San čuva samo posljednji uspješan odgovor po provjerenom profilu i datumu u privatnoj arhivi. Promjena sadržaja mjerenja označava ga starijim. Za slanje je uvijek potrebna nova potvrda. Otvaranje spremljenog rezultata ne traži ključ ni novi poziv. Ugovor dnevnog prikaza obuhvaća savedInterpretation ili na pogrešci interpretationUnavailable.
+- GPS-20270102-p3-01 aktiviran preko GPS-20270101-webkit-rail-03. Prošlo je 1.059 provjera, 20 provjera objave i dva kruga rada s 301 scenarijem, 564 kombinacije prikaza te 756 snimki po krugu. Posebno provjereni odgođena prognoza, ponovno otvaranje noći i neuspješna zamjena. Testovi vanjskog AI poziva koriste probne odgovore. Fizički mobitel i čitač zaslona nisu provjereni.
+- Razvojne alate birati prema zadatku i izričitoj želji korisnika. Svelte pomaže pri radu s komponentama, Impeccable pri dizajnu i pristupačnosti, Chrome DevTools MCP pri analizi rada preglednika u izdvojenom profilu s probnim podacima, a Superpowers pri traženju uzroka i provjeri izmjena. Projektni testovi i Playwright pokrivaju ponovljive scenarije, uključujući WebKit i Firefox. Ovi razvojni alati ne mijenjaju Garminov MCP ni ovisnosti aplikacije.
+
 ### 2027-01-01 | Povratak na Pregled i prvi pritisak na prečac
 
 - U Treningu je WebKit prijavljivao petlju pri povratku na Pregled. Promatranje visine prostora sada je vezano uz premještanje prečaca u računalni izbornik. Kad ga napuste, promatranje se prekida. Izvor je frontend/src/training/navigation.js.

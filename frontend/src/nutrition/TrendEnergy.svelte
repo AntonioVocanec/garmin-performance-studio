@@ -58,12 +58,12 @@
  .readings>div:last-child {text-align:right}
  .active::before,.rest::before {content:'';display:inline-block;width:.52rem;height:.52rem;background:var(--cyan);border-radius:50%;margin-right:.35rem}
  .rest::before,.energy-split {background:var(--mint)}
- .readings b,strong {font-size:clamp(1.15rem,4cqi,1.85rem);line-height:1.2;letter-spacing:-.03em}
+ .readings b,strong {font-size:clamp(var(--studio-lead),4cqi,var(--studio-figure));line-height:1.2;letter-spacing:-.03em}
  small {letter-spacing:normal}
  strong {color:var(--cyan)}
- .energy-split {height:6px;border-radius:6px;overflow:hidden}
+ .energy-split {height:6px;border-radius:var(--studio-ui-radius-inner);overflow:hidden}
  .energy-split div {background:var(--cyan);height:100%}
- .forecast {margin-top:1rem;border-radius:.75rem;padding:.8rem 1rem;background:color-mix(in srgb,var(--cyan) 6%,var(--surface))}
+ .forecast {margin-top:1rem;border-radius:var(--studio-ui-radius-card);padding:.8rem 1rem;background:color-mix(in srgb,var(--cyan) 6%,var(--surface))}
  .diary {margin-top:1rem;padding-top:.85rem;border-top:1px solid var(--line)}
  .diary p {gap:.25rem .5rem}
  .diary b {color:var(--text);font-size:.95rem;white-space:nowrap}

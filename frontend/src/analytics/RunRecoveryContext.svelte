@@ -289,9 +289,9 @@
  .effort .line b{color:var(--cyan)}
  .line{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
  h3,h4{margin:0;color:var(--text);font-size:18px;letter-spacing:-.02em}
- h4{margin-top:18px;font-size:16px}
+ h4{margin-top:18px;font-size:var(--studio-control)}
   .sauna-tip b{display:block;color:var(--ui-ink);font-weight:650;margin-bottom:4px}
-  .value{font-weight:650;letter-spacing:-.03em;font-size:24px;color:var(--signal);margin:7px 0 0}
+  .value{font-weight:650;letter-spacing:-.03em;font-size:var(--studio-number);color:var(--signal);margin:7px 0 0}
  small{color:var(--muted);font-size:13px;font-weight:450;letter-spacing:normal}
  p{margin:6px 0;color:var(--muted)}
  b,strong{color:var(--text)}
@@ -302,9 +302,9 @@
  .peers .line{margin:6px 0}
  .peers p,.peers .line{font-size:13px}
  ol{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;padding:0;list-style:none;margin:17px 0 3px}
- li{border-radius:7px;background:var(--surface-hi);color:var(--muted);text-align:center;padding:5px 0}
+ li{border-radius:var(--studio-ui-radius-control);background:var(--surface-hi);color:var(--muted);text-align:center;padding:5px 0}
  li.filled{background:color-mix(in srgb,var(--signal) 15%,var(--surface));color:var(--signal);font-weight:650}
- .track{position:relative;height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin:8px 0 3px}
+ .track{position:relative;height:10px;border-radius:var(--studio-ui-radius-inner);background:var(--line);overflow:hidden;margin:8px 0 3px}
  .track::after{content:'';position:absolute;inset:0 auto 0 50%;background:var(--text);width:2px}
  .track div{height:100%;background:var(--mint)}
  .rhythm::after,.study .track::after{display:none}
@@ -315,8 +315,8 @@
  .sample .track div{background:var(--cyan)}
  .sample.peak .track div{background:var(--mint)}
  .sample.peak b{color:var(--mint)}
- .sample small{font-size:12px}
- .model{padding:12px 14px;margin:12px 0;background:var(--surface-hi);border:1px solid var(--line);border-radius:12px}
+ .sample small{font-size:var(--studio-label)}
+ .model{padding:12px 14px;margin:12px 0;background:var(--surface-hi);border:1px solid var(--line);border-radius:var(--studio-ui-radius-card)}
  summary,a{cursor:pointer;color:var(--cyan);font-weight:600}
  summary{padding:7px 0}
  .scroll{overflow:auto}

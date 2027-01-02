@@ -224,7 +224,7 @@
   .sources,.top,.legend,.reading,.cursor,.toggle,button,.source {display:flex; align-items:center}
   .sources,.top {gap:var(--gap); flex-wrap:wrap; justify-content:space-between}
   .sources:not(:empty) {margin-bottom:var(--gap)}
-  .toggle {background:var(--ui-panel); border-radius:15px; padding:4px; border:1px solid var(--line); gap:3px; max-width:100%}
+  .toggle {background:var(--ui-panel); border-radius:var(--studio-ui-radius-dialog); padding:4px; border:1px solid var(--line); gap:3px; max-width:100%}
   .ox button {margin:0; justify-content:center; gap:var(--studio-ui-space-2,8px); min-height:var(--studio-ui-touch,44px); padding:8px 16px; border:none; font:inherit; font-weight:630; font-size:14px; border-radius:var(--studio-ui-radius-card,14px); background:transparent; color:var(--muted); cursor:pointer; box-shadow:none; width:auto}
   .ox button:enabled:hover {color:var(--ui-ink); background:var(--ui-raised)}
   .date-picker {display:flex; align-items:center; gap:4px; margin-top:8px}
@@ -243,7 +243,7 @@
   .ox :is(button,summary,select):focus-visible {outline:2px solid var(--ui-blue); outline-offset:1px}
   .source {color:var(--muted); gap:var(--studio-ui-space-2,8px); font-size:14px}
   .source:before {content:''; width:7px; height:7px; background:currentColor; border-radius:50%}
-  .card {background:var(--ui-panel); border:1px solid var(--line); padding:var(--pad); border-radius:21px}
+  .card {background:var(--ui-panel); border:1px solid var(--line); padding:var(--pad); border-radius:var(--studio-ui-radius-dialog)}
   .ox h2 {margin:0; font-size:clamp(20px,2.1cqw,26px); line-height:1.3; color:var(--ink); font-weight:650; letter-spacing:-.02em}
   .ox p,.dates,.context {margin:5px 0; color:var(--muted); font-size:15px; line-height:1.45}
   .context {font-size:13px}
@@ -251,13 +251,13 @@
   .stats>div {padding-left:clamp(12px,4cqw,52px); border-left:1px solid var(--line)}
   .stats>div:first-child {padding:0; border:none; color:var(--mint)}
   .stats span {font-size:14px; color:var(--muted)}
-  .stats strong {display:block; font-size:clamp(22px,3.2cqw,34px); font-weight:620; letter-spacing:-.04em; line-height:1.3; margin-top:3px}
+  .stats strong {display:block; font-size:clamp(var(--studio-number),3.2cqw,var(--studio-result)); font-weight:620; letter-spacing:-.04em; line-height:1.3; margin-top:3px}
   .stats small {font-size:.64em; letter-spacing:-.01em; font-weight:500; margin-left:.15em}
   .legend {gap:6px 16px; flex-wrap:wrap; font-size:14px; margin-bottom:8px}
   .legend .oxygen,.ox .legend button {display:flex; align-items:center; gap:var(--studio-ui-space-2,8px); color:var(--mint); font-weight:620}
   .ox .legend button {padding:4px 10px; color:var(--alt); border:1px solid var(--line); background:var(--ui-panel)}
   .ox .legend button[aria-pressed=false] {color:var(--muted)}
-  .legend :is(.oxygen,.alt):before {content:''; flex:none; width:16px; height:3px; border-radius:3px; background:currentColor}
+  .legend :is(.oxygen,.alt):before {content:''; flex:none; width:16px; height:3px; border-radius:var(--studio-ui-radius-mark); background:currentColor}
   .legend button[aria-pressed=false]:before {background:none; border-top:2px dashed}
   .change {color:var(--muted); margin-left:auto; font-size:13px}
   .cursor {margin-top:12px; background:var(--ui-panel); border-radius:var(--studio-ui-radius-card,14px); justify-content:space-between; padding:6px; gap:6px}
@@ -306,7 +306,7 @@
     .ox td,.ox th {padding:8px 3px}
   }
   @container(max-width:345px) {
-    .stats span {font-size:12px}
+    .stats span {font-size:var(--studio-label)}
     .stats strong {font-size:20px}
     .stats>div {padding-left:8px}
   }

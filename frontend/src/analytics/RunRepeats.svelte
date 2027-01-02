@@ -507,8 +507,8 @@
  .flag{color:var(--cyan);font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .trend b,.values b{color:var(--mint)}.tools,summary,.values{margin:.5rem 0}
  .chart{display:flex;align-items:end;gap:3px;overflow-x:auto;padding:.35rem 0}
- .bar{flex:1 0 26px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:104px;cursor:pointer;background:transparent;color:var(--muted);font:inherit;font-size:.8rem;border:1px solid transparent;border-radius:6px;padding:3px}
- .bar span{width:75%;border-radius:4px;background:var(--cyan);opacity:.55}.bar[aria-pressed=true]{border-color:var(--cyan);color:var(--text)}.bar[aria-pressed=true] span{opacity:1;background:var(--mint)}
+ .bar{flex:1 0 26px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:104px;cursor:pointer;background:transparent;color:var(--muted);font:inherit;font-size:.8rem;border:1px solid transparent;border-radius:var(--studio-ui-radius-inner);padding:3px}
+ .bar span{width:75%;border-radius:var(--studio-ui-radius-mark);background:var(--cyan);opacity:.55}.bar[aria-pressed=true]{border-color:var(--cyan);color:var(--text)}.bar[aria-pressed=true] span{opacity:1;background:var(--mint)}
  summary{cursor:pointer;color:var(--cyan);min-height:var(--studio-ui-touch,44px);align-content:center}
  select,button{max-width:100%;min-width:0;min-height:var(--studio-ui-touch,44px)}
 </style>

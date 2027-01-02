@@ -148,17 +148,17 @@
 <style>
   .hs-chart {position:relative; margin:12px 0 10px; height:216px; min-width:0}
   text {font:12px var(--studio-font); font-variant-numeric:tabular-nums; fill:var(--dim)}
-  .hs-chart .hs-point {position:absolute; top:0; height:100%; min-width:0; padding:0; border:0; border-radius:4px; background:transparent; cursor:pointer}
+  .hs-chart .hs-point {position:absolute; top:0; height:100%; min-width:0; padding:0; border:0; border-radius:var(--studio-ui-radius-mark); background:transparent; cursor:pointer}
   .hs-chart .hs-point:hover {background:color-mix(in srgb,var(--ui-blue) 3.9%,transparent)}
   .hs-chart .hs-point:focus-visible {outline:2px solid var(--ui-blue); outline-offset:0}
   .hs-tooltip {pointer-events:none;position:absolute;top:0;z-index:1;background:var(--ui-inset); border:1px solid var(--line-hs); padding:8px 10px;
-    color:var(--dim);font-size:13px;border-radius:var(--studio-ui-radius-control,10px);box-shadow:0 6px 16px #0005;width:218px;max-width:100%}
+    color:var(--dim);font-size:13px;border-radius:var(--studio-ui-radius-control,10px);box-shadow:var(--ui-popup);width:218px;max-width:100%}
   .hs-tooltip b {color:var(--ink)}
   .hs-tooltip.below {top:auto;bottom:2px}
   .history-key {display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--dim);font-size:13px}
   .history-key span {display:flex;align-items:center;gap:7px}
   .history-key i {width:8px;height:8px;border-radius:50%;background:var(--dim)}
   .history-key .within {background:var(--blue)}
-  .history-key .band {width:16px;height:10px;border:1px solid var(--blue);border-radius:2px;background:color-mix(in srgb,var(--blue) 16%,transparent)}
+  .history-key .band {width:16px;height:10px;border:1px solid var(--blue);border-radius:var(--studio-ui-radius-line);background:color-mix(in srgb,var(--blue) 16%,transparent)}
   .history-key .outlier {transform:rotate(45deg);border-radius:0;background:var(--orange)}
 </style>

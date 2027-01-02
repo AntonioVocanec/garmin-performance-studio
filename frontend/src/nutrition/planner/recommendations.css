@@ -26,7 +26,7 @@ header {
 }
 header span,
 .tag {
-  font-size: 12px;
+  font-size: var(--studio-label);
   letter-spacing: 0.04em;
   font-weight: 650;
   color: var(--c);
@@ -34,7 +34,7 @@ header span,
 article {
   background: var(--ui-panel);
   border: 1px solid var(--l);
-  border-radius: 19px;
+  border-radius: var(--studio-ui-radius-dialog);
   padding: 24px;
 }
 h1,
@@ -43,7 +43,7 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 25px;
+  font-size: var(--studio-number);
   letter-spacing: -0.4px;
 }
 h2 {
@@ -122,7 +122,7 @@ button[aria-pressed='true'] {
   gap: 4px;
 }
 #metrics b {
-  font-size: 21px;
+  font-size: var(--studio-section);
   color: var(--ui-ink);
 }
 #metrics button > span {
@@ -132,14 +132,14 @@ button[aria-pressed='true'] {
   height: 5px;
   width: 100%;
   background: var(--ui-edge);
-  border-radius: 4px;
+  border-radius: var(--studio-ui-radius-mark);
   margin: 6px 0;
 }
 .bar i {
   display: block;
   background: var(--c);
   height: 100%;
-  border-radius: 4px;
+  border-radius: var(--studio-ui-radius-mark);
 }
 #metrics button:nth-child(2) i {
   background: var(--ui-violet);
@@ -152,7 +152,7 @@ button[aria-pressed='true'] {
 }
 nav,
 .segment {
-  border-radius: 12px;
+  border-radius: var(--studio-ui-radius-card);
   background: var(--ui-inset);
   padding: 4px;
 }
@@ -218,7 +218,7 @@ label select {
   line-height: 1.32;
 }
 .dish b {
-  font-size: 16px;
+  font-size: var(--studio-control);
 }
 #grid strong {
   margin-top: auto;
@@ -245,7 +245,7 @@ article > details {
 output {
   color: var(--c);
   font-weight: bold;
-  font-size: 16px;
+  font-size: var(--studio-control);
 }
 input[type='range'] {
   grid-column: 1/-1;
@@ -368,7 +368,7 @@ summary:focus-visible {
     font-size: 13px;
   }
   h1 {
-    font-size: 21px;
+    font-size: var(--studio-section);
   }
   nav {
     gap: 1px;
@@ -407,7 +407,7 @@ summary:focus-visible {
     padding: 7px 1px;
   }
   .table small {
-    font-size: 11px;
+    font-size: var(--studio-label);
   }
   .table > span small {
     display: block;

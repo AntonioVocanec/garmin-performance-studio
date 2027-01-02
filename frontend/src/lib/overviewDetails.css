@@ -1,6 +1,6 @@
 /* Keep the optional tools light and avoid stacking card borders on small screens. */
 #overview-details > summary .section-disclosure-title {
-  font-size: 1rem;
+  font-size: var(--studio-control);
 }
 #overview-details .overview-future-note[hidden],
 #overview-details .overview-future-note + [hidden] {

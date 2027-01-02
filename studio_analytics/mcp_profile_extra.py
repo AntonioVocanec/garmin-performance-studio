@@ -508,7 +508,8 @@ def health_status(core,through,owner,*,directory=None):
         days.append(dict(date=date,readings=readings,outliers=outliers,
                          sourceCoverage=record['coverage'] if record else 'unknown',source='Garmin MCP' if record else None))
     if not available or core.garmin_mcp_source.client.current_scope()!=owner:return None
-    return dict(ok=True,through=str(through),days=days,fetchedAt=min(stamps),stale=True,partial=not complete,
+    return dict(ok=True,through=str(through),days=days,fetchedAt=min(stamps),
+                latestFetchedAt=max(stamps,key=archive._instant),stale=True,partial=not complete,
                 measuredOnly=False,baselinesAvailable=True,_noSourceRead=True)
 
 

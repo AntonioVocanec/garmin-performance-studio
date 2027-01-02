@@ -92,13 +92,13 @@
  .guide span::before{content:'';display:block;width:1.05rem;border-top:2px solid var(--cyan)}
  .guide span+span::before{border-top:2px dashed var(--ui-violet)}
  .chart{display:grid;grid-template-columns:2.55rem minmax(0,1fr);align-items:start;gap:.1rem}
- .axis{position:relative;height:185px;color:var(--muted);font-size:.77rem}
+ .axis{position:relative;height:185px;color:var(--muted);font-size:var(--studio-label)}
  .axis span{position:absolute;right:.25rem;transform:translateY(-50%)}
  .axis small{position:absolute;right:.25rem;bottom:.6rem}
  .viewport{overflow-x:auto;min-width:0;scrollbar-width:thin}
  .plot{position:relative;height:185px}
- svg{display:block;max-width:none;font-size:.75rem}
+ svg{display:block;max-width:none;font-size:var(--studio-label)}
  button{position:absolute;top:0;bottom:0;background:transparent;border:none;cursor:pointer;padding:0}
- button:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px;border-radius:.5rem}
+ button:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px;border-radius:var(--studio-ui-radius-control)}
  small,p{color:var(--muted);font-size:var(--text-caption)}
 </style>

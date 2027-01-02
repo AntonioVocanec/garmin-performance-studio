@@ -23,7 +23,7 @@
   container:stock / inline-size;
  }
  .stock-title{display:flex;align-items:center;min-width:0;gap:var(--nutrition-space-2,8px)}
- .stock-title h3{margin:0;font-size:1rem;font-weight:650;line-height:1.3}
+ .stock-title h3{margin:0;font-size:var(--studio-control);font-weight:650;line-height:1.3}
  .stock-count{
   color:var(--text);font-size:var(--nutrition-text-detail,var(--text-detail));font-weight:650;line-height:1.5;font-variant-numeric:tabular-nums;
  }

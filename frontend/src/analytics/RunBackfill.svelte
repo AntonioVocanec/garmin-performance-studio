@@ -190,13 +190,13 @@
  .priority small{margin:0}
  .dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7rem,100%),1fr));gap:.3rem;font-size:.85rem}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.5rem}
- .grid span{background:color-mix(in srgb,var(--ui-teal) 3.9%,transparent);border-radius:.5rem;padding:.5rem;font-size:.85rem}
+ .grid span{background:color-mix(in srgb,var(--ui-teal) 3.9%,transparent);border-radius:var(--studio-ui-radius-control);padding:.5rem;font-size:.85rem}
  b{display:block;color:var(--mint)}button{max-width:100%;white-space:normal}
  summary{color:var(--cyan);cursor:pointer;padding:.6rem 0}
  progress{width:100%;accent-color:var(--mint)}
  h4{scroll-margin-top:1rem}
  label{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
- select{min-height:var(--studio-ui-touch,44px);background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:.4rem;font:inherit}
+ select{min-height:var(--studio-ui-touch,44px);background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control);padding:.4rem;font:inherit}
  div{display:flex;gap:.5rem;flex-wrap:wrap;align-items:end}
  small{display:block;color:var(--muted);margin:.65rem 0}
 </style>

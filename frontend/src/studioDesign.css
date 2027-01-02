@@ -9,13 +9,10 @@
  --studio-ui-space-4:16px;
  --studio-ui-space-5:20px;
  --studio-ui-space-6:24px;
- --studio-ui-radius-control:9px;
- --studio-ui-radius-card:14px;
- --studio-ui-radius-dialog:16px;
  --studio-ui-touch:44px;
  --studio-ui-panel-padding:16px;
  --studio-ui-dialog-width:40rem;
- --studio-ui-text-detail:var(--text-detail);
+ --studio-ui-text-detail:var(--studio-caption);
  --bg:var(--ui-bg);
  --surface:var(--ui-panel);
  --surface-hi:var(--ui-raised);
@@ -33,6 +30,44 @@
  scrollbar-color:var(--ui-stroke) var(--ui-bg);
  scroll-padding-block:16px calc(88px + env(safe-area-inset-bottom));
  background:var(--ui-bg);
+}
+/* Local data sources and equipment groups use the same keyboard-visible selection. */
+.studio-source-tabs {
+ display:flex;flex-wrap:wrap;gap:0 var(--studio-ui-space-4);
+ margin-bottom:var(--studio-ui-space-3);border-bottom:1px solid var(--ui-edge)
+}
+.studio-source-tabs[hidden],.studio-source-tabs button[hidden],.gear-status-group[hidden] {display:none}
+.studio-source-tabs button {
+ display:inline-flex;align-items:center;gap:6px;min-height:var(--studio-ui-touch);padding:4px 2px;
+ color:var(--ui-soft);background:transparent;border:0;border-bottom:2px solid transparent;
+ border-radius:0;font:550 var(--studio-caption)/1.4 var(--studio-font);cursor:pointer;
+ transition:color var(--studio-ease),border-color var(--studio-ease)
+}
+.studio-source-tabs button:is([aria-selected=true],[aria-pressed=true]) {
+ font-weight:680;color:var(--ui-ink);border-bottom-color:currentColor
+}
+.studio-source-tabs button:hover {color:var(--ui-ink)}
+#health-status-root>.studio-source-tabs {padding-inline:var(--studio-ui-space-panel)}
+
+/* Reading notes share a quiet surface. Keep controls and tables full width. */
+.training-note {
+ min-width:0;
+ padding:var(--studio-ui-space-3) var(--studio-ui-space-4);
+ border-radius:var(--studio-ui-radius-card);
+ background:var(--ui-raised);
+ font-size:var(--studio-body);
+ line-height:1.5;
+ overflow-wrap:anywhere;
+}
+.training-note :is(p,small) {max-inline-size:66ch;text-wrap:pretty}
+.training-note :is(.note-heading,[role=status] > strong) {
+ display:block;
+ max-inline-size:60ch;
+ font-size:var(--studio-lead);
+ font-weight:650;
+ line-height:1.3;
+ letter-spacing:-.02em;
+ text-wrap:balance;
 }
 body {font:450 var(--studio-body)/1.5 var(--studio-font);background:var(--bg);color:var(--text);accent-color:var(--ui-action);caret-color:var(--ui-action)}
 ::selection {background:var(--ui-action);color:var(--ui-on-action)}
@@ -204,7 +239,7 @@ body {font:450 var(--studio-body)/1.5 var(--studio-font);background:var(--bg);co
 .shell .v1 .v1-heading {letter-spacing:-.025em;font-size:var(--studio-section)}
 .shell .v1 .summary-buttons .v1-link {color:var(--ui-action);font-weight:550}
 #run-analysis-panel .new-insights dialog:modal {box-shadow:var(--ui-popup)}
-.shell .refresh-indicator .refresh-ring span{font-size:11px;font-weight:600}
+.shell .refresh-indicator .refresh-ring span{font-size:var(--studio-label);font-weight:600}
 #run-analysis-panel .new-insights .osm-credit {color:var(--ui-ink);background:var(--ui-panel)}
 .shell :where(.panel,.person-profile,.nutrition) a:not([class]) {color:var(--ui-action)}
 .shell .nutrition .btn.nutrition-primary:not(:disabled) {background:var(--ui-action);color:var(--ui-on-action);border:1px solid transparent}
@@ -237,7 +272,7 @@ body {font:450 var(--studio-body)/1.5 var(--studio-font);background:var(--bg);co
 @media(max-width:540px){
  body[data-ps=performance] .shell #ps-mobile a,.app-frame #ps-mobile a,.app-frame #ps-mobile button{min-width:44px;padding-inline:4px}
  .shell .refresh-indicator[data-state] {gap:8px;justify-content:flex-start;padding:0;margin-bottom:6px}
- .shell .refresh-indicator .refresh-copy small,.shell .refresh-indicator .refresh-copy strong{font-size:12px}
+ .shell .refresh-indicator .refresh-copy small,.shell .refresh-indicator .refresh-copy strong{font-size:var(--studio-label)}
  .shell .topbar {padding-bottom:8px}
  .shell #app-content #run-analysis-panel > summary{min-height:36px;padding:0 0 4px}
 }

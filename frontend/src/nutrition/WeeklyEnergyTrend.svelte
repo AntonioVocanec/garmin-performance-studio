@@ -23,6 +23,6 @@
  .energy-week div {display:grid;grid-row:span 3;grid-template-rows:subgrid;gap:.2rem;align-items:end}
  .energy-week div+div {border-left:1px solid var(--line);padding-left:clamp(.3rem,2cqi,1.6rem)}
  b {font-size:clamp(.91rem,3cqi,1.38rem);color:var(--text);overflow-wrap:anywhere}
- b span{font-size:.77rem;color:var(--muted);font-weight:500;display:inline-block}
- @container(max-width:23rem){.energy-week {font-size:.75rem}}
+ b span{font-size:var(--studio-label);color:var(--muted);font-weight:500;display:inline-block}
+ @container(max-width:23rem){.energy-week {font-size:var(--studio-label)}}
 </style>

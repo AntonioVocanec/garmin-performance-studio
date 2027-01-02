@@ -341,6 +341,7 @@ class Archive(unittest.TestCase):
         self.save('health_status',dict(start_date=PRIOR,end_date=DAY))
         output=local.health_status(self.core,TODAY,self.owner)
         self.assertEqual(len(output['days']),56)
+        self.assertEqual(output['latestFetchedAt'],output['fetchedAt'])
         self.assertEqual(output['days'][-2]['sourceCoverage'],'unknown')
         self.assertEqual(output['days'][-1]['readings']['respiration']['value'],13.125)
         self.assertEqual(output['days'][-1]['readings']['respiration']['low'],11)

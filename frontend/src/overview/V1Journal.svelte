@@ -373,6 +373,6 @@
   input{width:100%;height:34px;accent-color:var(--mint)}
   .scale{margin-bottom:15px}
   .scale button{font-size:13px}
-  textarea,select{display:block;width:100%;margin:9px 0;padding:12px;background:var(--ui-panel);border:1px solid var(--ui-edge);color:inherit;font:inherit;font-size:16px;font-weight:400;border-radius:var(--studio-ui-radius-card,14px);resize:vertical}
+  textarea,select{display:block;width:100%;margin:9px 0;padding:12px;background:var(--ui-panel);border:1px solid var(--ui-edge);color:inherit;font:inherit;font-size:var(--studio-control);font-weight:400;border-radius:var(--studio-ui-radius-card,14px);resize:vertical}
   p{color:var(--muted);margin:0 0 16px;font-size:14px}p[role=alert]{color:var(--ui-yellow);margin-top:12px}
 </style>

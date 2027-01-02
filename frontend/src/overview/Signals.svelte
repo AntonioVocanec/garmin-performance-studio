@@ -7,9 +7,9 @@
   const metrics=$derived([
     {key:'totalSeconds',icon:'moon',color:'#c0afff',name:'San',number:duration(h.totalSeconds),unit:'',dest:'lab-recovery-panel-sleep',
       detail:h.sleepScore!=null?'Ocjena '+fmt(h.sleepScore,' / 100'):'Nema ocjene',series:trend(s.payload,'sleepSeconds')},
-    {key:'bodyBattery',icon:'bolt',color:'#84e6bb',name:'Body Battery',number:fmt(h.bodyBattery),unit:'/ 100',dest:'body-battery-day',
+    {key:'bodyBattery',icon:'bolt',color:'var(--ui-green)',name:'Body Battery',number:fmt(h.bodyBattery),unit:'/ 100',dest:'body-battery-day',
       detail:h.batteryPoints.length?'Zadnji uzorak · '+h.batteryPoints.at(-1)?.time:'Energija tijekom dana',series:h.batteryPoints.map(p=>p.level)},
-    {key:'hrvLastNight',icon:'pulse',color:'#6bd9f4',name:'Noćni HRV',number:fmt(h.hrvLastNight),unit:'ms',dest:'lab-recovery-panel-baseline',
+    {key:'hrvLastNight',icon:'pulse',color:'var(--ui-blue)',name:'Noćni HRV',number:fmt(h.hrvLastNight),unit:'ms',dest:'lab-recovery-panel-baseline',
       detail:s.insight?.hrvMedian!=null?'Medijan '+fmt(s.insight.hrvMedian,' ms',1):'Bez osobne baze',series:trend(s.payload,'hrv')},
     {key:'restingHeartRate',icon:'heart',color:'#ffa49b',name:'Puls u mirovanju',number:fmt(h.restingHeartRate),unit:'bpm',dest:'lab-recovery-panel-baseline',
       detail:s.insight?.restingMedian!=null?'Medijan '+fmt(s.insight.restingMedian,' bpm',1):'Bez osobne baze',series:trend(s.payload,'restingHeartRate')}
@@ -47,7 +47,7 @@
   .ov-param{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--ui-soft)}
   .ov-param :global(svg),.ov-signals .ov-between svg{color:var(--signal)}
   .ov-signals .ov-between svg{width:32%;max-width:95px;flex-shrink:0}
-  .ov-signals b{font-size:clamp(1.35rem,2.1vw,2.1rem);color:var(--ui-ink);letter-spacing:-.035em;line-height:1.15}
+  .ov-signals b{font-size:clamp(var(--studio-section),2.1vw,var(--studio-result));color:var(--ui-ink);letter-spacing:-.035em;line-height:1.15}
   .ov-signals small{font-weight:500;letter-spacing:normal}
   :global(.ov[data-mode="trening"]) .ov-signals{grid-template-columns:repeat(4,minmax(0,1fr))}
   @container(max-width:188px){
@@ -59,5 +59,5 @@
     :global(.ov[data-mode="trening"]) .ov-signals{grid-template-columns:repeat(2,minmax(0,1fr))}
     .ov-signals .ov-card{padding:14px}
   }
-  @media(max-width:360px){.ov-signals .ov-card{padding:10px}.ov-param{font-size:12px}}
+  @media(max-width:360px){.ov-signals .ov-card{padding:10px}.ov-param{font-size:var(--studio-label)}}
 </style>

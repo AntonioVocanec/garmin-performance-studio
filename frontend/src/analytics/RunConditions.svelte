@@ -388,7 +388,7 @@
  .note{font-weight:400;color:var(--muted)}
  .halves .result,.half-grid dd:not(.note){font-size:var(--studio-ui-text-detail,var(--text-detail))}
  .split-note{grid-column:1/-1;font-size:var(--text-caption)}
- h4{font-size:.98rem}
+ h4{font-size:var(--studio-control)}
  ol{list-style:none;padding:0}
  li{grid-template-columns:1fr 2fr 4fr;align-items:center;border-top:1px solid var(--line);padding:.6rem 0}
  .km small,.flow small,dt{font-size:var(--text-caption)}

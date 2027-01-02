@@ -17,7 +17,7 @@
     const values = points;
     if (!host || values.length<2) return;
     renderLineChart(host.id,values,'score',{
-      color:'#87e8cb',height:150,dateKey:'date',unit:' ml O₂/kg/km',formatValue:numberText,
+      color:'var(--ui-green)',height:150,dateKey:'date',unit:' ml O₂/kg/km',formatValue:numberText,
       ariaLabel:'Garmin Running Economy u ml O₂/kg/km'
     },'Garmin Running Economy');
     return ()=>disposeChartsInside(host);
@@ -68,16 +68,16 @@
 </div>
 
 <style>
-  :global(article.running-economy-panel){background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:21px;padding:clamp(16px,1.55vw,24px);min-width:0}
+  :global(article.running-economy-panel){background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-dialog);padding:clamp(16px,1.55vw,24px);min-width:0}
   .running-economy-summary{font:15px/1.45 var(--studio-font);color:var(--ui-soft);container-type:inline-size;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   .running-economy-summary :global(:focus-visible){outline:2px solid var(--ui-blue);outline-offset:2px}
-  h3{margin:0;color:var(--ui-ink);font-size:21px;letter-spacing:-.03em}
+  h3{margin:0;color:var(--ui-ink);font-size:var(--studio-section);letter-spacing:-.03em}
   .row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:12px 0;font-size:14px}
-  .value strong{color:var(--ui-ink);font-size:42px;letter-spacing:-.035em;line-height:1.2;margin-right:5px}
+  .value strong{color:var(--ui-ink);font-size:var(--studio-score);letter-spacing:-.035em;line-height:1.2;margin-right:5px}
   #running-economy-classification{color:var(--ui-violet)}
   .metrics{display:grid;grid-template-columns:1fr 1fr;gap:var(--studio-ui-space-3,12px);border-block:1px solid var(--ui-edge);padding:12px 0;margin-bottom:12px;font-size:13px}
   .metrics>div{display:flex;flex-direction:column;justify-content:space-between;gap:3px}
-  b{color:var(--ui-ink);font-size:16px}
+  b{color:var(--ui-ink);font-size:var(--studio-control)}
   .better,a{color:var(--ui-teal)}
   .caption{color:var(--ui-ink);font-size:14px}
   .running-economy-summary :global(.chart-context){display:flex;flex-wrap:wrap;gap:0 10px;color:var(--ui-soft);font-size:13px;margin:2px 0 0}
@@ -92,5 +92,5 @@
   a{display:flex;justify-content:space-between;align-items:center;gap:var(--studio-ui-space-2,8px);min-height:var(--studio-ui-touch,44px);font-weight:650;text-decoration:none;border-top:1px solid var(--ui-edge);padding-top:6px}
   a span{font-size:22px}
   a:hover{text-decoration:underline}
-  @container(max-width:340px){.metrics{gap:var(--studio-ui-space-2,8px);font-size:12px}.metrics b{font-size:14px}.row{font-size:13px}}
+  @container(max-width:340px){.metrics{gap:var(--studio-ui-space-2,8px);font-size:var(--studio-label)}.metrics b{font-size:var(--studio-caption)}.row{font-size:var(--studio-label)}}
 </style>

@@ -1,5 +1,5 @@
 :where(#run-analysis-panel) .new-insights {
-&{font-family:var(--studio-font);--text:var(--ui-ink);--accent:var(--ui-teal);--muted:var(--ui-soft);color-scheme:var(--ui-scheme);color:var(--text);-webkit-font-smoothing:antialiased;font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums;min-width:0}
+&{font-family:var(--studio-font);--text:var(--ui-ink);--accent:var(--ui-teal);--muted:var(--ui-soft);color-scheme:var(--ui-scheme);color:var(--text);-webkit-font-smoothing:antialiased;font-size:var(--studio-body);line-height:1.45;font-variant-numeric:tabular-nums;min-width:0}
 *{box-sizing:border-box}
 button,select{font:inherit;color:inherit;cursor:pointer}
 button{border:none;background:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0}
@@ -11,20 +11,20 @@ h1,h2,h3,p,dl,dd{margin:0}
 h2,h3{font-weight:660;letter-spacing:-.03em}
 h2{display:flex;align-items:center;gap:10px;font-size:20px}
 h2 svg{color:var(--tone)}
-h3{font-size:16px}
+h3{font-size:var(--studio-control)}
 summary{cursor:pointer}
 .outer{width:100%;margin:auto}
 .line,.seg,.tabs,.guide span,.numbers{display:flex;align-items:center}
 .line{justify-content:space-between}
 
-.origin,.guide{color:var(--muted);font-size:12px}
+.origin,.guide{color:var(--muted);font-size:var(--studio-label)}
 .origin{text-align:right}
 .seg{padding:3px;gap:3px;border:1px solid var(--ui-edge);background:var(--ui-inset);border-radius:10px;width:fit-content}
-.seg button,.tabs button{padding:0 12px;font-size:13px;min-height:32px;font-weight:560;color:var(--muted);border-radius:7px;line-height:1.3}
+.seg button,.tabs button{padding:0 12px;font-size:13px;min-height:32px;font-weight:560;color:var(--muted);border-radius:var(--studio-ui-radius-control);line-height:1.3}
 .seg button[aria-pressed=true]{color:var(--ui-ink);background:var(--ui-edge)}
 .seg button:hover,.tabs button:hover,.jump:hover{color:var(--ui-ink)}
 .jump{font-weight:580;font-size:13px;color:var(--accent);padding:4px 0}
-.report{margin:12px 0 18px;font-size:14px;border:1px solid color-mix(in srgb,var(--ui-edge) 69%,transparent);border-radius:12px;background:var(--ui-panel)}
+.report{margin:12px 0 18px;font-size:14px;border:1px solid color-mix(in srgb,var(--ui-edge) 69%,transparent);border-radius:var(--studio-ui-radius-card);background:var(--ui-panel)}
 .report summary,.report summary>span{display:flex;align-items:center;gap:10px}
 .report summary{padding:13px 20px;gap:clamp(20px,4.2vw,80px);list-style:none;color:var(--ui-soft)}
 .report summary::-webkit-details-marker{display:none}
@@ -32,7 +32,7 @@ summary{cursor:pointer}
 .report-title svg{color:var(--accent)}
 .report .diff{margin-left:auto;font-size:13px;color:var(--ui-yellow)}
 .report[open] .diff svg{transform:rotate(90deg)}
-.report summary samp{font:inherit;font-weight:650;color:var(--ui-ink);font-size:16px}
+.report summary samp{font:inherit;font-weight:650;color:var(--ui-ink);font-size:var(--studio-control)}
 .report summary small{color:var(--ui-soft);font-size:13px}
 .report-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 34px;border-top:1px solid var(--ui-edge);padding:18px 22px 23px}
 .report-body p{font-size:14px;line-height:1.62;color:var(--ui-soft);margin-top:8px}
@@ -63,10 +63,10 @@ summary{cursor:pointer}
 .view-options{margin:29px 0 15px}
 .group>.line{margin-bottom:20px}
 .content{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:25px;align-items:start}
-.facts h3{font-weight:550;font-size:12px;letter-spacing:0;margin:0 0 11px}
+.facts h3{font-weight:550;font-size:var(--studio-label);letter-spacing:0;margin:0 0 11px}
 .facts dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.facts dt{color:var(--ui-soft);font-size:12px;margin-bottom:2px}
-.facts dd{font-size:16px;font-weight:630;line-height:1.3}
+.facts dt{color:var(--ui-soft);font-size:var(--studio-label);margin-bottom:2px}
+.facts dd{font-size:var(--studio-control);font-weight:630;line-height:1.3}
 .detail-charts{border-left:1px solid var(--ui-edge);padding-left:23px}
 .detail-charts .tabs{margin-top:0}
 .detail-charts h3{margin:23px 0 15px;font-size:14px}
@@ -86,17 +86,17 @@ summary{cursor:pointer}
   .map-space{min-height:350px}
 }
 @media(max-width:650px){
-  .card{padding:15px 14px;border-radius:13px;margin-bottom:13px}
+  .card{padding:15px 14px;border-radius:var(--studio-ui-radius-card);margin-bottom:13px}
   .map-card{padding:14px 10px 11px}.map-space{min-height:300px;--route-min-height:293px}
 
-  .jump,.seg button,.tabs button{font-size:12px}.seg button{padding:0 8px}
-  .report{margin:10px 0 13px}.report summary{padding:10px 12px;font-size:12px;gap:6px 12px}
-  .report summary>span{gap:6px;flex-wrap:wrap}.report .diff,.report summary small{font-size:11px}
+  .jump,.seg button,.tabs button{font-size:var(--studio-label)}.seg button{padding:0 8px}
+  .report{margin:10px 0 13px}.report summary{padding:10px 12px;font-size:var(--studio-label);gap:6px 12px}
+  .report summary>span{gap:6px;flex-wrap:wrap}.report .diff,.report summary small{font-size:var(--studio-label)}
   .report summary samp{font-size:14px}.report-body{padding:14px}.report-body p{font-size:13px}
-  h2{font-size:17px}.origin{font-size:11px}.tabs{margin:12px 0 15px}.line{gap:6px}
+  h2{font-size:var(--studio-lead)}.origin{font-size:var(--studio-label)}.tabs{margin:12px 0 15px}.line{gap:6px}
   .facts dl{grid-template-columns:1fr 1fr}.facts dd{font-size:15px}
 }
-@media(max-width:365px){.report summary .report-title svg{display:none}:is(button,a).jump svg{display:none}.jump,.seg button{font-size:11px}.seg button{padding:0 6px}.tabs button{min-height:34px}}
+@media(max-width:365px){.report summary .report-title svg{display:none}:is(button,a).jump svg{display:none}.jump,.seg button{font-size:var(--studio-label)}.seg button{padding:0 6px}.tabs button{min-height:34px}}
 
 
 .empty p{margin:12px 0;color:var(--ui-soft)}
@@ -120,9 +120,9 @@ summary{cursor:pointer}
 @media(max-width:680px){
   .groups .small{grid-column:span 2}
   .group.small:last-child:nth-child(odd) .facts dl{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .report summary small{font-size:11px}
+  .report summary small{font-size:var(--studio-label)}
   .lead .line .seg{flex-shrink:1}
-  .gps-note{font-size:12px}
+  .gps-note{font-size:var(--studio-label)}
 }
 
 }
@@ -140,7 +140,7 @@ summary{cursor:pointer}
 
 
 #run-analysis-panel .wind-line{font-size:13px;line-height:1.4;margin:3px 4px 0;color:var(--ui-ink);font-variant-numeric:tabular-nums}
-#run-analysis-panel .wind-line span{display:block;font-size:12px;color:var(--ui-soft)}
+#run-analysis-panel .wind-line span{display:block;font-size:var(--studio-axis);color:var(--ui-soft)}
 #run-analysis-panel .gps-line{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:12px 4px 0;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ui-soft)}
 #run-analysis-panel .gps-line b{color:var(--ui-teal);margin-left:4px}
 #run-analysis-panel .gps-line input{grid-column:1/-1;width:100%;margin:0;min-height:26px;cursor:pointer;accent-color:var(--ui-teal)}

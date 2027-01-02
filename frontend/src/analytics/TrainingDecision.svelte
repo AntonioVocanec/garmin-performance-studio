@@ -124,7 +124,7 @@
    <div class="plans" aria-label="Runna plan">
     {#each report.plans as p}
      {@const seen=runnaTimestamp(p.lastSeen)}
-     <div class="plan">
+     <div class="plan training-note">
       <small>Runna · lokalna arhiva{#if seen}{' · zadnji zapis '}<time datetime={p.lastSeen}>{seen}</time>{/if}</small>
       <strong>{workoutTitle(p.title)}</strong>
       {#if p.distanceKm!==null||p.durationMinSeconds!==null}
@@ -198,19 +198,19 @@
  .decision{container-type:inline-size;margin-bottom:.75rem}
  .decision>summary{min-height:var(--studio-ui-touch,44px);align-content:center}
  .decision-body{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;padding:1rem clamp(.8rem,3cqw,1.3rem) .6rem;line-height:1.55;overflow-wrap:anywhere}
- .decision-body[aria-busy=true] :is(.plans,.assessment,.workouts,.anchor){opacity:.6}
  .decision-body p,h3{margin:0}
- h3{font-size:1rem;margin-bottom:.65rem}
+ h3{font-size:var(--studio-control);margin-bottom:.65rem}
  .decision-date,.plan-facts,.assessment p,small{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted);font-variant-numeric:tabular-nums}
  .plans,.workouts{display:grid;gap:.65rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))}
- .plan{display:grid;align-items:center;gap:.25rem .75rem;padding:.75rem 1rem;border-radius:.7rem;border-left:3px solid var(--cyan);background:var(--surface-hi)}
+ .plan{display:grid;align-items:center;gap:.25rem .75rem}
  .plan small{color:var(--cyan);font-weight:650}
  .plan time{display:inline-block}
- .plan strong{font-size:1.15rem;line-height:1.3}
+ .plan strong{font-size:var(--studio-lead);line-height:1.3;font-weight:650;text-wrap:balance}
  .plan-facts,nav{display:flex;flex-wrap:wrap;gap:.2rem 1rem}
  .assessment{border-top:1px solid var(--line);padding-top:.85rem}
- .assessment p{margin-top:.25rem}
- .assessment p.notice{margin-top:.65rem;font-size:var(--text-caption);color:var(--amber)}
+ .assessment p{margin-top:.25rem;max-inline-size:66ch;text-wrap:pretty}
+ .assessment .advice{font-size:var(--studio-body)}
+ .assessment p.notice{margin-top:.65rem;font-size:var(--studio-caption);color:var(--amber)}
  .assessment b,.assessment .advice{color:var(--text)}
  nav a{display:inline-flex;align-items:center;color:var(--cyan);font-size:var(--studio-ui-text-detail,var(--text-detail));min-height:var(--studio-ui-touch,44px);text-decoration:none}
  nav a:hover,nav a:focus-visible{text-decoration:underline}

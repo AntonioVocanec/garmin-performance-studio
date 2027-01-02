@@ -428,8 +428,8 @@
  .inquiry p+p,.inquiry p+small{margin-top:.4rem}
  .inquiry small{display:block;color:var(--muted);font-size:var(--text-caption);font-weight:450;line-height:1.45}
  .inquiry summary small{display:inline}
- .inquiry h4{font-size:clamp(1.02rem,2.1vw,1.18rem);line-height:1.35;letter-spacing:-.02em}
- .inquiry h5{font-size:1rem;margin:.5rem 0 .25rem}
+ .inquiry h4{font-size:clamp(var(--studio-control),2.1vw,var(--studio-lead));line-height:1.35;letter-spacing:-.02em}
+ .inquiry h5{font-size:var(--studio-control);margin:.5rem 0 .25rem}
  .inquiry label{display:grid;min-width:0;gap:.22rem;color:var(--muted)}
  .inquiry label select{width:100%}
  .inquiry :is(button,input){color:var(--text);min-height:var(--studio-ui-touch,44px);min-width:0;white-space:normal;line-height:1.4}
@@ -443,7 +443,7 @@
  .cap span{color:var(--muted)}
  .finding dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;border-block:1px solid var(--line);padding:.6rem 0;margin:.6rem 0}
  .finding dt,.finding dd:last-child{font-size:var(--text-caption);color:var(--muted)}
- .finding dd:first-of-type{font-size:1.18rem;font-weight:650;letter-spacing:-.015em}
+ .finding dd:first-of-type{font-size:var(--studio-lead);font-weight:650;letter-spacing:-.015em}
  .finding dd:last-child,.finding dt{line-height:1.4}
  .inquiry fieldset{margin:0 0 .55rem;padding:0;min-width:0;border:0}
  .inquiry legend{font-size:var(--studio-ui-text-detail,var(--text-detail));margin-bottom:.4rem}
@@ -457,7 +457,7 @@
  .facts{margin:.55rem 0}
  .facts>div,.facts>button{display:grid;width:100%;grid-template-columns:1.35fr 1fr 1fr;gap:.3rem;align-items:center;text-align:right;padding:.5rem .35rem}
  .facts>div{border-bottom:1px solid var(--line)}
- .facts>button{border:1px solid transparent;border-radius:.5rem;background:transparent}
+ .facts>button{border:1px solid transparent;border-radius:var(--studio-ui-radius-control);background:transparent}
  .facts>button:hover,.reasons button:hover{border-color:var(--cyan)}
  .facts>button>span:first-child{color:var(--cyan);text-decoration:underline;text-underline-offset:.2rem}
  .facts>:is(div,button)>:first-child{text-align:left}

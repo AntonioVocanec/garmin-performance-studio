@@ -36,9 +36,9 @@
   });
   const sweat=$derived(sweatLoss(s.payload));
   const goals=$derived([
-    {name:'Koraci',icon:'walk',value:s.movement?.steps??null,target:s.movement?.stepGoal??null,unit:'',color:'#87e6bf',note:'Koraci i dnevni cilj dolaze s Garmina.'},
-    {name:'Gubitak znojem',icon:'drop',value:sweat.ml,target:sweat.scale,unit:' ml',color:'#70cffb',note:'Garmin · Estimated Sweat Loss'},
-    {name:'Intenzitet · 7 dana',icon:'bolt',value:s.movement?.minutes??null,target:s.movement?.goal??null,unit:' min',color:'#c6b3ff',note:'Minute intenziteta u posljednjih sedam dana do odabranog datuma. '+(s.movement?.partial?'Dostupan je dio zapisa.':'')}
+    {name:'Koraci',icon:'walk',value:s.movement?.steps??null,target:s.movement?.stepGoal??null,unit:'',color:'var(--ui-green)',note:'Koraci i dnevni cilj dolaze s Garmina.'},
+    {name:'Gubitak znojem',icon:'drop',value:sweat.ml,target:sweat.scale,unit:' ml',color:'var(--ui-blue)',note:'Garmin · Estimated Sweat Loss'},
+    {name:'Intenzitet · 7 dana',icon:'bolt',value:s.movement?.minutes??null,target:s.movement?.goal??null,unit:' min',color:'var(--ui-violet)',note:'Minute intenziteta u posljednjih sedam dana do odabranog datuma. '+(s.movement?.partial?'Dostupan je dio zapisa.':'')}
   ]);
   let current=$state(1);
   const description=$derived('Gubitak znojem · '+sweat.summary.replace('≥ ','najmanje ')+
@@ -140,7 +140,7 @@
   </div>
 </dialog>
 <style>
-  .goals-list small{width:100%;text-align:left;color:var(--muted);font-size:12px}
+  .goals-list small{width:100%;text-align:left;color:var(--muted);font-size:var(--studio-label)}
   .loss{display:grid;gap:4px;color:var(--ui-blue)}.loss strong{font-size:26px}
 
   h2{margin:0}
@@ -148,7 +148,7 @@
   h3{display:flex;align-items:baseline;gap:6px;margin:0;font:inherit;font-weight:650;font-size:15px}
   h3 span,dt,.expenditure .v1-note{font-size:13px;font-weight:450;color:var(--muted)}
   dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 0;gap:5px}
-  dd{margin:3px 0 0;font-weight:640;font-size:clamp(19px,5.5cqw,25px);letter-spacing:-.03em}
+  dd{margin:3px 0 0;font-weight:640;font-size:var(--studio-title);letter-spacing:-.03em}
   dl div:last-child dd{color:var(--ui-teal)}
   .expenditure .v1-note{margin:10px 0 0;line-height:1.45}
 

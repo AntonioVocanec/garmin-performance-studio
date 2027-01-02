@@ -52,7 +52,7 @@
 <style>
  .diary-completion {width:min(440px,calc(100% - 24px))}
  .streak {display:flex;align-items:baseline;gap:.45rem;margin:.5rem 0}
- .streak strong {font-size:clamp(2rem,8vw,3rem);color:var(--cyan)}
+ .streak strong {font-size:clamp(var(--studio-figure),8vw,var(--studio-score));color:var(--cyan)}
  ol {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.15rem;list-style:none;padding:.75rem 0;border-block:1px solid var(--line);margin:.5rem 0}
  li {display:grid;justify-items:center;gap:.2rem;font-size:var(--nutrition-text-detail,var(--text-detail))}
  li[aria-current] {font-weight:650}

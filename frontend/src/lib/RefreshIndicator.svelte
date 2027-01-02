@@ -97,18 +97,18 @@
  {#if mode==='scheduled'}<span class="time-chip" aria-hidden="true">{remainingText}</span>{/if}
 </div>
 <style>
- .refresh-indicator{display:flex;align-items:center;gap:.7rem;min-height:56px;padding:.45rem .7rem;border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-bottom:12px;min-width:0;max-width:28rem;margin-inline-start:auto}
+ .refresh-indicator{display:flex;align-items:center;gap:.7rem;min-height:56px;padding:.45rem .7rem;border:1px solid var(--line);border-radius:var(--studio-ui-radius-card);background:var(--surface);margin-bottom:12px;min-width:0;max-width:28rem;margin-inline-start:auto}
  .refresh-ring{width:37px;height:37px;flex:0 0 37px;position:relative;display:grid;place-items:center;isolation:isolate;border-radius:50%;background:conic-gradient(var(--cyan) calc(var(--progress)*1%),color-mix(in srgb,var(--ui-ink) 17%,transparent) 0)}
  .refresh-ring:before{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--surface);z-index:-1}
  .refresh-ring .cycle{display:grid;place-items:center}
- .refresh-ring span{font-size:.77rem;font-weight:650;color:var(--cyan);font-variant-numeric:tabular-nums}
+ .refresh-ring span{font-size:var(--studio-label);font-weight:650;color:var(--cyan);font-variant-numeric:tabular-nums}
  .refresh-ring.spin{background:conic-gradient(from 0deg,transparent 0 60%,var(--cyan) 90%,transparent);animation:refresh-spin 1.4s linear infinite}
  .refresh-ring.spin span{visibility:hidden}
  @keyframes refresh-spin{to{transform:rotate(360deg)}}
  .refresh-copy{min-width:0;flex:1;display:grid;line-height:1.28;gap:.12rem}
  .refresh-copy strong{font-size:.83rem;color:var(--text);font-weight:650}
- .refresh-copy small{color:var(--muted);font-size:.73rem;overflow-wrap:anywhere}
- .time-chip{font-size:.78rem;color:var(--cyan);font-variant-numeric:tabular-nums;font-weight:650;padding:.15rem .4rem;border-radius:6px;min-width:3.1rem;text-align:center;background:color-mix(in srgb,var(--ui-blue) 8%,transparent)}
+ .refresh-copy small{color:var(--muted);font-size:var(--studio-label);overflow-wrap:anywhere}
+ .time-chip{font-size:var(--studio-label);color:var(--cyan);font-variant-numeric:tabular-nums;font-weight:650;padding:.15rem .4rem;border-radius:var(--studio-ui-radius-inner);min-width:3.1rem;text-align:center;background:color-mix(in srgb,var(--ui-blue) 8%,transparent)}
  [data-state=complete] .refresh-ring{background:var(--mint)}
  [data-state=complete] .refresh-ring span{color:var(--mint)}
  [data-state=blocked] .refresh-ring{background:var(--ui-yellow)}

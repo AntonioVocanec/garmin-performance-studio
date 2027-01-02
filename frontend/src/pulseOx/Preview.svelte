@@ -62,10 +62,10 @@
   header,.brand,.calendar {display:flex;align-items:center;gap:var(--studio-ui-space-tight,10px)}
   header {flex-wrap:wrap;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--ui-edge)}
   .brand {font-size:20px;letter-spacing:-.04em}
-  .brand span {font-size:12px;letter-spacing:0;border:1px solid var(--ui-edge);color:var(--ui-teal);background:color-mix(in srgb,var(--ui-raised) 60%,transparent);padding:4px 10px;border-radius:var(--studio-ui-radius-card,14px)}
+  .brand span {font-size:var(--studio-label);letter-spacing:0;border:1px solid var(--ui-edge);color:var(--ui-teal);background:color-mix(in srgb,var(--ui-raised) 60%,transparent);padding:4px 10px;border-radius:var(--studio-ui-radius-card,14px)}
   .calendar {gap:2px}
   input,button {font:inherit;color:inherit;background:var(--ui-panel);border:1px solid var(--ui-edge);min-width:0;box-sizing:border-box;border-radius:var(--studio-ui-radius-card,14px);height:44px;padding:0 9px;cursor:pointer}
-  button {background:none;border:0;font-size:23px;min-width:var(--studio-ui-touch,44px)}
+  button {background:none;border:0;font-size:var(--studio-number);min-width:var(--studio-ui-touch,44px)}
   button:hover:not(:disabled) {background:var(--ui-raised)}
   .reset {font-size:14px;color:var(--ui-teal);font-weight:630}
   button:disabled {opacity:.5;cursor:default}
@@ -78,13 +78,13 @@
   footer {font-size:13px;padding:18px 4px 28px}
   @media(max-width:640px){
     header {padding:10px 0;gap:6px}
-    .brand {font-size:17px;width:100%}
+    .brand {font-size:var(--studio-lead);width:100%}
     .brand span {margin-left:auto}
     .calendar {width:100%}
     .calendar input {flex:1;font-size:14px;padding:0 4px;width:126px}
     .reset {font-size:13px;padding:0 4px}
     .hero {padding:14px 0}
     .ridge {opacity:.25}
-    h1 {font-size:23px}
+    h1 {font-size:var(--studio-number)}
   }
 </style>

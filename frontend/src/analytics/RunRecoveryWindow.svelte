@@ -42,7 +42,7 @@
  summary{display:list-item;padding:.65rem 0;min-height:var(--studio-ui-touch,44px);color:var(--cyan);font-weight:650;cursor:pointer}
  p{margin:.45rem 0}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:.3rem;margin:.5rem 0}
- .grid span{background:color-mix(in srgb,var(--ui-blue) 3.9%,transparent);padding:.4rem;border-radius:.45rem;color:var(--muted)}
+ .grid span{background:color-mix(in srgb,var(--ui-blue) 3.9%,transparent);padding:.4rem;border-radius:var(--studio-ui-radius-control);color:var(--muted)}
  .grid b,small{display:block}
  b{color:var(--text)}
  .bin{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem .55rem;padding:.38rem 0;border-bottom:1px solid var(--line)}

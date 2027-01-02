@@ -249,12 +249,12 @@
   .message13{display:flex;align-items:center;gap:var(--studio-ui-space-2,8px);min-height:var(--studio-ui-touch,44px);padding:10px 16px;text-align:left;color:var(--mint);background:color-mix(in srgb,var(--ui-teal) 3.1%,transparent);border-top:1px solid var(--divider);overflow-wrap:anywhere}
   .landscape{isolation:isolate;position:relative;display:flex;align-items:center;flex:1;min-height:316px;overflow:hidden;background:var(--ui-panel)}
   .summary-copy{position:relative;padding:clamp(22px,4cqi,38px);padding-right:0;width:min(60%,560px);color:var(--ui-ink)}
-  .summary-copy h1{font-size:clamp(24px,4cqi,32px);font-weight:610;letter-spacing:-.035em;line-height:1.13;text-wrap:pretty;margin:16px 0 10px}
-  .summary-copy p{font-size:clamp(14px,2.1cqi,17px);line-height:1.55;margin-bottom:18px;text-wrap:pretty}
+  .summary-copy h1{font-size:var(--studio-value);font-weight:610;letter-spacing:-.035em;line-height:1.13;text-wrap:pretty;margin:16px 0 10px}
+  .summary-copy p{font-size:clamp(var(--studio-caption),2.1cqi,var(--studio-lead));line-height:1.55;margin-bottom:18px;text-wrap:pretty}
   .summary-buttons,.source{display:flex;align-items:center;gap:var(--studio-ui-space-panel,14px);flex-wrap:wrap}
   .summary-buttons a.v1-primary{color:var(--ui-on-action);text-decoration:none}
   .summary-buttons .v1-link,.source{color:var(--ui-soft)}
-  .source{margin-top:12px;gap:5px;font-size:12px;font-weight:600;min-height:26px;width:fit-content}
+  .source{margin-top:12px;gap:5px;font-size:var(--studio-label);font-weight:600;min-height:26px;width:fit-content}
   .source i{height:7px;width:7px;border-radius:100%;background:var(--mint)}
   .source .partial{background:var(--ui-yellow)}
   .about{display:grid;gap:var(--studio-ui-space-3,12px)}
@@ -284,7 +284,7 @@
     .summary-copy{width:100%;padding:18px 16px}
     .summary-copy p,.summary-copy h1{max-width:100%}
     .summary-copy :global(.v1-primary){padding-inline:10px}
-    .summary-copy .source{font-size:12px;flex-wrap:nowrap;text-align:left;background:var(--ui-panel)}
+    .summary-copy .source{font-size:var(--studio-label);flex-wrap:nowrap;text-align:left;background:var(--ui-panel)}
     .source i{flex:none}
   }
 </style>

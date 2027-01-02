@@ -211,18 +211,18 @@
  .cooking-time {display:flex;align-items:baseline;justify-content:space-between;gap:.55rem 1rem;flex-wrap:wrap;margin-bottom:1rem}
  .cooking-time p,.timer-finished {margin:0}
  .cooking-time strong,.countdown-time {color:var(--cyan);font-variant-numeric:tabular-nums}
- .cooking-countdown {display:grid;gap:.55rem;min-width:0;margin:1rem 0 0;border:1px solid var(--line);border-radius:.5rem;padding:.65rem}
+ .cooking-countdown {display:grid;gap:.55rem;min-width:0;margin:1rem 0 0;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control);padding:.65rem}
  .cooking-countdown legend {padding:0 .25rem}
  .timer-toolbar {display:flex;justify-content:flex-end}
  .timer-settings {font-size:.875rem;display:inline-flex;align-items:center;gap:.35rem}
- .timer-sound-options {display:flex;align-items:flex-end;gap:.65rem;flex-wrap:wrap;border:1px solid var(--line);border-radius:.5rem;padding:.65rem;min-width:0}
+ .timer-sound-options {display:flex;align-items:flex-end;gap:.65rem;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control);padding:.65rem;min-width:0}
  .timer-sound-options label {display:grid;gap:.3rem;flex:1 1 10rem;min-width:0}
  .timer-sound-options select {width:100%;min-width:0}
  .countdown-expired {border-color:var(--ui-yellow);box-shadow:inset 0 0 0 1px var(--ui-yellow)}
  .countdown-expired .countdown-time {color:var(--ui-yellow)}
  .countdown-readout {display:grid;grid-template-columns:minmax(5rem,auto) minmax(0,1fr);align-items:center;gap:.5rem;min-width:0}
  .countdown-placeholder {color:var(--muted)}
- .timer-state {min-height:3.1rem;display:grid;align-content:center;border:1px solid transparent;border-radius:.45rem;padding:.35rem .5rem;line-height:1.2;font-size:.86rem;color:var(--muted);overflow-wrap:anywhere}
+ .timer-state {min-height:3.1rem;display:grid;align-content:center;border:1px solid transparent;border-radius:var(--studio-ui-radius-control);padding:.35rem .5rem;line-height:1.2;font-size:.86rem;color:var(--muted);overflow-wrap:anywhere}
  .timer-finished {border-color:var(--ui-yellow);background:var(--ui-panel);color:var(--ui-ink);font-weight:650;animation:timer-pulse 1.8s ease-in-out 3}
  .timer-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
  .timer-actions .btn {min-width:0;min-height:3.75rem;padding:.4rem;line-height:1.2;overflow-wrap:anywhere}
@@ -231,6 +231,6 @@
  .duration-fields {display:flex;gap:.65rem}
  .duration-fields label {display:grid;gap:.2rem;max-width:6.5rem;min-width:0}
  .duration-fields input {width:100%;min-width:0}
- .countdown-time {font-size:1.55rem}
- .instruction {font-size:clamp(1rem,3vw,1.3rem);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+ .countdown-time {font-size:var(--studio-number)}
+ .instruction {font-size:clamp(var(--studio-control),3vw,var(--studio-section));line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>

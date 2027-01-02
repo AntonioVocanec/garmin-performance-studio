@@ -280,7 +280,7 @@
   .nutrient-group + .nutrient-group { margin-top:8px; }
   h4 {
     display:flex; align-items:center; gap:9px; padding:5px 0 8px;
-    font-size:1.0625rem; font-weight:650; letter-spacing:-.02em;
+    font-size:var(--studio-lead); font-weight:650; letter-spacing:-.02em;
   }
   h4::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--tone); }
   .readings { list-style:none; margin:0; padding:0; }
@@ -303,7 +303,7 @@
   summary::-webkit-details-marker { display:none; }
   .nutrient-symbol {
     grid-area:sym; display:grid; place-items:center;
-    width:32px; min-height:28px; border-radius:7px;
+    width:32px; min-height:28px; border-radius:var(--studio-ui-radius-control);
     font-size:.8125rem; font-weight:650;
     background:color-mix(in srgb,var(--tone) 10%,transparent); color:var(--tone);
   }
@@ -314,7 +314,7 @@
   .reference-progress { grid-area:pct; text-align:right; font-weight:650; letter-spacing:-.015em; }
   .unavailable { color:var(--muted); font-weight:400; }
   .reference-track {
-    grid-area:rail; height:5px; background:var(--line); border-radius:5px; overflow:hidden;
+    grid-area:rail; height:5px; background:var(--line); border-radius:var(--studio-ui-radius-inner); overflow:hidden;
   }
   .reference-fill { display:block; height:100%; background:var(--tone); border-radius:inherit; }
   .sr-only { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }
@@ -337,7 +337,7 @@
   .micro-actions .chevron { transform:rotate(45deg); }
   .micro-actions [aria-expanded=true] .chevron { transform:rotate(225deg); }
   .micro-actions .help { margin-left:auto; color:var(--muted); font-weight:400; font-size:.8125rem; gap:6px; }
-  .help span { display:grid; place-items:center; border-radius:50%; border:1px solid; width:14px; height:14px; font-size:10px; line-height:1; }
+  .help span { display:grid; place-items:center; border-radius:50%; border:1px solid; width:14px; height:14px; font-size:var(--studio-label); line-height:1; }
   .micro-actions button:hover, .micro-actions .help[aria-expanded=true] { color:var(--text); }
   .contributions, #nutrition-micro-help {
     padding:.75rem .9rem; margin-bottom:.5rem;

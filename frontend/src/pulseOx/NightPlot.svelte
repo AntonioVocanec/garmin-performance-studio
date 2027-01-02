@@ -74,7 +74,7 @@
 
 <style>
   .plot {width:100%;height:245px;cursor:crosshair;touch-action:pan-y pinch-zoom;user-select:none}
-  .plot:focus-visible {outline:2px solid var(--ui-blue);outline-offset:2px;border-radius:8px}
+  .plot:focus-visible {outline:2px solid var(--ui-blue);outline-offset:2px;border-radius:var(--studio-ui-radius-control)}
   svg {display:block}
   text {font:12px var(--studio-font);fill:var(--ui-soft)}
 </style>

@@ -113,5 +113,5 @@
  .stock-actions{font-size:var(--nutrition-text-detail,var(--text-detail));min-height:var(--nutrition-touch,44px)}
  .lot-summary{display:grid;gap:4px;overflow-wrap:anywhere;color:var(--muted);font-size:.9rem;line-height:1.45}
  .lot-summary time{display:inline-block}
- .lot-summary strong{font-size:1rem;color:var(--text)}
+ .lot-summary strong{font-size:var(--studio-control);color:var(--text)}
 </style>

@@ -36,14 +36,14 @@ body:has(> #preview > .night-report.standalone) { margin:0; background:var(--ui-
   .hs-date label,.hs-date time {position:relative;min-height:var(--studio-ui-touch,44px);width:192px;flex:1;font-weight:600;font-size:14px;text-align:center}
   .hs-date label {cursor:pointer}
   .hs-date label svg {color:var(--mint)}
-  .hs-date select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
-  .hs-summary {background:var(--card);border:1px solid var(--line-hs);border-radius:21px;padding:12px var(--pad);margin-bottom:var(--gap);min-height:70px}
+  .hs-date select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:var(--studio-control)}
+  .hs-summary {background:var(--card);border:1px solid var(--line-hs);border-radius:var(--studio-ui-radius-dialog);padding:12px var(--pad);margin-bottom:var(--gap);min-height:70px}
   .hs-summary strong {font-size:20px;color:var(--mint)}
   .hs-summary .flagged,.hs-summary .partial {color:var(--orange)}
   .hs-summary span {color:var(--dim);border-left:1px solid var(--line-hs);padding-left:16px}
   .hs-jump {margin-left:auto;color:var(--mint);font-size:14px;font-weight:600;padding:0 8px}
   .hs-layout {display:grid;grid-template-columns:minmax(384px, .84fr) minmax(0,1.36fr);gap:var(--gap);align-items:start}
-  .hs-box {min-width:0;background:var(--card);border:1px solid var(--line-hs);border-radius:21px;padding:var(--pad)}
+  .hs-box {min-width:0;background:var(--card);border:1px solid var(--line-hs);border-radius:var(--studio-ui-radius-dialog);padding:var(--pad)}
   .hs-readings h3 {margin-bottom:12px}
   .hs-rows {display:grid;gap:6px}
   .hs-pulse-detail {justify-self:end;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;min-height:var(--studio-ui-touch,44px);color:var(--blue);text-decoration:none;font-size:13px;font-weight:650}
@@ -68,9 +68,9 @@ body:has(> #preview > .night-report.standalone) { margin:0; background:var(--ui-
   .hs-window {display:flex;gap:2px;background:var(--ui-inset);border-radius:var(--studio-ui-radius-card,14px);padding:3px;border:1px solid var(--line-hs)}
   .hs-window button {font-size:14px;color:var(--dim);min-height:38px;padding:0 12px;font-weight:600}
   .hs-window button[aria-pressed=true],.hs-examples button[aria-pressed=true] {background:var(--ui-raised);color:var(--mint)}
-  .hs-values {margin:10px 0 4px;color:var(--dim);font-size:17px}
-  .hs-values strong {font-size:38px;color:var(--ink);letter-spacing:-1.3px;line-height:1.2}
-  .hs-badge {font-size:14px;color:var(--state);background:color-mix(in srgb,var(--state) 9%,transparent);border-radius:8px;padding:5px 9px;font-weight:600}
+  .hs-values {margin:10px 0 4px;color:var(--dim);font-size:var(--studio-lead)}
+  .hs-values strong {font-size:var(--studio-result);color:var(--ink);letter-spacing:-1.3px;line-height:1.2}
+  .hs-badge {font-size:14px;color:var(--state);background:color-mix(in srgb,var(--state) 9%,transparent);border-radius:var(--studio-ui-radius-control);padding:5px 9px;font-weight:600}
   .hs-baseline {display:flex;flex-wrap:wrap;gap:3px 5px}
   .hs-baseline b {color:var(--ink);font-weight:600}
   .hs-baseline span {margin-left:auto;font-size:13px;align-self:center}
@@ -90,7 +90,7 @@ body:has(> #preview > .night-report.standalone) { margin:0; background:var(--ui-
   .hs-warning p {flex-basis:100%;color:var(--ui-ink)}
   .hs-examples {margin:var(--gap) 0;gap:var(--studio-ui-space-2,8px)}
   .hs-examples b {font-weight:600;margin-right:8px}
-  .hs-examples button {padding:6px 13px;border:1px solid var(--line-hs);border-radius:20px;color:var(--dim);font-size:14px}
+  .hs-examples button {padding:6px 13px;border:1px solid var(--line-hs);border-radius:var(--studio-ui-radius-dialog);color:var(--dim);font-size:14px}
   .hs-help {border-top:1px solid var(--line-hs)}
   .hs-log {margin-top:var(--gap)}
   .hs-log summary {scroll-margin:20px}
@@ -124,7 +124,7 @@ body:has(> #preview > .night-report.standalone) { margin:0; background:var(--ui-
     .hs-icon {height:28px;grid-row:1}
     .hs-state,.hs-row .hs-limits {grid-column:1/-1}
     .hs-amount {font-size:18px}
-    .hs-amount small {font-size:12px}
+    .hs-amount small {font-size:var(--studio-label)}
   }
   @container night-report (max-width:315px) {
     .hs-row {grid-template-columns:minmax(0,1fr) auto}

@@ -32,7 +32,12 @@ export type Timeline = Partial<Record<Sensor,Sample[]>> & {
   startAt:number; endAt:number; levels?:[number,number,number][];
 };
 export type History = {date:string;totalSeconds:number|null;score:number|null;sleepTargetMinutes:number|null};
+export type NightAnswer = {overview:string;phases:string;nextStep:string;limits:string};
+export type SavedNight = {
+  analysis:NightAnswer;date:string;model:string;fields:string[];savedAt:string;changed:boolean;
+};
 export type SleepReport = {
+  savedInterpretation?:SavedNight;interpretationUnavailable?:boolean;
   contract:'sleep-v1'; date:string; period:Period; summary:Summary;
   details:{timeline?:Timeline; factors?:Record<string,string>; metrics?:Metrics; alignment?:Alignment;
     need?:Need;nextNeed?:Need;naps?:{startAt?:number;seconds:number}[]};

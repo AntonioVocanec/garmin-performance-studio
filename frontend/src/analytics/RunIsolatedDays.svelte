@@ -142,7 +142,7 @@
  summary{min-height:var(--studio-ui-touch,44px);padding:.7rem 0;color:var(--cyan);font-weight:650;cursor:pointer}
  small,.day summary span{display:block;color:var(--muted);font-size:.875rem;font-weight:400}
  small,p{margin:.4rem 0}
- h5{font-size:1rem;margin:.9rem 0 .4rem}
+ h5{font-size:var(--studio-control);margin:.9rem 0 .4rem}
  .day summary span{margin-top:.2rem}
  .line,.balance{border-bottom:1px solid var(--line);padding:.55rem 0;font-variant-numeric:tabular-nums}
  .balance{display:grid;gap:.2rem}

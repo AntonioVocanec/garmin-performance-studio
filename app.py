@@ -892,6 +892,10 @@ def get_training_readiness(request: Request, response: Response, force: bool = F
 
 @app.get('/api/analytics/sleep', tags=['analytics'])
 def dated_sleep_report(response: Response, day: Annotated[date, Query(alias='date')], period: int = 1):
+    return _sleep_for_profile(response, day, period, include_saved=True)[0]
+
+
+def _sleep_for_profile(response, day, period, *, include_saved):
     from studio_analytics import mcp_rich_passive as local, sleep_view
     headers = {'Cache-Control': 'private, no-store'}
     if period not in (1, 7, 28, 365) or not 1900 <= day.year <= 2199 or day > core.iso_today():
@@ -907,10 +911,13 @@ def dated_sleep_report(response: Response, day: Annotated[date, Query(alias='dat
         result = sleep_view.report(core, scope, day, period)
     except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError):
         raise HTTPException(503, 'Lokalna arhiva sna trenutačno nije dostupna.', headers=headers)
+    if include_saved and period == 1:
+        from studio_analytics import sleep_ai
+        sleep_ai.attach_saved(core, scope, result)
     if local.verified_scope(core, client) != scope:
         raise unavailable
     response.headers.update(headers)
-    return result
+    return result, scope
 
 
 class SleepInterpretationRequest(BaseModel):
@@ -928,8 +935,8 @@ def interpret_sleep(body: SleepInterpretationRequest, request: Request, response
     if (request.headers.get('content-type', '').partition(';')[0].strip().lower() != 'application/json'
             or request.headers.get('x-studio-sleep') != ('preview' if body.approval is None else 'confirm')):
         raise HTTPException(403, 'Pregledaj izvještaj pa potvrdi slanje.', headers={'Cache-Control': 'private, no-store'})
-    report = dated_sleep_report(response, body.day, 1)
-    return sleep_ai.interpret(core, report, body.approval)
+    report, scope = _sleep_for_profile(response, body.day, 1, include_saved=False)
+    return sleep_ai.interpret(core, report, body.approval, scope=scope)
 
 
 @app.get("/api/analytics/hill-history", tags=["analytics"])

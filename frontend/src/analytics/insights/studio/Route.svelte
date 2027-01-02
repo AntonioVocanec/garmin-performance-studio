@@ -353,18 +353,18 @@
   .tools svg{fill:none;width:18px;height:18px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
   .north,.city,.marker{position:absolute;pointer-events:none;line-height:1;text-shadow:none}
 
-  .north{top:10px;left:11px;background:var(--ui-panel);padding:6px;border-radius:8px;display:grid;justify-items:center;gap:4px;font-size:10px;font-weight:650;color:var(--ui-ink)}
+  .north{top:10px;left:11px;background:var(--ui-panel);padding:6px;border-radius:var(--studio-ui-radius-control);display:grid;justify-items:center;gap:4px;font-size:var(--studio-axis);font-weight:650;color:var(--ui-ink)}
   .wind{position:absolute;pointer-events:none;top:10px;left:46px;display:flex;align-items:center;
-    gap:6px;border-radius:8px;line-height:1.25;color:var(--ui-ink);background:var(--ui-panel);
+    gap:6px;border-radius:var(--studio-ui-radius-control);line-height:1.25;color:var(--ui-ink);background:var(--ui-panel);
     padding:5px 8px;max-width:calc(100% - 108px);border:1px solid var(--ui-edge)}
   .wind svg{width:21px;height:21px;flex-shrink:0;fill:none;stroke:var(--ui-teal);stroke-width:2;
     stroke-linecap:round;stroke-linejoin:round}
-  .wind small{display:block;color:var(--ui-soft);font-size:11px;line-height:1.25}
+  .wind small{display:block;color:var(--ui-soft);font-size:var(--studio-axis);line-height:1.25}
   .wind strong{display:block;font-weight:650;font-size:13px}
-  .wind span{font-size:12px;white-space:nowrap;font-weight:500}
+  .wind span{font-size:var(--studio-axis);white-space:nowrap;font-weight:500}
   .north svg{width:17px;height:21px}
-  .city{bottom:17px;left:17px;text-transform:uppercase;letter-spacing:1.75px;font-size:11px;font-weight:650;color:var(--ui-soft)}
-  .marker{bottom:26px;right:10px;color:var(--ui-ink);background:var(--ui-panel);border:1px solid var(--ui-edge);font-size:12px;
-    font-weight:650;padding:7px 10px;border-radius:8px}
+  .city{bottom:17px;left:17px;text-transform:uppercase;letter-spacing:1.75px;font-size:var(--studio-axis);font-weight:650;color:var(--ui-soft)}
+  .marker{bottom:26px;right:10px;color:var(--ui-ink);background:var(--ui-panel);border:1px solid var(--ui-edge);font-size:var(--studio-axis);
+    font-weight:650;padding:7px 10px;border-radius:var(--studio-ui-radius-control)}
   .hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 </style>

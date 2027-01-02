@@ -23,7 +23,7 @@
   const from=$derived(hour?.direction==null?'':['S','SI','I','JI','J','JZ','Z','SZ'][Math.round(hour.direction/45)%8]);
 </script>
 <div class="outlook">
-<div class="v1-forecast">
+<div class="v1-forecast" class:hourly={eligible && (day != null || $forecastRequest.status==='pending')}>
   <div class="top">
     <h2><Mark name="sun" size={20}/> Bjelovar · {label}</h2>
     {#if day}
@@ -103,7 +103,7 @@
   .v1-forecast .reset:disabled{color:var(--muted)}
   .v1-forecast .retry{display:inline-flex;align-items:center;gap:7px;min-height:var(--studio-ui-touch,44px);font-size:14px;color:var(--mint);font-weight:620}
   .reading{margin:0 0 10px}
-  .reading strong{font-size:clamp(32px,9cqw,50px);font-weight:600;letter-spacing:-.05em;line-height:1.15}
+  .reading strong{font-size:clamp(var(--studio-figure),9cqw,var(--studio-score));font-weight:600;letter-spacing:-.05em;line-height:1.15}
   .reading span,dt,.v1-forecast p{font-size:14px;color:var(--muted)}
   .v1-forecast p{line-height:1.55;margin:0}
   .v1-forecast .range{padding:0 0 16px}
@@ -112,9 +112,9 @@
   dd{font-weight:620;font-size:var(--studio-body);margin:4px 0 0}
   .slots{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
   .slots button{display:grid;gap:7px;padding:12px 0;border-radius:var(--studio-ui-radius-control,10px);border:1px solid var(--line);background:var(--ui-wash);justify-items:center;min-height:56px}
-  .slots small,.v1-forecast .meta{font-size:12px;color:var(--muted)}
+  .slots small,.v1-forecast .meta{font-size:var(--studio-label);color:var(--muted)}
   .slots b{font-size:var(--studio-body);color:var(--ui-ink);font-weight:620}
-  .slots .rain{font-size:12px;color:var(--ui-blue)}
+  .slots .rain{font-size:var(--studio-label);color:var(--ui-blue)}
   .slots button[aria-pressed=true],.slots button:hover:not(:disabled){background:color-mix(in srgb,var(--ui-blue) 10%,var(--ui-panel));border-color:var(--ui-blue)}
   .slots button:disabled{opacity:.55}
   .meta a{color:inherit;text-underline-offset:2px}
@@ -122,12 +122,18 @@
   .hourChoice select{font:inherit;font-weight:550;padding:4px 12px;color:var(--ui-ink);border:1px solid var(--line);border-radius:var(--studio-ui-radius-control,9px);min-height:44px;background:var(--ui-raised)}
   @container(max-width:780px){
     .outlook{grid-template-columns:minmax(0,1fr)}
+    /* Keep this minimum through the DOM swap. WebKit otherwise clamps the scroll position above the radar. */
+    .v1-forecast.hourly{min-block-size:23rem;justify-content:flex-start}
     .top{padding-right:40px}
     .v1-forecast{border-bottom:1px solid var(--line);padding-bottom:18px}
   }
   @container(max-width:415px){
+    .v1-forecast.hourly{min-block-size:36rem}
     .slots{grid-template-columns:repeat(4,minmax(0,1fr))}
     .slots button{padding:9px 0;gap:4px}
     dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  @container(max-width:290px){
+    .v1-forecast.hourly{min-block-size:37rem}
   }
 </style>

@@ -24,8 +24,11 @@
   const lastReading = $derived(days[latest]?.readings.at(-1));
   const total = $derived(days.reduce((sum,d) => sum + d.readings.length, 0));
   const empty: Snapshot = {time:'—',moment:'Bez očitanja',score:null,recovery:null,load:null};
-  let selected = $state(untrack(() => latest < 0 ? days.length - 1 : latest));
-  let period = $state(untrack(() => syncedAt ? days.length : 14));
+  // Follow the newest day until the user chooses one. A first morning reading
+  // can arrive while the user is already looking at yesterday's result.
+  let chosenDay = $state<number>();
+  const selected = $derived(chosenDay ?? (latest < 0 ? days.length - 1 : latest));
+  let period = $state(untrack(() => syncedAt && !archive.scoresOnly ? days.length : 14));
   let lastWake = $state(false);
   const start = $derived(Math.max(0,days.length - period));
   const windowDays = $derived(days.slice(start));
@@ -101,7 +104,7 @@
   let heading = $state<HTMLDivElement>();
   let intelligence = $state<HTMLDivElement>();
   function openRun(index:number,readingIndex:number) {
-    selected=index;
+    chosenDay=index;
     pin(readingIndex);
     if (index < start) period=days.length;
   }
@@ -114,7 +117,7 @@
   async function select(index: number, event?: MouseEvent, latest = false) {
     const leaving = research && view==='calendar' && !!event;
     if (leaving) view=returnView;
-    selected = index;
+    chosenDay = index;
     if (index < start) period = days.length;
     const entries = days[index].readings;
     const wake = morning(days[index],lastWake);
@@ -194,7 +197,7 @@
       <div class="tr-source">
         {#if syncedAt}
           Garmin Connect{archive.runna ? ' · Runna' : ''}{research?' · Prehrana':''}
-          <span>Osvježeno {syncText}</span>
+          <span>{archive.scoresOnly ? 'Zadnji dohvat' : 'Osvježeno'} {syncText}</span>
         {:else}
           Offline proba · ogledni podaci
         {/if}
@@ -216,7 +219,7 @@
       {@render latestLink()}
     {/if}
   </div>
-  <div class="tr-coverage">Kraj snimke {shortDate(end.date)} {end.date.slice(0,4)}. · {days.length} dana · {total} očitanja</div>
+  <div class="tr-coverage">{archive.scoresOnly?'Razdoblje do':'Kraj snimke'} {shortDate(end.date)} {end.date.slice(0,4)}. · {days.length} dana · {total} očitanja</div>
   {#if !total}<p class="tr-empty" role="status">Garmin u ovom razdoblju nema očitanja spremnosti.</p>{/if}
   {#if research}
     <div hidden={view!=='research'}>
@@ -232,7 +235,7 @@
     </div>
   {/if}
   <div hidden={view!=='details'}>
-  <div class="tr-main">
+  <div class="tr-main" class:scores-only={archive.scoresOnly}>
     <section class="tr-score" aria-label="Spremnost za trening">
       <div class="tr-stamp">
         <strong>{reading.time}</strong>
@@ -254,6 +257,7 @@
         <button class="tr-intel-link" onclick={() => { intelligence?.focus({preventScroll:true}); intelligence?.scrollIntoView({block:'start'}); }}>Runna i objašnjenje ↓</button>
       {/if}
     </section>
+    {#if !archive.scoresOnly}
     <section class="tr-factors" aria-label="Čimbenici spremnosti">
       <div class="tr-line">
         <svelte:element this={standalone ? 'h2' : 'h3'}>Šest čimbenika</svelte:element>
@@ -285,6 +289,9 @@
       {/each}
       {/if}
     </section>
+    {:else}
+      <p class="tr-coverage">Garmin je poslao ocjene i vrijeme mjerenja. Za ova očitanja nema detaljnih ocjena šest čimbenika.</p>
+    {/if}
   </div>
   {#if archive.runna && day.work}
     <div bind:this={intelligence} tabindex="-1">
@@ -384,7 +391,9 @@
         <span class="score-ink" style:--class-ink={band.color}>{band.min}–{band.max} · {band.name}</span>
       {/each}
     </div>
-    {#if syncedAt}
+    {#if archive.scoresOnly}
+      <p>Trend uspoređuje jutarnje ocjene zabilježene pri buđenju. Očitanja nakon treninga i tijekom dana možeš otvoriti zasebno.</p>
+    {:else if syncedAt}
       <p>Ocjene i procjene čimbenika preuzete su iz Garmin Connecta. Kratke Garminove poruke prevedene su na hrvatski. Za prosjek uzima se jedno buđenje po danu. Odaberi prvo za jutarnju usporedbu ili zadnje ako želiš uključiti kasnije buđenje. Vrijeme je lokalno za svaki zapis.</p>
       {#if standalone}<p>Ova privatna datoteka sadrži podatke do trenutka dohvata. Ne osvježava se automatski.</p>{/if}
     {:else}

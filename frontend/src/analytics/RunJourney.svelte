@@ -259,11 +259,11 @@
 <style>
  .baseline{padding:.75rem;border-left:3px solid var(--mint);background:color-mix(in srgb,var(--ui-teal) 5.5%,transparent);overflow-wrap:anywhere}
  .baseline summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);color:var(--cyan);align-content:center}
- .journey{container-type:inline-size;border:1px solid var(--line);border-radius:.95rem;background:var(--surface);padding:.35rem .85rem;margin:.75rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail))}
+ .journey{container-type:inline-size;border:1px solid var(--line);border-radius:var(--studio-ui-radius-dialog);background:var(--surface);padding:.35rem .85rem;margin:.75rem 0;font-size:var(--studio-ui-text-detail,var(--text-detail))}
  section{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;padding:.5rem 0}
  summary{align-content:center;cursor:pointer;min-height:var(--studio-ui-touch,44px);font-weight:650;color:var(--text)}
  summary span{display:inline-block;font-size:var(--text-caption);margin-left:.5rem;font-weight:500;color:var(--muted)}
- .journey>summary{font-size:1.04rem}
+ .journey>summary{font-size:var(--studio-control)}
  .top,.actions,.statusline{display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
  .actions{justify-content:start}
  .seg{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:.7rem;border:1px solid var(--line);background:var(--bg);padding:.18rem}
@@ -276,7 +276,7 @@
  label input{width:1.18rem;min-height:1.18rem;accent-color:var(--mint)}
  .filters,.method{border-top:1px solid var(--line)}
  small,p{font-size:var(--text-caption);margin:0;color:var(--muted);line-height:1.55}
- .detail{display:grid;gap:.6rem;grid-template-columns:minmax(0,1fr);border-radius:.75rem;background:var(--bg);padding:.75rem}
+ .detail{display:grid;gap:.6rem;grid-template-columns:minmax(0,1fr);border-radius:var(--studio-ui-radius-card);background:var(--bg);padding:.75rem}
  .statusline b,.active{color:var(--mint)}
  .method,.method p{padding:.25rem 0}
  .data{display:grid;grid-template-columns:.75fr 1fr 1fr 1fr;align-items:start;gap:.25rem .45rem;font-size:var(--studio-ui-text-detail,var(--text-detail))}
@@ -289,12 +289,12 @@
   summary span{display:block;margin-left:1rem}
   .data{font-size:.8rem;gap:.35rem .25rem}
   .data span{white-space:normal}
-  .data small{font-size:.75rem}
+  .data small{font-size:var(--studio-label)}
   .detail{padding:.6rem}
   .actions button{flex-grow:1}
  }
  @container(max-width:16.5rem){
-  .seg{font-size:.78rem}
+  .seg{font-size:var(--studio-label)}
   .data{grid-template-columns:repeat(3,minmax(0,1fr))}
   .data small:first-child{display:none}
   .data b{grid-column:span 3;border-top:1px solid var(--line)}

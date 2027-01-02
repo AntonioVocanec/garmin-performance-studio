@@ -159,10 +159,10 @@ function render(metric) {
       onMeasuredPointSelected:point=>showActivities(metric,point)
     }
     if (metric==='endurance') m.renderLineChart(host.id,t.rows,'score',{
-      color:'#b9a2fa',height:130,formatValue:v=>scoreFmt.format(v),dateKey:'date',ariaLabel:heading,
+      color:'var(--ui-violet)',height:130,formatValue:v=>scoreFmt.format(v),dateKey:'date',ariaLabel:heading,
       sourceLabel:'Garmin Connect',localRange:true,...runSelection
     },names[metric])
-    else m.renderPairLineChart(host.id,t.rows,'acuteImpactLoadKm','acuteToleranceKm','#b9a2fa','#69d7ef',
+    else m.renderPairLineChart(host.id,t.rows,'acuteImpactLoadKm','acuteToleranceKm','var(--ui-violet)','var(--ui-blue)',
       'Akutni impact load · km','Tolerancija · km',heading,{sourceLabel:'Garmin Connect',unit:'km',localRange:true,...runSelection})
   }).catch(()=>{if(mark===t.paint&&current===metric)showEmpty(host,'Grafikon nije moguće prikazati.')})
 }

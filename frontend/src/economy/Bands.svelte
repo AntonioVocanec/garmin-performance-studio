@@ -44,16 +44,16 @@
 </aside>
 
 <style>
-  aside{padding:var(--pad);background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:21px;min-width:0;container-type:inline-size}
-  h3{margin:0;color:var(--ui-ink);font-size:21px;letter-spacing:-.03em}
+  aside{padding:var(--pad);background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-dialog);min-width:0;container-type:inline-size}
+  h3{margin:0;color:var(--ui-ink);font-size:var(--studio-section);letter-spacing:-.03em}
   p{margin:5px 0 0;color:var(--ui-soft);font-size:14px}
-  .switch{display:flex;gap:4px;padding:4px;background:var(--ui-inset);border-radius:12px;margin:16px 0 10px}
+  .switch{display:flex;gap:4px;padding:4px;background:var(--ui-inset);border-radius:var(--studio-ui-radius-card);margin:16px 0 10px}
   button{font:inherit;font-weight:600;cursor:pointer;min-height:var(--studio-ui-touch,44px);background:transparent;color:var(--ui-soft);border:1px solid transparent;border-radius:var(--studio-ui-radius-control,10px)}
   .switch button{flex:1}
   button:hover:not(:disabled){border-color:var(--ui-edge)}
   button[aria-pressed=true]{color:var(--ui-teal);background:color-mix(in srgb,var(--ui-teal) 10.2%,transparent);border-color:color-mix(in srgb,var(--ui-teal) 40%,transparent)}
   .sample{display:flex;justify-content:space-between;align-items:center;color:var(--ui-soft);gap:6px;flex-wrap:wrap}
-  .sample strong{font-size:23px;margin:0 3px;color:var(--ui-ink)}
+  .sample strong{font-size:var(--studio-number);margin:0 3px;color:var(--ui-ink)}
   .reset{color:var(--ui-teal);font-size:14px;padding:0 6px;min-width:var(--studio-ui-touch,44px)}
   .reset:disabled{color:var(--ui-soft);cursor:default}
   input{cursor:pointer;display:block;width:100%;height:44px;margin:0}
@@ -64,7 +64,7 @@
   li strong{margin-left:auto;font-weight:600;white-space:nowrap}
   details{border-top:1px solid var(--ui-edge)}
   summary{display:flex;align-items:center;justify-content:space-between;min-height:var(--studio-ui-touch,44px);list-style:none;font-size:14px;font-weight:600;cursor:pointer;color:var(--ui-soft)}
-  summary::after{content:'+';font-size:21px;color:var(--ui-teal)}
+  summary::after{content:'+';font-size:var(--studio-section);color:var(--ui-teal)}
   details[open] summary::after{content:'−'}
   @container (max-width:285px){li{gap:6px;padding:9px 6px;font-size:13px}.sample{font-size:13px}}
 </style>

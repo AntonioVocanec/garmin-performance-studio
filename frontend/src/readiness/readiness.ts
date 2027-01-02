@@ -1,9 +1,9 @@
 export const levels = [
-  {min:1, max:24, name:'Loša', color:'#ff737e'},
-  {min:25, max:49, name:'Niska', color:'#ffab59'},
-  {min:50, max:74, name:'Umjerena', color:'#65e2ad'},
-  {min:75, max:94, name:'Visoka', color:'#63bcff'},
-  {min:95, max:100, name:'Potpuna', color:'#c4a0ff'},
+  {min:1, max:24, name:'Loša', color:'var(--ui-rose)'},
+  {min:25, max:49, name:'Niska', color:'var(--ui-orange)'},
+  {min:50, max:74, name:'Umjerena', color:'var(--ui-green)'},
+  {min:75, max:94, name:'Visoka', color:'var(--ui-blue)'},
+  {min:95, max:100, name:'Potpuna', color:'var(--ui-violet)'},
 ];
 
 export function level(score: number | null) {
@@ -51,7 +51,37 @@ export type Plan = {
   match:'confirmed'|'report'|'distance'|'needsReview'|'none'|'revoked'|'upcoming'; activity:number|null;
 };
 export type Runna = {fetchedAt:string|null;upcoming:(Plan & {date:string;coverage:string})[]};
-export type Archive = {days:ReadinessDay[]; syncedAt:string | null;runna?:Runna};
+export type Archive = {days:ReadinessDay[]; syncedAt:string | null;runna?:Runna; scoresOnly?:boolean};
+export type LocalScores = {
+  through?:string;
+  latestFetchedAt?:string;
+  data:Array<{date:string; producer?:string; readings:Array<{timestampLocal:string; context:string; score:number}>}>;
+};
+
+export const contextName = (value:string) => ({
+  AFTER_WAKEUP_RESET:'Buđenje', AFTER_POST_EXERCISE_RESET:'Nakon aktivnosti',
+  UPDATE_REALTIME_VARIABLES:'Tijekom dana'
+}[value] ?? 'Mjerenje');
+
+// The local clock on Garmin readings has no UTC offset. Keep the reported
+// order (including a repeated hour) and never borrow factors from another report.
+export function scoreArchive(local:LocalScores):Archive|null {
+  const end = Date.parse(local.through ?? '');
+  const stamp = local.latestFetchedAt;
+  if (!Number.isFinite(end) || !stamp || !Number.isFinite(Date.parse(stamp))) return null;
+  const byDay = new Map(local.data.map(day => [day.date,day.readings]));
+  const days = Array.from({length:90}, (_,i) => {
+    const date = new Date(end-(89-i)*86400000).toISOString().slice(0,10);
+    const readings = (byDay.get(date) ?? []).filter(r =>
+      r.timestampLocal.startsWith(date+'T') && level(r.score)
+    ).map(r => ({
+      moment:contextName(r.context), time:r.timestampLocal.slice(11,16),
+      score:r.score, recovery:null, load:null
+    }));
+    return {date,readings};
+  });
+  return days.some(day=>day.readings.length) ? {days,syncedAt:stamp,scoresOnly:true} : null;
+}
 
 export function morning(day: ReadinessDay, last = false) {
   const wakes = day.readings.filter(r => r.moment === 'Buđenje');

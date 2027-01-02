@@ -211,7 +211,7 @@
     --gap:clamp(12px,1.4vw,22px);--pad:clamp(16px,1.55vw,24px);
     display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);min-width:0;container-type:inline-size;
     font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere;color-scheme:var(--ui-scheme)}
-  article,details {margin:0;padding:var(--pad);background:var(--ui-panel);border:1px solid var(--line);border-radius:21px;min-width:0}
+  article,details {margin:0;padding:var(--pad);background:var(--ui-panel);border:1px solid var(--line);border-radius:var(--studio-ui-radius-dialog);min-width:0}
   .coverage,.legend {display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;color:var(--mute);font-size:13px}
   .coverage {justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
   .ox-summary {padding-bottom:13px}
@@ -224,7 +224,7 @@
   * {box-sizing:border-box}
   .top,.between,.range,.chosen,.group,.date,.quick,.switch,label {display:flex;align-items:center;justify-content:space-between;gap:var(--studio-ui-space-2,8px);flex-wrap:wrap}
   .switch,.quick {gap:4px}
-  .switch {border:1px solid var(--line);padding:3px;background:var(--ui-inset);border-radius:13px}
+  .switch {border:1px solid var(--line);padding:3px;background:var(--ui-inset);border-radius:var(--studio-ui-radius-card)}
   button,select {cursor:pointer;font:inherit;font-weight:600;color:var(--mute);min-height:var(--studio-ui-touch,44px);background:transparent;border:0;border-radius:var(--studio-ui-radius-control,10px);padding:0 12px;font-size:14px}
   button:hover,select,.date button {background:var(--ui-raised);color:var(--ui-ink)}
   button[aria-pressed=true] {background:var(--mint);color:var(--ui-bg)}
@@ -232,7 +232,7 @@
   button:disabled {opacity:.4;cursor:default}
   :is(button,input,select,summary):focus-visible {outline:2px solid var(--ui-blue);outline-offset:2px}
   h2,h3,p {margin:0}
-  h2 {font-size:23px;letter-spacing:-.03em}
+  h2 {font-size:var(--studio-number);letter-spacing:-.03em}
   h3 {font-size:20px;letter-spacing:-.015em}
   p {color:var(--mute);font-size:15px;line-height:1.55;margin-top:4px}
   b {color:var(--ink)}
@@ -243,7 +243,7 @@
   .metrics div {min-width:0;border-left:1px solid var(--line);padding-left:clamp(10px,2.4cqw,26px)}
   .metrics div:first-child {padding:0;border:0}
   .metrics span,.metrics p {color:var(--mute);font-size:13px}
-  .metrics strong {display:block;font-size:clamp(22px,3cqw,32px);font-weight:600;letter-spacing:-.035em;margin-top:6px;line-height:1.28;white-space:nowrap}
+  .metrics strong {display:block;font-size:clamp(var(--studio-number),3cqw,var(--studio-figure));font-weight:600;letter-spacing:-.035em;margin-top:6px;line-height:1.28;white-space:nowrap}
   .metrics div:first-child strong,.quick button,.reset {color:var(--mint)}
   .metrics small {font-size:.64em;margin-left:.15em}
   .compare {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(325px,1fr);gap:var(--gap)}
@@ -261,10 +261,10 @@
   input {display:block;width:100%;margin:0;accent-color:var(--ui-teal);height:44px;cursor:pointer}
   .complete {min-height:var(--studio-ui-touch,44px);justify-content:start;flex-wrap:nowrap;cursor:pointer;width:fit-content}
   .complete input {width:17px;height:17px;flex:none}
-  .range {font-size:12px;color:var(--mute);margin-top:-3px}
+  .range {font-size:var(--studio-label);color:var(--mute);margin-top:-3px}
   .group {padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
   .group p {font-size:13px;margin:2px 0 0}
-  .group strong {font-size:21px;letter-spacing:-.03em}
+  .group strong {font-size:var(--studio-section);letter-spacing:-.03em}
   .group b,.group strong {color:var(--mint)}
   .group.upper b,.group.upper strong {color:var(--purple)}
   .group b:before {content:'';display:inline-block;background:currentColor;border-radius:50%;width:9px;height:9px;margin-right:8px}
@@ -274,11 +274,11 @@
   .current-night span b {color:var(--mint)}
   .date {justify-content:start;min-width:0}
   .night-time {margin:4px 0 14px}
-  .date button {font-size:24px;width:44px}
+  .date button {font-size:var(--studio-number);width:44px}
   select {min-width:0;max-width:100%;background:var(--ui-raised)}
   .hours {display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:7px}
   .hours div {padding:10px 4px;display:grid;align-content:start;text-align:center;gap:3px;background:var(--ui-raised);color:var(--mute);font-size:13px;border-radius:var(--studio-ui-radius-control,10px)}
-  .hours b {font-size:17px}
+  .hours b {font-size:var(--studio-lead)}
   .hours span:last-of-type {color:var(--purple)}
   .hours .unused {background:var(--ui-panel);border:1px dashed var(--ui-soft)}
   .unused b,.unused span:last-of-type {color:var(--mute)}
@@ -295,10 +295,10 @@
   }
   @container(max-width:500px){
     .verdict svg {display:none}
-    .metrics p {font-size:12px}
+    .metrics p {font-size:var(--studio-label)}
     .metrics {margin:16px 0}
-    .metrics strong {font-size:21px}
-    .metrics span {font-size:12px}
+    .metrics strong {font-size:var(--studio-section)}
+    .metrics span {font-size:var(--studio-label)}
     .switch {width:100%;flex-wrap:nowrap}
     .switch button {padding:0 2px;flex:1;font-size:13px}
     .chosen {gap:4px 10px;font-size:14px}
@@ -308,12 +308,12 @@
     .date select {flex:1;padding:0 4px;font-size:13px}
     .between {gap:2px}
     .quick button {padding:0 4px}
-    .coverage {padding-bottom:4px;font-size:12px}
+    .coverage {padding-bottom:4px;font-size:var(--studio-label)}
   }
   @container(max-width:370px){
     .metrics {grid-template-columns:1fr;gap:var(--studio-ui-space-3,12px)}
     .metrics div {display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:5px;border:0;padding:0}
-    .metrics strong {grid-area:1/2/3/3;margin:0;font-size:clamp(16px,5.8cqw,20px)}
+    .metrics strong {grid-area:1/2/3/3;margin:0;font-size:clamp(var(--studio-control),5.8cqw,var(--studio-section))}
     .metrics p {margin:0;line-height:1.3}
   }
   @container(max-width:330px){.hours {grid-template-columns:repeat(2,1fr)}}

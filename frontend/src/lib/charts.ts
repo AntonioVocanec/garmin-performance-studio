@@ -143,13 +143,13 @@ export function renderNutritionSeries(
         lineStyle: { color: item.color, width: 2.5, type: item.dashed ? "dashed" : "solid" }, itemStyle: { color: item.color },
         ...(weightGoal ? {
           markLine: {
-            symbol: "none", silent: true, lineStyle: { color: "#81dfac", type: "dashed" },
-            label: { formatter: "Cilj", color: "#81dfac", position: "insideEndTop" },
+            symbol: "none", silent: true, lineStyle: { color: "var(--ui-green)", type: "dashed" },
+            label: { formatter: "Cilj", color: "var(--ui-green)", position: "insideEndTop" },
             data: [[{ coord: [Date.parse(weightGoal.start), weightGoal.target] }, { coord: [Date.parse(weightGoal.end), weightGoal.target] }]],
           },
           markPoint: {
-            silent: true, symbol: "circle", symbolSize: 9, itemStyle: { color: "#81dfac" },
-            label: { show: true, formatter: "Početak", position: "top", color: "#81dfac" },
+            silent: true, symbol: "circle", symbolSize: 9, itemStyle: { color: "var(--ui-green)" },
+            label: { show: true, formatter: "Početak", position: "top", color: "var(--ui-green)" },
             data: weightGoal.baseline===undefined ? [] : [{coord: [Date.parse(weightGoal.start),weightGoal.baseline]}],
           },
         } : {}),
@@ -168,7 +168,7 @@ export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],
 
 export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string,byKm=false):void {
  const points=runs.flatMap(r=>r.trace??[]);const target=prepareTarget(id,points,byKm?'Usporedba po kilometrima':'Usporedba trčanja po proteklom vremenu',260,points.filter(p=>p[metric]!=null).length);if(!target)return;
- const colors=['#69d7ef','#b9a2fa','#d9a6c8','#78bce8','#c6b4e8'];const chart=echarts.getInstanceByDom(target);
+ const colors=['var(--ui-blue)','var(--ui-violet)','#d9a6c8','#78bce8','#c6b4e8'];const chart=echarts.getInstanceByDom(target);
  draw(chart, {animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:textColor}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:byKm?'km':'min:s',minInterval:1,axisLabel:{color:textColor,hideOverlap:true,formatter:(s:number)=>{if(byKm)return String(s);const whole=Math.round(s);return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0')}}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':metric==='power'?'W':'s/km',scale:true,axisLabel:{color:textColor},splitLine:{lineStyle:{color:gridColor}}},series:runs.map((r,i)=>{
   const trace=r.trace??[];let isolated=false;
   const data=trace.map((p,j)=>{
@@ -326,8 +326,16 @@ const chartInks: Record<string,string> = {
 };
 function chartPalette(){
   const css = getComputedStyle(document.documentElement);
-  return Object.fromEntries(Object.entries(chartInks).map(([hex, token])=>
-    [hex,css.getPropertyValue("--ui-"+token).trim() || hex]));
+  // Canvas renderers need resolved colours. Allow current CSS tokens as well
+  // as the literal colours used by older chart callers, reading each ink once.
+  const table:Record<string,string> = {};
+  for(const [hex,token] of Object.entries(chartInks)){
+    const name='var(--ui-'+token+')';
+    table[name] ??= css.getPropertyValue('--ui-'+token).trim() || hex;
+    table[hex]=table[name];
+  }
+  table['var(--ui-wash)']=css.getPropertyValue('--ui-wash').trim();
+  return table;
 }
 let palette = chartPalette();
 function paintOption(value: unknown, key = ""): unknown {
@@ -416,7 +424,7 @@ const tooltipBase = {
   backgroundColor: "#14242e",
   borderColor: "#48616f",
   borderWidth: 1,
-  textStyle: { color: "#f4fafc", fontSize: 12 },
+  textStyle: { color: "var(--ui-ink)", fontSize: 12 },
   extraCssText: "border-radius:10px;box-shadow:0 4px 16px rgba(3,12,20,.20)",
 };
 
@@ -509,7 +517,7 @@ function annotationLines(points: Point[], dateKey: string, endDateKey?: string):
 }
 
 function annotationColor(kind: string): string {
-  return kind === "activity" ? "#69d7ef" : kind === "record" ? "#b9a2fa" : chartReferenceColor;
+  return kind === "activity" ? "var(--ui-blue)" : kind === "record" ? "var(--ui-violet)" : chartReferenceColor;
 }
 
 function escapeTooltip(value: unknown): string {
@@ -1098,7 +1106,7 @@ function makeLineOption(
     },
     dataZoom: options.zoom
       ? [{ type: "inside", xAxisIndex: 0, zoomOnMouseWheel: false, moveOnMouseWheel: false, moveOnMouseMove: true },
-        { type: "slider", xAxisIndex: 0, height: 12, bottom: 1, borderColor: "transparent", backgroundColor: "#1b2a30", fillerColor: "rgba(105,215,239,.2)", handleStyle: { color: options.color }, textStyle: { color: textColor, fontSize: axisFont }, dataBackground: { lineStyle: { color: "#45606a" }, areaStyle: { color: "#24363d" } } }]
+        { type: "slider", xAxisIndex: 0, height: 12, bottom: 1, borderColor: "transparent", backgroundColor: "#1b2a30", fillerColor: "var(--ui-wash)", handleStyle: { color: options.color }, textStyle: { color: textColor, fontSize: axisFont }, dataBackground: { lineStyle: { color: "var(--ui-stroke)" }, areaStyle: { color: "var(--ui-edge)" } } }]
       : undefined,
     series: [{
       name,
@@ -1109,14 +1117,14 @@ function makeLineOption(
       showSymbol: points.length <= 24 || (options.localRange === true && points.filter(point => valueOf(point, key) != null).length === 1),
       symbolSize: 5,
       lineStyle: { color: options.color, width: 2.5, cap: "round" },
-      itemStyle: { color: options.color, borderColor: "#10191f", borderWidth: 2 },
+      itemStyle: { color: options.color, borderColor: "var(--ui-inset)", borderWidth: 2 },
       areaStyle: { color: options.color, opacity: 0.06 },
       emphasis: { focus: "series", scale: 1.25, lineStyle: { width: 3.5 } },
       ...(markerData.length ? {
         markLine: {
           silent: true,
           symbol: "none",
-          lineStyle: { color: "#60777d", type: "dashed", width: 1, opacity: 0.75 },
+          lineStyle: { color: "var(--ui-soft)", type: "dashed", width: 1, opacity: 0.75 },
           label: { show: false },
           data: markerData,
         },
@@ -1212,7 +1220,7 @@ export function renderEcgWaveform(
     tooltip: {
       ...tooltipBase,
       trigger: "axis",
-      axisPointer: { type: "line", lineStyle: { color: "#69d7ef", opacity: 0.55 } },
+      axisPointer: { type: "line", lineStyle: { color: "var(--ui-blue)", opacity: 0.55 } },
       formatter: (raw: unknown) => {
         const params = Array.isArray(raw) ? raw[0] : raw;
         if (typeof params !== "object" || params === null) return "";
@@ -1253,7 +1261,7 @@ export function renderEcgWaveform(
         return samples[i] != null && samples[i - 1] == null && samples[i + 1] == null ? 3 : 0;
       },
       smooth: false,
-      lineStyle: { color: "#69d7ef", width: 1.35 },
+      lineStyle: { color: "var(--ui-blue)", width: 1.35 },
       emphasis: { disabled: true },
     }],
   }, { notMerge: true, lazyUpdate: true });
@@ -1328,7 +1336,7 @@ export function renderIntradayLineChart(
       showSymbol: points.length <= 24,
       symbolSize: 5,
       lineStyle: { color: options.color, width: 2.5, cap: "round" },
-      itemStyle: { color: options.color, borderColor: "#10191f", borderWidth: 2 },
+      itemStyle: { color: options.color, borderColor: "var(--ui-inset)", borderWidth: 2 },
       areaStyle: { color: options.color, opacity: 0.08 },
       emphasis: { focus: "series", scale: 1.25, lineStyle: { width: 3.5 } },
     }],
@@ -1410,7 +1418,7 @@ export function renderActivityMetric(
       connectNulls: false,
       smooth: false,
       lineStyle: { color, width: 2.4, cap: "round" },
-      itemStyle: { color, borderColor: "#10191f", borderWidth: 2 },
+      itemStyle: { color, borderColor: "var(--ui-inset)", borderWidth: 2 },
       areaStyle: { color, opacity: 0.08 },
       emphasis: { focus: "series", scale: 1.2, lineStyle: { width: 3.4 } },
     }],
@@ -1594,7 +1602,7 @@ export function renderTimelineSeriesChart(
       showSymbol: displayPoints.length <= 24,
       symbolSize: 4,
       lineStyle: { color: item.color, width: 2.2, cap: "round" },
-      itemStyle: { color: item.color, borderColor: "#10191f", borderWidth: 2 },
+      itemStyle: { color: item.color, borderColor: "var(--ui-inset)", borderWidth: 2 },
       blur: { lineStyle: { opacity: 0.14 }, itemStyle: { opacity: 0.14 } },
       emphasis: { focus: "series", scale: 1.2, lineStyle: { width: 3.6 } },
     })),
@@ -1776,7 +1784,7 @@ export function renderCorrelationScatter(
         type: "scatter",
         data: points.map((point) => ({ value: [point.x, point.y], date: point.date })),
         symbolSize: window.matchMedia("(pointer: coarse)").matches ? 12 : 9,
-        itemStyle: { color: options.xColor, borderColor: "#d5e5e8", borderWidth: 1.2, opacity: 0.88 },
+        itemStyle: { color: options.xColor, borderColor: "var(--ui-ink)", borderWidth: 1.2, opacity: 0.88 },
         blur: { itemStyle: { opacity: 0.16 } },
         emphasis: { focus: "self", scale: 1.45, itemStyle: { color: options.yColor, borderColor: "#ffffff", borderWidth: 2 } },
       },
@@ -1858,12 +1866,12 @@ export function renderWeeklyVolume(id: string, points: Point[], sportLabel = "Tr
     },
     series: [{
       type: "bar",
-      data: chartValues.map((value, index) => value == null ? null : ({ value, itemStyle: { color: index === chartValues.length - 1 ? "#69d7ef" : "#347883", opacity: index === chartValues.length - 1 ? 1 : 0.78, borderRadius: [4, 4, 0, 0] } })),
+      data: chartValues.map((value, index) => value == null ? null : ({ value, itemStyle: { color: index === chartValues.length - 1 ? "var(--ui-blue)" : "var(--ui-teal)", opacity: index === chartValues.length - 1 ? 1 : 0.78, borderRadius: [4, 4, 0, 0] } })),
       ...(annotationLines(displayPoints, "start", "end").length ? {
         markLine: { silent: true, symbol: "none", label: { show: false }, data: annotationLines(displayPoints, "start", "end") },
       } : {}),
       barMaxWidth: 24,
-      emphasis: { focus: "series", itemStyle: { color: "#8eb0ee" } },
+      emphasis: { focus: "series", itemStyle: { color: "var(--ui-teal)" } },
     }],
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
   if (chart) bindTimeSeriesInteractions(chart, chartTarget, displayPoints, "start", "end", (point) => {
@@ -1882,7 +1890,7 @@ export function renderHeartRateZoneComparison(
   const periods = [previous, recent];
   const names = ["Z1 · oporavak", "Z2 · lagano", "Z3 · aerobno", "Z4 · prag", "Z5 · visoki intenzitet"];
   const legendNames = ["Z1", "Z2", "Z3", "Z4", "Z5"];
-  const colors = ["#5bb6d0", "#69d7ef", "#78bce8", "#b9a2fa", "#c79be8"];
+  const colors = ["#5bb6d0", "var(--ui-blue)", "#78bce8", "var(--ui-violet)", "#c79be8"];
   const target = prepareTarget(id, periods.flat(), "Usporedba vremena trčanja u pet Garminovih zona pulsa tijekom dva četverotjedna razdoblja", 205);
   if (!target) return;
   const chart = echarts.getInstanceByDom(target);

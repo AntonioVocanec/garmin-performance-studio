@@ -249,9 +249,48 @@ for (const width of [320,390,1366]) test('compact readiness controls retain real
   expect(c!.height).toBeLessThanOrEqual(66);
   expect(a!.x+a!.width).toBeLessThanOrEqual(b!.x+1);
   await summary.click();
-  await expect(details.getByText(/06:31 Budenje: 59/)).toBeVisible();
+  await expect(details.getByText(/06:31 Buđenje: 59/)).toBeVisible();
   await expect(refresh).toBeEnabled();
   expect(await root.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   await summary.click();
   await expect(details).not.toHaveAttribute('open','');
+});
+
+test('new Garmin scores open first and the earlier full report remains separate', async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await mockDashboardApi(page);
+  let score=76;
+  let received=false;
+  await page.route('**/api/analytics/training-readiness**',r=>r.fulfill({json:{
+    ...response(44),_noSourceRead:true,scopeAvailable:true,snapshotSource:'legacy-local',
+    localMeasurements:{through:'2026-05-04',latestFetchedAt:'2026-05-04T06:42:00Z',data:[
+      {date:'2026-05-02',readings:[{timestampLocal:'2026-05-02T07:05:00',context:'AFTER_WAKEUP_RESET',score:40}]},
+      {date:'2026-05-04',readings:received?[
+        {timestampLocal:'2026-05-04T07:05:00',context:'AFTER_WAKEUP_RESET',score:72},
+        {timestampLocal:'2026-05-04T08:40:00',context:'UPDATE_REALTIME_VARIABLES',score}]:[]}
+    ]}
+  }}));
+  await page.goto('/#training-readiness');
+  const panel=page.locator('#training-readiness-root');
+  const scoreOfDay=panel.locator('.tr-score');
+  await expect(panel.locator('.tr-date time')).toHaveAttribute('datetime','2026-05-02');
+  received=true;
+  await panel.getByRole('button',{name:'Osvježi spremnost'}).click();
+  await expect(panel.locator('.tr-date time')).toHaveAttribute('datetime','2026-05-04');
+  await expect(panel.locator('.tr-source')).toContainText('08:42');
+  await expect(scoreOfDay.locator('.tr-stamp')).toContainText('08:40');
+  await expect(scoreOfDay.locator('.value')).toHaveText('76');
+  await expect(panel.locator('.tr-factors')).toHaveCount(0);
+  await panel.getByRole('button',{name:'Prethodni dan',exact:true}).click();
+  await expect(panel.locator('.tr-date time')).toHaveAttribute('datetime','2026-05-03');
+  await expect(scoreOfDay).toContainText('nema očitanja');
+  await panel.getByRole('button',{name:'Osvježi spremnost'}).click();
+  await expect(panel.locator('.tr-date time')).toHaveAttribute('datetime','2026-05-03');
+  await panel.getByRole('button',{name:'Detaljna arhiva'}).click();
+  await expect(panel.locator('.tr-source')).toContainText('Runna');
+  await expect(scoreOfDay.locator('.value')).toHaveText('44');
+  await panel.getByRole('button',{name:'Očitanja',exact:true}).click();
+  score=81;
+  await panel.getByRole('button',{name:'Osvježi spremnost'}).click();
+  await expect(scoreOfDay.locator('.value')).toHaveText('81');
 });

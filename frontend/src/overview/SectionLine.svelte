@@ -81,7 +81,7 @@
     .symbol{grid-row:1/3}
     .name{grid-column:2/-1}
     .facts{grid-column:2/-1;font-size:13px;color:var(--accent)}
-    .extra{grid-column:2/-1;text-align:left;font-size:12px}
+    .extra{grid-column:2/-1;text-align:left;font-size:var(--studio-label)}
     .extra:empty,.facts:empty{display:none}
   }
 </style>

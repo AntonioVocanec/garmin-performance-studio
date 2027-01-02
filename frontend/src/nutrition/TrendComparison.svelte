@@ -121,7 +121,7 @@
  .top,.part,.value{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}
  .part{padding:.4rem 0;border-top:1px solid var(--line);font-size:.87rem}
  .part span{flex:1;min-width:0;overflow-wrap:anywhere}
- h4,p{margin:0}h4{font-size:1rem}
+ h4,p{margin:0}h4{font-size:var(--studio-control)}
  small{color:var(--muted);font-size:.81rem}
  button{background:transparent;color:inherit;min-width:0;min-height:var(--nutrition-touch,44px);padding:.4rem .8rem;border:1px solid transparent;border-radius:.68rem;cursor:pointer;font-size:.86rem}
  button[aria-pressed=true],.impact button{color:var(--cyan);background:var(--ui-raised);border-color:var(--ui-edge)}
@@ -132,9 +132,9 @@
  .metrics .metric{display:flex;flex-direction:column;text-align:left;align-items:stretch;gap:3px;padding:.65rem .75rem;line-height:1.35;background:var(--surface);border-color:var(--line);overflow-wrap:anywhere}
  .metric[aria-pressed=true]{color:inherit;background:var(--ui-raised);border-color:var(--ui-violet);box-shadow:inset 0 -2px var(--ui-violet)}
  .metric[aria-pressed=true] .name{color:var(--ui-violet)}
- .metric strong{font-size:1.09rem}
+ .metric strong{font-size:var(--studio-lead)}
  .value{justify-content:flex-start;align-items:baseline;gap:.12rem .32rem;margin-bottom:auto}
- .metric small{font-size:.78rem}
+ .metric small{font-size:var(--studio-label)}
  button:hover{border-color:var(--cyan)}
  .insight{padding:.9rem;background:var(--ui-panel);border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-control,9px);font-size:.92rem;overflow-wrap:anywhere}
  .insight h4{color:var(--mint);margin:.12rem 0 .25rem}
@@ -149,7 +149,7 @@
  @container (max-width:38rem){
    .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.38rem}
    .metrics .metric{padding:.55rem .5rem;font-size:.79rem}
-   .metric small{font-size:.76rem}
+   .metric small{font-size:var(--studio-label)}
    .insight{padding:.65rem;font-size:.87rem}
  }
 </style>

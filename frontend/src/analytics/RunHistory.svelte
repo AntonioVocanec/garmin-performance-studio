@@ -84,4 +84,4 @@
  <p>Ruta, podloga, vrijeme, struktura i pauze mogu se razlikovati.</p></details>
  {:else}<p role="status">Učitavam povijest…</p>{/if}
 {/if}</details>
-<style>svg text{fill:currentColor;font-size:11px}svg a{color:inherit}</style>
+<style>svg text{fill:currentColor;font-size:var(--studio-axis)}svg a{color:inherit}</style>

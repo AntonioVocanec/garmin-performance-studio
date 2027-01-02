@@ -160,7 +160,7 @@
 </section>
 
 <style>
-  .more{min-width:var(--nutrition-touch,44px);background:transparent;color:var(--text);font-size:1.55rem}
+  .more{min-width:var(--nutrition-touch,44px);background:transparent;color:var(--text);font-size:var(--studio-number)}
   .meal-menu{position:fixed;inset:auto;margin:0;padding:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--nutrition-radius-card,14px);max-height:calc(100dvh - 12px);overflow:auto}
   .meal-menu button{display:block;width:100%;text-align:left;color:inherit;background:transparent;padding:0 12px}
   .meal-menu button:is(:hover,:focus-visible){background:var(--line)}
@@ -168,7 +168,7 @@
   .meal-thumbnail{position:relative}
   .meal-thumbnail+.meal-thumbnail{margin-left:-7px}
   .count{display:none}
-  @media(max-width:420px){.meal-thumbnail~.meal-thumbnail{display:none}.count{display:block;position:absolute;bottom:0;right:0;background:var(--surface);color:var(--text);font-size:.75rem;border-radius:20px;padding:0 3px}}
+  @media(max-width:420px){.meal-thumbnail~.meal-thumbnail{display:none}.count{display:block;position:absolute;bottom:0;right:0;background:var(--surface);color:var(--text);font-size:var(--studio-label);border-radius:var(--studio-ui-radius-dialog);padding:0 3px}}
 
   .meal-nutrition{display:flex;align-items:center;gap:var(--nutrition-space-2,8px)}
   button.meal-thumbnail{display:grid;place-items:center;width:44px;min-height:var(--nutrition-touch,44px);padding:0;background:transparent}

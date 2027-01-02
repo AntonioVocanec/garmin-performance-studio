@@ -6,7 +6,7 @@
 .quick-nav[data-v1] .v1-collapse:before{content:'';display:inline-block;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg)}
 .quick-nav[data-v1][data-folded] .v1-collapse:before{transform:translateY(2px) rotate(225deg)}
 .quick-nav[data-v1][data-folded] :is(.v1-all,.v1-collapse){height:32px;min-height:32px}
-@media(max-width:480px){.navigation-dock .quick-nav[data-v1] a{font-size:12px;padding-inline:5px}}
+@media(max-width:480px){.navigation-dock .quick-nav[data-v1] a{font-size:var(--studio-label);padding-inline:5px}}
 /* Local tokens for Overview V1 and its native dialogs. */
 .v1 {
   --bg:var(--ui-inset);--panel:var(--ui-panel);--line:var(--ui-edge);--muted:var(--ui-soft);--mint:var(--ui-teal);
@@ -24,7 +24,7 @@
 .v1 :is(button,a) svg{flex-shrink:0}
 .v1.reduce *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 .v1-grid{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);gap:2px;align-items:start}
-.v1-card{border:1px solid var(--ui-edge);border-radius:var(--radius);background:var(--ui-panel);overflow:clip;box-shadow:0 12px 35px #030c111a}
+.v1-card{border:1px solid var(--ui-edge);border-radius:var(--radius);background:var(--ui-panel);overflow:clip;box-shadow:var(--ui-popup)}
 .v1-section{min-width:0;position:relative;isolation:isolate;scroll-margin-top:10px;box-shadow:0 -1px var(--line)}
 @media(min-width:1000px){.v1-section.right{box-shadow:0 -1px var(--line),-1px 0 var(--line)}}
 .v1-body{padding:var(--pad);container-type:inline-size}
@@ -33,7 +33,7 @@
 .v1-section[data-card=sazetak] .v1-body{padding:0}
 .v1-heading{font-size:clamp(20px,4.8cqi,26px);font-weight:650;line-height:1.2;letter-spacing:-.03em;margin:0 40px 10px 0}
 .v1-kicker+.v1-heading{margin-top:14px}
-.v1-kicker{display:flex;align-items:center;gap:var(--studio-ui-space-2,8px);font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--mint);padding-right:36px}
+.v1-kicker{display:flex;align-items:center;gap:var(--studio-ui-space-2,8px);font-size:var(--studio-label);font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--mint);padding-right:36px}
 .v1-note{font-size:14px;color:var(--muted);margin:7px 0}
 .v1-agenda{width:100%;display:flex;align-items:center;gap:var(--studio-ui-space-panel,14px);padding-block:16px;border-block:1px solid var(--line);text-align:left}
 .v1-agenda strong{color:var(--purple)}
@@ -45,10 +45,10 @@
 .v1-tools,.v1-modal-head,.v1-modal-foot{justify-content:space-between}
 .v1-actions{gap:6px 14px;flex-wrap:wrap}
 .v1-tools{padding:4px 0 14px}
-.v1-date time{font-weight:650;font-size:16px;letter-spacing:-.014em}
+.v1-date time{font-weight:650;font-size:var(--studio-control);letter-spacing:-.014em}
 .v1-date time::first-letter{text-transform:uppercase}
 .v1-date small{font-weight:650;padding-left:13px;margin-left:4px;color:var(--mint);border-left:1px solid var(--line)}
-.v1-icon,.v1-fold{justify-content:center;color:var(--ui-soft);width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--ui-raised) 66.7%,transparent);border:1px solid color-mix(in srgb,var(--ui-blue) 20.8%,transparent)}
+.v1-icon,.v1-fold{justify-content:center;color:var(--ui-soft);width:40px;height:40px;border-radius:var(--studio-ui-radius-card);background:color-mix(in srgb,var(--ui-raised) 66.7%,transparent);border:1px solid color-mix(in srgb,var(--ui-blue) 20.8%,transparent)}
 .v1-link,.v1-primary{min-height:var(--studio-ui-touch,44px);font-size:14px;line-height:1.25;color:var(--mint);font-weight:650}
 .v1-primary{background:var(--mint);color:var(--ui-bg);border-radius:var(--studio-ui-radius-control,10px);justify-content:center;padding:8px 15px}
 .v1-link:hover{text-decoration:underline;text-underline-offset:4px}
@@ -69,7 +69,7 @@
   .v1-expand svg{margin-right:4px}
 }
 .v1-tools .v1-expand:hover{background:color-mix(in srgb,var(--ui-teal) 12.9%,transparent)}
-.v1-sheet{width:min(580px,calc(100% - 24px));max-width:100%;max-height:90dvh;overflow:auto;overscroll-behavior:contain;margin:auto;padding:0;background:var(--panel);color:var(--ui-ink);border:1px solid var(--ui-edge);border-radius:var(--radius);box-shadow:0 24px 84px #0009}
+.v1-sheet{width:min(580px,calc(100% - 24px));max-width:100%;max-height:90dvh;overflow:auto;overscroll-behavior:contain;margin:auto;padding:0;background:var(--panel);color:var(--ui-ink);border:1px solid var(--ui-edge);border-radius:var(--radius);box-shadow:var(--ui-popup)}
 .v1-sheet::backdrop{background:var(--ui-scrim);backdrop-filter:blur(5px)}
 .v1-modal-head,.v1-modal-foot{position:sticky;z-index:5;gap:var(--studio-ui-space-3,12px);padding:12px var(--pad);background:var(--panel)}
 .v1-modal-head{top:0;border-bottom:1px solid var(--line)}
@@ -80,7 +80,7 @@
 .v1-more>*{min-height:var(--studio-ui-touch,44px);width:100%;border-bottom:1px solid var(--line);color:var(--ui-ink);text-align:left}
 .v1-more svg:last-child{margin-left:auto;color:var(--mint)}
 .v1-more small{color:var(--muted)}
-.v1-toast{position:fixed;bottom:calc(140px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:55;padding:12px 20px;width:max-content;max-width:90vw;background:var(--ui-edge);border:1px solid color-mix(in srgb,var(--ui-teal) 53.7%,transparent);color:var(--ui-ink);border-radius:var(--studio-ui-radius-card,14px);box-shadow:0 8px 30px #0006}
+.v1-toast{position:fixed;bottom:calc(140px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:55;padding:12px 20px;width:max-content;max-width:90vw;background:var(--ui-edge);border:1px solid color-mix(in srgb,var(--ui-teal) 53.7%,transparent);color:var(--ui-ink);border-radius:var(--studio-ui-radius-card,14px);box-shadow:var(--ui-popup)}
 @media (max-width:999px){
   .v1-grid{grid-template-columns:minmax(0,1fr)}
   .v1-grid>.v1-section{grid-column:auto!important;grid-row:auto!important}
@@ -93,7 +93,7 @@
   .v1-tools .v1-link{justify-content:center;min-width:36px}
   .v1-tools .v1-icon{height:36px;width:34px;flex-shrink:0}
   .v1-tools{padding-bottom:10px}
-  .v1-modal-head h2{font-size:19px}
+  .v1-modal-head h2{font-size:var(--studio-section)}
   .v1-fold{right:9px;top:9px}
 }
 /* Keep the native date picker, refresh and day navigation within two short rows. */
@@ -113,14 +113,14 @@
 .v1 :focus-visible{outline:2px solid var(--cyan,var(--ui-teal));outline-offset:2px}
 @media(max-width:370px){.v1-tools .v1-actions .v1-icon{display:none}}
 @media(max-width:365px){
-  .navigation-dock .quick-nav[data-v1] a{min-width:36px;font-size:12px;padding-inline:3px}
+  .navigation-dock .quick-nav[data-v1] a{min-width:36px;font-size:var(--studio-label);padding-inline:3px}
   .navigation-dock .quick-nav[data-v1] .quick-nav-links{gap:0}
   .quick-nav[data-v1] :is(.v1-all,.v1-collapse){min-width:31px;padding-inline:2px}
 }
 @media(prefers-reduced-motion:reduce){.v1 *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(max-width:670px){
   .v1-card .v1-tools{padding:6px}
-  .v1-tools .v1-expand{margin:0;padding-inline:8px;font-size:12px}
+  .v1-tools .v1-expand{margin:0;padding-inline:8px;font-size:var(--studio-label)}
   .v1-tools .v1-expand svg,.v1-card .v1-tools #v1-prefs span,.v1-card .v1-date small{display:none}
   .v1-date time{font-size:13px;line-height:1.2}
   .v1-date,.v1-tools .v1-actions,.v1-tools{gap:2px}

@@ -129,7 +129,7 @@
   .reading{grid-area:reading;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;line-height:1.12}
   .reading strong,.main-value strong{font-size:clamp(22px,2.1cqi,26px);font-weight:570;letter-spacing:-.03em;line-height:1.2}
   .reading small,.main-value span{color:var(--ui-soft);font-size:15px;font-weight:500;letter-spacing:-.015em}
-  .reading .recovery-source{font-size:12px;line-height:1.3;letter-spacing:normal;color:var(--ui-soft)}
+  .reading .recovery-source{font-size:var(--studio-label);line-height:1.3;letter-spacing:normal;color:var(--ui-soft)}
   .trend{display:flex;color:var(--ui-green);align-self:center}
   .trend.down{color:var(--ui-rose)}
   .important{background:var(--ui-panel);padding-block:20px;row-gap:11px}
@@ -161,29 +161,29 @@
     .symbol{display:none}
     .caption{overflow-wrap:anywhere;gap:3px}
     .reading{column-gap:4px}
-    .reading strong{font-size:21px}
-    .important strong{font-size:24px}
-    .reading small{font-size:12px}
+    .reading strong{font-size:var(--studio-section)}
+    .important strong{font-size:var(--studio-number)}
+    .reading small{font-size:var(--studio-label)}
   }
   @container(max-width:259px){.metric-item{grid-column:span 12}}
-  dialog{position:fixed;inset:0;max-height:90dvh;max-width:calc(100vw - 24px);width:480px;padding:0;border:1px solid var(--ui-edge);background:var(--ui-panel);margin:auto;border-radius:18px;box-shadow:0 28px 90px #0008;overscroll-behavior:contain;color-scheme:var(--ui-scheme);scrollbar-width:thin}
+  dialog{position:fixed;inset:0;max-height:90dvh;max-width:calc(100vw - 24px);width:480px;padding:0;border:1px solid var(--ui-edge);background:var(--ui-panel);margin:auto;border-radius:var(--studio-ui-radius-dialog);box-shadow:var(--ui-popup);overscroll-behavior:contain;color-scheme:var(--ui-scheme);scrollbar-width:thin}
   dialog::backdrop{background:var(--ui-scrim);backdrop-filter:blur(4px)}
   .modal{padding:20px 24px 12px}
   .top,.top>div,.paging,.paging button,.top button{display:flex;align-items:center;justify-content:space-between}
   .top>div{color:var(--ui-ink);gap:10px}.top{position:sticky;top:0;background:var(--ui-panel);z-index:1;box-shadow:0 -20px var(--ui-panel)}
-  .top button,.paging button{border-radius:8px;min-height:40px;font-size:13px;gap:4px;padding:0 5px}
+  .top button,.paging button{border-radius:var(--studio-ui-radius-control);min-height:40px;font-size:13px;gap:4px;padding:0 5px}
   .top button{width:39px;justify-content:center;background:var(--ui-wash)}
   .top button:hover,.paging button:hover{background:var(--ui-wash)}
-  h3{margin:0;font-size:19px;letter-spacing:-.03em;color:var(--ui-ink)}
+  h3{margin:0;font-size:var(--studio-section);letter-spacing:-.03em;color:var(--ui-ink)}
   .main-value{display:flex;gap:8px;align-items:baseline;margin:15px 0 2px}
-  .main-value strong{font-size:38px}
+  .main-value strong{font-size:var(--studio-result)}
   .main-value small{color:var(--ui-soft);font-size:13px;margin-left:auto}
-  .source{color:var(--ui-ink);font-size:12px;font-weight:600}
+  .source{color:var(--ui-ink);font-size:var(--studio-label);font-weight:600}
   p{font-size:14px;color:var(--ui-soft);line-height:1.56;margin:15px 0}
   dl{margin:18px 0;font-size:14px}
   dl div{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--ui-edge);padding:11px 0}
   dt,.paging span{color:var(--ui-soft)}
   dd{margin:0;font-weight:650}
-  .paging{border-top:1px solid var(--ui-edge);margin-top:18px;padding-top:10px;font-size:12px}
-  @media(max-width:460px){.modal{padding:14px 15px 8px}h3{font-size:17px}.paging button{font-size:12px;padding:0}}
+  .paging{border-top:1px solid var(--ui-edge);margin-top:18px;padding-top:10px;font-size:var(--studio-label)}
+  @media(max-width:460px){.modal{padding:14px 15px 8px}h3{font-size:var(--studio-lead)}.paging button{font-size:var(--studio-label);padding:0}}
 </style>

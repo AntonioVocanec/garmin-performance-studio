@@ -20,9 +20,9 @@
   const future=$derived(date>today);
   const activities=$derived([...t.activities].sort((a,b)=>(a.time||'24').localeCompare(b.time||'24')));
   const scales=$derived([
-    {name:'Koraci',value:s.movement?.steps??null,goal:s.movement?.stepGoal??null,unit:'',color:'#83e2bd'},
-    {name:'Voda',value:h.hydrationMl,goal:h.hydrationGoalMl,unit:' ml',color:'#74ceff'},
-    {name:'Intenzitet · 7 d',value:s.movement?.minutes??null,goal:s.movement?.goal??null,unit:' min',color:'#c0aaff'}
+    {name:'Koraci',value:s.movement?.steps??null,goal:s.movement?.stepGoal??null,unit:'',color:'var(--ui-green)'},
+    {name:'Voda',value:h.hydrationMl,goal:h.hydrationGoalMl,unit:' ml',color:'var(--ui-blue)'},
+    {name:'Intenzitet · 7 d',value:s.movement?.minutes??null,goal:s.movement?.goal??null,unit:' min',color:'var(--ui-violet)'}
   ]);
   const sources=$derived(Object.values(s.payload.sources??{}).filter(v=>v.configured!==false));
   const complete=$derived(sources.filter(v=>v.ok&&!v.partial&&(!('freshness' in v)||!['stale','partial','unavailable'].includes(String(v.freshness)))).length);

@@ -67,7 +67,7 @@
 </article>
 <style>
   .ov-plan-values,.ov-plan-values span,.ov-conditions{display:flex;align-items:center;gap:var(--studio-ui-space-3,12px);flex-wrap:wrap}
-  .ov-plan-values b{font-size:clamp(1.5rem,2.25vw,2.3rem);color:var(--ov-accent);letter-spacing:-.035em}
+  .ov-plan-values b{font-size:var(--studio-value);color:var(--ov-accent);letter-spacing:-.035em}
   .ov-plan-values span{gap:5px;font-weight:600;font-size:15px}
   ol{padding:0;margin:13px 0;list-style:none;border-top:1px solid var(--ov-line)}
   li{padding:10px 0;display:grid;grid-template-columns:30px 1fr;border-bottom:1px solid var(--ov-line);font-size:15px;line-height:1.45}

@@ -16,9 +16,9 @@
 .ov[data-mode=trening] {--ov-surface:var(--ui-panel);--ov-line:var(--ui-edge);--ov-accent:var(--ui-green);--ov-muted:var(--ui-soft)}
 .ov *, .ov-more {min-width:0}
 .ov :is(h1,h2,h3,p) {margin:0;line-height:1.28;text-wrap:pretty}
-.ov h1 {font-size:clamp(24px,2.4vw,36px);letter-spacing:-.035em;font-weight:650;margin:12px 0}
-.ov h2 {font-size:clamp(20px,1.65vw,27px);letter-spacing:-.038em;font-weight:650;margin:10px 0 6px}
-.ov h3 {font-size:clamp(16px,1.32vw,20px);letter-spacing:-.028em;font-weight:650}
+.ov h1 {font-size:var(--studio-value);letter-spacing:-.035em;font-weight:650;margin:12px 0}
+.ov h2 {font-size:var(--studio-title);letter-spacing:-.038em;font-weight:650;margin:10px 0 6px}
+.ov h3 {font-size:clamp(var(--studio-control),1.32vw,var(--studio-section));letter-spacing:-.028em;font-weight:650}
 .ov p {font-size:15px;line-height:1.55;color:var(--ui-soft);margin-block:7px}
 .ov small {color:var(--ov-muted);font-size:13px;font-weight:500;line-height:1.42;letter-spacing:normal}
 .ov svg {flex:none}
@@ -32,24 +32,24 @@
 .ov .ov-text {padding-inline:0}
 .ov :is(summary,.ov-kicker) {font-size:14px;font-weight:650;color:var(--ov-accent)}
 .ov summary {cursor:pointer;line-height:1.5;padding-block:12px}
-.ov .ov-kicker {display:inline-flex;align-items:center;gap:var(--studio-ui-space-2,8px);letter-spacing:.065em;text-transform:uppercase;font-size:12px;font-weight:650}
+.ov .ov-kicker {display:inline-flex;align-items:center;gap:var(--studio-ui-space-2,8px);letter-spacing:.065em;text-transform:uppercase;font-size:var(--studio-label);font-weight:650}
 .ov .ov-between,.ov .ov-links,.ov .ov-controls,.ov-calendar,.ov-switch,.ov-vs {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
 .ov .ov-between,.ov .ov-controls {justify-content:space-between}
 .ov-controls {padding-block:3px}
 .ov .ov-controls {gap:var(--studio-ui-space-2,8px)}
 .ov-calendar {gap:4px;font-size:15px;font-weight:620;letter-spacing:-.01em}
 .ov-calendar time:first-letter {text-transform:uppercase}
-.ov-calendar button {width:44px;border-radius:12px}
+.ov-calendar button {width:44px;border-radius:var(--studio-ui-radius-card)}
 .ov-calendar button:hover {background:var(--ov-soft)}
 .ov-switch {width:max-content;max-width:100%;border:1px solid var(--ov-line);padding:4px;border-radius:16px;background:var(--ui-inset);gap:4px}
 .ov-switch button {color:var(--ui-soft);min-height:var(--studio-ui-touch,44px);border-radius:11px;padding:8px 17px}
-.ov-switch button b {font-size:12px;font-weight:650;opacity:.76}
+.ov-switch button b {font-size:var(--studio-label);font-weight:650;opacity:.76}
 .ov-switch button[aria-pressed=true] {background:var(--ov-accent);color:var(--ui-bg)}
 .ov :is(.ov-pair,.ov-stack) {display:grid;gap:var(--ov-gap);align-items:start}
 .ov .ov-pair {grid-template-columns:minmax(0,1.07fr) minmax(0,1fr)}
 .ov .ov-first {align-items:stretch}
 .ov .ov-stack {grid-template-columns:minmax(0,1fr);align-content:start}
-.ov .ov-card {border:1px solid var(--ov-line);background:var(--ov-surface);border-radius:20px;padding:clamp(16px,1.55vw,24px)}
+.ov .ov-card {border:1px solid var(--ov-line);background:var(--ov-surface);border-radius:var(--studio-ui-radius-dialog);padding:clamp(16px,1.55vw,24px)}
 .ov .ov-card>.ov-between:first-child:has(a){margin-block:-9px 3px}
 .ov .ov-card.ov-summary {position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center}
 .ov-summary>div {position:relative}
@@ -64,7 +64,7 @@
 .ov .ov-vs {grid-template-columns:1fr auto 1fr;padding:13px 15px;border:none;border-radius:var(--studio-ui-radius-card,14px);background:var(--ui-wash)}
 .ov-vs svg {color:var(--ov-accent)}
 .ov-vs>div:last-child {text-align:right}
-.ov .ov-grid3 b,.ov .ov-vs b {display:block;font-size:clamp(17px,1.55vw,23px);line-height:1.38;letter-spacing:-.026em}
+.ov .ov-grid3 b,.ov .ov-vs b {display:block;font-size:clamp(var(--studio-lead),1.55vw,var(--studio-number));line-height:1.38;letter-spacing:-.026em}
 .ov .ov-move-body {display:grid;align-items:center;grid-template-columns:minmax(90px,26%) 1fr;gap:6%;margin:12px 0}
 .ov-move-body>svg {width:100%;max-width:156px}
 .ov-move-body .ov-between{font-size:14px;min-height:36px;border-bottom:1px solid var(--ov-line);padding-block:5px}
@@ -78,8 +78,8 @@
 .ov[data-mode=trening] .ov-card {border-radius:var(--studio-ui-radius-card,14px)}
 .ov[data-mode=trening] .ov-plan {position:relative;isolation:isolate;background:var(--ui-panel);border-color:var(--ui-edge);overflow:hidden}
 .ov[data-mode=trening] .ov-plan::before {content:"";position:absolute;inset:0;z-index:-1;background:none;mask-image:linear-gradient(235deg,#000 5%,transparent 44%);pointer-events:none}
-.ov[data-mode=trening] .ov-plan h2{font-size:clamp(28px,3.3vw,50px);font-weight:650;letter-spacing:-.035em;line-height:1.1;margin:20px 0 8px}
-.ov[data-mode=trening] .ov-plan-values b{font-size:clamp(30px,3.55vw,52px);font-weight:650}
+.ov[data-mode=trening] .ov-plan h2{font-size:clamp(var(--studio-emphasis),3.3vw,var(--studio-score));font-weight:650;letter-spacing:-.035em;line-height:1.1;margin:20px 0 8px}
+.ov[data-mode=trening] .ov-plan-values b{font-size:clamp(var(--studio-figure),3.55vw,var(--studio-score));font-weight:650}
 .ov .ov-footer {padding-inline:5px}
 .ov-more {display:block;background:var(--surface);border:1px solid var(--line);border-radius:var(--studio-ui-radius-card,14px);margin:12px 0 0;padding-inline:16px;overflow-wrap:anywhere}
 .ov-more>summary {cursor:pointer;padding:16px 0;font-weight:650;font-size:15px;color:var(--ui-soft)}
@@ -101,7 +101,7 @@
   .ov .ov-switch:not(.ov-controls .ov-switch){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
   .ov .ov-switch:not(.ov-controls .ov-switch) button{padding-inline:4px}
   .ov .ov-landscape {align-items:end;min-height:0;padding-top:39px}
-  .ov .ov-landscape h1 {margin-block:8px;font-size:23px}
+  .ov .ov-landscape h1 {margin-block:8px;font-size:var(--studio-number)}
   .ov .ov-landscape p {font-size:14px}
   .ov .ov-landscape .ov-links {gap:3px 10px}
   .ov .ov-landscape .ov-journal {padding-inline:10px}
@@ -115,10 +115,10 @@
   .ov .ov-links {gap:2px 14px}
   .ov .ov-card {border-radius:var(--studio-ui-radius-card,14px)}
   .ov .ov-card>.ov-between:first-child:has(a){margin-top:-7px}
-  .ov .ov-kicker {font-size:11px}
+  .ov .ov-kicker {font-size:var(--studio-label)}
   .ov .ov-move-body {grid-template-columns:78px 1fr;gap:var(--studio-ui-space-3,12px)}
   .ov-move-body .ov-between {font-size:13px;gap:3px}
-  .ov .ov-grid3 small {font-size:12px}
+  .ov .ov-grid3 small {font-size:var(--studio-label)}
   .ov .ov-timeline>section{padding-left:23px}
   .ov .ov-timeline>section>.ov-kicker svg {width:30px;height:30px;left:-16px;padding:5px}
 }

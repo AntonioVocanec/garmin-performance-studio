@@ -1,5 +1,5 @@
-"""On-demand explanation of a single, reviewed night. No new archive or task."""
-from datetime import datetime
+"""On-demand explanation and the last confirmed result for a single night."""
+from datetime import date, datetime, timezone
 from hashlib import sha256
 from http.client import HTTPException as HTTPFailure
 import json
@@ -10,7 +10,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import sleep_detail as sleep
+from . import daily_source_archive, mcp_rich_passive, period_archive_retention as retention, sleep_detail as sleep
 
 _HEADERS = {'Cache-Control': 'private, no-store'}
 _busy = Lock()
@@ -33,6 +33,21 @@ class Interpretation(BaseModel):
     phases: str = Field(min_length=1, max_length=600)
     nextStep: str = Field(min_length=1, max_length=500)
     limits: str = Field(min_length=1, max_length=400)
+
+
+class SavedNight(BaseModel):
+    # This file never contains the prompt, approval, original samples or notes.
+    model_config = ConfigDict(extra='forbid', strict=True)
+    date: date
+    owner: str = Field(pattern=r'^[a-f0-9]{64}$')
+    fingerprint: str = Field(pattern=r'^[a-f0-9]{64}$')
+    savedAt: datetime
+    model: str = Field(min_length=1, max_length=128)
+    fields: list[str] = Field(max_length=16)
+    analysis: Interpretation
+
+    def display(self, changed):
+        return dict(self.model_dump(mode='json', exclude={'owner', 'fingerprint'}), changed=changed)
 
 
 def _fail(status, message):
@@ -119,13 +134,50 @@ def _ask(core, content):
         raise _fail(502, 'Tumačenje nije potpuno. Pokušaj ponovno ako želiš novu analizu.') from None
 
 
-def interpret(core, report, approval):
+def _encode(data):
+    return json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def _owner(scope):
+    return sha256(_encode(['sleep-interpretation-v1', *scope]).encode()).hexdigest()
+
+
+def _location(scope, day):
+    # Only the verified archive+account and server-validated calendar date select the file.
+    filename = date.fromisoformat(day).isoformat()+'.json'
+    return retention._plain(retention.root() / 'sleep-interpretations-v1' / _owner(scope) / filename)
+
+
+def attach_saved(core, scope, report):
+    try:
+        raw = retention._get(_location(scope, report['date']), 32_768)
+        saved = SavedNight.model_validate_json(raw)
+        if saved.owner != _owner(scope) or saved.date.isoformat() != report['date'] or saved.savedAt.tzinfo is None:
+            raise ValueError()
+        try:
+            content = _encode(night_data(report, core.LOCAL_TZ))
+            changed = saved.fingerprint != sha256(content.encode()).hexdigest()
+        except HTTPException:
+            changed = True  # A previously interpreted night no longer has comparable samples.
+        report['savedInterpretation'] = saved.display(changed)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        report['interpretationUnavailable'] = True
+
+
+def _check_profile(core, scope):
+    if mcp_rich_passive.verified_scope(core, core.garmin_mcp_source.client) != scope:
+        raise _fail(409, 'Profil se promijenio. Ponovno otvori odabranu noć.')
+
+
+def interpret(core, report, approval, *, scope):
     if not core.OPENAI_API_KEY:
         raise _fail(503, 'Za AI tumačenje potrebno je postaviti OpenAI ključ na poslužitelju.')
     data = night_data(report, core.LOCAL_TZ)
-    content = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    content = _encode(data)
     model = core.OPENAI_LAB_MODEL
-    revision = sha256((report['date']+'\n'+model+'\n'+content).encode()).hexdigest()
+    revision = sha256(_encode([scope, report['date'], model, content]).encode()).hexdigest()
     result = dict(ok=True, date=report['date'], model=model)
     if approval is None:
         return dict(result, approval=revision, content=content)
@@ -134,6 +186,18 @@ def interpret(core, report, approval):
     if not _busy.acquire(blocking=False):
         raise _fail(409, 'Tumačenje sna je već u tijeku. Pričekaj završetak.')
     try:
-        return dict(result, analysis=_ask(core, content))
+        _check_profile(core, scope)
+        answer = _ask(core, content)
+        _check_profile(core, scope)
+        try:
+            saved = SavedNight(date=date.fromisoformat(report['date']), owner=_owner(scope),
+                               fingerprint=sha256(content.encode()).hexdigest(), savedAt=datetime.now(timezone.utc),
+                               model=model, fields=list(data), analysis=answer)
+            destination = _location(scope, report['date'])
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            daily_source_archive._replace(destination, saved.model_dump_json().encode())
+        except (ValueError, TypeError, OSError):
+            return dict(result, analysis=answer, saved=False)
+        return dict(result, saved=True, **saved.display(False))
     finally:
         _busy.release()

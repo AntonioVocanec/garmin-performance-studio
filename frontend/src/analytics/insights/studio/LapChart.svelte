@@ -54,15 +54,15 @@
 {/if}
 
 <style>
-  .lap-chart{margin:14px 0;padding:12px;border:1px solid var(--ui-edge);border-radius:12px}
+  .lap-chart{margin:14px 0;padding:12px;border:1px solid var(--ui-edge);border-radius:var(--studio-ui-radius-card)}
   .line{flex-wrap:wrap;gap:6px;margin-bottom:8px}
   .lap-chart .tabs{margin:0}
   .lap-chart strong,.lap-chart button[aria-pressed=true]{color:var(--tone)}
   ol{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(34px,1fr);overflow-x:auto;list-style:none;padding:6px;margin:6px 0}
   li{min-width:0}
-  .lap-chart li button{display:flex;flex-direction:column;gap:3px;width:100%;font-size:12px;color:var(--muted)}
+  .lap-chart li button{display:flex;flex-direction:column;gap:3px;width:100%;font-size:var(--studio-label);color:var(--muted)}
   .bar{display:flex;align-items:flex-end;justify-content:center;height:98px;width:min(80%,54px);border-bottom:1px solid var(--ui-edge)}
-  i{display:block;width:100%;background:var(--tone);border-radius:4px 4px 0 0;opacity:.55}
+  i{display:block;width:100%;background:var(--tone);border-radius:var(--studio-ui-radius-mark) var(--studio-ui-radius-mark) 0 0;opacity:.55}
   [aria-pressed=true] i,button:hover i{opacity:1}
   .lap-chart li button[aria-pressed=true] b{text-decoration:underline;text-underline-offset:2px}
 </style>

@@ -398,7 +398,7 @@
  .profile-header {position:sticky;top:-1rem;z-index:1;background:var(--surface);padding:1rem 0 .55rem;
    border-bottom:1px solid var(--line);margin:-1rem 0 .75rem}
 
- .calorie-goal {min-width:0;margin:0;padding:.75rem;display:grid;gap:.45rem;border:1px solid var(--line);border-radius:.5rem}
+ .calorie-goal {min-width:0;margin:0;padding:.75rem;display:grid;gap:.45rem;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control)}
  .calorie-goal>button {justify-self:start}
  .automatic-goal-switch {display:flex;align-items:center;gap:.75rem;text-align:left}
  .automatic-goal-track {display:flex;align-items:center;flex:none;width:2.4rem;height:1.35rem;padding:2px;border-radius:1rem;background:var(--line)}
@@ -412,11 +412,11 @@
  .offset-controls {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.55rem;margin:.5rem 0 .15rem}
  .offset-controls button {width:44px;height:44px;padding:0;display:grid;place-items:center;line-height:1;font-size:1.25rem}
  .offset-track {position:relative}
- .offset-track::before,.offset-track::after {position:absolute;content:'';height:5px;top:calc(50% - 2.5px);border-radius:8px;pointer-events:none}
+ .offset-track::before,.offset-track::after {position:absolute;content:'';height:5px;top:calc(50% - 2.5px);border-radius:var(--studio-ui-radius-control);pointer-events:none}
  .offset-track::before {background:var(--line);width:100%}
  .offset-track::after {left:var(--start);width:var(--length);background:var(--ui-action,var(--cyan))}
  input#calorie-offset {appearance:none;display:block;position:relative;z-index:1;cursor:pointer;background:transparent;
-   margin:0;padding:0;width:100%;height:44px;border:0;box-shadow:none;border-radius:8px}
+   margin:0;padding:0;width:100%;height:44px;border:0;box-shadow:none;border-radius:var(--studio-ui-radius-control)}
  #calorie-offset:focus-visible {outline:2px solid var(--ui-focus,var(--cyan));outline-offset:1px}
  #calorie-offset::-webkit-slider-thumb {appearance:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--surface);
    background:var(--ui-action,var(--cyan));box-shadow:0 0 0 1px var(--ui-action,var(--cyan))}

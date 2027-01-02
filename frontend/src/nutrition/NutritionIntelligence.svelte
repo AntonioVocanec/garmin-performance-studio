@@ -293,7 +293,7 @@
  .insight :global(*){min-width:0;box-sizing:border-box}
  .line,.legend{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--nutrition-space-2,8px)}
  .insight :is(h4,h5,p){margin:0}
- h4{font-size:1.05rem}
+ h4{font-size:var(--studio-lead)}
  h5{font-size:.94rem}
  small,label,.legend{font-size:.83rem;color:var(--muted)}
  .insight label{display:grid;gap:5px}
@@ -325,7 +325,7 @@
  .stat>:first-child{text-align:left}
  .stat b{color:var(--mint,var(--ui-green))}
  .track,.diff{grid-column:1/-1}
- .track{height:5px;background:var(--ui-edge);border-radius:6px;position:relative;margin:4px 5px}
+ .track{height:5px;background:var(--ui-edge);border-radius:var(--studio-ui-radius-inner);position:relative;margin:4px 5px}
  .track span{height:100%;background:var(--cyan);display:block;border-radius:inherit}
  .track i,.track u{position:absolute;background:currentColor;top:-3px;height:11px;width:2px}
  .track u{width:9px;height:9px;background:var(--ui-violet);transform:translateX(-50%);top:-2px;border-radius:50%;outline:1px solid var(--ui-edge)}

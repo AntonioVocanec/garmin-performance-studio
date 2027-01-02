@@ -15,10 +15,10 @@ export const sports = [
   ['sauna','Sauna']
 ]
 export const metrics = {
-  distance: {label:'Udaljenost', unit:'km', color:'#80bafb', field:'distanceMeters', divider:1000, decimals:1},
-  time: {label:'Vrijeme', unit:'', color:'#91cbff', field:'durationSeconds', divider:1},
-  elevation: {label:'Uspon', unit:'m', color:'#a5a9fa', field:'elevationGain', divider:1},
-  count: {label:'Aktivnosti', unit:'', color:'#c7b5ff'}
+  distance: {label:'Udaljenost', unit:'km', color:'var(--ui-blue)', field:'distanceMeters', divider:1000, decimals:1},
+  time: {label:'Vrijeme', unit:'', color:'var(--ui-teal)', field:'durationSeconds', divider:1},
+  elevation: {label:'Uspon', unit:'m', color:'var(--ui-violet)', field:'elevationGain', divider:1},
+  count: {label:'Aktivnosti', unit:'', color:'var(--ui-orange)'}
 }
 const taxonomy = new Map([
   ['run',['running','trail_running','treadmill_running','track_running','virtual_run','ultra_run','ultra_running','indoor_running']],

@@ -364,3 +364,25 @@ test('multiple date changes across reports keep the Hill snapshot separate from 
   await page.reload();
   await expect(hill).toHaveText('55');
 });
+
+test('latest night and latest retrieval are distinct from the oldest covered record',async({page})=>{
+  await mockDashboardApi(page);
+  await page.route('**/api/health-status**',route=>{
+    const day=new URL(route.request().url()).searchParams.get('date')!;
+    const formal=healthStatusPayload(day), local=healthStatusPayload(day,63);
+    for(const item of Object.values(formal.days.at(-1)!.readings))Object.assign(item,{value:null,status:'missing',low:null,high:null});
+    for(const row of local.days)for(const item of Object.values(row.readings))Object.assign(item,{status:'unknown',low:null,high:null});
+    const stamp='2026-12-25T10:12:00Z';
+    return route.fulfill({json:{...formal,stale:true,fetchedAt:stamp,latestFetchedAt:day+'T05:33:00Z',
+      localMeasurements:{...local,measuredOnly:true,stale:true,fetchedAt:stamp,latestFetchedAt:day+'T06:44:00Z'}}});
+  });
+  await page.goto('/#health-status');
+  const panel=page.locator('#health-status-root');
+  await expect(panel.locator('.hs-values strong')).toHaveText('63');
+  await expect(panel.locator('.hs-sync time').last()).toHaveAttribute('datetime',/T06:44:00Z/);
+  await expect(panel.locator('.hs-sync')).toContainText('bez osobnih granica');
+  await panel.getByRole('button',{name:'Health Status',exact:true}).click();
+  await expect(panel.locator('.hs-sync time').last()).toHaveAttribute('datetime',/T05:33:00Z/);
+  await expect(panel.locator('.hs-sync')).not.toContainText('10:12');
+  await expect(panel.locator('.hs-values strong')).not.toHaveText('63');
+});

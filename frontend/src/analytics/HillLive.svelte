@@ -28,6 +28,11 @@
   let annual=$state.raw<{end:string,days:Reading[]}|null>(null);
   const localOnly=$derived(!snapshot && !!annual);
   const active=$derived(snapshot??(annual?{start:annual.days[275].date,end:annual.end,days:annual.days.slice(-90),activities:[]}:null));
+  // A profile synchronisation date is not a Hill Score measurement date.
+  const archivedScore=$derived(annual?.days.filter(day=>day.score!=null).at(-1)?.date);
+  const profileScore=$derived(snapshot?.days.filter(day=>day.score!=null).at(-1)?.date);
+  const latestScore=$derived(archivedScore && (!profileScore || archivedScore>=profileScore) ? archivedScore : profileScore);
+  const datedCurrent=$derived(!!archivedScore && archivedScore===latestScore && (!snapshot || archivedScore>=snapshot.end));
   let lastArchive='',archiveCheckedAt=-Infinity,archiveRequest:AbortController|undefined;
   async function readYear(day:string,force=false){
     // Existing local reader only. Revalidate no more than once per minute on
@@ -73,7 +78,8 @@
       if (request.signal.aborted) return;
       if (result.snapshot && (!Array.isArray(result.snapshot.days) || !result.snapshot.end || !Array.isArray(result.snapshot.activities)))
         throw new Error('Invalid Hill Score response');
-      if (result.snapshot && (!snapshot || result.updated !== report?.updated)) snapshot = result.snapshot;
+      if (!result.snapshot) snapshot=undefined;
+      else if (!snapshot || result.updated !== report?.updated) snapshot = result.snapshot;
       report = result;
       failed = false;
       wait = result.retryAfter;
@@ -119,18 +125,20 @@
 <div class="hill-sync">
   <div role="status">
     <strong>Garmin Connect</strong>
-    {#if snapshot} · Snimka do {dayLabel(snapshot.end,true)} (90 dana){/if}
-    {#if report?.updated} · Preuzeto {stamp.format(new Date(report.updated))}{/if}
+    {#if latestScore} · Zadnja ocjena <time datetime={latestScore}>{dayLabel(latestScore,true)}</time>{/if}
+    {#if snapshot && (!datedCurrent || latestScore!==snapshot.end)}
+      <p>Profili uspona do {dayLabel(snapshot.end,true)}{#if report?.updated} · preuzeti {stamp.format(new Date(report.updated))}{/if}</p>
+    {/if}
     {#if failed}
       <p class="warning">Veza s aplikacijom nije dostupna. {snapshot ? 'Prikazujemo zadnje učitane podatke.' : 'Pokušat ćemo ponovno.'}</p>
     {:else if pending || (!report && busy)}
       <p>Osvježavam podatke…{#if report?.progress} Profili · {report.progress.done}/{report.progress.total}{/if}</p>
-    {:else if report?.message || report?.stale}
+    {:else if report?.message || (report?.stale && !datedCurrent)}
       <p class="warning">{report.message ?? 'Osvježavanje je na čekanju.'} {snapshot?'Prikazujemo zadnje spremljene podatke.':''}</p>
     {:else if !active}
       <p>Hill Score još nije dostupan.</p>
-    {:else}
-      <p>Automatsko osvježavanje svakih 30 min</p>
+    {:else if !latestScore}
+      <p>U dostupnom razdoblju nema ocjene.</p>
     {/if}
     {#if report?.issues.length}<p class="warning">Nepotpuni izvori · {report.issues.join(', ')}</p>{/if}
   </div>

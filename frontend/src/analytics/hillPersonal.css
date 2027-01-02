@@ -4,7 +4,7 @@
   scroll-margin-top:100px;
   padding:var(--hill-pad);
   border:1px solid var(--hill-line);
-  border-radius:21px;
+  border-radius:var(--studio-ui-radius-dialog);
   background:var(--hill-card);
 }
 #hill-personal :is(h2,h3,p) {margin:0;line-height:1.45}
@@ -54,7 +54,7 @@
 .hill-personal-empty {margin-top:12px}
 .hill-personal-legend {justify-content:flex-start;gap:6px 20px;margin-top:8px;font-size:14px;color:var(--hill-muted)}
 .hill-personal-legend span {display:flex;align-items:center;gap:var(--studio-ui-space-2,8px)}
-.hill-personal-legend span::before {content:"";flex:none;width:18px;height:3px;border-radius:4px;background:var(--hill-mint)}
+.hill-personal-legend span::before {content:"";flex:none;width:18px;height:3px;border-radius:var(--studio-ui-radius-mark);background:var(--hill-mint)}
 .hill-personal-legend span:last-child::before {background:var(--ui-yellow);height:5px}
 .hill-personal-plot {
   display:grid;
@@ -95,7 +95,7 @@
   border-radius:var(--studio-ui-radius-card,14px);
   background:var(--ui-panel);
 }
-.hill-personal-facts strong {font-size:clamp(18px,2cqi,23px);letter-spacing:-.025em}
+.hill-personal-facts strong {font-size:clamp(var(--studio-lead),2cqi,var(--studio-number));letter-spacing:-.025em}
 .hill-personal-facts span,.hill-personal-foot {font-size:14px;color:var(--hill-muted)}
 #hill-personal .hill-personal-foot {margin-bottom:var(--hill-gap)}
 .hill-personal-pair {grid-template-columns:1fr 1fr auto;font-size:14px}
@@ -126,7 +126,7 @@
   .hill-personal-facts div {padding:10px}
   .hill-personal-modes {width:100%}
   #hill-personal button[aria-pressed] {flex:auto;padding:6px 8px;line-height:1.25}
-  .hill-personal-plot {font-size:12px;column-gap:4px}
+  .hill-personal-plot {font-size:var(--studio-label);column-gap:4px}
 }
 @container hill-personal (max-width:330px) {
   .hill-personal-axis {display:flex;justify-content:space-between}

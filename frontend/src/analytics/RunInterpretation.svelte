@@ -165,7 +165,7 @@
  button+button{margin-inline-start:.25rem}
  button{max-width:98%;margin-top:.7rem;min-height:var(--studio-ui-touch,44px);white-space:normal;color:var(--cyan)}
  summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);align-content:center;color:var(--muted);font-size:var(--studio-ui-text-detail,var(--text-detail))}
- h4,p{margin:0}h4{font-size:clamp(1.05rem,2vw,1.2rem);line-height:1.35}p{margin-top:.35rem}
+ h4,p{margin:0}h4{font-size:clamp(var(--studio-lead),2vw,var(--studio-section));line-height:1.35}p{margin-top:.35rem}
  .context{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem;border-top:1px solid var(--line);margin:.7rem 0 0;padding-top:.7rem}
  small,.limit{display:block;color:var(--muted);font-size:var(--studio-ui-text-detail,var(--text-detail))}
 </style>

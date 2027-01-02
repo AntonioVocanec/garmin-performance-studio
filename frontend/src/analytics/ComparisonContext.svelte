@@ -218,14 +218,14 @@
  .legend .second::before{border-top-style:dashed}
  .graph{display:grid;grid-template-columns:3rem minmax(0,1fr);margin:.35rem 0;gap:.25rem}
  .axis,.plot{position:relative;height:150px;min-width:0}
- .axis span,.axis small{position:absolute;right:0;color:var(--muted);font-size:.75rem}
+ .axis span,.axis small{position:absolute;right:0;color:var(--muted);font-size:var(--studio-axis)}
  .axis span{transform:translateY(-50%)}
  .axis small{bottom:.08rem;margin:0}
- svg{display:block;font-size:.75rem}
+ svg{display:block;font-size:var(--studio-label)}
  .plot input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;height:100%;padding:0;border:0}
  .plot:focus-within{outline:2px solid var(--cyan);outline-offset:1px}
  .nav button{min-width:var(--studio-ui-touch,44px);min-height:var(--studio-ui-touch,44px)}
- .picked{margin:.5rem 0;background:var(--surface-hi);border-radius:.5rem;padding:.55rem}
+ .picked{margin:.5rem 0;background:var(--surface-hi);border-radius:var(--studio-ui-radius-control);padding:.55rem}
  .picked strong{flex-basis:100%}
  .duel details{border-top:1px solid var(--line);margin-top:.55rem}
  .duel details summary{cursor:pointer;min-height:var(--studio-ui-touch,44px);padding:.65rem 0;font-weight:650;color:var(--cyan)}

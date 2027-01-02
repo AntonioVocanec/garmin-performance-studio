@@ -41,7 +41,7 @@
   {/if}
 </article>
 <style>
-  .ov-weather strong{font-size:30px;letter-spacing:-.04em}
+  .ov-weather strong{font-size:var(--studio-figure);letter-spacing:-.04em}
   .ov-weather p,.ov-weather span{font-size:14px}
   .ov-weather p :global(svg){vertical-align:middle}
   .ov-hours{display:grid;grid-template-columns:repeat(auto-fit,minmax(45px,1fr));gap:4px;margin-top:12px}

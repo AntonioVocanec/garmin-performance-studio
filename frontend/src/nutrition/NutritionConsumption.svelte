@@ -80,8 +80,8 @@
   ul {margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:var(--nutrition-radius-card,14px); background:var(--surface)}
   li + li {border-top:1px solid var(--line)}
   .item {display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center;
-    padding:.85rem 1rem; gap:.85rem; color:var(--text); font-size:1rem; line-height:1.4}
-  li:first-child .item {border-radius:13px 13px 0 0}
+    padding:.85rem 1rem; gap:.85rem; color:var(--text); font-size:var(--studio-control); line-height:1.4}
+  li:first-child .item {border-radius:var(--studio-ui-radius-card) var(--studio-ui-radius-card) 0 0}
   li:last-child .item {border-end-start-radius:13px; border-end-end-radius:13px}
   label.item {cursor:pointer}
   .item input {width:19px; height:19px; min-height:19px; margin:0; cursor:inherit}

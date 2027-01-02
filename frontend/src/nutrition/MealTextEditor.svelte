@@ -277,7 +277,7 @@
 </div>
 
 <style>
- fieldset {min-width:0;margin:0;padding:.75rem;border:1px solid var(--line);border-radius:.5rem}
+ fieldset {min-width:0;margin:0;padding:.75rem;border:1px solid var(--line);border-radius:var(--studio-ui-radius-control)}
  fieldset label:not(.nutrition-check) {display:grid;gap:.25rem;margin-block:.5rem}
  fieldset input:not([type=checkbox]) {max-width:100%;min-width:0}
  .result-title {margin:0;font:inherit;font-weight:650}

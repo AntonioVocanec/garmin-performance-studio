@@ -343,14 +343,14 @@
  .member span:last-child{color:var(--muted)}
  .meter{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;font-size:.86rem;color:var(--text);margin-top:.4rem}
  .meter progress{width:5rem;max-width:100%;height:.65rem;accent-color:var(--cyan)}
- .diagnostics{min-width:0;font-size:clamp(.92rem,1.3vw,1rem);line-height:1.43;overflow-wrap:anywhere;margin:.35rem 0}
+ .diagnostics{min-width:0;font-size:clamp(var(--studio-body),1.3vw,var(--studio-control));line-height:1.43;overflow-wrap:anywhere;margin:.35rem 0}
  .caption{display:block;color:var(--muted);font-size:.9rem;font-weight:550;margin-bottom:.14rem}
  .diagnostics .reference,.diagnostics .carbs{border-top:1px solid var(--line);margin:.55rem 0 0;padding-top:.5rem}
  .diagnostics .carbs b{color:var(--text);font-weight:600}
  .diagnostics .carbs a{display:flex;align-items:center;min-height:var(--studio-ui-touch,44px)}
  .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:.3rem;margin:.5rem 0 .25rem}
- .strip button{display:grid;gap:.12rem;justify-items:center;align-content:center;min-height:48px;min-width:0;font:inherit;font-size:.81rem;line-height:1.12;margin:0;padding:0;border:1px solid color-mix(in srgb,var(--ui-teal) 26.7%,transparent);color:var(--mint);border-radius:.5rem;background:color-mix(in srgb,var(--ui-teal) 7.1%,transparent)}
- .strip button b{color:inherit;font-size:1rem}
+ .strip button{display:grid;gap:.12rem;justify-items:center;align-content:center;min-height:48px;min-width:0;font:inherit;font-size:.81rem;line-height:1.12;margin:0;padding:0;border:1px solid color-mix(in srgb,var(--ui-teal) 26.7%,transparent);color:var(--mint);border-radius:var(--studio-ui-radius-control);background:color-mix(in srgb,var(--ui-teal) 7.1%,transparent)}
+ .strip button b{color:inherit;font-size:var(--studio-control)}
  .strip button.slow{background:color-mix(in srgb,var(--ui-yellow) 7.1%,transparent);border-color:color-mix(in srgb,var(--ui-yellow) 34.9%,transparent);color:var(--ui-yellow)}
  .strip button.fast{background:color-mix(in srgb,var(--ui-blue) 7.1%,transparent);border-color:color-mix(in srgb,var(--ui-blue) 33.3%,transparent);color:var(--cyan)}
  .strip button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:1px}

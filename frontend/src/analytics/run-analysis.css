@@ -6,9 +6,8 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-#run-analysis-panel > summary strong{font-size:clamp(20px,2vw,26px);letter-spacing:-.03em}
 #run-analysis-panel > summary {
-  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-size: clamp(var(--studio-lead),2vw,var(--studio-number));
   letter-spacing: -.025em;
 }
 #run-analysis-panel .analysis {margin-top:.75rem}
@@ -27,7 +26,7 @@
   margin: .85rem 0 .4rem;
   padding-top: .9rem;
   border-top: 1px solid var(--line);
-  font-size: clamp(1rem, 2vw, 1.15rem);
+  font-size: clamp(var(--studio-control),2vw,var(--studio-lead));
   line-height: 1.3;
 }
 #run-analysis-panel a {
@@ -45,7 +44,7 @@
   padding: 0 var(--trend-space);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: .8rem;
+  border-radius: var(--studio-ui-radius-card);
 }
 #run-analysis-panel .analysis > details[open] {
   padding-bottom: var(--trend-space);
@@ -107,10 +106,9 @@
   --text:var(--ui-ink);--muted:var(--ui-soft);--cyan:var(--ui-blue);--mint:var(--ui-teal);--violet:var(--ui-violet);
   --ra-card:var(--ui-panel);
   --ra-pad:clamp(16px,1.55vw,24px);--ra-gap:clamp(12px,1.4vw,22px);
-  --text-detail:14px;color:var(--text);background:var(--bg);min-width:0;
-  padding:0;border:none;font-size:15px;line-height:1.48;container:run-view / inline-size;
+  color:var(--text);background:var(--bg);min-width:0;
+  padding:0;border:none;font-size:var(--studio-body);line-height:1.48;container:run-view / inline-size;
 }
-#run-analysis-panel > summary strong{font-size:clamp(20px,2vw,26px);letter-spacing:-.03em}
 #run-analysis-panel > summary {padding:10px 0;min-height:var(--studio-ui-touch,44px)}
 #run-analysis-root {min-width:0}
 #run-analysis-root .analysis {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ra-gap);margin:.6rem 0 0}
@@ -122,7 +120,7 @@
 #run-analysis-root .analysis :is(button,summary){min-height:var(--studio-ui-touch,44px)}
 #run-analysis-root .analysis :is(.ra-card,aside[aria-label="Zajedničko tumačenje"]),
 #run-analysis-root .analysis > details {
- border:1px solid var(--line);border-radius:21px;padding:var(--ra-pad);
+ border:1px solid var(--line);border-radius:var(--studio-ui-radius-dialog);padding:var(--ra-pad);
  background:var(--ra-card);margin:0;scroll-margin-top:16px;
 }
 #run-analysis-root .analysis > details:not([open]){padding-block:7px}
@@ -130,7 +128,7 @@
 #run-analysis-root .ra-card > details{margin:0;border-top:1px solid var(--line);padding-block:5px}
 #run-analysis-root .ra-card > details > summary{color:var(--text);font-weight:620;align-content:center}
 #run-analysis-root .ra-card > details > summary:hover{color:var(--mint)}
-#run-analysis-root .scope {display:block;font-size:14px;color:var(--muted);margin:6px 0 0}
+#run-analysis-root .scope {display:block;font-size:var(--studio-caption);color:var(--muted);margin:6px 0 0}
 #run-analysis-root .analysis .comparison-header h4{font-size:20px;letter-spacing:-.025em}
 #run-analysis-root .performance button{border-radius:var(--studio-ui-radius-card,14px);padding:15px}
 #run-analysis-root .performance button[aria-pressed=true]{border-color:var(--mint);background:color-mix(in srgb,var(--ui-teal) 5.1%,transparent);box-shadow:none}
@@ -140,10 +138,10 @@
 #run-analysis-root .analysis .display button[aria-pressed=true]{background:color-mix(in srgb,var(--ui-teal) 10.2%,transparent);border-color:color-mix(in srgb,var(--ui-teal) 41.2%,transparent);color:var(--mint);box-shadow:none}
 #run-analysis-root .analysis .story{padding:0;background:transparent;border:none}
 #run-analysis-root .analysis .story > strong{display:block;color:var(--text);font-size:clamp(20px,2.4cqi,26px);max-width:58ch;letter-spacing:-.028em;line-height:1.27}
-#run-analysis-root .analysis .story h5{font-size:15px;color:var(--mint);margin:16px 0 4px}
+#run-analysis-root .analysis .story h5{font-size:var(--studio-body);color:var(--mint);margin:16px 0 4px}
 #run-analysis-root .analysis .story h5:first-child{margin-top:5px}
 #run-analysis-root .analysis .story p{max-width:88ch}
-#run-analysis-root .analysis .story .caution{color:var(--muted);font-size:14px}
+#run-analysis-root .analysis .story .caution{color:var(--muted);font-size:var(--studio-caption)}
 #run-analysis-root .analysis table{max-width:100%}
 @container run-view (max-width:560px){
  #run-analysis-root .analysis .performance{grid-template-columns:minmax(0,1fr)}

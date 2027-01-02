@@ -964,12 +964,12 @@
    container-type:inline-size;overflow-wrap:anywhere;
  }
  .food-heading {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:var(--nutrition-space-3,12px)}
- .food-badge {display:grid;place-items:center;width:48px;height:48px;border-radius:13px;
+ .food-badge {display:grid;place-items:center;width:48px;height:48px;border-radius:var(--studio-ui-radius-card);
    background:var(--surface-hi);border:1px solid var(--line);--food-icon-size:32px}
- .declaration input,.declaration select {font-size:1rem;scroll-margin-block:6rem}
+ .declaration input,.declaration select {font-size:var(--studio-control);scroll-margin-block:6rem}
  .food-heading input {height:48px;font-weight:650}
  .values-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--nutrition-space-2,8px);flex-wrap:wrap;margin-bottom:12px}
- .values-heading h4 {margin:0;font-size:1rem}
+ .values-heading h4 {margin:0;font-size:var(--studio-control)}
  .values-heading span,.secondary summary span {
    padding:3px 9px;border-radius:var(--nutrition-radius-control,10px);font-size:var(--text-caption);font-weight:650;
    color:var(--cyan);background:color-mix(in srgb,var(--cyan) 11%,transparent);

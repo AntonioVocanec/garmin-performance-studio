@@ -723,9 +723,9 @@
  .performance button:hover{border-color:var(--cyan)}
  .performance span,.performance small{font-size:var(--studio-ui-text-detail,var(--text-detail));color:var(--muted)}
  .performance span{font-weight:600}
- .performance strong{font-size:1.06rem;color:var(--text)}
+ .performance strong{font-size:var(--studio-lead);color:var(--text)}
  .widen{white-space:normal;min-height:var(--studio-ui-touch,44px)}
- @media(max-width:520px){.performance button{padding:.6rem}.performance strong{font-size:1rem}}
+ @media(max-width:520px){.performance button{padding:.6rem}.performance strong{font-size:var(--studio-control)}}
  label.belt {display:flex;align-items:center;gap:.45rem;margin-top:.5rem;min-height:var(--studio-ui-touch,44px)}
  label.belt input {width:20px;min-height:20px}
  .reference-list {padding-inline-start:1.2rem}
@@ -756,7 +756,7 @@
  .tool-settings>summary{font-size:14px;font-weight:600}
  @container run-view (max-width:540px){
   .view-tabs{gap:1px;padding:3px;grid-template-columns:.9fr .88fr 1.12fr 1.1fr}
-  .view-tabs button{font-size:clamp(12px,3.8cqi,14px);padding:0;letter-spacing:-.03em}
+  .view-tabs button{font-size:clamp(var(--studio-label),3.8cqi,var(--studio-caption));padding:0;letter-spacing:-.03em}
   .summary-notes{gap:0}
   .links :is(a,button){font-size:13px}
  }

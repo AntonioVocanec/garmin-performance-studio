@@ -2,7 +2,7 @@
   import {untrack} from 'svelte';
   import {requestJson} from '../lib/api';
   import Mark from './Mark.svelte';
-  import {rainLayer,rainScale,usableForecast,type RadarForecast} from './radarForecast';
+  import {rainLayer,rainScale,visibleRain,usableForecast,type RadarForecast} from './radarForecast';
 
   let {visible}:{visible:boolean}=$props();
   type Feed={frames:number[];stale:boolean};
@@ -32,8 +32,9 @@
   const last=$derived(observed.at(-1)??0);
   const future=$derived(outlook?.frames??[]);
   const prediction=$derived(future.find(f=>f.time===modelTime));
-  const rain=$derived(prediction?.mm.some(v=>v>=rainScale[0][0])??false);
+  const rain=$derived(prediction?.mm.some(v=>v>=visibleRain)??false);
   const overlay=$derived(prediction&&rain?rainLayer(prediction.mm):null);
+  const imageUrl=$derived(prediction?overlay:frame?.url);
   const times=$derived([...observed,...future.map(f=>f.time)]);
   const selected=$derived(prediction?.time??stamp);
   const index=$derived(Math.max(0,times.indexOf(selected)));
@@ -166,10 +167,8 @@
           <path d={base.highways} class="motor" stroke-width="2.8"/>
         </g>
       {/if}
-      {#if prediction}
-        {#if overlay}<image href={overlay} y="92" width="512" height="328" opacity=".78"/>{/if}
-      {:else if frame}
-        <image href={frame.url} width="512" height="512" opacity=".88"/>
+      {#if imageUrl}
+        <image href={imageUrl} width="512" height="512" opacity=".88"/>
       {/if}
       {#each places as [name,x,y],i}
         <g class:city={i===0} class:minor={i>=7}>
@@ -217,31 +216,28 @@
       {/if}
     </div>
   {/if}
+  <div class="legend">
+    <span>Slabije</span>
+    <div aria-hidden="true">
+      {#each rainScale as tint}<i style:background={tint}></i>{/each}
+    </div>
+    <span>Jače</span>
+  </div>
   {#if prediction}
     <div class="rain-reading" aria-live="polite" aria-atomic="true">
       <b>Bjelovar</b><strong>{mm.format(prediction.mm[38])} mm <span>/ 15 min</span></strong>
-    </div>
-    <div class="rain-key" aria-label="Količina oborina u 15 minuta">
-      {#each rainScale as [threshold,tint]}<span style:border-color={tint}>{mm.format(threshold)}+</span>{/each}
     </div>
     <p>Model · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
       · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></p>
     <details>
       <summary>Kako čitati prognozu?</summary>
       <p>Karta prikazuje oborine za odabranih 15 minuta. Broj za Bjelovar dolazi iz središnje od 77 točaka.
-        Boje između njih su procjena. Gdje model daje samo satne podatke, Open-Meteo iz njih procjenjuje kraća razdoblja.</p>
+        Boje približno prikazuju jačinu po istoj ljestvici kao na radaru. Prognoza ima manje prostornih detalja od snimke. Gdje model daje samo satne podatke, Open-Meteo iz njih procjenjuje kraća razdoblja.</p>
     </details>
     {#if !last||missing}
       <p>Snimke nisu dostupne. <button class="v1-link" type="button" onclick={()=>retry++}>Učitaj snimke</button></p>
     {/if}
   {:else}
-    <div class="legend">
-      <span>Slabije</span>
-      <div aria-hidden="true">
-        {#each ['#88ddee','#00a3e0','#0077aa','#005588','#ffee00','#ffaa00','#ff4400','#c10000','#ffaaff'] as tint}<i style:background={tint}></i>{/each}
-      </div>
-      <span>Jače</span>
-    </div>
     <p>Snimke iz posljednja dva sata · <a href="https://www.rainviewer.com/" target="_blank" rel="noopener noreferrer">Weather data by RainViewer</a>
       · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></p>
     {#if forecastFailed}
@@ -253,6 +249,7 @@
   .radar{container-type:inline-size;min-width:0;font-variant-numeric:tabular-nums}
   header,.playback,.legend,.legend div{display:flex;align-items:center;gap:10px}
   header{justify-content:space-between;flex-wrap:wrap;padding-right:40px;margin-bottom:12px;min-height:32px}
+  @container(max-width:398px){header{display:grid;gap:4px;padding-right:0}time{min-height:1.5em}}
   h3{margin:0;font-size:var(--studio-lead);letter-spacing:-.02em;color:var(--ui-ink);font-weight:640}
   time,.playback,.status{font-size:13px;font-weight:550}
   .map{--land:color-mix(in srgb,var(--ui-panel) 84%,var(--ui-teal));position:relative;overflow:hidden;
@@ -262,7 +259,7 @@
   .motor{stroke:color-mix(in srgb,var(--land) 63%,var(--ui-yellow))}
   .water{stroke:color-mix(in srgb,var(--land) 48%,var(--ui-blue))}
   circle,text{fill:var(--ui-ink);stroke:var(--land)}
-  text{font-size:16px;font-weight:570;paint-order:stroke;stroke-width:4px;stroke-linejoin:round}
+  text{font-size:var(--studio-control);font-weight:570;paint-order:stroke;stroke-width:4px;stroke-linejoin:round}
   .city circle{fill:var(--ui-ink);stroke:var(--ui-panel)}
   .city text{font-size:20px;font-weight:750}
   .status{position:absolute;bottom:7px;left:8px;max-width:calc(100% - 16px);font-size:var(--studio-label);line-height:1.35;
@@ -279,11 +276,9 @@
   .radar-modes button:focus-visible,.playback button:focus-visible{outline:2px solid var(--ui-focus);outline-offset:1px}
   details{font-size:var(--studio-label);color:var(--muted)}
   summary{cursor:pointer;min-height:44px;line-height:1.35;padding:12px 0}
-  .rain-reading,.rain-key{display:flex;justify-content:space-between;font-size:var(--studio-label);gap:3px}
-  .rain-key{margin:8px 0 4px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .rain-key span{flex:1;text-align:center;padding-top:4px;border-top:6px solid}
+  .rain-reading{display:flex;justify-content:space-between;font-size:var(--studio-label);gap:3px}
   .rain-reading span{font-weight:450;color:var(--muted)}
-  @container(max-width:345px){.radar-modes span{display:block}.rain-key{font-size:12px}}
+  @container(max-width:345px){.radar-modes span{display:block}}
   @media(prefers-reduced-motion:reduce){.radar-modes button{transition:none}}
   .playback{gap:9px;padding:4px 0}
   .playback button{min-width:44px;min-height:44px}
@@ -295,5 +290,5 @@
   .legend i{height:7px;flex:1}
   p{margin:8px 0 0;line-height:1.5}
   a{color:inherit;text-underline-offset:2px}
-  @container(max-width:365px){text{font-size:19px}.city text{font-size:22px}.minor{display:none}.playback{gap:6px}header{padding-right:0}}
+  @container(max-width:365px){text{font-size:var(--studio-section)}.city text{font-size:var(--studio-number)}.minor{display:none}.playback{gap:6px}header{padding-right:0}}
 </style>

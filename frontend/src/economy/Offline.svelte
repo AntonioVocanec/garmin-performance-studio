@@ -115,16 +115,16 @@
   footer{color:var(--ui-soft);font-size:13px;padding:16px 0 32px}
   @media(max-width:670px){
     .top{padding:10px 0;gap:6px}
-    strong{font-size:16px;gap:6px}
+    strong{font-size:var(--studio-control);gap:6px}
     strong svg{width:26px;height:26px}
-    small{font-size:12px}
+    small{font-size:var(--studio-label)}
     .settings{width:100%;justify-content:space-between;gap:5px}
     .settings :global(select){min-width:0;flex:1;max-width:55%;padding-inline:6px;font-size:13px}
     .dates{margin-left:auto}
     input{padding:4px;width:134px}
     nav{margin:10px 0;gap:2px}nav a{flex:1;justify-content:center;padding-inline:4px}
-    h1{font-size:23px}
+    h1{font-size:var(--studio-number)}
     .title{margin-bottom:10px}
   }
-  @media(max-width:365px){.top{justify-content:space-between}strong{font-size:14px}small{font-size:11px}.dates{margin:auto}.settings :global(select){max-width:100%;flex-basis:100%}}
+  @media(max-width:365px){.top{justify-content:space-between}strong{font-size:var(--studio-caption)}small{font-size:var(--studio-label)}.dates{margin:auto}.settings :global(select){max-width:100%;flex-basis:100%}}
 </style>

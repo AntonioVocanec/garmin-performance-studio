@@ -343,7 +343,7 @@
  .descriptions li{border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);padding:8px;overflow-wrap:anywhere}
  .row-title{display:flex;align-items:flex-start;gap:var(--nutrition-space-2,8px)}
  .row-title>div{display:grid;gap:2px;min-width:0;line-height:1.35}
- .row-title img{width:20px;height:24px;flex:none;object-fit:contain;border-radius:6px}
+ .row-title img{width:20px;height:24px;flex:none;object-fit:contain;border-radius:var(--studio-ui-radius-inner)}
  .actions,.day-options{display:flex;flex-wrap:wrap;gap:6px}
  .meal-supplements details{width:100%}
  .meal-supplements summary{min-height:var(--nutrition-touch,44px);align-content:center;cursor:pointer}

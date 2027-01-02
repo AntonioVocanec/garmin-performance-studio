@@ -277,7 +277,7 @@
  .outlook > summary::before{content:'›';display:inline-block;margin-inline-end:.65rem;color:var(--cyan)}
  .outlook[open] > summary::before{transform:rotate(90deg)}
  .outlook{min-width:0;overflow-wrap:anywhere}
- h4,h5{font-size:1rem;margin:1rem 0 .45rem}
+ h4,h5{font-size:var(--studio-control);margin:1rem 0 .45rem}
  h4{color:var(--mint);border-top:1px solid var(--line);padding-top:.85rem}
  h4:first-of-type{border:0;margin-top:0;padding:0}
  p{margin:.45rem 0}
@@ -285,7 +285,7 @@
  summary{min-height:var(--studio-ui-touch,44px);cursor:pointer;padding:.6rem 0}
  label,.row{display:flex;justify-content:space-between;align-items:center;gap:.25rem .75rem;flex-wrap:wrap}
  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.6rem;margin:.75rem 0}
- .metrics span{padding:.6rem;background:var(--surface-hi);border-radius:.5rem}
+ .metrics span{padding:.6rem;background:var(--surface-hi);border-radius:var(--studio-ui-radius-control)}
  .metrics strong{display:block;font-size:1.1rem}
  strong,.current{color:var(--cyan)}
  .comparison,.row,.pair{border-bottom:1px solid var(--line);padding:.55rem 0}

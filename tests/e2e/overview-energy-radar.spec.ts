@@ -106,6 +106,10 @@ for(const width of [320,390,1440])test('snimke i prognoza prelaze granicu Sada n
   await prepare(page)
   await page.setViewportSize({width,height:900})
   const end=Date.parse(day+'T11:00:00Z')/1000
+  // The radar is already interactive if the hourly forecast arrives later.
+  let release!:()=>void
+  const delayed=new Promise<void>(resolve=>{release=resolve})
+  await page.route('**/api/weather/forecast',async route=>{await delayed;await route.fallback()})
   const requests:number[]=[]
   await page.route('**/api/weather/radar',r=>r.fulfill({json:{ok:true,frames:[end-1200,end-600,end],stale:false}}))
   await page.route(/\/api\/weather\/radar\/\d+/,r=>{
@@ -125,17 +129,43 @@ for(const width of [320,390,1440])test('snimke i prognoza prelaze granicu Sada n
   await expect(now).toHaveAttribute('aria-pressed','true')
   await expect(time).toContainText('12:00')
   await expect(slider).toHaveValue('2')
+  await expect(radar.locator('.map image')).toHaveCount(1)
+  const position=()=>slider.evaluate(async control=>{
+    await document.fonts.ready
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    return control.getBoundingClientRect().top
+  })
+  await slider.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+  const before=await position()
+  release()
+  await expect(page.locator('#day-weather .slots')).toBeVisible()
+  expect(Math.abs(await position()-before)).toBeLessThan(22)
+  const mapStyle=()=>radar.evaluate(node=>{
+    const image=node.querySelector('image')!;
+    return {shape:['width','height','opacity','x','y'].map(key=>image.getAttribute(key)),
+      scale:[...node.querySelectorAll('.legend i')].map(i=>getComputedStyle(i).backgroundColor),
+      height:node.querySelector('.map')!.getBoundingClientRect().height,
+      mapOffset:node.querySelector('.map')!.getBoundingClientRect().top-node.getBoundingClientRect().top}
+  })
+  const observed=await mapStyle()
+  expect(observed.scale).toHaveLength(9)
   await slider.press('ArrowRight')
   await expect(time).toContainText('Prognoza · 12:00–12:15')
   await expect(radar.locator('.rain-reading')).toContainText('0,25 mm')
   await expect(radar.locator('.map image')).toHaveAttribute('href',/^data:image\/png/)
+  const forecast=await mapStyle()
+  expect(forecast.shape).toEqual(observed.shape)
+  expect(forecast.scale).toEqual(observed.scale)
+  // Firefox reports fractional DOMRect coordinates after scrolling the slider.
+  expect(forecast.height).toBeCloseTo(observed.height,2)
+  expect(forecast.mapOffset).toBeCloseTo(observed.mapOffset,2)
   await expect(radar).not.toContainText('Bez odraza')
   await expect(slider).toHaveAttribute('aria-valuetext','Prognoza 12:00–12:15')
   await slider.press('ArrowRight')
   await expect(radar.locator('.rain-reading')).toContainText('0,5 mm')
   await expect(radar.getByRole('link',{name:'Open-Meteo'})).toBeVisible()
   expect(await radar.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2)
-  await radar.screenshot({path:info.outputPath('forecast-'+width+'.png')})
+  if (process.env.STUDIO_CAPTURE_RADAR==='1') await radar.screenshot({path:info.outputPath('forecast-'+width+'.png')})
   await slider.press('End')
   await expect(time).toContainText('13:45–14:00')
   await expect(radar).toContainText('Bez očekivanih oborina')

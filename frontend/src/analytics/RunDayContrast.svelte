@@ -215,7 +215,7 @@
 </details>
 <style>
  .yesterday,.method{font-variant-numeric:tabular-nums;line-height:1.45}
- strong{display:block;font-size:1.06rem;line-height:1.4;text-wrap:pretty}
+ strong{display:block;font-size:var(--studio-lead);line-height:1.4;text-wrap:pretty}
  .versus{display:grid;align-items:center;gap:.45rem .7rem;padding:.65rem 0;grid-template-columns:repeat(4,auto);justify-content:space-between;color:var(--muted);font-size:.88rem}
  .matrix{min-width:0;border-collapse:collapse;width:100%;font-size:.86rem;color:var(--muted)}
  .matrix td,.matrix th{white-space:normal;text-align:right;padding:.3rem .1rem;font:inherit;letter-spacing:normal;text-transform:none}
@@ -241,7 +241,7 @@
  .matched div{padding:2px 0 2px 12px;border-left:3px solid var(--mint);line-height:1.55}
  .matched div+div{border-color:var(--violet)}
  .matched span{display:block;font-weight:600}
- .matched b{color:var(--text);font-size:16px}
+ .matched b{color:var(--text);font-size:var(--studio-control)}
  .matched small{margin:0;font-size:13px}
  @container (max-width:430px){
   .matched{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}

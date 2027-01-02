@@ -2328,7 +2328,7 @@
    .daily-layout .nutrition-nutrient-tabs {margin-bottom:10px}
  }
  .nutrition-toolbar-actions {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
- .btn.refresh-icon {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.55rem;line-height:1}
+ .btn.refresh-icon {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:var(--studio-number);line-height:1}
  .nutrition-dialog.entry-details-dialog {width:min(460px, calc(100% - 38px))}
 
  .nutrition-dialog.entry-details-dialog.compact-entry[open] {
@@ -2342,7 +2342,7 @@
    overflow-anchor:none;
  }
  .meal-dialog-title {display:contents}
- .compact-entry .meal-dialog-header h3 {font-size:1rem}
+ .compact-entry .meal-dialog-header h3 {font-size:var(--studio-control)}
  .compact-entry .meal-dialog-title {display:block;line-height:1.2}
  .compact-entry .meal-dialog-title small.quiet {display:block;line-height:1.25;color:var(--muted)}
  .compact-entry .nutrition-form {margin-top:3px;gap:var(--nutrition-space-2,8px)}
@@ -2357,7 +2357,7 @@
  .recipe-library {display:grid;gap:var(--nutrition-space-4,16px);min-width:0}
  .recipe-library .new-recipe {padding:0;border:0;background:transparent;box-shadow:none}
  .new-recipe[open]>summary {margin-bottom:14px;gap:var(--nutrition-space-3,12px);flex-wrap:wrap;justify-content:space-between}
- .recipe-create-title{font-size:1.04rem;font-weight:650;line-height:1.3}
+ .recipe-create-title{font-size:var(--studio-control);font-weight:650;line-height:1.3}
  .recipe-return{display:inline-flex;align-items:center;gap:6px;min-height:var(--nutrition-touch,44px);padding:0 12px;border:1px solid var(--line);border-radius:var(--nutrition-radius-control,10px);font-size:var(--nutrition-text-detail,var(--text-detail));margin-left:auto;max-width:100%;box-sizing:border-box}
  .recipe-return span{font-size:1.25rem;line-height:1}
  .saved-recipes {display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--line);padding-top:16px}

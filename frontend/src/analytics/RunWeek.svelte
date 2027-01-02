@@ -115,7 +115,7 @@
  small{display:block;color:var(--muted);font-size:.875rem}
  .profiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.6rem}
  .factor{background:var(--surface-hi);padding:.75rem;border-radius:.6rem}
- h5{font-size:1rem;margin:0 0 .35rem}
+ h5{font-size:var(--studio-control);margin:0 0 .35rem}
  .estimate{margin-top:.6rem;border-top:1px solid var(--line);padding-top:.6rem}
  strong,time{color:var(--cyan)}
  ol{margin:0;padding:0;list-style:none}

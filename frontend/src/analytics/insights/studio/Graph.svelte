@@ -202,9 +202,9 @@
   .graph.hero{height:clamp(246px,19vw,328px)}
   svg{display:block;overflow:visible}
   text{font:500 12px var(--studio-font);font-variant-numeric:tabular-nums;fill:var(--ui-soft)}
-  .tooltip{position:absolute;top:17px;width:190px;pointer-events:none;background:var(--ui-inset);border:1px solid var(--ui-edge);box-shadow:0 6px 26px #0005;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.4;z-index:2}
+  .tooltip{position:absolute;top:17px;width:190px;pointer-events:none;background:var(--ui-inset);border:1px solid var(--ui-edge);box-shadow:var(--ui-popup);border-radius:10px;padding:10px 12px;font-size:var(--studio-axis);line-height:1.4;z-index:2}
   .tooltip strong{font-size:13px;border-bottom:1px solid var(--ui-edge);padding-bottom:7px;display:block}
   .tooltip div{display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:6px}
   .tooltip b{white-space:nowrap;font-weight:600}
-  @media(max-width:600px){.graph{height:186px}.graph.hero{height:223px}text{font-size:11px}}
+  @media(max-width:600px){.graph{height:186px}.graph.hero{height:223px}text{font-size:var(--studio-axis)}}
 </style>

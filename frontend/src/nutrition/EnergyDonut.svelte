@@ -65,7 +65,7 @@
 
 <style>
  .ring {position:relative;display:grid;justify-items:center;align-content:start;min-width:0;gap:.45rem}
- .title {font-size:clamp(.8rem,3.8cqi,1rem);font-weight:600;line-height:1.35;text-align:center}
+ .title {font-size:clamp(var(--studio-label),3.8cqi,var(--studio-control));font-weight:600;line-height:1.35;text-align:center}
  button.donut {width:min(100%,10rem);aspect-ratio:1;display:grid;place-items:center;position:relative;container-type:inline-size;
    padding:0;border:none;background:none;cursor:pointer;color:var(--text);border-radius:50%;font:inherit}
  svg {display:block;width:100%;fill:none;stroke-width:9;transform:rotate(-90deg)}
@@ -74,7 +74,7 @@
  .reading {display:grid;position:absolute;pointer-events:none;text-align:center;line-height:1.2;gap:.1rem}
  strong {font-size:min(19cqi,1.9rem);letter-spacing:-.04em}
  .long strong {font-size:min(14cqi,1.55rem)}
- small {font-size:clamp(.7rem,11cqi,.9rem);color:var(--muted)}
+ small {font-size:clamp(var(--studio-axis),11cqi,var(--studio-caption));color:var(--muted)}
  .reading.adjusted {line-height:1.08;gap:0;justify-items:center;white-space:nowrap}
  .adjusted strong {font-size:min(18cqi,1.8rem)}
  .adjusted.long strong {font-size:min(13cqi,1.3rem)}
@@ -91,6 +91,6 @@
  i {width:.5rem;height:.5rem;border-radius:50%}
  b,.lit {color:var(--text)}
  @container (max-width:35rem) {.legend {display:none}.ring {gap:.25rem}}
- @container (max-width:18rem) {.title {font-size:.75rem}}
+ @container (max-width:18rem) {.title {font-size:var(--studio-axis)}}
  @media(prefers-reduced-motion:no-preference) {circle {transition:stroke-width .12s,filter .12s}}
 </style>

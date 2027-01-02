@@ -16,6 +16,6 @@
 <style>
  dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
  dt{font-size:13px;color:var(--muted)}
- dd{font-weight:650;font-size:clamp(16px,2vw,24px)}
+ dd{font-weight:650;font-size:clamp(var(--studio-control),2vw,var(--studio-number))}
  @media(max-width:620px){dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

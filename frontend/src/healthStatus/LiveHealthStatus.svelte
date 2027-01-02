@@ -11,9 +11,20 @@
   import {metrics,fmt} from './demo';
   import Icon from './Icon.svelte';
 
-  type Snapshot = {through:string; fetchedAt:string; days:Report[]; stale:boolean; measuredOnly?:boolean; localMeasurements?:Snapshot | null; legacyNightHrv?:LegacyNightHistory | null};
-  const interval = 300_000;
+  type Snapshot = {through:string; fetchedAt:string; latestFetchedAt?:string; days:Report[]; stale:boolean; measuredOnly?:boolean; localMeasurements?:Snapshot | null; legacyNightHrv?:LegacyNightHistory | null};
   let snapshot = $state.raw<Snapshot | null>(null);
+  const interval = 300_000;
+  const lastMeasured = (data?:Snapshot | null) =>
+    data?.days.filter(row=>ids.some(id=>row.readings[id].value!==null)).at(-1)?.date ?? '';
+  const stamp = new Intl.DateTimeFormat('hr-HR',{timeZone:'Europe/Zagreb',dateStyle:'short',timeStyle:'short'});
+  const dateLabel = (iso:string)=>new Date(iso+'T12:00Z').toLocaleDateString('hr-HR',{timeZone:'Europe/Zagreb'});
+  let showLocal = $state<boolean>();
+  const extra = $derived(snapshot && !snapshot.measuredOnly && snapshot.localMeasurements &&
+    valid(snapshot.localMeasurements,snapshot.through) && snapshot.localMeasurements.measuredOnly
+      ? snapshot.localMeasurements : null);
+  const localNewer = $derived(lastMeasured(extra)>lastMeasured(snapshot));
+  const shown = $derived(extra && (showLocal ?? localNewer) ? extra : snapshot);
+  const lastDay = $derived(lastMeasured(shown));
   let legacy = $state.raw<LegacyNightHistory|null>(null);
   let busy = $state(false);
   let message = $state('');
@@ -65,6 +76,7 @@
         snapshot=null;
         legacy=null;
         through=target;
+        showLocal=undefined;
         message='';
         due=0;
       }
@@ -106,7 +118,7 @@
         } else {
           if (!valid(data,target)) throw new Error();
           snapshot=data;
-          message=data.measuredOnly?'Garmin: spremljena nocna mjerenja, bez osobnih granica.':data.stale?'Dio povijesti nije osvježen. Prikazani su zadnji dostupni podaci.':'';
+          message=data.stale && !data.latestFetchedAt && !data.measuredOnly?'Dio povijesti nije osvježen. Prikazani su zadnji dostupni podaci.':'';
           if (!data.stale) wait=interval;
         }
       } catch {
@@ -146,24 +158,34 @@
   <div role="status">
     {#if busy}<span>Osvježavam Health Status…</span>{/if}
     {#if message}<span class="hs-alert">{message}</span>{/if}
-    {#if snapshot}
-      <span>{message?'Zadnji dohvat':'Zadnja provjera'} · {new Date(snapshot.fetchedAt).toLocaleString('hr-HR',{timeZone:'Europe/Zagreb',dateStyle:'short',timeStyle:'short'})}</span>
-      {#if !snapshot.measuredOnly && !snapshot.days.some(d=>d.outliers!==null)}<span>Nema Garmin Health Status zapisa za odabrano razdoblje.</span>{/if}
+    {#if shown}
+      {#if lastDay}<span>Zadnje mjerenje · <time datetime={lastDay}>{dateLabel(lastDay)}</time></span>{/if}
+      {@const at=shown.latestFetchedAt ?? shown.fetchedAt}
+      <span>{shown.latestFetchedAt?'Zadnji dohvat':shown.stale?'Podaci od':'Zadnja provjera'} · <time datetime={at}>{stamp.format(new Date(at))}</time></span>
+      {#if shown.measuredOnly}
+        <span>Noćna mjerenja bez osobnih granica. Garminova procjena za tu noć prikazuje se kad postane dostupna.</span>
+      {:else if !shown.days.some(d=>d.outliers!==null)}<span>Nema Garmin Health Status zapisa za odabrano razdoblje.</span>{/if}
     {/if}
   </div>
   <button class="btn" disabled={busy} onclick={refresh}><Icon name="reset" size={16}/> Osvježi Health Status</button>
 </div>
-{#if snapshot}
-  {#key snapshot.through}
-    <HealthStatus history={snapshot.days} measuredOnly={!!snapshot.measuredOnly}/>
-    {#if !snapshot.measuredOnly && snapshot.localMeasurements}
-      <details><summary>Dodatna lokalna Garmin mjerenja (bez osobnih granica)</summary>
-        {#each snapshot.localMeasurements.days.filter(d=>ids.some(id=>d.readings[id].value!==null)) as d}
-          <p>{d.date} ({d.producer==='mcp'?'MCP':'Personal API'}): {ids.filter(id=>d.readings[id].value!==null).map(id=>metrics[id].name+": "+fmt(id,d.readings[id].value)+" "+metrics[id].unit).join(" · ")}</p>
-        {/each}
-      </details>
-    {/if}
+{#if shown}
+  {#if extra && snapshot}
+    <div class="studio-source-tabs" role="group" aria-label="Izvor noćnih mjerenja">
+      <button type="button" aria-pressed={shown===snapshot} onclick={()=>showLocal=false}>Health Status</button>
+      <button type="button" aria-pressed={shown===extra} onclick={()=>showLocal=true}>Noćna mjerenja</button>
+    </div>
+  {/if}
+  {#key shown.through+String(!!shown.measuredOnly)}
+    <HealthStatus history={shown.days} measuredOnly={!!shown.measuredOnly}/>
   {/key}
+  {#if extra && shown!==extra}
+    <details><summary>Dodatna lokalna Garmin mjerenja (bez osobnih granica)</summary>
+      {#each extra.days.filter(d=>ids.some(id=>d.readings[id].value!==null)) as d}
+        <p>{dateLabel(d.date)} ({d.producer==='mcp'?'MCP':'Personal API'}): {ids.filter(id=>d.readings[id].value!==null).map(id=>metrics[id].name+" "+fmt(id,d.readings[id].value)+" "+metrics[id].unit).join(" · ")}</p>
+      {/each}
+    </details>
+  {/if}
 {/if}
 
 {#if legacy}

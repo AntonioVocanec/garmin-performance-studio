@@ -81,7 +81,7 @@
  button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  .btn{margin:.35rem .25rem 0 0}.btn:disabled{opacity:.5}
  .range{justify-content:space-between;font-variant-numeric:tabular-nums}
- .track{height:.42rem;border-radius:.5rem;background:var(--line);position:relative;margin-top:.55rem;overflow:hidden}
+ .track{height:.42rem;border-radius:var(--studio-ui-radius-control);background:var(--line);position:relative;margin-top:.55rem;overflow:hidden}
  .track i{display:block;height:100%;position:absolute;background:var(--mint);border-radius:inherit}
  b{color:var(--mint)}
  small,label,span{display:block;line-height:1.55;color:var(--muted)}
@@ -95,6 +95,6 @@
  .section-stats button{max-width:100%;margin-right:0}
  .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem;align-items:stretch}
  .modes button{min-width:0;padding:.3rem .1rem;line-height:1.28}
- .fields input{min-height:var(--studio-ui-touch,44px);background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.55rem;padding:.5rem .65rem;font-size:1rem}
+ .fields input{min-height:var(--studio-ui-touch,44px);background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.55rem;padding:.5rem .65rem;font-size:var(--studio-control)}
  @container(max-width:19rem){.modes{grid-template-columns:1fr}.section-stats button{width:100%}}
 </style>

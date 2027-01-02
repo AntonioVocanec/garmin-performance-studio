@@ -196,13 +196,13 @@
 
 <style>
  .date-navigation {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.3rem;width:min(100%,28rem);margin-inline:auto}
- .day-arrow {min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;font-size:1.55rem}
+ .day-arrow {min-width:var(--nutrition-touch,44px);min-height:var(--nutrition-touch,44px);padding:0;font-size:var(--studio-number)}
  .date-navigation .date-trigger {min-height:var(--nutrition-touch,44px);min-width:0;text-align:center;line-height:1.25}
  .date-trigger {display:inline-flex;align-items:center;justify-content:center;gap:.65rem}
  @media (max-width:32rem) {
    .date-navigation .date-trigger {min-height:max(44px,calc(2.5em + 1rem + 2px));padding-block:.5rem}
  }
- .calendar-icon {flex:none;width:1.05rem;height:1rem;border:1.5px solid var(--cyan);border-radius:.2rem;position:relative}
+ .calendar-icon {flex:none;width:1.05rem;height:1rem;border:1.5px solid var(--cyan);border-radius:var(--studio-ui-radius-mark);position:relative}
  .calendar-icon::before {content:'';position:absolute;inset:.24rem 0 auto;border-top:1.5px solid var(--cyan)}
  .calendar-icon::after {content:'';position:absolute;inset:-.2rem .2rem auto;height:.28rem;border-inline:1.5px solid var(--cyan)}
  .calorie-calendar {width:min(650px,calc(100% - 18px));padding:clamp(.65rem,2.4vw,1.15rem)}
@@ -210,7 +210,7 @@
  .month-nav strong {text-transform:capitalize}
  .month-nav .btn {padding:0 .8rem;font-size:1.35rem}
  .month {display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) minmax(2.6rem,1.35fr);gap:clamp(2px,.8vw,7px)}
- .weekday {text-align:center;color:var(--muted);font-size:.72rem}
+ .weekday {text-align:center;color:var(--muted);font-size:var(--studio-label)}
  .day {--day-color:var(--muted);min-width:0;min-height:4rem;padding:.2rem .08rem;
    display:grid;place-items:center;align-content:start;gap:.1rem;border:1px solid var(--line);border-radius:.55rem;
    color:var(--text);background:var(--surface);font:inherit;cursor:pointer}
@@ -219,20 +219,30 @@
  .day.under,.day.equal {--day-color:var(--ui-green)}
  .day.above {--day-color:var(--ui-rose)}
  .week-total {grid-column:8;display:grid;place-items:center;align-content:center;gap:.12rem;
-   min-width:0;border-left:1px solid var(--line);font-size:clamp(.65rem,2.4vw,.83rem);line-height:1.2}
- .week-total .week-label {white-space:nowrap;color:var(--muted);font-size:clamp(.52rem,1.95vw,.72rem)}
+   min-width:0;border-left:1px solid var(--line);font-size:var(--studio-axis);line-height:1.2}
+ .week-total .week-label {color:var(--muted);font-size:var(--studio-axis)}
  .week-total strong {font-variant-numeric:tabular-nums}
  .week-total small {font-size:inherit;color:var(--muted)}
  .week-total.under small {color:var(--ui-green)}
  .week-total.above small {color:var(--ui-rose)}
  .day-number {font-size:.82rem;font-weight:650}
- .kcal,.percent {font-size:clamp(.56rem,2.45vw,.75rem);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+ .kcal,.percent {font-size:var(--studio-axis);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
  .percent {color:var(--day-color)}
  .gauge {width:min(83%,2.65rem);aspect-ratio:2/1;overflow:hidden;position:relative}
  .gauge::before {content:'';display:block;width:100%;aspect-ratio:1;border-radius:50%;
    background:conic-gradient(from 270deg,var(--mint) 0 var(--goal-progress),
      var(--rose) var(--goal-progress) var(--total-progress),var(--line) var(--total-progress));
    mask:radial-gradient(circle,transparent 55%,black 57%)}
+ /* Put the total below its seven dates instead of shrinking amounts to 8px. */
+ @media (max-width:34rem) {
+   .month{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+   .weekday[aria-hidden]{display:none}
+   .week-total{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;
+     gap:.5rem;text-align:right;padding:.25rem .25rem .5rem;border-left:none}
+   .week-total .week-label{margin-right:auto}
+   .day{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+   .kcal,.percent{white-space:normal;overflow-wrap:anywhere;letter-spacing:-.035em}
+ }
  .legend {display:flex;justify-content:center;flex-wrap:wrap;gap:.15rem .65rem;margin-top:.65rem}
  .legend-under {color:var(--ui-green)}
  .legend-above {color:var(--ui-rose)}

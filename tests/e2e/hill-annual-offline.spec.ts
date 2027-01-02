@@ -36,3 +36,25 @@ test('Hill source outage does not prevent offline historical viewing or imply no
   await expect(root).toContainText('Profili pojedinih aktivnosti nisu ucitani.');
   await expect(root.locator('#hill-personal')).toHaveCount(0);
 });
+
+test('dated Hill Score takes precedence while activity profiles retain their own window',async({page})=>{
+  const end='2026-12-19';
+  const date=(n:number)=>new Date(Date.parse(end)-n*86400000).toISOString().slice(0,10);
+  await page.clock.setFixedTime(new Date(end+'T12:00:00Z'));
+  await mockDashboardApi(page);
+  const recent=Array.from({length:90},(_,i)=>({date:date(97-i),score:57,strength:22,endurance:29,vo2:50}));
+  const year=Array.from({length:365},(_,i)=>({date:date(364-i),score:i>=354?64:null,strength:i>=354?40:null,endurance:null,vo2:null}));
+  await page.route('**/api/analytics/hill-score**',r=>r.fulfill({json:{ok:true,updated:date(8)+'T10:00:00+01:00',
+    refreshing:false,progress:null,retryAfter:0,issues:[],message:null,stale:true,snapshot:{start:date(97),end:date(8),days:recent,activities:[]}}}));
+  await page.route('**/api/analytics/hill-history?**',r=>r.fulfill({json:{ok:true,contract:'hill-dated-v1',initialized:true,scope:'account',end,days:year}}));
+  await page.goto('/#hill-score');
+  const panel=page.locator('#hill-score-root');
+  await expect(panel.locator('.hill-sync time')).toHaveAttribute('datetime',end);
+  await expect(panel.locator('.hill-score b')).toHaveText('64');
+  await expect(panel.locator('.hill-sync')).not.toContainText('na čekanju');
+  await expect(panel.locator('.hill-history-note')).toContainText('Profili aktivnosti dostupni su do');
+  await expect(panel.locator('#hill-personal')).toBeVisible();
+  await panel.getByRole('button',{name:'90 dana',exact:true}).click();
+  await panel.getByRole('slider',{name:'Odaberi dan na grafu'}).press('End');
+  await expect(panel.locator('.hill-result time')).toHaveAttribute('datetime',end);
+});

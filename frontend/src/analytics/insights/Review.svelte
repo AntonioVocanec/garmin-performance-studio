@@ -121,9 +121,9 @@
   dialog {
     --border:var(--ui-edge); --dim:var(--ui-soft); --ink:var(--ui-ink); --aqua:var(--ui-teal);
     padding:0; width:min(725px,calc(100% - 24px)); max-width:none;
-    max-height:calc(100dvh - 28px); border:1px solid var(--ui-edge); border-radius:18px;
+    max-height:calc(100dvh - 28px); border:1px solid var(--ui-edge); border-radius:var(--studio-ui-radius-dialog);
     background:var(--ui-panel); color:var(--ink); font:inherit; line-height:1.45; color-scheme:var(--ui-scheme);
-    box-shadow:0 24px 90px #0008; overscroll-behavior:contain;
+    box-shadow:var(--ui-popup); overscroll-behavior:contain;
   }
   dialog[open]{display:flex;flex-direction:column}
   dialog::backdrop{background:var(--ui-scrim);backdrop-filter:blur(4px)}
@@ -132,7 +132,7 @@
   .top,.actions{padding:18px 24px;flex-shrink:0}
   .top{border-bottom:1px solid var(--border)}
   .overline{font-size:13px;font-weight:600;color:var(--aqua)}
-  h2{margin:4px 0 0;font-size:clamp(18px,3vw,23px);line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere}
+  h2{margin:4px 0 0;font-size:clamp(var(--studio-lead),3vw,var(--studio-number));line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere}
   button{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--border);border-radius:10px;background:var(--ui-raised);color:var(--ink);min-height:44px;padding:8px 14px;cursor:pointer}
   button.dismiss{display:grid;place-items:center;flex:none;width:44px;padding:0}
   button:enabled:hover{border-color:var(--aqua)}
@@ -140,7 +140,7 @@
   .content{padding:0 24px 20px;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--ui-soft) transparent}
   .source,.ends,.actions div{color:var(--dim);font-size:13px}
   fieldset{margin:18px 0 0;padding:0;min-width:0;border:0}
-  legend{margin:0 0 9px;padding:0;font-size:16px;font-weight:650}
+  legend{margin:0 0 9px;padding:0;font-size:var(--studio-control);font-weight:650}
   .levels,.feel{display:grid;gap:5px}
   .levels{grid-template-columns:repeat(11,minmax(0,1fr))}
   .feel{grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -162,7 +162,7 @@
     .content{padding:0 15px 20px}
     .levels{grid-template-columns:repeat(6,minmax(0,1fr))}
     .feel{grid-template-columns:repeat(3,minmax(0,1fr))}
-    .feel span{font-size:12px;line-height:1.3}
+    .feel span{font-size:var(--studio-label);line-height:1.3}
     .actions{flex-wrap:wrap}
     .save{width:100%}
   }

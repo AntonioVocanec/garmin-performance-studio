@@ -140,7 +140,7 @@
 
 <style>
   .plot {width:100%; min-width:0; cursor:crosshair; touch-action:pan-y pinch-zoom; user-select:none}
-  .plot:focus-visible {outline:2px solid var(--ui-blue); outline-offset:3px; border-radius:6px}
+  .plot:focus-visible {outline:2px solid var(--ui-blue); outline-offset:3px; border-radius:var(--studio-ui-radius-inner)}
   .plot svg {display:block; pointer-events:none; width:100%; height:100%}
   .plot text {font:500 12px var(--studio-font); font-variant-numeric:tabular-nums}
 </style>

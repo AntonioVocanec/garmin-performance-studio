@@ -61,6 +61,22 @@ class HealthArchiveTests(unittest.TestCase):
  def local_night(self,through=TODAY):
   return health.nightly_measurements(self.core,through,self.scope,self.mcp.current_scope,directory=self.folder)
 
+ def test_latest_read_is_separate_from_the_date_range_coverage(self):
+  prior=str(TODAY-timedelta(days=1))
+  for day,delta in ((prior,0),(DAY,120)):
+   start,end=self.stamps(delta)
+   archive.save_day(self.folder,self.db,self.scope,day=day,source_date=day,source='healthStatus',
+                    producer='mcp',values={'nightHeartRate':52},requested_at=start,fetched_at=end,zone=TZ)
+  values=self.local_night()
+  self.assertEqual(archive._instant(values['fetchedAt']),archive._instant(self.stamps(0)[1]))
+  self.assertEqual(archive._instant(values['latestFetchedAt']),archive._instant(self.stamps(120)[1]))
+  self.assertTrue(values['partial'])
+  self.cap(READY,READINESS)
+  ready=self.local_readiness()
+  self.assertEqual(ready['through'],DAY)
+  self.assertEqual(ready['fetchedAt'],ready['latestFetchedAt'])
+  self.assertFalse(ready['fullFactorsAvailable'])
+
  def test_night_values_exact_no_baselines_nor_fabricated_missing(self):
   self.save_night({'nightHeartRate':52,'nightHrv':42,'nightRespiration':14.2,'nightSpO2':95,'skinTemperatureDeviationC':0})
   value=self.local_night();self.assertEqual(len(value['days']),56);self.assertEqual(value['days'][-1]['date'],DAY)

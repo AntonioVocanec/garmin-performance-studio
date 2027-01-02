@@ -63,8 +63,8 @@
  {/if}
 {/snippet}
 
-<section aria-label="Usporedba unutar treninga" class="session">
- <strong>Kako se mijenjao ovaj trening?</strong>
+<section aria-label="Usporedba unutar treninga" class="session training-note">
+ <strong class="note-heading">Kako se mijenjao ovaj trening?</strong>
  <p>{sessionText(s)}</p>
  {#if s.status==='ok'&&s.firstRise!=null}
   <p>U kasnijoj skupini od ponavljanja <b>#{s.firstRise}</b> puls je pri sličnom tempu dvaput zaredom bio više od 5 bpm iznad medijana ranije skupine.</p>
@@ -96,9 +96,9 @@
 </section>
 
 <style>
- .session{border-inline-start:3px solid var(--mint);padding:.5rem .75rem;margin:.5rem 0 1rem;background:var(--surface-hi);border-radius:0 .6rem .6rem 0;overflow-wrap:anywhere}
+ .session{margin:.5rem 0 1rem}
  p{margin:.4rem 0}
- small{display:block;color:var(--muted);margin:.35rem 0}
+ small{display:block;font-size:var(--studio-caption);color:var(--muted);margin:.35rem 0}
  summary{min-height:var(--studio-ui-touch,44px);padding:.65rem 0;color:var(--cyan);cursor:pointer}
  .measure{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 .65rem;border-top:1px solid var(--line);padding:.45rem 0}
  .measure strong{grid-column:1/-1}

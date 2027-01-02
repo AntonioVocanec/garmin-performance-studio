@@ -89,7 +89,7 @@
       if(disposed) return;
       cleanup=()=>charts.disposeChartsInside(host);
       charts.renderLineChart('record-trend',points,'value',{
-        ariaLabel:'Najbolji rezultat po danu', height:152, color:'#69d7ef', localRange:true, annotations:false,
+        ariaLabel:'Najbolji rezultat po danu', height:152, color:'var(--ui-blue)', localRange:true, annotations:false,
         formatValue:v=>result(v,longest), sourceLabel:'Dani s rezultatom',
         onMeasuredPointSelected:point=>{
           if(!point) return;
@@ -220,14 +220,14 @@
   .record-card small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .other {margin-top:8px}
   .other button {color:var(--cyan);text-decoration:underline;text-underline-offset:3px;min-height:44px}
-  .other button[aria-expanded=true] {border-radius:8px}
+  .other button[aria-expanded=true] {border-radius:var(--studio-ui-radius-control)}
   #record-history {border-top:1px solid var(--line);margin-top:12px;padding-top:10px;scroll-margin-top:12px}
   #record-history:focus {outline:none}
   h4 {font-size:1.1rem;letter-spacing:-.025em;margin:0}
-  .close {font-size:24px;color:var(--muted);width:44px;height:44px}
+  .close {font-size:var(--studio-number);color:var(--muted);width:44px;height:44px}
   .trend {min-width:0;margin:6px 0 16px}
   .order {margin:10px 0;font-size:var(--text-detail)}
-  [role=group] {display:flex;border-radius:12px;background:color-mix(in srgb,var(--ui-inset) 20%,transparent);padding:3px}
+  [role=group] {display:flex;border-radius:var(--studio-ui-radius-card);background:color-mix(in srgb,var(--ui-inset) 20%,transparent);padding:3px}
   [aria-pressed] {min-height:42px;padding:0 12px;color:var(--muted);border-radius:9px}
   [aria-pressed=true] {background:color-mix(in srgb,var(--ui-blue) 14%,transparent);color:var(--cyan);font-weight:650}
   ol {list-style:none;padding:0;margin:0}
